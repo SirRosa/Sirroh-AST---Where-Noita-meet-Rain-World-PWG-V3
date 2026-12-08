@@ -104,6 +104,7 @@ public:
     static bool J1Requested();
     static bool J3Requested();
     static bool J3AttachedRequested();
+    static uint8 TraversalNPProtocolRequested();
     static bool TraversalNPRequested();
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
