@@ -253,6 +253,19 @@ public:
         if(!Offer.Valid())return false;
         PC->ClientJ3TraversalDependency(Offer);return true;
     }
+    bool CancelReachPreview(const d32::terrain::j3::TerrainActionDependency& D){
+        namespace W=d32::terrain::j3::traversalwire;
+        auto* PC=Owner.Get();
+        if(!IsInGameThread()||Traversal!=d32::wire::TraversalReceipt::Version1||!PC||!Owns(*PC)||
+           D.scope.world!=uint64_t(Admission.World)||D.scope.domainEpoch!=uint64_t(Admission.Epoch))return false;
+        const size_t I=D.scope.pawn==uint64_t(Admission.First.Player)?0:1;
+        const auto& M=I?Admission.Second:Admission.First;
+        if(D.scope.pawn!=uint64_t(M.Player)||D.scope.pawnEpoch!=uint64_t(M.Generation))return false;
+        const auto Bytes=W::encodeReachCancel({D.scope,D.sequence});if(!Bytes)return false;
+        FPWGv3J3TraversalDependencyOffer Offer;Offer.Payload.Append(Bytes->data(),int32(Bytes->size()));
+        if(!Offer.Valid())return false;
+        PC->ClientJ3TraversalDependency(Offer);return true;
+    }
     bool QueueTraversal(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick){
         namespace W=d32::terrain::j3::traversalwire;
         auto* PC=Owner.Get();
