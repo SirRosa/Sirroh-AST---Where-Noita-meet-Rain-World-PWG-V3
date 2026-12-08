@@ -4411,7 +4411,7 @@ static std::optional<TerrainTargetDescriptor> exactFront(const BoundFieldTravers
 // No gameplay input injection, new runtime owner, or asset writes.
 // CP269: execute the new shared VerticalStart owner on actual native terrain.
 // An isolated catalogue fixture, not a synthetic CheckParkour/MP acceptance.
-static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far){
+static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int SuccessStyle=-1){
     using namespace vault_owner_test;
     namespace N=F::traversal32;namespace O=d32::verticalowner;
 #define VERTICAL_OWNER_CHECK(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
@@ -4432,21 +4432,43 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far){
     auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
     Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
     FNativeAstAirWarpProfile warp;VERTICAL_OWNER_CHECK(CaptureWarpProfile(Asset,Mesh,nullptr,warp));
+    FNativeAstAirCandidate SuccessRow;FNativeAstAirWarpProfile SuccessWarp;
+    if(SuccessStyle>=0){
+        auto* SuccessTable=LoadObject<UChooserTable>(nullptr,VerticalSuccessChooser);
+        FNativeAstVerticalChooserInput In;In.bSuccess=true;In.DestinationStyle=uint8(SuccessStyle);
+        TArray<FNativeAstAirCandidate> Candidates;
+        VERTICAL_OWNER_CHECK(SuccessTable&&ReadAstCandidatesInWorld(Scene,SuccessTable,Library,In.DestinationStyle,nullptr,
+            Candidates,nullptr,false,nullptr,&In)==EAstAirCapture::Captured&&Candidates.Num()==1);
+        SuccessRow=Candidates[0];
+        VERTICAL_OWNER_CHECK(SuccessRow.ParkourType==86+SuccessStyle&&CaptureWarpProfile(SuccessRow.Montage.Get(),Mesh,nullptr,SuccessWarp));
+    }
     unsigned passed=0;
     for(uint16_t resolution:{uint16_t(128),uint16_t(256)})for(int side:{-1,1}){
         FNativeAstCatchDefinition def;
         VERTICAL_OWNER_CHECK(BuildNativeAstVerticalStartDefinition(rows[0],warp,side,30,86,80,def)&&def.VerticalStart);
+        FNativeAstCatchDefinition SuccessDef;
+        if(SuccessStyle>=0){
+            VERTICAL_OWNER_CHECK(BuildNativeAstVerticalSuccessDefinition(SuccessRow,SuccessWarp,side,30,86,80,SuccessDef)&&SuccessDef.VerticalSuccess);
+            VERTICAL_OWNER_CHECK(warp.VerticalCheckAttachZ);
+        }
         F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
         const auto active=A::scaledfixture::SelectFixture(cfg,resolution);VERTICAL_OWNER_CHECK(active);
         auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         VERTICAL_OWNER_CHECK(reg);
         const int cm=int(cfg.cellCmNumerator);
+        // Fixture geometry is chosen once from the previous proven peak
+        // and the actual authored attach height. The runtime still must
+        // discover its canonical target at the real completed notify.
+        const int Upper=SuccessStyle<0?600:int(std::round(((Far?138.:180.)+warp.VerticalCheckAttachZ.value_or(0.)+200.)/10.))*10;
+        const int BaseTop=SuccessStyle==1?Upper-100:Upper;
+        Test.AddInfo(FString::Printf(TEXT("VERTICAL_SUCCESS_FIXTURE type=%u style=%d upper=%d base=%d attach_offset=%.5f"),
+            unsigned(def.Definition.asset),SuccessStyle,Upper,BaseTop,warp.VerticalCheckAttachZ.value_or(0.)));
         F::Chunks chunks;
         for(auto k:active->resident()){
             std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
             for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
                 const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
-                cells[size_t(z)*cfg.side+x]=((wx>=-100&&wx<100&&wz>=30&&wz<600)||(wz>=20&&wz<30))?7:0;
+                cells[size_t(z)*cfg.side+x]=((wx>=-100&&wx<100&&((wz>=30&&wz<BaseTop)||(SuccessStyle==1&&wz>=Upper-40&&wz<Upper)))||(wz>=20&&wz<30))?7:0;
             }
             auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);VERTICAL_OWNER_CHECK(ch);
             chunks.emplace(k,std::move(ch));
@@ -4517,18 +4539,59 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far){
         Test.AddInfo(FString::Printf(TEXT("VERTICAL_OWNER_LEAD type=%u resolution=%u side=%d request_gap=%.5f start_gap=%.5f vx=%.5f"),
             unsigned(offer.asset),resolution,side,side*source.p.x-100.,side*atStart.p.x-100.,double(atStart.v.x)));
         VERTICAL_OWNER_CHECK((side*atStart.p.x-100.>100.)==Far);
-        double peak=source.p.z;bool ended=false;unsigned intervals=0;
-        for(;intervals<299&&!ended;++intervals){
+        double peak=source.p.z;bool ended=false,held=false;unsigned intervals=0;
+        std::optional<O::Offer> successor;
+        const CapsuleProfile successCap{SuccessDef.Definition.profile,30,86,.01};
+        const auto closure=C::GeometryClosure::deriveVerified(b,*active);VERTICAL_OWNER_CHECK(closure);
+        for(;intervals<299&&!ended&&!held;++intervals){
             current=field();packet=receipt();VERTICAL_OWNER_CHECK(current.field&&packet);
             inv=N::movingFrame(current,packet->seed,p1,coverage,{},true,binding);VERTICAL_OWNER_CHECK(inv);
             const auto old=world.traversalAction(p1);
             FSimulationTickParams params;params.TimeStep.ServerFrame=int32(world.tick()+49);
             params.TimeStep.BaseSimTimeMs=int32((world.tick()-1)*16);params.TimeStep.StepMs=16;
             const auto before=world.stateHash();
-            auto step=O::prepare(def,offer,current,*inv,packet->seed,p1,world.ground(p1),cap,old?&*old:nullptr,params,*scratch,binding);
+            if(SuccessStyle>=0&&old&&!successor&&O::checkCrossedNow(def,*old)){
+                const auto pose=world.pose(p1);const Vec2 center{pose.p.x,pose.p.z};
+                const auto sf=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,successCap,coverage,materials);
+                VERTICAL_OWNER_CHECK(sf.field);
+                const LedgeProfile lp{{successCap.revision,1,1.,0,.99,{0,1}},successCap,
+                    std::abs(SuccessDef.Definition.gripOffsets[1].x),-SuccessDef.Definition.gripOffsets[1].z,side};
+                const double attach=center.z+*warp.VerticalCheckAttachZ;
+                const auto candidates=sf.field->verticalSuccessLedges(lp,*offer.targets[0],center,attach,SuccessStyle);
+                Test.AddInfo(FString::Printf(TEXT("VERTICAL_SUCCESS_CHECK style=%d profile=%u side=%d clip=%.5f x=%.5f z=%.5f attach=%.5f count=%d status=%d"),
+                    SuccessStyle,resolution,side,old->clip.position,center.x,center.z,attach,int32(candidates.targets.size()),int32(candidates.status)));
+                VERTICAL_OWNER_CHECK(candidates.status==LedgeStatus::Ready&&!candidates.targets.empty());
+                const auto& target=candidates.targets.front();
+                VERTICAL_OWNER_CHECK(O::successTarget(*sf.field,*offer.targets[0],target.descriptor,successCap,SuccessDef));
+                O::Offer next;next.scope=scope;next.sequence=2;next.predecessor=1;
+                next.start=world.tick()+O::SuccessLeadTicks;next.expires=next.start+300;
+                next.definition=SuccessDef.Definition.id;next.definitionRevision=SuccessDef.Definition.revision;next.asset=SuccessDef.Definition.asset;
+                next.assetRevision=SuccessDef.Definition.assetRevision;next.profile=SuccessDef.Definition.profile;
+                next.targets[0]=target.descriptor;next.targets[unsigned(Role::Support)]=offer.targets[0];
+                const double at=SuccessDef.VerticalSuccess->BranchStart+.002;
+                next.initial=C::TerrainStartClip{uint32(SuccessRow.Montage->GetSectionIndexFromPosition(float(at))+1),at,1.};
+                const auto bytes=TW::encode(next);VERTICAL_OWNER_CHECK(bytes);
+                successor=TW::decode(*bytes);VERTICAL_OWNER_CHECK(successor&&TW::encode(*successor)==bytes);
+                const auto priorBound=C::bindTerrainAction(offer,def.Definition,def.Required,def.Grips,*closure);
+                const auto nextBound=C::bindTerrainAction(*successor,SuccessDef.Definition,SuccessDef.Required,SuccessDef.Grips,*closure);
+                VERTICAL_OWNER_CHECK(priorBound&&nextBound&&D::compatibleVerticalSuccessPlans(priorBound->plan,priorBound->definition,nextBound->plan,nextBound->definition));
+                auto wrong=*successor;wrong.predecessor=0;VERTICAL_OWNER_CHECK(!TW::encode(wrong));
+                VERTICAL_OWNER_CHECK(world.stateHash()==before);
+            }
+            std::optional<O::Prepared> step;
+            if(successor&&world.tick()+1>=successor->start){
+                VERTICAL_OWNER_CHECK(old);
+                const auto sf=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,successCap,coverage,materials);
+                const auto si=N::movingFrame(sf,packet->seed,p1,coverage,{},true,binding);
+                VERTICAL_OWNER_CHECK(sf.field&&si);
+                step=O::prepareSuccess(SuccessDef,*successor,sf,*si,packet->seed,p1,world.ground(p1),successCap,*old,
+                    world.tick()+1==successor->start?&def:nullptr,params,*scratch,binding);
+                if(!step)Test.AddInfo(FString::Printf(TEXT("VERTICAL_SUCCESS_DENY style=%d profile=%u side=%d tick=%u clip=%.5f x=%.5f z=%.5f phase=%d ground=%d"),
+                    SuccessStyle,resolution,side,intervals,old->clip.position,double(world.pose(p1).p.x),double(world.pose(p1).p.z),int32(old->ticket.phase),int(bool(world.ground(p1).support.id))));
+            }else step=O::prepare(def,offer,current,*inv,packet->seed,p1,world.ground(p1),cap,old?&*old:nullptr,params,*scratch,binding);
             if(!step)Test.AddInfo(FString::Printf(TEXT("VERTICAL_OWNER_DENY resolution=%u side=%d tick=%u clip=%.5f x=%.5f z=%.5f"),
                 resolution,side,intervals,old?old->clip.position:-1.,double(world.pose(p1).p.x),double(world.pose(p1).p.z)));
-            VERTICAL_OWNER_CHECK(step&&world.stateHash()==before&&!step->step.next.ticket.held);
+            VERTICAL_OWNER_CHECK(step&&world.stateHash()==before&&(SuccessStyle>=0||!step->step.next.ticket.held));
             D::AcceptedTraversalFrame accepted{step->step.next,{}};
             if(step->step.status==ActionStatus::Ready){
                 const auto body=world.nativeBody(step->wall);
@@ -4538,6 +4601,16 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far){
             }else ended=step->step.status==ActionStatus::Ended&&step->step.decision.outcome==Outcome::Complete;
             VERTICAL_OWNER_CHECK(D::validAcceptedTraversal(accepted,p1,world.tick()+1)&&advance({p1,0,0,false,accepted}));
             peak=std::max(peak,double(world.pose(p1).p.z));
+            if(successor){
+                const auto state=world.traversalAction(p1);
+                held=state&&state->ticket.plan.sequence==2&&state->ticket.phase==Phase::Attached&&state->ticket.held==bit(Role::Front)&&
+                    !world.traversalGripLost(p1)&&state->clip.position>=SuccessDef.Definition.length;
+            }
+        }
+        if(SuccessStyle>=0){
+            Test.AddInfo(FString::Printf(TEXT("VERTICAL_SUCCESS_FINAL style=%d profile=%u side=%d intervals=%u held=%d peak=%.5f"),
+                SuccessStyle,resolution,side,intervals,int(held),peak));
+            VERTICAL_OWNER_CHECK(successor&&held);++passed;continue;
         }
         for(unsigned i=0;i<120&&!world.ground(p1).support.id;++i)VERTICAL_OWNER_CHECK(advance({p1,0,0,false}));
         Test.AddInfo(FString::Printf(TEXT("VERTICAL_OWNER_FINAL resolution=%u side=%d intervals=%u rise=%.5f ended=%d grounded=%d"),
@@ -4555,6 +4628,9 @@ bool FGP040VerticalStartOwner::RunTest(const FString&){return RunVerticalStartOw
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalFarOwner,"PWGv3.GP040.VerticalFarOwner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040VerticalFarOwner::RunTest(const FString&){return RunVerticalStartOwner(*this,true);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalSuccessOwner,"PWGv3.GP040.VerticalSuccessOwner",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VerticalSuccessOwner::RunTest(const FString&){return RunVerticalStartOwner(*this,false,0)&&RunVerticalStartOwner(*this,false,1);}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040DropGraphOwnerSeam,"PWGv3.GP040.DropGraphOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
