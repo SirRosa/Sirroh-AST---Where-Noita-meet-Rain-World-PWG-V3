@@ -190,6 +190,12 @@ public:
     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
         return healthy()&&boundary_?boundary_->support(feature,lease):std::nullopt;
     }
+    // Exact already migrated support only; the general support and
+    // interactive gates remain unchanged.
+    std::optional<Key> retainedGripSupport(Key pawn,const tr::ActionState& action,
+                    const tr::TerrainTargetDescriptor& descriptor)const{
+        return healthy()&&boundary_&&!durability_?boundary_->retainedGripSupport(pawn,action,descriptor):std::nullopt;
+    }
     // J3 authority gate reads the actual already-owned native world; never
     // accepts a second world supplied by a network caller.
     bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}

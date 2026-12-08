@@ -45,6 +45,9 @@ class JointBoundary final {
     j::IFieldOwner& fieldOwner;j::IRenderOwner& renderOwner;
     j::Root initial;
     std::shared_ptr<const ActiveBundle> active_;
+    // Bounded proof identities only. No extra clock, drive or field owner.
+    std::array<std::optional<StaticGripCutover>,2> retainedGrips_{};
+
     j::FixtureLimits limits;
     const field::a2::ActiveSet activeSet;
     field::a2::f5::ICommitGate* durability=nullptr;
@@ -315,6 +318,64 @@ class JointBoundary final {
             if(tr::detail::segmentDistance(center,hang,{p.x,p.z-stem},{p.x,p.z+stem})<cap.radiusCm+other->radiusCm)return false;
         }
         return true;
+    }
+    // Read-only, proof-scoped exception for an already migrated grip.
+    // Does NOT expose any other feature or grant general gameplay readiness.
+    std::optional<Key> retainedGripSupport(Key pawn,const tr::ActionState& action,
+                    const tr::TerrainTargetDescriptor& desc)const{
+        if(!healthy()||staging||!active_||clock.structuralOccupied()||clock.admissionPending()||
+           !clock.departures.empty()||!action.ticket.active||action.suspended||
+           action.ticket.phase!=tr::Phase::Attached||action.ticket.held!=tr::bit(tr::Role::Front)||
+           !validActionState(action,pawn,w.frame)||desc.activation!=active_->bound->id)return {};
+        const auto grant=std::find_if(retainedGrips_.begin(),retainedGrips_.end(),[&](const auto& g){
+            return g&&g->pawn==pawn&&g->proof.after.activation==desc.activation&&
+                g->proof.after.feature==desc.feature&&eqRun(g->proof.after.run,desc.run)&&
+                g->proof.after.parameter==desc.parameter&&g->proof.scope==action.ticket.plan.scope&&
+                g->proof.sequence==action.ticket.plan.sequence&&g->proof.profile==action.ticket.plan.profile&&
+                sameRef(g->proof.next,action.ticket.plan.targets[0]);
+        });
+        if(grant==retainedGrips_.end())return {};
+        const auto i=std::find_if(w.intents.begin(),w.intents.end(),[&](const auto& v){return v.pawn==pawn;});
+        if(i==w.intents.end()||!i->action||!sameAction(*i->action,action)||!i->traversal||
+           i->traversalGripLost||!validAcceptedTraversal({action,i->traversal},pawn,w.frame))return {};
+        const auto& d=*i->traversal;const auto& proof=(*grant)->proof;
+        if(!sameRef(d.command.support,proof.next)||!sameAnchor(d.command.anchor,proof.anchor)||
+           d.command.receipt!=active_->bound->id.content.job||d.command.relativeVelocity.x!=0||d.command.relativeVelocity.z!=0)return {};
+        const auto cap=gripCapsule(pawn,proof.profile);if(!cap)return {};
+        const auto pos=w.pose(pawn).p;const tr::Vec2 center{pos.x,pos.z};
+        const tr::Vec2 hang{proof.anchor.x+d.command.gripOffset.x,proof.anchor.z+d.command.gripOffset.z};
+        if(!gripObstacles(pawn,*cap,center,hang))return {};
+        const auto binding=std::find_if(active_->features.begin(),active_->features.end(),[&](const auto& f){return f.feature==desc.feature;});
+        if(binding==active_->features.end()||binding->key!=d.support||!eqRun(binding->descriptor,desc.run))return {};
+        field::Run exact;
+        if(!fieldOwner.resolveFeature(active_->bound->finalRoot,desc.feature,exact)||!eqRun(exact,desc.run))return {};
+        auto geometry=a1::geometry(active_->bound->finalRoot,desc.feature.owner,active_->bound->id.content.origin,
+            active_->bound->id.content.job,limits.maxRuns);
+        if(!geometry.value||!proof.next.feature||proof.next.feature>geometry.value->runs.size())return {};
+        const auto shape=Boundary::convert(geometry.value->runs[size_t(proof.next.feature-1)]);
+        if(!shape||!nativeMatches(w,Planned{*binding,*shape}))return {};
+        const auto anchor=cm(b2Body_GetWorldPoint(w.nativeBody(d.support),meters(d.localAnchor)));
+        if(std::hypot(double(anchor.x)-proof.anchor.x,double(anchor.z)-proof.anchor.z)>.01)return {};
+        return d.support;
+    }
+    bool retainedGripInput(const Input& in)const{
+        if(!in.traversal||in.active||in.jump!=0||in.targetX!=0)return false;
+        const auto grant=std::find_if(retainedGrips_.begin(),retainedGrips_.end(),[&](const auto& g){return g&&g->pawn==in.pawn;});
+        if(grant==retainedGrips_.end())return false;
+        const auto old=w.traversalAction(in.pawn);
+        if(!old||!old->ticket.active||!validAcceptedTraversal(*in.traversal,in.pawn,w.frame+1)||
+           !continuesTraversal(*old,in.traversal->state)||old->ticket.plan.sequence!=in.traversal->state.ticket.plan.sequence)return false;
+        const auto& next=in.traversal->state;
+        if(!next.ticket.active)return !in.traversal->drive&&sameAction(next,abortTraversal(*old,w.frame+1).state);
+        const auto support=retainedGripSupport(in.pawn,*old,(*grant)->proof.after);
+        if(!support||next.suspended||next.ticket.phase!=tr::Phase::Attached||next.ticket.held!=tr::bit(tr::Role::Front)||
+           !in.traversal->drive)return false;
+        const auto& d=*in.traversal->drive;
+        const auto& proof=(*grant)->proof;
+        if(d.support!=*support||!sameRef(d.command.support,proof.next)||!sameAnchor(d.command.anchor,proof.anchor)||
+           d.command.relativeVelocity.x!=0||d.command.relativeVelocity.z!=0||d.command.receipt!=active_->bound->id.content.job)return false;
+        const auto anchor=cm(b2Body_GetWorldPoint(w.nativeBody(d.support),meters(d.localAnchor)));
+        return std::hypot(double(anchor.x)-proof.anchor.x,double(anchor.z)-proof.anchor.z)<=.01;
     }
     std::optional<StagedGrip> stageGrip(const Intent& i,const Input& input,const j::BoundLease& next,
                 const std::vector<Planned>& planned,const StaticGripProfile& policy)const{
@@ -599,6 +660,11 @@ public:
             }
             if(closed)return {j::Code::Poisoned,false,changed,false};
             if(!active_)return {code,false,false,false};
+            if(changed){
+                retainedGrips_={};
+                if(carried.size()>retainedGrips_.size()){poison();return {j::Code::Poisoned,false,true,false};}
+                for(size_t i=0;i<carried.size();++i)retainedGrips_[i]=carried[i];
+            }
             if(probes)std::erase_if(*probes,[&](const auto& p){return !w.valid(p.a)||!w.valid(p.b);});
             // A previously admitted command may have been queued before a
             // successful cutover closed the visibility gate. Neutralize ONLY
@@ -608,7 +674,8 @@ public:
                 // No other input or new action is authorized by this proof.
                 auto at=clock.inbox.find(native);
                 if(at!=clock.inbox.end())std::erase_if(at->second,[&](const auto& in){
-                    return std::none_of(carried.begin(),carried.end(),[&](const auto& c){return c.pawn==in.pawn;});
+                    if(changed)return std::none_of(carried.begin(),carried.end(),[&](const auto& c){return c.pawn==in.pawn;});
+                    return !retainedGripInput(in);
                 });
             }
             if(!clock.advance(native,events,samples,probes)){poison();return {j::Code::Poisoned,false,changed,false};}

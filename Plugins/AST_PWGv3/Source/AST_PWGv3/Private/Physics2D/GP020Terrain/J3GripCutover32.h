@@ -29,16 +29,19 @@ inline bool matches(const Envelope& value,wire::Profile p,transport::Profile tp,
            c.nextTx!=g.transaction||c.job!=g.job||c.digest!=g.digest||c.geometryRevision!=s.geometryRevision||
            c.origin.chunk.x!=g.originChunkX||c.origin.chunk.z!=g.originChunkZ||c.origin.revision!=s.originId||
            a.activationTick!=g.activationTick||a.completedDomainTick+1!=s.frame)return false;
-        const auto valid=[&](const wire::ActionStamp& q,uint64_t tick){
-            return q.valid(tick)&&q.active&&!q.suspended&&q.phase==tr::Phase::Attached&&q.held==tr::bit(tr::Role::Front)&&
+        const auto valid=[&](const wire::ActionStamp& q,uint64_t tick,bool prior){
+            // The native motor can lose the grip during the activation
+            // interval. Preserve its exact terminal receipt, not a fake hold.
+            return q.valid(tick)&&!q.suspended&&q.phase==tr::Phase::Attached&&
+                (q.active?q.held==tr::bit(tr::Role::Front):!prior&&!q.held&&q.clip==tr::ClipPhase::Finished)&&
                 q.sequence==t.next.sequence&&q.start==t.next.start&&q.expires==t.next.expires&&
                 q.definition==t.next.definition&&q.definitionRevision==t.next.definitionRevision&&q.asset==t.next.asset&&
                 q.assetRevision==t.next.assetRevision&&q.profile==t.next.profile;
         };
-        if(!valid(item.previous,a.completedDomainTick))return false;
+        if(!valid(item.previous,a.completedDomainTick,true))return false;
         size_t i=0;
         for(;i<s.members.size();++i)if(s.members[i].player==t.next.scope.pawn&&s.members[i].generation==t.next.scope.pawnEpoch)break;
-        if(i==s.members.size()||seen[i]||!parsed->actions[i]||!valid(*parsed->actions[i],s.frame))return false;
+        if(i==s.members.size()||seen[i]||!parsed->actions[i]||!valid(*parsed->actions[i],s.frame,false))return false;
         seen[i]=true;
     }
     if(value.grips.size()==2&&(!wire::eq(value.grips[0].center,value.grips[1].otherCenter)||!wire::eq(value.grips[1].center,value.grips[0].otherCenter)))return false;

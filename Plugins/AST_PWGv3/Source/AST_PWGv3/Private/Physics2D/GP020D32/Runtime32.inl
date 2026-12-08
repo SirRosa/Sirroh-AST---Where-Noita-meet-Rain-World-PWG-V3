@@ -1601,7 +1601,7 @@ struct FPWGv3DynamicWorld {
         const auto Prior=Solver->traversalAction(V.Key);
         const bool Active=Prior&&Prior->ticket.active;
         const uint64 Tick=Clock->tick(),Next=Tick+1;
-        if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start||(Joint&&Joint->busy())))V.HangUpOffer.reset();
+        if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start||!JointInteractive()||(Joint&&Joint->busy())))V.HangUpOffer.reset();
         const bool Successor=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start&&
             !CatchReleaseDrop32(*Prior,Params);
         const bool Starting=!Active||Successor;
@@ -1649,7 +1649,16 @@ struct FPWGv3DynamicWorld {
             }
             Refuse(TEXT("missed_start"));return;
         }
-        if(!Joint||!JointInteractive()||!J3Peer||!J3NativeMatches(V)||
+        const bool Interactive=JointInteractive();
+        const auto HeldBundle=Joint?Joint->bundle():nullptr;
+        // Only a migrated Front grip can survive the closed viewport/ACK
+        // gate, from this actual NP input. No new action or missing input.
+        const auto MigratedSupport=!Interactive&&!Starting&&Active&&Joint&&HeldBundle&&
+            bJ3&&!bAttached&&!F5&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
+            J3Peer&&J3Peer->AllowsMigratedGrip(HeldBundle->bound)&&Pawns.Num()==2&&Objects.Num()==0&&
+            J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])&&Offer.targets[0]&&ExactHeldOffer32(*Prior,Offer)?
+            Joint->retainedGripSupport(V.Key,*Prior,*Offer.targets[0]):std::nullopt;
+        if(!Joint||(!Interactive&&!MigratedSupport)||!J3Peer||!J3NativeMatches(V)||
            (Joint->busy()&&(Starting||!Active||!ExactHeldOffer32(*Prior,Offer)))||
            !Offer.targets[0]||Params.TimeStep.bIsResimulating||
            int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
@@ -1679,17 +1688,21 @@ struct FPWGv3DynamicWorld {
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
         const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(!Active||Next%15==0);
         const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
-        const auto Current=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
-        const auto Support=Current.field?F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint):std::nullopt;
+        const auto Current=MigratedSupport?
+            F::FieldFrame{T::BoundFieldTraversal::build({Offer.scope,Tick,Capsule.revision,B->bound->id.content.job,true},
+                B->bound,B->bound,Tick,Coverage,Materials),Center}:
+            F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
+        const auto Support=MigratedSupport?MigratedSupport:
+            (Current.field?F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint):std::nullopt);
         if(!Current.field||!Support){Refuse(TEXT("support"));return;}
-        if(Joint->busy()&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0]))){
+        if((Joint->busy()||MigratedSupport)&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0]))){
             Refuse(TEXT("prepare_not_exact_grip"));return;
         }
         const T::View View{Offer.scope,Next,Def->Definition.profile,B->bound->id.content.job,true};
         const double FieldCurrent=FieldPerf?FPlatformTime::Seconds():0.;
         auto Field=Current.field->nextSameLease(B->bound,B->bound,Next);
         if(!Field||Joint->bundle()!=B||Clock->tick()!=Tick||
-           (Joint->busy()&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0])))){
+           ((Joint->busy()||MigratedSupport)&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0])))){
             Refuse(TEXT("next_view"));return;
         }
         if(FieldPerf)UE_LOG(LogGP020C,Display,TEXT("GP040_MOTOR_FIELD_PERF role=authority player=%d tick=%llu resim=0 runs=%llu current_ms=%.6f next_ms=%.6f"),
@@ -4651,11 +4664,82 @@ struct FPWGv3DynamicWorld {
         for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
         std::vector<d32::Event> MembershipEvents;
         bool bJointChanged=false;
+        namespace GC=d32::terrain::j3::gripcutover;
+        namespace TW=d32::terrain::j3::traversalwire;
+        std::vector<GC::Witness> GripWitnesses;
         if(Joint){
             const bool Inject=bJ2RejectNext&&Joint->readyForCommit();
             const bool F6=PWGv3F6UE::Enabled();
             const double Start=F6?FPlatformTime::Seconds():0.;
-            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject);
+            // The existing owner supplies the exact old immutable offer and
+            // real old capsule witnesses from inside native pre-CAS proof.
+            struct FGripBefore {
+                d32::Key Pawn;
+                d32::terrain::j3::TerrainActionDependency Offer;
+                d32::wire::ActionStamp Stamp;
+                d32::XZ Center,OtherCenter;
+            };
+            std::array<std::optional<FGripBefore>,2> Before{};
+            d32::terrain::StaticGripProfile Policy;
+            if(Joint->readyForCommit()&&JointInteractive()&&bJ3&&!bAttached&&!F5&&
+               J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
+               J3Peer&&Pawns.Num()==2&&Objects.Num()==0&&APWGv3DynamicPlayground::TraversalNPRequested()&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))){
+                namespace T=pwg::traversal;
+                const auto Old=Joint->bundle();
+                if(Old&&J3Peer->Installed(Old->bound->id.content.nextTx)){
+                    GripWitnesses.reserve(2);
+                    Policy=[&,Old](d32::Key Key,const T::ActionState& Action)->std::optional<T::LedgeProfile>{
+                        if(!J3NativeMatches(Pawns[0])||!J3NativeMatches(Pawns[1]))return {};
+                        const int32 I=Pawns.IndexOfByPredicate([&](const FPawn32& V){return V.Key==Key;});
+                        if(I<0||I>=2||Before[size_t(I)])return {};
+                        const auto& V=Pawns[I];
+                        if(!V.CatchOffer||!ExactHeldOffer32(Action,V.CatchOffer->Dependency))return {};
+                        const auto& O=V.CatchOffer->Dependency;
+                        if(O.targets[0]->activation!=Old->bound->id||O.scope.pawn!=uint64(V.PlayerId)||
+                           O.scope.pawnEpoch!=uint64(V.PawnEpoch)||T::NativeAstHangUpAsset(O.asset))return {};
+                        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                            const auto& D=X.Definition;return D.id==O.definition&&D.revision==O.definitionRevision&&
+                                D.asset==O.asset&&D.assetRevision==O.assetRevision&&D.profile==O.profile;});
+                        T::FNativeAstAirSelection Checked;
+                        if(!Def||!CatchStartSelection32(O,*Def,Checked))return {};
+                        const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};
+                        const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
+                        T::LedgeProfile Profile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
+                        if(!Profile.valid())return {};
+                        Before[size_t(I)]=FGripBefore{Key,O,d32::wire::actionStamp(Action),
+                            Solver->pose(Key).p,Solver->pose(Pawns[1-I].Key).p};
+                        return Profile;
+                    };
+                }
+            }
+            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject,Policy);
+            if(!Step.grips.empty()){
+                if(!Step.committed||Step.grips.size()>2){Joint->stop();return false;}
+                for(const auto& G:Step.grips){
+                    const auto Old=std::find_if(Before.begin(),Before.end(),[&](const auto& W){return W&&W->Pawn==G.pawn;});
+                    auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key==G.pawn;});
+                    const auto State=Solver->traversalAction(G.pawn);
+                    const auto& Proof=G.proof;
+                    if(Old==Before.end()||!V||!V->CatchOffer||!State||
+                       !ExactHeldOffer32(*State,(*Old)->Offer)||
+                       !d32::sameRef(State->ticket.plan.targets[0],Proof.next)||
+                       (*Old)->Offer.targets[0]->activation!=Proof.before.activation||
+                       (*Old)->Offer.targets[0]->feature!=Proof.before.feature||
+                       !pwg::traversal::equalRun((*Old)->Offer.targets[0]->run,Proof.before.run)||
+                       (*Old)->Offer.targets[0]->parameter!=Proof.before.parameter){
+                        Joint->stop();return false;
+                    }
+                    auto Rebound=(*Old)->Offer;Rebound.targets[0]=Proof.after;
+                    TW::StaticGripTransfer Transfer{(*Old)->Offer,Rebound};
+                    if(!TW::transferSyntax(Transfer)){Joint->stop();return false;}
+                    V->CatchOffer->Dependency=Rebound;V->HangUpOffer.reset();
+                    GripWitnesses.push_back({std::move(Transfer),(*Old)->Stamp,(*Old)->Center,(*Old)->OtherCenter});
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GRIP_CUTOVER player=%d sequence=%llu tick=%llu tx=%llu active=%d"),
+                        V->PlayerId,(unsigned long long)Rebound.sequence,(unsigned long long)Next,
+                        (unsigned long long)Proof.after.activation.content.nextTx,int32(State->ticket.active));
+                }
+            }
             if(F6&&(Step.committed||Next%30==0)){
                 PWGv3F6UE::Timing(TEXT("host"),TEXT("step"),Next,(FPlatformTime::Seconds()-Start)*1000.,Step.committed);
                 if(auto B=Joint->bundle();B&&Solver)PWGv3F6UE::Accounting(TEXT("host"),B->bound,Joint->accounting(),Solver->historyBytes(),0,Next);
@@ -4756,6 +4840,14 @@ struct FPWGv3DynamicWorld {
                     (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId),Traversal):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),Traversal));
                 auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile(),Traversal):std::nullopt;
                 if(!Bytes)return false;
+                if(!GripWitnesses.empty()&&!V.bLocal){
+                    const auto B=Joint->bundle();
+                    if(!B||!J3Peer||!J3Peer->PinGripCutover(B->bound,*Receipt,GripWitnesses,J3Roster())){
+                        Joint->stop();return false;
+                    }
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GRIP_CUTOVER_PIN frame=%llu tx=%llu grips=%d"),
+                        (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,int32(GripWitnesses.size()));
+                }
                 if(bAttached&&V.bLocal){
                     const auto& S=Receipt->seed;const auto* C=Joint->selectedAttached();
                     if(!C||!HPresentation||!HPresentation->Publish(S,{S.epoch,S.frame,S.revision,S.geometryRevision,S.originId,C->group.id,C->binding.generation,C->semanticFeature,S.ownPlayer,S.nativeOrigin},d32::topology::Assembly::HybridPendulum))return false;

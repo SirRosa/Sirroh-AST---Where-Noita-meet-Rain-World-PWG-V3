@@ -219,6 +219,12 @@ public:
         return AttachedOffer;
     }
     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
+    bool AllowsMigratedGrip(const pwg::j1::BoundLease& B)const{
+        auto* PC=Owner.Get();
+        return IsInGameThread()&&PC&&Owns(*PC)&&B&&Profile==d32::wire::Profile::Legacy&&
+            Traversal==d32::wire::TraversalReceipt::Version1&&
+            (Installed(B->id.content.nextTx)||!GripPin.view(B,uint64_t(Admission.Recipient)).empty());
+    }
     bool PinGripCutover(const pwg::j1::BoundLease& B,const d32::wire::Packet& Packet,
                        const std::vector<d32::terrain::j3::gripcutover::Witness>& Grips,const d32::terrain::j3::Roster& Roster){
         auto* PC=Owner.Get();

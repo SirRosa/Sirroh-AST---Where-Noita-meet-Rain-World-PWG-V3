@@ -1,0 +1,9 @@
+ContinuationTests.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=0 runLength=140 oldCenter=-260.186,919.982
+CP74 profile 128 far=0 mode=1 proof=0 retained=0 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=1 runLength=140 oldCenter=-260.186,919.982
+FAIL line 216 runtime.support(proof->after.feature,newBundle)
