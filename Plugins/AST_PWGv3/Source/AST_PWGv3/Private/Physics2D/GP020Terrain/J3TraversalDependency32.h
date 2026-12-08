@@ -299,6 +299,16 @@ class NativeFrontWitness final {
         geometry_(geometry),capsule_(capsule),frame_(frame),canonical_(std::move(bytes)),bound_(std::move(bound)){}
     friend class Dependencies;
 public:
+    // The existing authority queue may only send the exact witnessed value,
+    // in the same completed frame and geometry. No generic caller-supplied permit.
+    bool authorizes(std::span<const uint8_t> bytes,const j::BoundLease& lease,uint64_t tick)const{
+        const auto d=decode(bytes,wire::TraversalReceipt::Version2Owners);
+        return lease&&d&&d->nativeFront&&d->nativeFront->activation==lease->id&&
+            geometry_.world==lease->id.content.request.world&&geometry_.fieldEpoch==lease->id.content.request.fieldEpoch&&
+            geometry_.transaction==lease->id.content.nextTx&&geometry_.job==lease->id.content.job&&
+            geometry_.activationTick==lease->id.activationTick&&geometry_.digest==lease->id.content.digest&&
+            frame_==tick&&canonical_.size()==bytes.size()&&std::equal(bytes.begin(),bytes.end(),canonical_.begin());
+    }
     static std::optional<NativeFrontWitness> prove(const TerrainActionDependency&,const Definition&,
         const GeometryClosure&,const ObjectAdmission&,const wire::Packet&,const Roster&,uint64_t,
         const pwg::field::traversal32::FieldFrame&,tr::FeatureCoverage,

@@ -112,6 +112,14 @@ int main(){
         [&](D::Key k){return k!=p2&&binding(k);}));
     auto corrupt=*p;corrupt.seed.objectOwners.pop_back();
     CHECK(!TW::NativeFrontWitness::prove(offer,def,*closure,*admission,corrupt,roster,1,frame,coverage,binding));
+    // The existing authority queue accepts only this exact value/tick.
+    CHECK(witness->authorizes(*bytes,b,p->seed.frame));
+    CHECK(!witness->authorizes(*bytes,b,p->seed.frame+1));
+    CHECK(!witness->authorizes(*bytes,{},p->seed.frame));
+    CHECK(!witness->authorizes(*wrongBytes,b,p->seed.frame));
+    auto otherOffer=offer;++otherOffer.sequence;
+    const auto otherBytes=TW::encode(otherOffer,Mode);CHECK(otherBytes);
+    CHECK(!witness->authorizes(*otherBytes,b,p->seed.frame));
     CHECK(index.size()==0);
     CHECK(index.admit(*bytes,roster,*closure,def,&*witness)==TW::Admission::Accepted);
     CHECK(index.admit(*bytes,roster,*closure,def,&*witness)==TW::Admission::Duplicate);

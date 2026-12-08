@@ -277,17 +277,21 @@ public:
         if(!Offer.Valid())return false;
         PC->ClientJ3TraversalDependency(Offer);return true;
     }
-    bool QueueTraversal(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick){
+    bool QueueTraversal(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick,
+        const d32::terrain::j3::traversalwire::NativeFrontWitness* Witness=nullptr){
         namespace W=d32::terrain::j3::traversalwire;
         auto* PC=Owner.Get();
-        if(!IsInGameThread()||Traversal!=d32::wire::TraversalReceipt::Version1||!PC||!Owns(*PC)||!B||
+        if(!IsInGameThread()||!d32::wire::hasActions(Traversal)||!PC||!Owns(*PC)||!B||
            !Installed(B->id.content.nextTx)||D.scope.world!=uint64_t(Admission.World)||D.scope.domainEpoch!=uint64_t(Admission.Epoch)||
            D.start<=CurrentTick)return false;
         const size_t I=D.scope.pawn==uint64_t(Admission.First.Player)?0:1;
         const auto& M=I?Admission.Second:Admission.First;
         if(D.scope.pawn!=uint64_t(M.Player)||D.scope.pawnEpoch!=uint64_t(M.Generation))return false;
         for(const auto& T:D.targets)if(T&&T->activation!=B->id)return false;
-        const auto Bytes=W::encode(D);if(!Bytes)return false;
+        const auto Bytes=W::encode(D,Traversal);if(!Bytes)return false;
+        if(Traversal==d32::wire::TraversalReceipt::Version2Owners){
+            if(!ObjectContract||!D.nativeFront||!Witness||!Witness->authorizes(*Bytes,B,CurrentTick))return false;
+        }else if(Witness||D.nativeFront)return false;
         const auto Tag=TraversalAck(D,*Bytes);if(!Tag.Valid())return false;
         auto& Old=TraversalTransfers[I];
         if(Old&&Old->Tag==Tag)return true;
@@ -299,14 +303,14 @@ public:
     }
     bool TraversalReady(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t Tick)const{
         auto* PC=Owner.Get();if(!PC||!Owns(*PC)||!B||!Installed(B->id.content.nextTx)||Tick>D.start)return false;
-        auto Bytes=d32::terrain::j3::traversalwire::encode(D);if(!Bytes)return false;
+        auto Bytes=d32::terrain::j3::traversalwire::encode(D,Traversal);if(!Bytes)return false;
         const auto Tag=TraversalAck(D,*Bytes);
         return std::any_of(TraversalTransfers.begin(),TraversalTransfers.end(),[&](const auto& T){
             return T&&T->Sent&&T->Acked&&T->Tag==Tag&&T->Activation==B->id&&T->Start==D.start;
         });
     }
     bool AckTraversal(APWGv3SandboxController& PC,const FPWGv3J3TraversalDependencyAck& Ack){
-        if(!IsInGameThread()||Traversal!=d32::wire::TraversalReceipt::Version1||!Owns(PC)||!Ack.Valid()||
+        if(!IsInGameThread()||!d32::wire::hasActions(Traversal)||!Owns(PC)||!Ack.Valid()||
            !Installed(Ack.Transaction))return false;
         for(auto& T:TraversalTransfers)if(T&&T->Sent&&T->Tag==Ack){T->Acked=true;return true;}
         return false;

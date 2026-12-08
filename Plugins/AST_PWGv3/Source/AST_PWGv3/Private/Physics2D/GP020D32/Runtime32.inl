@@ -13,6 +13,7 @@
 #include "WorldField/Traversal/NativeTraversalField32.h"
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
 #include "WorldField/Traversal/NativeObjectInventory32.h"
+#include "WorldField/Traversal/NativeDependencyAdmission32.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -5891,7 +5892,7 @@ struct FPWGv3J3Client {
     };
     std::array<FCatchCatalogueMember,2> TraversalCatalogue;
     void CaptureCatchCatalogue(const Roster& R){
-        if(TraversalProtocol!=9||!Interactive())return;
+        if((TraversalProtocol!=9&&TraversalProtocol!=10)||!Interactive())return;
         auto* PC=Owner.Get();const auto* GS=PC?PC->GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
         if(!GS)return;
         for(size_t I=0;I<R.size();++I){
@@ -6214,9 +6215,12 @@ struct FPWGv3J3Client {
     bool TraversalDependency(APWGv3SandboxController& PC,const FPWGv3J3TraversalDependencyOffer& Offer){
         namespace W=d32::terrain::j3::traversalwire;
         const auto R=CurrentRoster();
-        if(!IsInGameThread()||TraversalProtocol!=9||Owner.Get()!=&PC||!R||!Replica||!Offer.Valid())return false;
+        if(!IsInGameThread()||(TraversalProtocol!=9&&TraversalProtocol!=10)||Owner.Get()!=&PC||!R||!Replica||!Offer.Valid())return false;
+        const auto Mode=TraversalDependencies->current->receiptMode();
+        if(Mode!=d32::terrain::j3::npTraversal(TraversalProtocol))return false;
         const auto Bytes=std::span<const uint8_t>(Offer.Payload.GetData(),size_t(Offer.Payload.Num()));
         if(const auto Cancel=W::decodeReachCancel(Bytes)){
+            if(TraversalProtocol!=9)return false;
             if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||
                Cancel->scope.world!=uint64_t(Admission.World)||Cancel->scope.domainEpoch!=uint64_t(Admission.Epoch))return false;
             const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
@@ -6231,7 +6235,9 @@ struct FPWGv3J3Client {
         auto Closure=Replica->TraversalClosure();
         if(!Closure)return false;
         const auto Preview=W::decodeReachPreview(Bytes);
-        const auto D=Preview?Preview:W::decode(Bytes);
+        if(Preview&&TraversalProtocol!=9)return false;
+        const auto D=Preview?Preview:W::decode(Bytes,Mode);
+        if(D&&bool(D->nativeFront)!=(TraversalProtocol==10))return false;
         if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
            D->expires<=Replica->ConfirmedFrame())return false;
         const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
@@ -6251,7 +6257,30 @@ struct FPWGv3J3Client {
             Member->ReachPreview=*D;Member->ReachPreviewHigh=D->sequence;
             return true; // never admitted or ACKed as an action
         }
-        if(Def->Vault11||Def->VaultRun){
+        std::optional<W::NativeFrontWitness> NativeWitness;
+        if(D->nativeFront){
+            namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+            const auto* Seed=Replica->Gameplay(*R);
+            const auto Bound=Replica->Bound();
+            const auto& Contract=Replica->ProfileContract().objects();
+            if(!Contract||!Seed||!Bound||Closure->bound()!=Bound||Seed->frame>=D->start)return false;
+            const auto Pawn=std::find_if(Seed->members.begin(),Seed->members.end(),[&](const auto& X){
+                return X.player==D->scope.pawn&&X.generation==D->scope.pawnEpoch&&!X.rig;});
+            if(Pawn==Seed->members.end())return false;
+            const auto Body=std::find_if(Seed->bodies.begin(),Seed->bodies.end(),[&](const auto& X){return X.key==Pawn->capsule;});
+            if(Body==Seed->bodies.end())return false;
+            const T::Vec2 Center{Body->pose.p.x,Body->pose.p.z};
+            const T::CapsuleProfile Cap{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
+            const auto Coverage=CatchCoverage32(*Def,Center);
+            auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,*R);};
+            const auto Field=F::seedField({Bound,Closure->stamp(),Seed->frame},Bound,*Seed,Pawn->capsule,D->scope,Cap,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},Binding);
+            // Local completed solver seed and installed lease, never target identities from RPC.
+            const d32::wire::Packet Historical{Closure->stamp(),*Seed,{}};
+            NativeWitness=W::NativeFrontWitness::prove(*D,{Def->Definition,Def->Required,Def->Grips},
+                *Closure,*Contract,Historical,*R,uint64(Admission.Recipient),Field,Coverage,Binding);
+            if(!NativeWitness)return false;
+        }else if(Def->Vault11||Def->VaultRun){
             namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
             const auto* Seed=Replica->Gameplay(*R);
             const auto Bound=Replica->Bound();
@@ -6279,7 +6308,8 @@ struct FPWGv3J3Client {
         // retire old expired values, never a speculative future frame.
         const auto Frame=Replica->ConfirmedFrame();
         if(Frame>121&&!TraversalDependencies->current->retireBefore(Frame-121))return false;
-        const auto Accepted=TraversalDependencies->current->admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips});
+        const auto Accepted=TraversalDependencies->current->admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips},
+            NativeWitness?&*NativeWitness:nullptr);
         if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
         const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
         // Fault injection is fenced to an explicitly opted-in test-only
@@ -6552,7 +6582,7 @@ struct FPWGv3J3Client {
                     int32(ReceiptSeed.groups.front().kind==d32::topology::Assembly::DetachedHybridPendulum));
             }
         }
-        if(TraversalProtocol==9)CaptureCatchCatalogue(*R);
+        if(TraversalProtocol==9||TraversalProtocol==10)CaptureCatchCatalogue(*R);
         if(bPreparedPairCommitted&&!bPreparedPairActivated)PumpPreparedAligned(*PC);
         return true;
     }
