@@ -11,3 +11,6 @@ CP267 production build PASS; CP269 build PID 37376 started, result pending at 19
 Protected saves SHA256 unchanged: PWGv2_asd E968AF6AD68A9F5034CE86FC8128ED8950174387FDD8866BC458C1627B831D68; SirrohCharacter 7855E71D5B468F8F9841AD297B6AF23779D55EB1511FC1E8E0D32DE5FFAE1513.
 ## Remaining
 C09 not complete: physical Near/Far acceptance, successful 86/87 transfer, actual CheckParkour input and MP/visual. Current source deliberately does not claim successful successor; conservative denial on unavailable/obstructed ground and unknown ordinary ledge. Existing 30 tick lead rechecks exact source; Far may become Near and be denied. No protected Mover/GASP/NP edits, no main merge. UE/BUILD retained exclusively by A16; do not launch competing build/test.
+
+## 19:14 update
+CP269 build PID 37376 exited 0, 4/4 actions, 27.46 seconds, Result Succeeded. DLL SHA256 DD4AE5E41C997C7E82973B718155FD3AA933112596D823228AF5BA74B90951C5. Actual test PWGv3.GP040.VerticalStartOwner launched PID 43176 (cp269-vertical-owner.log); process running at startup. Next read that PID/log before any new build. No result claimed. Slot occupied by A16 test.
