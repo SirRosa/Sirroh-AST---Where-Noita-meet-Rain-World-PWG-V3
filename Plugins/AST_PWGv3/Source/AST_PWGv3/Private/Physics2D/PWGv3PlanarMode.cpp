@@ -223,7 +223,7 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
             if(D->bAstGroundCheck||D->AstReachConfirm)return R::Consumed;
             if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))&&V.ReachSequence&&
                D->AstHopHeld==V.ReachDirection&&D->AstLastBackHopSampleFrame<=GFrameCounter&&
-               GFrameCounter-D->AstLastBackHopSampleFrame<=1&&pwg::traversal::OriginalAstReachReady(Pawn)){
+               GFrameCounter-D->AstLastBackHopSampleFrame<=1&&pwg::traversal::OriginalAstReachReady(Pawn,V.ReachDegree)){
                 D->AstReachConfirm=V.ReachSequence;
             }else D->bAstGroundCheck=true;
             UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HANG pawn=%s role=%d stack=%s"),
@@ -780,7 +780,7 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             // As with the original X action, recover only a real local
             // input edge if the old mode switch skipped Check Parkour.
             FPWGv3AstVisual Hang;
-            if(!GAstReplay&&!bAstGroundCheck&&AstHangVisual(*Pn,Hang)&&(Hang.ApproachState==4||Hang.ApproachState==7)&&Hang.ParkourState==3){
+            if(!GAstReplay&&!bAstGroundCheck&&!AstReachConfirm&&AstHangVisual(*Pn,Hang)&&(Hang.ApproachState==4||Hang.ApproachState==7)&&Hang.ParkourState==3){
                 auto* PC=Cast<APlayerController>(Pn->GetController());
                 if(PC&&PC->WasInputKeyJustPressed(EKeys::SpaceBar)){
                     const auto Result=pwg::traversal::InvokeOriginalAstHangCheck(*Pn);
