@@ -4243,7 +4243,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         for(const auto& item:clock.lastUsed()){
             const auto& input=item.input;
             if(input.pawn!=p1&&input.pawn!=p2)return {};
-            registry.members.push_back({input.pawn==p1?1u:2u,1,input.pawn,0,input,0});
+            registry.members.push_back({input.pawn==p1?1u:2u,1,input.pawn,0,input,world.tick()});
         }
         if(registry.members.size()!=2)return {};
         return runtime.capture(std::move(registry),1,W::TraversalReceipt::Version1);};
@@ -4286,7 +4286,62 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     RUN_OWNER_CHECK(prepared->step.status==ActionStatus::Ready&&prepared->step.drive.status==DriveStatus::Ready&&
         prepared->step.next.clip.position==selected.StartTime&&std::abs(prepared->step.drive.command.relativeVelocity.x-atStart.v.x)<.001&&world.stateHash()==beforeStart);
     AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_SEAM type=%u speed=%.0f profile=%u side=%d request=%.6f start=%.6f end=%.6f floor=%llu PASS"),
-        unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX),side*(atStart.p.x-frontX),exact->grid.endX,(unsigned long long)prepared->floor.id));++Passed;
+        unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX),side*(atStart.p.x-frontX),exact->grid.endX,(unsigned long long)prepared->floor.id));
+    // Full native authority action through the existing coordinator. Fresh
+    // canonical receipts/obstacle inventory before each actual solver step.
+    bool good=true,ended=false;unsigned holds=0,frames=0;
+    double landingError=999.,tailError=999.,peak=0.,minSep=0.,maxPrepareMs=0.;
+    const auto base=world.tick();
+    for(unsigned i=0;i<299&&good&&!ended;++i){
+        const auto old=world.traversalAction(p1);
+        const auto prev=world.pose(p1);
+        const auto hash=world.stateHash();
+        const double t=FPlatformTime::Seconds();
+        auto step=O::StepRun(*run,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,old?&*old:nullptr,binding);
+        maxPrepareMs=std::max(maxPrepareMs,1000.*(FPlatformTime::Seconds()-t));
+        if(!step||hash!=world.stateHash()){
+            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=step type=%u speed=%.0f profile=%u side=%d tick=%u clip=%.6f x=%.6f z=%.6f vx=%.6f vz=%.6f support=%llu"),unsigned(Type),Speed,unsigned(resolution),side,i,old?old->clip.position:-1.,prev.p.x,prev.p.z,prev.v.x,prev.v.z,(unsigned long long)world.ground(p1).support.id));good=false;break;
+        }
+        D::AcceptedTraversalFrame accepted{step->step.next,{}};
+        if(step->step.status==ActionStatus::Ready){
+            const auto body=world.nativeBody(step->floor);
+            if(!b2Body_IsValid(body)||b2Body_GetType(body)!=b2_staticBody){good=false;break;}
+            const auto local=D::cm(b2Body_GetLocalPoint(body,D::meters({float(step->floorPoint.x),float(step->floorPoint.z)})));
+            accepted.drive=D::NativeTraversalDrive{step->step.drive.command,step->floor,local};
+        }
+        if(!D::validAcceptedTraversal(accepted,p1,world.tick()+1)||!advance({p1,0,0,false,accepted})){
+            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=advance tick=%u"),i));good=false;break;
+        }
+        ++frames;
+        const auto now=world.pose(p1);const auto actual=world.traversalAction(p1);
+        if(!actual||!D::sameAction(*actual,accepted.state)||world.traversalGripLost(p1)){
+            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=native_state tick=%u"),i));good=false;break;
+        }
+        const auto nextField=current.field->nextSameLease(b,b,world.tick());
+        const auto v=nextField?nextField->view():View{};
+        const bool swept=nextField&&sweepCapsulePath(v,cap,{{{prev.p.x,prev.p.z},0},{{now.p.x,now.p.z},0}},nextField->geometry(),1).evidence.status==Availability::Valid;
+        for(const auto& seg:packet->seed.segments)minSep=std::min(minSep,double(world.pair(p1,seg.key).minSepCm));
+        minSep=std::min(minSep,double(world.freshPair(p1,p2)));
+        peak=std::max(peak,std::hypot(double(now.v.x),double(now.v.z)));
+        if(!swept||minSep<-.05||peak>600.01){
+            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=actual_sweep tick=%u swept=%d minsep=%.6f peak=%.6f"),i,int32(swept),minSep,peak));good=false;break;
+        }
+        if(old&&old->clip.position<def.warp.length&&actual->clip.position==old->clip.position)++holds;
+        if(old&&old->clip.position<exact->grid.begin&&actual->clip.position>=exact->grid.begin)
+            landingError=std::hypot(now.p.x-exact->anchors.geometry.landing.x,now.p.z-exact->anchors.geometry.landing.z);
+        if(old&&old->clip.position<def.warp.length&&actual->clip.position==def.warp.length)
+            tailError=std::abs(now.p.x-exact->grid.endX);
+        ended=step->step.status==ActionStatus::Ended&&!actual->ticket.active;
+        current=field();packet=receipt();
+        if(!current.field||!packet){AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=receipt tick=%u field=%d packet=%d"),i,int32(bool(current.field)),int32(bool(packet))));good=false;break;}
+    }
+    const auto end=world.pose(p1);
+    good=good&&ended&&holds<=12&&landingError<5.&&tailError<5.&&
+        world.ground(p1).support==exact->anchors.floor&&world.ground(p1).nz>=.9f&&
+        std::abs(end.v.x-exact->grid.exitV)<20.&&frames==world.tick()-base;
+    AddInfo(FString::Printf(TEXT("VAULTRUN_CANON type=%u speed=%.0f profile=%u side=%d frames=%u holds=%u landing_error=%.6f tail_error=%.6f peak=%.6f minsep=%.6f end=%.6f,%.6f exit=%.6f prep_max_ms=%.6f pass=%d"),
+        unsigned(Type),Speed,unsigned(resolution),side,frames,holds,landingError,tailError,peak,minSep,end.p.x,end.p.z,end.v.x,maxPrepareMs,int32(good)));
+    TestTrue(TEXT("full canonical native moving action and terminal release"),good);Passed+=unsigned(good);
     }
     }
 #undef RUN_OWNER_CHECK
