@@ -1,0 +1,1235 @@
+#include "Traversal/NativeAstAirSelection.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "BoneContainer.h"
+#include "BonePose.h"
+#include "Engine/SkeletalMesh.h"
+#include "MoverComponent.h"
+#include "MotionWarpingMoverAdapter.h"
+#include "Misc/MemStack.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Components/ActorComponent.h"
+#include "UObject/Package.h"
+#include "IO/IoHash.h"
+#include "Traversal/BoundFieldTraversal.h"
+#include "MotionWarpingComponent.h"
+#include "MotionWarpingAdapter.h"
+#include "AnimNotifyState_MotionWarping.h"
+#include "RootMotionModifier_SkewWarp.h"
+#include "Chooser.h"
+#include "ChooserFunctionLibrary.h"
+#include "ChooserPropertyAccess.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "Math/RotationMatrix.h"
+#include "PoseSearch/PoseSearchLibrary.h"
+#include "UObject/StructOnScope.h"
+#include "UObject/EnumProperty.h"
+#include "UObject/UnrealType.h"
+
+namespace pwg::traversal {
+namespace {
+constexpr TCHAR AirChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourAirMontages.CHT_ParkourAirMontages");
+constexpr TCHAR GroundChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourType.CHT_ParkourType");
+constexpr TCHAR HopChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourHopMontages.CHT_ParkourHopMontages");
+constexpr TCHAR HopInputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourHopChooserInput.S_ParkourHopChooserInput");
+constexpr TCHAR GroundInputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourMontageChooserInput.S_ParkourMontageChooserInput");
+constexpr TCHAR InputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourDropChooserInput.S_ParkourDropChooserInput");
+constexpr TCHAR OutputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/NewPlugin/S_ParkourTypeOutput.S_ParkourTypeOutput");
+constexpr TCHAR LibraryClass[]=TEXT("/AST_StateManager/Blueprints/Instance/BPFL_AST.BPFL_AST_C");
+constexpr int32 MaxRows=256; // finite GT guard; refuse, never truncate the chooser
+bool Ready(UAnimInstance* Anim) {
+    return IsInGameThread()&&IsValid(Anim)&&Anim->IsInitialized()&&
+        Anim->GetSkelMeshComponent()&&!Anim->GetSkelMeshComponent()->IsRunningParallelEvaluation();
+}
+FProperty* Field(const UStruct* Struct,const TCHAR* Name) {
+    // Blueprint user-defined struct names carry generated suffixes. Match
+    // authored name or generated prefix, refusing ambiguity, not ordinal.
+    FProperty* Found=nullptr;
+    const FString Prefix=FString(Name)+TEXT("_");
+    for(TFieldIterator<FProperty> It(Struct);It;++It) {
+        FProperty* P=*It;
+        if(P->GetName()!=Name&&P->GetAuthoredName()!=Name&&!P->GetName().StartsWith(Prefix))continue;
+        if(Found)return nullptr;
+        Found=P;
+    }
+    return Found;
+}
+bool ReadByte(const UStruct* S,const uint8* Memory,const TCHAR* Name,uint8& Out) {
+    auto* P=Field(S,Name);
+    if(auto* E=CastField<FEnumProperty>(P)) {
+        const auto V=E->GetUnderlyingProperty()->GetUnsignedIntPropertyValue(E->ContainerPtrToValuePtr<void>(Memory));
+        if(V>MAX_uint8||!E->GetEnum()->IsValidEnumValue(int64(V)))return false;
+        Out=uint8(V);return true;
+    }
+    if(auto* B=CastField<FByteProperty>(P)) {
+        Out=B->GetPropertyValue_InContainer(Memory);
+        return !B->Enum||B->Enum->IsValidEnumValue(Out);
+    }
+    return false;
+}
+bool WriteByte(const UStruct* S,uint8* Memory,const TCHAR* Name,uint8 Value) {
+    auto* P=Field(S,Name);
+    if(auto* E=CastField<FEnumProperty>(P)) {
+        if(!E->GetEnum()->IsValidEnumValue(Value))return false;
+        E->GetUnderlyingProperty()->SetIntPropertyValue(E->ContainerPtrToValuePtr<void>(Memory),uint64(Value));return true;
+    }
+    if(auto* B=CastField<FByteProperty>(P)) {
+        if(B->Enum&&!B->Enum->IsValidEnumValue(Value))return false;
+        B->SetPropertyValue_InContainer(Memory,Value);return true;
+    }
+    return false;
+}
+bool NamedEnumByte(const UStruct* S,const TCHAR* Name,const TCHAR* Literal,uint8& Out){
+    auto* P=Field(S,Name);
+    const UEnum* Enum=nullptr;
+    if(auto* E=CastField<FEnumProperty>(P))Enum=E->GetEnum();
+    else if(auto* B=CastField<FByteProperty>(P))Enum=B->Enum;
+    if(!Enum)return false;
+    const auto Value=Enum->GetValueByNameString(Literal);
+    if(Value<0||Value>MAX_uint8||!Enum->IsValidEnumValue(Value))return false;
+    Out=uint8(Value);return true;
+}
+bool WriteReal(const UStruct* S,uint8* Memory,const TCHAR* Name,double Value) {
+    auto* P=CastField<FDoubleProperty>(Field(S,Name));
+    if(!P||!FMath::IsFinite(Value))return false;
+    P->SetPropertyValue_InContainer(Memory,Value);return true;
+}
+bool TransformValid(const FTransform& T) {
+    return !T.ContainsNaN()&&T.GetRotation().IsNormalized();
+}
+bool OriginalCatalogue(UClass* Class,UWorld* World,TArray<UAnimMontage*>& Out) {
+    // BPFL_AST.GetParkourMontages is an EXEC function forwarding the
+    // BPI_ASTGI message to AST_GameInstance.GetParkourMontages. Its graph
+    // returns precisely the authored Parkour Montage array. Read that
+    // actual instance property instead of executing a possibly impure BP
+    // call or requiring FUNC_BlueprintPure (the original does not have it).
+    if(!IsValid(Class)||Class->GetPathName()!=LibraryClass||
+       !Class->IsChildOf(UBlueprintFunctionLibrary::StaticClass())||!IsValid(World))return false;
+    auto* GI=World?World->GetGameInstance():nullptr;
+    if(!IsValid(GI)||GI->GetClass()->GetPathName()!=TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"))return false;
+    auto* P=CastField<FArrayProperty>(Field(GI->GetClass(),TEXT("Parkour Montage")));
+    auto* Inner=P?CastField<FObjectPropertyBase>(P->Inner):nullptr;
+    if(!Inner||!Inner->PropertyClass->IsChildOf(UAnimMontage::StaticClass()))return false;
+    FScriptArrayHelper Array(P,P->ContainerPtrToValuePtr<void>(GI));
+    if(!Array.Num()||Array.Num()>MaxRows)return false;
+    Out.Reserve(Array.Num());
+    for(int32 I=0;I<Array.Num();++I)Out.Add(Cast<UAnimMontage>(Inner->GetObjectPropertyValue(Array.GetRawPtr(I))));
+    return true;
+}
+}
+
+bool SetAstInteractionTransform(UAnimInstance* Anim,const FTransform& Transform) {
+    if(!Ready(Anim)||!TransformValid(Transform))return false;
+    UFunction* Fn=Anim->FindFunction(TEXT("Set_InteractionTransform"));
+    if(!Fn||Fn->HasAnyFunctionFlags(FUNC_Net))return false;
+    FStructProperty* Input=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It&&It->HasAnyPropertyFlags(CPF_Parm);++It) {
+        auto* P=CastField<FStructProperty>(*It);
+        if(Input||!P||P->GetName()!=TEXT("InteractionTransform")||
+           P->Struct!=TBaseStructure<FTransform>::Get()||P->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return false;
+        Input=P;
+    }
+    if(!Input)return false;
+    FStructOnScope Args(Fn);
+    *Input->ContainerPtrToValuePtr<FTransform>(Args.GetStructMemory())=Transform;
+    Anim->ProcessEvent(Fn,Args.GetStructMemory());
+    return true;
+}
+bool ReadAstInteractionTransform(const UAnimInstance* Anim,FTransform& Out) {
+    if(!Ready(const_cast<UAnimInstance*>(Anim)))return false;
+    const auto* P=CastField<FStructProperty>(Field(Anim->GetClass(),TEXT("InteractionTransform")));
+    if(!P||P->Struct!=TBaseStructure<FTransform>::Get())return false;
+    const FTransform T=*P->ContainerPtrToValuePtr<FTransform>(Anim);
+    if(!TransformValid(T))return false;
+    Out=T;return true;
+}
+
+static EAstAirCapture ReadAstCandidatesInWorld(UWorld* World,UChooserTable* Chooser,UClass* ASTLibrary,
+    uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,TArray<FNativeAstAirCandidate>& Out,
+    const FNativeAstHopChooserInput* Hop=nullptr) {
+    Out.Reset();
+    if((Ground&&Hop)||!IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||
+       Chooser->GetPathName()!=(Hop?HopChooser:(Ground?GroundChooser:AirChooser)))
+        return EAstAirCapture::Invalid;
+    // Read the real table's context types and order; never reinterpret an
+    // arbitrary UDS or a context layout from a different version.
+    const auto Data=Chooser->GetContextData();
+    if(Data.Num()!=2)return EAstAirCapture::SchemaChanged;
+    const UScriptStruct* In=nullptr;const UScriptStruct* Result=nullptr;
+    for(const auto& Entry:Data) {
+        const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
+        if(!P||!P->Struct)return EAstAirCapture::SchemaChanged;
+        const FString Path=P->Struct->GetPathName();
+        if(Path==(Hop?HopInputStruct:(Ground?GroundInputStruct:InputStruct))&&P->Direction==EContextObjectDirection::Read&&!In)In=P->Struct;
+        else if(Path==OutputStruct&&P->Direction!=EContextObjectDirection::Read&&!Result)Result=P->Struct;
+        else return EAstAirCapture::SchemaChanged;
+    }
+    if(!In||!Result)return EAstAirCapture::SchemaChanged;
+    FStructOnScope Input(In),Output(Result);
+    if(Ground){
+        const auto& G=*Ground;
+        // Exact eight inputs from authored Select Parkour Type. Original
+        // CurrentClimbStyle literal is NewEnumerator0 (not next style).
+        if(G.CurrentClimbStyle!=0||(G.bFromHang&&G.CurrentState!=0)||!FMath::IsFinite(G.WallHeight)||G.WallHeight<0||
+           !FMath::IsFinite(G.WallDepth)||G.WallDepth<0||
+           !FMath::IsFinite(G.VaultHeight)||!FMath::IsFinite(G.CharacterMovementSpeed)||G.CharacterMovementSpeed<0)
+            return EAstAirCapture::Invalid;
+        auto* Mem=Input.GetStructMemory();
+        uint8 State=G.CurrentState,CurrentStyle=G.CurrentClimbStyle;
+        if(G.bFromHang&&(!NamedEnumByte(In,TEXT("CurrentState"),TEXT("NewEnumerator1"),State)||
+            !NamedEnumByte(In,TEXT("CurrentClimbStyle"),TEXT("NewEnumerator0"),CurrentStyle)))return EAstAirCapture::SchemaChanged;
+        if(!WriteReal(In,Mem,TEXT("WallHeight"),G.WallHeight)||
+           !WriteReal(In,Mem,TEXT("WallDepth"),G.WallDepth)||
+           !WriteReal(In,Mem,TEXT("VaultHeight"),G.VaultHeight)||
+           !WriteReal(In,Mem,TEXT("CharacterMovementSpeed"),G.CharacterMovementSpeed)||
+           !WriteByte(In,Mem,TEXT("CurrentState"),State)||
+           !WriteByte(In,Mem,TEXT("CurrentClimbStyle"),CurrentStyle)||
+           !WriteByte(In,Mem,TEXT("NextClimbStyle"),G.NextClimbStyle)||
+           !WriteByte(In,Mem,TEXT("LedgeType"),G.LedgeType))return EAstAirCapture::SchemaChanged;
+    }else if(Hop){
+        // Original Make S Parkour Hop Chooser Input (both branches).
+        // Current style comes from the previous ParkourCheckResult;
+        // next style is the newly evaluated climb style.
+        if(!FMath::IsFinite(Hop->HopDegrees)||Hop->HopDegrees < -180.||Hop->HopDegrees > 180.||
+           ClimbStyle!=Hop->NextClimbStyle)return EAstAirCapture::Invalid;
+        auto* Mem=Input.GetStructMemory();
+        if(!WriteReal(In,Mem,TEXT("HopDegrees"),Hop->HopDegrees)||
+           !WriteByte(In,Mem,TEXT("CurrentClimbStyle"),Hop->CurrentClimbStyle)||
+           !WriteByte(In,Mem,TEXT("NextClimbStyle"),Hop->NextClimbStyle))return EAstAirCapture::SchemaChanged;
+    }else if(!WriteByte(In,Input.GetStructMemory(),TEXT("ClimbStyle"),ClimbStyle))return EAstAirCapture::SchemaChanged;
+    FChooserEvaluationContext Ctx;
+    for(const auto& Entry:Data) {
+        const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
+        if(P->Struct==In)Ctx.AddStructViewParam(FStructView(In,Input.GetStructMemory()));
+        else {
+            Ctx.OutputArrays.Add(FChooserEvaluationOutputArray(uint32(Ctx.Params.Num())));
+            Ctx.AddStructViewParam(FStructView(Result,Output.GetStructMemory()));
+        }
+    }
+    const auto Selector=UChooserFunctionLibrary::MakeEvaluateChooser(Chooser);
+    UChooserFunctionLibrary::EvaluateObjectChooserBaseMulti(Ctx,Selector,UObject::StaticClass(),false);
+    if(Ctx.OutputArrays.Num()!=1)return EAstAirCapture::SchemaChanged;
+    const auto& Rows=Ctx.OutputArrays[0].OutputValues;
+    if(Rows.IsEmpty())return EAstAirCapture::NoChoice;
+    if(Rows.Num()>MaxRows)return EAstAirCapture::Invalid;
+    TArray<UAnimMontage*> Catalog;
+    if(!OriginalCatalogue(ASTLibrary,World,Catalog))return EAstAirCapture::SchemaChanged;
+    TArray<UObject*> Search;
+    TArray<uint8> Types;
+    uint8 InState=0,OutState=0;
+    const bool FromHang=Ground&&Ground->bFromHang;
+    if(FromHang){
+        // Original Select Hang Parkour Type sets fixed result states on
+        // the first row (graph node 9B431F88): NewEnumerator5/0.
+        // Do not substitute the chooser's In/Out output in this branch.
+        const auto* ParkourResult=FindObject<UScriptStruct>(nullptr,
+            TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"));
+        if(!ParkourResult||!NamedEnumByte(ParkourResult,TEXT("InState"),TEXT("NewEnumerator5"),InState)||
+           !NamedEnumByte(ParkourResult,TEXT("OutState"),TEXT("NewEnumerator0"),OutState))return EAstAirCapture::SchemaChanged;
+    }
+    for(int32 I=0;I<Rows.Num();++I) {
+        const auto& Row=Rows[I];
+        uint8 Type=0;
+        if(Row.GetScriptStruct()!=Result||!ReadByte(Result,Row.GetMemory(),TEXT("ParkourTypeNumber"),Type)||
+           !Type||!Catalog.IsValidIndex(int32(Type)-1)||!IsValid(Catalog[int32(Type)-1]))
+            return EAstAirCapture::SchemaChanged;
+        Search.Add(Catalog[int32(Type)-1]);Types.Add(Type);
+        // Original graph takes the states from array index zero, NOT from the
+        // row that later wins PoseSearch. Preserve that AST semantics.
+        if(!FromHang&&I==0&&(!ReadByte(Result,Row.GetMemory(),TEXT("InState"),InState)||
+                 !ReadByte(Result,Row.GetMemory(),TEXT("OutState"),OutState)))
+            return EAstAirCapture::SchemaChanged;
+    }
+    TArray<FNativeAstAirCandidate> Candidates;
+    for(int32 I=0;I<Search.Num();++I){
+        auto* Asset=Cast<UAnimMontage>(Search[I]);
+        if(!IsValid(Asset))return EAstAirCapture::SchemaChanged;
+        FNativeAstAirCandidate Candidate;
+        Candidate.Montage=Asset;Candidate.ClimbStyle=ClimbStyle;
+        Candidate.InState=InState;Candidate.OutState=OutState;Candidate.ParkourType=Types[I];
+        Candidates.Add(Candidate);
+    }
+    Out=MoveTemp(Candidates);return EAstAirCapture::Captured;
+}
+
+EAstAirCapture ReadAstAirCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    uint8 ClimbStyle,TArray<FNativeAstAirCandidate>& Out) {
+    Out.Reset();if(!Ready(Anim))return EAstAirCapture::Busy;
+    return ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,ClimbStyle,nullptr,Out);
+}
+EAstAirCapture ReadAstGroundCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FNativeAstGroundChooserInput& Ground,TArray<FNativeAstAirCandidate>& Out) {
+    Out.Reset();if(!Ready(Anim))return EAstAirCapture::Busy;
+    return ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,Ground.NextClimbStyle,&Ground,Out);
+}
+
+bool NativeAstHopDegrees(const FTransform& LastClimbFrame,const FVector& TargetLocation,double& Out) {
+    Out=0;
+    if(!TransformValid(LastClimbFrame)||!LastClimbFrame.GetScale3D().Equals(FVector::OneVector,1.e-6)||
+       TargetLocation.ContainsNaN())return false;
+    // BP MakeRelativeTransform FE44CA41, Atan2 (Degrees) 42AB1254.
+    const FVector Local=LastClimbFrame.InverseTransformPositionNoScale(TargetLocation);
+    if(Local.ContainsNaN()||(Local.Y==0.&&Local.Z==0.))return false;
+    const double Degrees=FMath::RadiansToDegrees(FMath::Atan2(Local.Y,Local.Z));
+    if(!FMath::IsFinite(Degrees)||Degrees < -180.||Degrees > 180.)return false;
+    Out=Degrees;return true;
+}
+EAstAirCapture ReadAstHopCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FNativeAstHopChooserInput& Hop,TArray<FNativeAstAirCandidate>& Out) {
+    Out.Reset();if(!Ready(Anim))return EAstAirCapture::Busy;
+    return ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,Hop.NextClimbStyle,nullptr,Out,&Hop);
+}
+
+static EAstAirCapture CaptureAstSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out,const FNativeAstHopChooserInput* Hop=nullptr) {
+    Out={};
+    if((Ground&&Hop)||Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
+       !TransformValid(PreviousInteraction))return EAstAirCapture::Invalid;
+    TArray<FNativeAstAirCandidate> Candidates;
+    const auto Status=Hop?ReadAstHopCandidates(Anim,Chooser,ASTLibrary,*Hop,Candidates):
+        (Ground?ReadAstGroundCandidates(Anim,Chooser,ASTLibrary,*Ground,Candidates):
+         ReadAstAirCandidates(Anim,Chooser,ASTLibrary,ClimbStyle,Candidates));
+    if(Status!=EAstAirCapture::Captured)return Status;
+    TArray<UObject*> Search;
+    for(const auto& C:Candidates)Search.Add(C.Montage.Get());
+    const FTransform Interaction(FRotationMatrix::MakeFromX(-Normal).ToQuat(),Location);
+    if(!SetAstInteractionTransform(Anim,Interaction))return EAstAirCapture::SchemaChanged;
+    FPoseSearchBlueprintResult Match;
+    UPoseSearchLibrary::MotionMatch(Anim,Search,FName(TEXT("PoseHistory")),
+        FPoseSearchContinuingProperties{},FPoseSearchFutureProperties{},Match);
+    if(!SetAstInteractionTransform(Anim,PreviousInteraction))return EAstAirCapture::Invalid;
+    auto* Montage=Cast<UAnimMontage>(Match.SelectedAnim.Get());
+    const int32 Index=Search.IndexOfByKey(Montage);
+    if(!IsValid(Montage)||Index==INDEX_NONE||!FMath::IsFinite(Match.SelectedTime)||
+       Match.SelectedTime<0||Match.SelectedTime>Montage->GetPlayLength())return EAstAirCapture::NoPose;
+    const int32 Section=Montage->GetSectionIndexFromPosition(Match.SelectedTime);
+    if(Section==INDEX_NONE)return EAstAirCapture::NoPose;
+    Out.Montage=Montage;Out.StartTime=Match.SelectedTime;Out.Section=uint64(Section)+1;
+    Out.InState=Candidates[Index].InState;Out.OutState=Candidates[Index].OutState;Out.ClimbStyle=ClimbStyle;
+    Out.ParkourType=Candidates[Index].ParkourType;Out.Interaction=Interaction;Out.Rate=1.;
+    return EAstAirCapture::Captured;
+}
+
+EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
+    return CaptureAstSelection(Anim,Chooser,ASTLibrary,Location,Normal,ClimbStyle,nullptr,PreviousInteraction,Out);
+}
+EAstAirCapture CaptureAstGroundSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FNativeAstGroundChooserInput& Ground,const FVector& Location,const FVector& Normal,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
+    return CaptureAstSelection(Anim,Chooser,ASTLibrary,Location,Normal,Ground.NextClimbStyle,&Ground,PreviousInteraction,Out);
+}
+
+EAstAirCapture CaptureAstHopSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FNativeAstHopChooserInput& Hop,const FVector& Location,const FVector& Normal,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
+    return CaptureAstSelection(Anim,Chooser,ASTLibrary,Location,Normal,Hop.NextClimbStyle,nullptr,PreviousInteraction,Out,&Hop);
+}
+
+static bool CaptureWarpProfile(UAnimMontage* Montage,USkeletalMeshComponent* Mesh,
+    UMotionWarpingBaseAdapter* Adapter,FNativeAstAirWarpProfile& Out){
+    Out={};
+    if(!IsInGameThread()||!IsValid(Montage)||!IsValid(Mesh)||!Mesh->GetSkeletalMeshAsset()||
+       Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE||
+       !Mesh->GetComponentScale().Equals(FVector::OneVector,1.e-5))return false;
+    const auto* Anim=Mesh->GetAnimInstance();
+    if(Adapter&&(!Ready(const_cast<UAnimInstance*>(Anim))||
+       Anim->GetRequiredBones().GetPoseBoneIndexForBoneName(TEXT("attach"))==INDEX_NONE))return false;
+    TArray<FMotionWarpingWindowData> Windows;
+    UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Montage,Windows);
+    if(Windows.Num()!=1)return false;
+    const auto& W=Windows[0];
+    const auto* M=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+    if(!M||M->GetClass()!=URootMotionModifier_SkewWarp::StaticClass()||
+       M->WarpTargetName!=TEXT("FrontLedge")||!M->bWarpTranslation||!M->bWarpRotation||
+       M->bIgnoreZAxis||!M->bWarpToFeetLocation||M->bSubtractRemainingRootMotion||
+       M->WarpPointAnimProvider!=EWarpPointAnimProvider::Bone||M->WarpPointAnimBoneName!=TEXT("attach")||
+       M->RotationType!=EMotionWarpRotationType::Default||
+       M->RotationMethod!=EMotionWarpRotationMethod::Slerp||
+       !FMath::IsFinite(M->WarpRotationTimeMultiplier)||M->WarpRotationTimeMultiplier<=0||
+       M->AdditionalRotationOffset.ContainsNaN()||
+       !(W.StartTime>=0&&W.EndTime>W.StartTime&&W.EndTime<=Montage->GetPlayLength()))return false;
+    const auto* Clamp=FindFProperty<FFloatProperty>(M->GetClass(),TEXT("MaxSpeedClampRatio"));
+    if(!Clamp||Clamp->GetPropertyValue_InContainer(M)!=0)return false;
+    // Engine pose extraction uses the thread memstack; this GT admission
+    // is outside its usual animation update allocation scope.
+    FMemMark Mark(FMemStack::Get());
+    const auto Visual=Adapter?FTransform(Adapter->GetBaseVisualRotationOffset(),Adapter->GetBaseVisualTranslationOffset()):
+        FTransform(Mesh->GetRelativeRotation().Quaternion(),Mesh->GetRelativeLocation());
+    FTransform Offset;
+    if(Adapter)Offset=UMotionWarpingUtilities::CalculateRootTransformRelativeToWarpPointAtTime(*Adapter,Montage,W.EndTime,M->WarpPointAnimBoneName);
+    else {
+        // Simulated Mover proxies need not install the root-motion delegate.
+        // Extract the same two immutable asset bones as the engine adapter;
+        // never bind a new delegate or use interpolated live animation pose.
+        auto* Asset=Mesh->GetSkeletalMeshAsset();
+        const auto& Skeleton=Asset->GetRefSkeleton();
+        const int32 Index=Skeleton.FindBoneIndex(M->WarpPointAnimBoneName);
+        if(Index<=0)return false;
+        TArray<FBoneIndexType> Indices{0,FBoneIndexType(Index)};
+        Skeleton.EnsureParentsExistAndSort(Indices);
+        // Current native utility reads compact indices 0 and 1. Only use
+        // this fallback if attach really is that second compact bone.
+        if(Indices.Num()!=2||Indices[1]!=Index)return false;
+        FBoneContainer Bones(Indices,UE::Anim::FCurveFilterSettings(UE::Anim::ECurveFilterMode::DisallowAll),*Asset);
+        FCSPose<FCompactPose> Pose;
+        UMotionWarpingUtilities::ExtractComponentSpacePose(Montage,Bones,W.EndTime,false,Pose);
+        const FTransform Inv(Visual.GetRotation().Inverse());
+        Offset=(Inv*Pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(0))).GetRelativeTransform(
+            Inv*Pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(1)));
+    }
+    if(!TransformValid(Offset)||!TransformValid(Visual))return false;
+    Out.WindowStart=W.StartTime;Out.WindowEnd=W.EndTime;Out.Length=Montage->GetPlayLength();Out.RateScale=Montage->RateScale;
+    Out.RootRelativeToAttach=Offset;Out.VisualRelative=Visual;
+    Out.RotationTimeMultiplier=M->WarpRotationTimeMultiplier;
+    Out.AdditionalRotation=M->AdditionalRotationOffset.Quaternion();
+    Out.FrontWarpOffset=FVector(0,0,.5); // actual SetWarpTargets authored pin
+    return FMath::IsFinite(Out.RateScale)&&Out.RateScale>0;
+}
+
+bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* Warp,FNativeAstAirWarpProfile& Out){
+    auto* Adapter=IsValid(Warp)?Warp->GetOwnerAdapter():nullptr;
+    return Adapter&&CaptureWarpProfile(Montage,Adapter->GetMesh(),Adapter,Out);
+}
+
+static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out,bool HangUp=false){
+    Out={};
+    auto* M=C.Montage.Get();
+    const bool CorrectType=HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
+        Grounded?(NativeAstGroundCatchAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=3)):
+        ((C.ParkourType==94&&C.ClimbStyle==0)||(C.ParkourType==95&&C.ClimbStyle==1));
+    if(!IsInGameThread()||!IsValid(M)||!CorrectType||
+       (HangUp?(C.InState!=6||C.OutState!=0):(C.InState!=4||C.OutState!=3))||
+       (Side!=-1&&Side!=1)||!FMath::IsFinite(Radius)||Radius<=0||!FMath::IsFinite(Half)||Half<Radius||
+       !FMath::IsFinite(Mass)||Mass<=0||Mass>500||
+       P.Length!=M->GetPlayLength()||P.RateScale!=M->RateScale||
+       !(P.WindowStart>=0&&P.WindowEnd>P.WindowStart&&P.WindowEnd<=P.Length)||
+       !TransformValid(P.RootRelativeToAttach)||!TransformValid(P.VisualRelative))return false;
+#if !WITH_EDITOR
+    // This first GP040 catalogue is scoped to the existing editor NP pilot.
+    // No fabricated content revision on an unverified cooked build.
+    return false;
+#else
+    uint64 AssetRevision=14695981039346656037ULL;
+    auto HashText=[&](const FString& S){
+        FTCHARToUTF8 Utf8(*S);pwg::field::hashWord(AssetRevision,uint64(Utf8.Length()));
+        for(int32 I=0;I<Utf8.Length();++I){AssetRevision^=uint8(Utf8.Get()[I]);AssetRevision*=1099511628211ULL;}
+    };
+    auto HashAsset=[&](const UObject* Asset){
+        if(!IsValid(Asset))return false;
+        const auto Hash=Asset->GetPackage()->GetSavedHash();
+        if(Hash==FIoHash::Zero)return false;
+        HashText(Asset->GetPathName());HashText(LexToString(Hash));return true;
+    };
+    if(!HashAsset(M)||!M->GetSkeleton()||!HashAsset(M->GetSkeleton())||M->SlotAnimTracks.Num()!=1){
+        if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_DEF_REFUSE type=%u stage=hash_or_tracks tracks=%d"),unsigned(C.ParkourType),M->SlotAnimTracks.Num());
+        return false;
+    }
+    for(const auto& Segment:M->SlotAnimTracks[0].AnimTrack.AnimSegments)
+        if(!HashAsset(Segment.GetAnimReference())){
+            if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_DEF_REFUSE type=%u stage=segment_hash"),unsigned(C.ParkourType));
+            return false;
+        }
+    // Warp target origin is the exact ledge, facing inward (original AST
+    // MakeFromX(-Normal)). The engine's attach-root offset refers to feet.
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+    const FTransform Feet=P.RootRelativeToAttach*FTransform(Facing,P.FrontWarpOffset);
+    const FQuat ActorRot=P.AdditionalRotation*Feet.GetRotation();
+    const FTransform Actor(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(P.VisualRelative.GetLocation()));
+    const FTransform Mesh=P.VisualRelative*Actor;
+    const auto Tail=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(M,float(P.WindowEnd),float(P.Length));
+    const FTransform End=Actor.GetRelativeTransform(Mesh)*(Tail*Mesh);
+    const FVector Offset=End.GetLocation();
+    if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_AUTHORED type=%u side=%d window=%s tail=%s end=%s up=%s lateral=%.6f"),
+        unsigned(C.ParkourType),Side,*Actor.ToString(),*Tail.ToString(),*End.ToString(),*End.GetRotation().GetUpVector().ToString(),Offset.Y);
+    if(!TransformValid(End)||(!HangUp&&FMath::Abs(Offset.Y)>.5)||
+       !End.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)||
+       FMath::Abs(Offset.X)>300||FMath::Abs(Offset.Z)>300)return false;
+    if(HangUp){
+        // Final center is an authored landing, not a ledge grip.
+        // Exact top support/capsule clearance is checked by live owner.
+        // CP62 measured original bilateral endpoints: 5.36 cm braced,
+        // 12.76 cm free; window <=13.58. Explicit 2D adaptation for these
+        // exact assets only, retaining authored X/Z and upright capsule.
+        if(Side*Offset.X>=0||Offset.Z<=0||FMath::Abs(Offset.Y)>15.||
+           FMath::Abs(Actor.GetLocation().Y)>15.||
+           !Actor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
+    }else if(Side*Offset.X<=Radius||Offset.Z>=0||FMath::Abs(Offset.X)>200||FMath::Abs(Offset.Z)>200)return false;
+    // Canonicalize authored center offsets to .01 cm, never use client
+    // transforms as the definition. Different pawn/asset revisions differ.
+    auto Q=[](double V){return FMath::RoundToInt64(V*100.);};
+    auto Canon=[&](double V){return double(Q(V))*.01;};
+    ActionDefinition D;
+    D.id=uint64(C.ParkourType)*2+uint64(Side>0);
+    D.asset=C.ParkourType;D.assetRevision=AssetRevision;
+    uint64 Revision=14695981039346656037ULL;
+    for(auto N:{uint64(1),AssetRevision,D.id,uint64(Q(Radius)),uint64(Q(Half)),uint64(Q(Mass)),
+               uint64(Q(Offset.X)),uint64(Q(Offset.Z))})pwg::field::hashWord(Revision,N);
+    if(HangUp)for(auto N:{uint64(2),uint64(Q(Actor.GetLocation().X)),uint64(Q(Actor.GetLocation().Z))})pwg::field::hashWord(Revision,N);
+    D.revision=Revision;D.profile=Revision;D.length=P.Length;D.velocitySpace=RootVelocitySpace::World;
+    D.modes=HangUp?std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Supported,DriveMode::Supported,DriveMode::Supported}:
+        std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
+    D.supportRoles.fill(Role::Front);
+    // Initial bounded PWG policy: supported approach, max 3 body weights
+    // of force, limited 6 m/s intent and 20 cm grip error. Requires actual
+    // physical acceptance testing; these values are not copied from AST.
+    const double CanonMass=Canon(Mass);
+    D.limits[0]={600.,CanonMass*981.*3.,20.,12.};
+    D.limits[1]=D.limits[0];
+    if(HangUp){
+        D.limits[2]=D.limits[3]=D.limits[0];
+        // Retain original authored window-end and terminal center in the
+        // existing phase offsets. Supported mode never applies grip correction.
+        D.gripOffsets[0]={Canon(Actor.GetLocation().X),Canon(Actor.GetLocation().Z)};
+        D.gripOffsets[2]=D.gripOffsets[3]={Canon(Offset.X),Canon(Offset.Z)};
+    }
+    D.gripOffsets[1]={Canon(Offset.X),Canon(Offset.Z)};
+    if(!D.valid())return false;
+    Out.Candidate=C;Out.Warp=P;Out.Warp.bPlanarHangUp=HangUp;Out.Definition=D;Out.OutwardSide=Side;
+    Out.RadiusCm=Canon(Radius);Out.HalfHeightCm=Canon(Half);
+    Out.Required=HangUp?std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),bit(Role::Front),bit(Role::Front)}:
+        std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),0,0};
+    Out.Grips=HangUp?std::array<uint8_t,PhaseCount>{0,0,0,0}:std::array<uint8_t,PhaseCount>{0,bit(Role::Front),0,0};
+    return true;
+#endif
+}
+
+bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out);
+}
+bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,true,Out);
+}
+
+bool BuildNativeAstHangUpDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out,true);
+}
+
+bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
+    if(Entries.Num()!=4&&Entries.Num()!=8&&Entries.Num()!=12&&Entries.Num()!=16)return false;
+    const bool Hang=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"));
+    const bool Ground=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"));
+    uint16 Mask=0;
+    for(const auto& X:Entries){
+        const auto Type=X.Candidate.ParkourType;
+        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:-1;
+        if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
+           X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
+           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26))return false;
+        const uint16 Bit=uint16(1u<<(Base+(X.OutwardSide>0?1:0)));
+        if(Mask&Bit)return false;
+        Mask|=Bit;
+    }
+    // Every enabled group is a complete pair of styles and mirrored
+    // sides. The air + attached catalogue is independent of the ground
+    // witness. A hang flag requires both attached assets, not a partial
+    // or accidentally accepted ground-only catalogue.
+    if((Mask&0x000f)!=0x000f)return false;
+    if((Mask&0xf000)!=(Hang?0xf000:0))return false;
+    const auto GroundMask=Mask&0x0ff0;
+    return Ground? (GroundMask==0||GroundMask==0x00f0||GroundMask==0x0f00||GroundMask==0x0ff0):GroundMask==0;
+}
+
+EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double Half,double Mass,TArray<FNativeAstCatchDefinition>& Out){
+    Out.Reset();
+    if(!IsInGameThread()||!IsValid(&Pawn))return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mover=Pawn.FindComponentByClass<UMoverComponent>();
+    auto* Mesh=Adapter?Adapter->GetMesh():(Mover?Mover->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr);
+    const bool Simulated=Pawn.GetLocalRole()==ROLE_SimulatedProxy;
+    if(!IsValid(Mesh)||!Mesh->GetSkeletalMeshAsset())return EAstAirCapture::Busy;
+    if(!Simulated&&!Ready(Mesh->GetAnimInstance()))return EAstAirCapture::Busy;
+    if(!Simulated&&!Adapter)return EAstAirCapture::Busy;
+    // Simulated pawns reconstruct from their actual primary visual mesh;
+    // do not wait indefinitely for a locally controlled warp adapter.
+    if(Simulated&&Adapter&&!Ready(Mesh->GetAnimInstance())){
+        if(!Cast<UMotionWarpingMoverAdapter>(Adapter))return EAstAirCapture::SchemaChanged;
+        Adapter=nullptr;
+    }
+    auto* Chooser=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    TArray<FNativeAstCatchDefinition> Complete;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Candidates;
+        const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Chooser,Library,Style,nullptr,Candidates);
+        if(Status!=EAstAirCapture::Captured)return Status;
+        if(Candidates.Num()!=1)return EAstAirCapture::SchemaChanged;
+        FNativeAstAirWarpProfile P;
+        if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P))return EAstAirCapture::SchemaChanged;
+        for(int Side:{-1,1}){
+            FNativeAstCatchDefinition Def;
+            if(!BuildNativeAstCatchDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def))return EAstAirCapture::SchemaChanged;
+            Complete.Add(MoveTemp(Def));
+        }
+    }
+    // Enumerate the CP47-proven catalogue identities from the actual
+    // chooser and real pawn adapter. These fixture inputs enumerate rows
+    // only: they are NEVER used to select a live action or prove geometry.
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
+        auto* GroundTable=LoadObject<UChooserTable>(nullptr,GroundChooser);
+        // Each speed group is a complete bilateral/side pair or absent.
+        // Real chooser enumeration; CP53 actual stationary input selected
+        // row 1 at speed 0, not the previously proven running row 2.
+        for(bool Stationary:{false,true}){
+            TArray<FNativeAstCatchDefinition> GroundDefinitions;
+            for(uint8 Style:{uint8(0),uint8(1)}){
+                FNativeAstGroundChooserInput G;
+                G.WallHeight=210;G.WallDepth=Stationary?80:50;
+                G.VaultHeight=Stationary?0:300;G.CharacterMovementSpeed=Stationary?0:250;
+                G.NextClimbStyle=Style;G.LedgeType=2;
+                const uint8 Expected=uint8((Style?3:1)+(Stationary?0:1));
+                TArray<FNativeAstAirCandidate> Candidates;
+                const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),GroundTable,Library,Style,&G,Candidates);
+                if(Status!=EAstAirCapture::Captured||Candidates.Num()!=1||
+                   Candidates[0].ParkourType!=Expected||Candidates[0].InState!=4||Candidates[0].OutState!=3){
+                    UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_CATALOGUE_REFUSE pawn=%s type=%u stage=chooser status=%d count=%d"),
+                        *GetNameSafe(&Pawn),unsigned(Expected),int32(Status),Candidates.Num());break;
+                }
+                FNativeAstAirWarpProfile P;
+                if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P)){
+                    UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_CATALOGUE_REFUSE pawn=%s type=%u stage=warp"),*GetNameSafe(&Pawn),unsigned(Expected));break;
+                }
+                for(int Side:{-1,1}){
+                    FNativeAstCatchDefinition Def;
+                    if(!BuildNativeAstGroundCatchDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def)){
+                        UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_CATALOGUE_REFUSE pawn=%s type=%u stage=definition side=%d"),*GetNameSafe(&Pawn),unsigned(Expected),Side);break;
+                    }
+                    GroundDefinitions.Add(MoveTemp(Def));
+                }
+            }
+            if(GroundDefinitions.Num()==4)Complete.Append(MoveTemp(GroundDefinitions));
+        }
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))){
+        // Both styles and sides must be present in one trusted catalogue.
+        // Fixture values enumerate real rows only; never choose live action.
+        auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+        for(uint8 Style:{uint8(0),uint8(1)}){
+            FNativeAstGroundChooserInput G;G.bFromHang=true;G.WallHeight=165;G.WallDepth=150;
+            G.LedgeType=2;G.NextClimbStyle=Style;
+            TArray<FNativeAstAirCandidate> Candidates;
+            const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,Style,&G,Candidates);
+            if(Status!=EAstAirCapture::Captured||Candidates.Num()!=1||Candidates[0].ParkourType!=uint8(25+Style))return EAstAirCapture::SchemaChanged;
+            FNativeAstAirWarpProfile P;
+            if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P))return EAstAirCapture::SchemaChanged;
+            for(int Side:{-1,1}){
+                FNativeAstCatchDefinition Def;
+                if(!BuildNativeAstHangUpDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def))return EAstAirCapture::SchemaChanged;
+                Complete.Add(MoveTemp(Def));
+            }
+        }
+    }
+    if(!NativeAstCatchCatalogueValid(Complete))return EAstAirCapture::SchemaChanged;
+    Out=MoveTemp(Complete);return EAstAirCapture::Captured;
+}
+
+EAstAirCapture CaptureNativeAstCatchSelection(APawn& Pawn,const FVector& Location,const FVector& Normal,
+    uint8 Style,FNativeAstAirSelection& Out){
+    Out={};
+    if(!IsInGameThread()||!Pawn.HasAuthority())return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    FTransform Previous;
+    if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    auto* Chooser=FindObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=FindObject<UClass>(nullptr,LibraryClass);
+    return CaptureAstAirSelection(Anim,Chooser,Library,Location,Normal,Style,Previous,Out);
+}
+
+EAstAirCapture CaptureNativeAstGroundSelection(APawn& Pawn,FNativeAstGroundChooserInput& G,
+    const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
+    Out={};
+    if(G.bFromHang||!IsInGameThread()||!Pawn.HasAuthority()||!FMath::IsFinite(G.WallDepth)||G.WallDepth<=0||G.WallDepth>150||
+       G.LedgeType!=(G.WallDepth>60?2:1)||!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    auto Refuse=[&](const TCHAR* Reason){
+        UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_SCHEMA_REFUSE pawn=%s reason=%s"),*GetNameSafe(&Pawn),Reason);
+        return EAstAirCapture::SchemaChanged;
+    };
+    const auto OriginalClass=[](const UActorComponent* C,const TCHAR* Path){
+        for(const UClass* Class=C->GetClass();Class;Class=Class->GetSuperClass())
+            if(Class->GetPathName()==Path)return true;
+        return false;
+    };
+    UActorComponent* BPC=nullptr;UActorComponent* State=nullptr;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    for(auto* C:Components)if(IsValid(C)){
+        if(OriginalClass(C,TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))){
+            if(BPC)return Refuse(TEXT("duplicate_bpc"));BPC=C;
+        }
+        if(OriginalClass(C,TEXT("/AST_StateManager/Blueprints/ActorComponent/StateActorComponent.StateActorComponent_C"))){
+            if(State)return Refuse(TEXT("duplicate_state"));State=C;
+        }
+    }
+    if(!BPC)return Refuse(TEXT("missing_bpc"));
+    if(!State)return Refuse(TEXT("missing_state_component"));
+    const auto* Doing=CastField<FBoolProperty>(Field(BPC->GetClass(),TEXT("DoingTraversalAction")));
+    uint8 BPCState=255;
+    if(!Doing)return Refuse(TEXT("doing_property"));
+    if(!ReadByte(BPC->GetClass(),reinterpret_cast<const uint8*>(BPC),TEXT("Parkour State"),BPCState))
+        return Refuse(TEXT("bpc_parkour_state_property"));
+    if(Doing->GetPropertyValue_InContainer(BPC)||BPCState!=0)return EAstAirCapture::Invalid;
+    // Blueprint interface function result may be a named OutParm rather
+    // than C++ ReturnParm. Follow its single actual enum output, not a
+    // hardcoded byte offset or a fabricated ground state.
+    auto* Getter=State->FindFunction(TEXT("Get Parkour State"));
+    if(!Getter||Getter->NumParms!=1||Getter->HasAnyFunctionFlags(FUNC_Net))return Refuse(TEXT("state_getter_signature"));
+    FProperty* Ret=nullptr;
+    for(TFieldIterator<FProperty> It(Getter);It;++It){
+        auto* P=*It;
+        if(!P->HasAnyPropertyFlags(CPF_Parm))continue;
+        if(Ret||!P->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return Refuse(TEXT("state_getter_not_single_output"));
+        Ret=P;
+    }
+    if(!Ret)return Refuse(TEXT("state_getter_missing_output"));
+    const UEnum* Enum=nullptr;
+    if(auto* E=CastField<FEnumProperty>(Ret))Enum=E->GetEnum();
+    else if(auto* B=CastField<FByteProperty>(Ret))Enum=B->Enum;
+    if(!Enum||Enum->GetPathName()!=TEXT("/AST_StateManager/Blueprints/Enums/E_ParkourState.E_ParkourState"))
+        return Refuse(TEXT("state_getter_wrong_enum"));
+    FStructOnScope Params(Getter);
+    State->ProcessEvent(Getter,Params.GetStructMemory());
+    if(!ReadByte(Getter,Params.GetStructMemory(),*Ret->GetName(),G.CurrentState))
+        return Refuse(TEXT("state_getter_output_value"));
+    if(G.CurrentState!=BPCState)return EAstAirCapture::Invalid;
+    // Read the exact authored result struct through its actual BPC
+    // property (the graph's local and persistent result share this type).
+    const auto* ResultProp=CastField<FStructProperty>(Field(BPC->GetClass(),TEXT("Parkour Result")));
+    const UScriptStruct* Result=ResultProp?ResultProp->Struct:nullptr;
+    if(!Result||Result->GetPathName()!=TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"))
+        return Refuse(TEXT("parkour_result_struct"));
+    const auto* Height=CastField<FDoubleProperty>(Field(Result,TEXT("BackLedgeHeight")));
+    if(!Height)return Refuse(TEXT("back_ledge_height_property"));
+    if(G.LedgeType==2){
+        FStructOnScope Defaults(Result);
+        G.VaultHeight=Height->GetPropertyValue_InContainer(Defaults.GetStructMemory());
+        if(!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return Refuse(TEXT("back_ledge_height_value"));
+    } // type 1 supplied by exact admitted back-floor sphere, never a fixture default
+    FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return Refuse(TEXT("interaction_transform"));
+    UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_SCHEMA_OK pawn=%s state=%u out=%s vault=%.3f"),*GetNameSafe(&Pawn),
+        unsigned(G.CurrentState),*Ret->GetName(),G.VaultHeight);
+    auto* Chooser=FindObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=FindObject<UClass>(nullptr,LibraryClass);
+    const auto Status=CaptureAstGroundSelection(Anim,Chooser,Library,G,Location,Normal,Previous,Out);
+    if(Status==EAstAirCapture::SchemaChanged)return Refuse(TEXT("chooser_or_pose_schema"));
+    return Status;
+}
+
+EAstAirCapture CaptureNativeAstHangUpSelection(APawn& Pawn,FNativeAstGroundChooserInput& G,
+    const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
+    Out={};
+    // Caller is the existing authority action owner, which independently
+    // verifies current attached Catch and exact front target. No BPC legacy
+    // state, spline call, transform write, or PerformTraversalAction RPC.
+    if(!IsInGameThread()||!Pawn.HasAuthority()||!G.bFromHang||G.CurrentState||
+       !FMath::IsFinite(G.WallDepth)||G.WallDepth<=0||G.WallDepth>150||
+       G.LedgeType!=(G.WallDepth>60?2:1)||!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    if(G.LedgeType==2){
+        const auto* Result=FindObject<UScriptStruct>(nullptr,TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"));
+        const auto* Height=Result?CastField<FDoubleProperty>(Field(Result,TEXT("BackLedgeHeight"))):nullptr;
+        if(!Height)return EAstAirCapture::SchemaChanged;
+        FStructOnScope Defaults(Result);G.VaultHeight=Height->GetPropertyValue_InContainer(Defaults.GetStructMemory());
+        if(!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return EAstAirCapture::SchemaChanged;
+    }
+    const auto Status=CaptureAstGroundSelection(Anim,FindObject<UChooserTable>(nullptr,GroundChooser),
+        FindObject<UClass>(nullptr,LibraryClass),G,Location,Normal,Previous,Out);
+    return Status==EAstAirCapture::Captured&&!NativeAstHangUpAsset(Out.ParkourType)?EAstAirCapture::NoChoice:Status;
+}
+bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,
+    UAnimMontage* TrustedMontage,const Plan& P,const View& V,ClipSample& Out) {
+    Out={};
+    if(!IsInGameThread()||!IsValid(TrustedMontage)||Selection.Montage.Get()!=TrustedMontage||
+       !Selection.Section||!Selection.ParkourType||Selection.Rate!=1.||
+       !P.valid()||!V.coherent||!V.receipt||P.startTick!=V.tick||
+       !FMath::IsNearlyEqual(double(TrustedMontage->GetPlayLength()),Def.length,1.e-5)||
+       !FMath::IsFinite(Selection.StartTime)||Selection.StartTime<0||
+       Selection.StartTime>TrustedMontage->GetPlayLength())return false;
+    const int32 Section=TrustedMontage->GetSectionIndexFromPosition(float(Selection.StartTime));
+    if(Section==INDEX_NONE||uint64(Section)+1!=Selection.Section)return false;
+    ClipSample Sample;
+    Sample.scope=P.scope;Sample.action=P.sequence;Sample.asset=Def.asset;Sample.assetRevision=Def.assetRevision;
+    Sample.section=Selection.Section;Sample.simTick=V.tick;Sample.position=Selection.StartTime;
+    Sample.length=Def.length;Sample.rate=Selection.Rate;Sample.phase=ClipPhase::Playing;
+    if(!matchingClip(Def,P,Sample,V))return false;
+    Out=Sample;return true;
+}
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "GameFramework/Character.h"
+#include "Traversal/NativeRootMotion.h"
+#include "MoverSimulationTypes.h"
+#include "MoveLibrary/MoverBlackboard.h"
+namespace pwg::traversal {
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040GroundChooserTest,"PWGv3.GP040.GroundChooser",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040GroundChooserTest::RunTest(const FString&){
+    // Isolated fixture: actual authored Chooser and catalogue, no Blueprint
+    // gameplay invocation, no live world, no asset writes.
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original ground chooser"),Table)||!TestNotNull(TEXT("original air chooser"),Air)||
+       !TestNotNull(TEXT("actual AST library"),Library)||!TestNotNull(TEXT("actual game instance class"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);
+    if(!TestNotNull(TEXT("isolated AST game instance"),GI))return false;
+    World->SetGameInstance(GI);
+    TArray<UAnimMontage*> Catalogue;
+    if(!TestTrue(TEXT("actual authored catalogue available"),OriginalCatalogue(Library,World,Catalogue)))return false;
+    AddInfo(FString::Printf(TEXT("Original catalogue entries=%d"),Catalogue.Num()));
+    const auto Context=Table->GetContextData();
+    if(!TestEqual(TEXT("ground table two contexts"),Context.Num(),2))return false;
+    const UScriptStruct* In=nullptr;
+    for(const auto& Entry:Context){
+        const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
+        if(P&&P->Struct&&P->Struct->GetPathName()==GroundInputStruct)In=P->Struct;
+    }
+    if(!TestNotNull(TEXT("exact authored input schema"),In))return false;
+    FStructOnScope Input(In);
+    for(const TCHAR* N:{TEXT("WallHeight"),TEXT("WallDepth"),TEXT("VaultHeight"),TEXT("CharacterMovementSpeed")})
+        TestTrue(N,WriteReal(In,Input.GetStructMemory(),N,42.));
+    for(const TCHAR* N:{TEXT("CurrentState"),TEXT("CurrentClimbStyle"),TEXT("NextClimbStyle"),TEXT("LedgeType")})
+        TestTrue(N,WriteByte(In,Input.GetStructMemory(),N,0));
+    FNativeAstGroundChooserInput G;
+    TArray<FNativeAstAirCandidate> Candidates;
+    auto Read=[&](UChooserTable* T,const FNativeAstGroundChooserInput& V){
+        return ReadAstCandidatesInWorld(World,T,Library,V.NextClimbStyle,&V,Candidates);
+    };
+    TestTrue(TEXT("reject air chooser substituted for ground"),Read(Air,G)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    auto Bad=G;Bad.WallHeight=-1;
+    TestTrue(TEXT("invalid height rejected"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=G;Bad.CharacterMovementSpeed=-1;
+    TestTrue(TEXT("negative speed rejected"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=G;Bad.CurrentClimbStyle=1;
+    TestTrue(TEXT("authored literal current climb style protected"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=G;Bad.LedgeType=255;
+    TestTrue(TEXT("invalid authored enum rejected"),Read(Table,Bad)==EAstAirCapture::SchemaChanged&&Candidates.IsEmpty());
+    // Representative finite inputs to exercise actual table/array indexing;
+    // these are test vectors only, not a gameplay profile or geometry proof.
+    int32 Match=0,Empty=0,Rejected=0;
+    for(double Height:{50.,100.,150.,210.})for(double Depth:{50.,150.})
+        for(uint8 Ledge:{uint8(0),uint8(1),uint8(2)})for(uint8 Style:{uint8(0),uint8(1)}){
+        G.WallHeight=Height;G.WallDepth=Depth;G.VaultHeight=300.;
+        G.CharacterMovementSpeed=250.;G.LedgeType=Ledge;G.NextClimbStyle=Style;
+        const auto Result=Read(Table,G);
+        if(Result==EAstAirCapture::NoChoice){++Empty;continue;}
+        if(Result!=EAstAirCapture::Captured){++Rejected;continue;}
+        ++Match;
+        TestTrue(TEXT("nonempty bounded result"),Candidates.Num()>0&&Candidates.Num()<=MaxRows);
+        for(const auto& C:Candidates){
+            TestTrue(TEXT("authored catalogue index and actual montage"),C.ParkourType&&Catalogue.IsValidIndex(C.ParkourType-1)&&
+                C.Montage.Get()==Catalogue[C.ParkourType-1]&&C.ClimbStyle==Style);
+            TestTrue(TEXT("original first row states retained"),C.InState==Candidates[0].InState&&C.OutState==Candidates[0].OutState);
+        }
+        AddInfo(FString::Printf(TEXT("GROUND_CHOOSER h=%.0f d=%.0f ledge=%u style=%u rows=%d first=%u in=%u out=%u"),
+            Height,Depth,unsigned(Ledge),unsigned(Style),Candidates.Num(),unsigned(Candidates[0].ParkourType),
+            unsigned(Candidates[0].InState),unsigned(Candidates[0].OutState)));
+    }
+    AddInfo(FString::Printf(TEXT("GROUND_CHOOSER summary captured=%d empty=%d rejected=%d"),Match,Empty,Rejected));
+    TestTrue(TEXT("at least one actual grounded chooser result"),Match>0);
+    TestEqual(TEXT("no ABI/schema rejection for valid fixture inputs"),Rejected,0);
+    return true;
+}
+// Real authored Hop chooser and actual catalogue. Isolated transient
+// world only; this does not assert target geometry, physical admission,
+// animation playback or gameplay success.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopCatalogueTest,"PWGv3.GP040.HopCatalogue",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040HopCatalogueTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,HopChooser);
+    auto* Wrong=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original hop chooser"),Table)||!TestNotNull(TEXT("original air chooser"),Wrong)||
+       !TestNotNull(TEXT("actual AST library"),Library)||!TestNotNull(TEXT("actual game instance"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    TArray<UAnimMontage*> Catalogue;
+    if(!TestTrue(TEXT("real authored montage catalogue"),OriginalCatalogue(Library,World,Catalogue)))return false;
+    TArray<FNativeAstAirCandidate> Candidates;
+    auto Read=[&](UChooserTable* T,const FNativeAstHopChooserInput& H){
+        return ReadAstCandidatesInWorld(World,T,Library,H.NextClimbStyle,nullptr,Candidates,&H);
+    };
+    FNativeAstHopChooserInput H;
+    TestTrue(TEXT("wrong chooser refused"),Read(Wrong,H)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    auto Bad=H;Bad.HopDegrees=181.;
+    TestTrue(TEXT("out of range angle refused"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=H;Bad.CurrentClimbStyle=255;
+    TestTrue(TEXT("invalid old style refused"),Read(Table,Bad)==EAstAirCapture::SchemaChanged&&Candidates.IsEmpty());
+    Bad=H;Bad.NextClimbStyle=255;
+    TestTrue(TEXT("invalid next style refused"),Read(Table,Bad)==EAstAirCapture::SchemaChanged&&Candidates.IsEmpty());
+    int32 Captured=0,Empty=0,Rejected=0;
+    TSet<uint8> Seen;
+    for(uint8 Current:{uint8(0),uint8(1)})for(uint8 Next:{uint8(0),uint8(1)})
+        for(double Angle:{-180.,-135.,-90.,-45.,0.,45.,90.,135.,180.}){
+        H={Angle,Current,Next};
+        const auto Status=Read(Table,H);
+        if(Status==EAstAirCapture::NoChoice){++Empty;continue;}
+        if(Status!=EAstAirCapture::Captured){++Rejected;continue;}
+        ++Captured;
+        if(!TestTrue(TEXT("bounded nonempty actual rows"),Candidates.Num()>0&&Candidates.Num()<=MaxRows))continue;
+        FString Types;
+        for(const auto& C:Candidates){
+            auto* M=C.Montage.Get();
+            const bool Exact=C.ParkourType&&Catalogue.IsValidIndex(C.ParkourType-1)&&
+                IsValid(M)&&M==Catalogue[C.ParkourType-1]&&C.ClimbStyle==Next;
+            if(!TestTrue(TEXT("actual catalogue identity"),Exact))continue;
+            TestTrue(TEXT("same first row states"),C.InState==Candidates[0].InState&&C.OutState==Candidates[0].OutState);
+            Types+=FString::Printf(TEXT("%u,"),unsigned(C.ParkourType));
+            if(Seen.Contains(C.ParkourType))continue;
+            Seen.Add(C.ParkourType);
+            TArray<FMotionWarpingWindowData> Windows;
+            UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+            AddInfo(FString::Printf(TEXT("HOP_ASSET type=%u asset=%s len=%.6f rate=%.6f in=%u out=%u windows=%d sections=%d"),
+                unsigned(C.ParkourType),*M->GetPathName(),M->GetPlayLength(),M->RateScale,
+                unsigned(C.InState),unsigned(C.OutState),Windows.Num(),M->GetNumSections()));
+            for(const auto& W:Windows){
+                const auto* Mod=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+                AddInfo(FString::Printf(TEXT("HOP_WINDOW type=%u from=%.6f to=%.6f target=%s bone=%s feet=%d provider=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                    unsigned(C.ParkourType),W.StartTime,W.EndTime,Mod?*Mod->WarpTargetName.ToString():TEXT("unsupported"),
+                    Mod?*Mod->WarpPointAnimBoneName.ToString():TEXT("none"),int32(Mod&&Mod->bWarpToFeetLocation),
+                    Mod?int32(Mod->WarpPointAnimProvider):-1,int32(Mod&&Mod->bWarpTranslation),
+                    int32(Mod&&Mod->bWarpRotation),int32(Mod&&Mod->bIgnoreZAxis),int32(Mod&&Mod->bSubtractRemainingRootMotion)));
+            }
+        }
+        AddInfo(FString::Printf(TEXT("HOP_CHOOSER angle=%.0f old=%u next=%u rows=%d types=%s in=%u out=%u"),
+            Angle,unsigned(Current),unsigned(Next),Candidates.Num(),*Types,unsigned(Candidates[0].InState),unsigned(Candidates[0].OutState)));
+    }
+    AddInfo(FString::Printf(TEXT("HOP_CHOOSER summary captured=%d empty=%d rejected=%d types=%d"),Captured,Empty,Rejected,Seen.Num()));
+    TestTrue(TEXT("original Hop table yielded real authored montages"),Captured>0);
+    TestEqual(TEXT("no ABI/schema refusals for finite fixture inputs"),Rejected,0);
+    return true;
+}
+// Scoped vertical braced -> braced original Hop root audit. Test vectors
+// use the authored 90 cm reach input, not a fabricated accepted target.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopRootTest,"PWGv3.GP040.HopRoot",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040HopRootTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,HopChooser);
+    auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original Hop table"),Table)||!TestNotNull(TEXT("original Air table"),Air)||
+       !TestNotNull(TEXT("AST library"),Library)||!TestNotNull(TEXT("AST game instance"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    FNativeAstHopChooserInput Hop{0.,0,0};
+    TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
+    if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2)||
+       !TestTrue(TEXT("real old braced row"),ReadAstCandidatesInWorld(World,Air,Library,0,nullptr,OldCandidates)==EAstAirCapture::Captured&&OldCandidates.Num()==1))return false;
+    int32 Profiles=0,Passed=0;
+    for(const auto& C:Candidates){
+        auto* M=C.Montage.Get();
+        if(!TestTrue(TEXT("verified vertical braced-up asset"),IsValid(M)&&(C.ParkourType==36||C.ParkourType==38)&&
+            C.InState==7&&C.OutState==3&&M->RateScale==1.f))continue;
+        auto* MeshAsset=M->GetPreviewMesh();
+        if(!MeshAsset&&M->GetSkeleton())MeshAsset=M->GetSkeleton()->GetPreviewMesh(true);
+        if(!TestNotNull(TEXT("actual compatible montage mesh"),MeshAsset))continue;
+        auto* Pawn=World->SpawnActor<ACharacter>();
+        if(!TestNotNull(TEXT("reference pawn"),Pawn))continue;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile,OldProfile;
+        if(!TestTrue(TEXT("strict native warp profile"),CaptureWarpProfile(M,Mesh,nullptr,Profile)&&
+            CaptureWarpProfile(OldCandidates[0].Montage.Get(),Mesh,nullptr,OldProfile))){Pawn->Destroy();continue;}
+        for(int Side:{-1,1}){
+            ++Profiles;
+            FNativeAstCatchDefinition Old;
+            if(!TestTrue(TEXT("actual previous grip"),BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)))continue;
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            const FTransform Feet=Profile.RootRelativeToAttach*FTransform(Facing,Profile.FrontWarpOffset);
+            const FQuat ActorRot=Profile.AdditionalRotation*Feet.GetRotation();
+            const FTransform AtWindow(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(Profile.VisualRelative.GetLocation()));
+            const FTransform AtMesh=Profile.VisualRelative*AtWindow;
+            const auto Tail=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(M,float(Profile.WindowEnd),float(Profile.Length));
+            const FTransform End=AtWindow.GetRelativeTransform(AtMesh)*(Tail*AtMesh);
+            const FVector Offset=End.GetLocation();
+            AddInfo(FString::Printf(TEXT("HOP_ROOT_PROFILE type=%u side=%d window=%s terminal=%s old=(%.3f,%.3f)"),
+                unsigned(C.ParkourType),Side,*AtWindow.ToString(),*End.ToString(),
+                Old.Definition.gripOffsets[1].x,Old.Definition.gripOffsets[1].z));
+            // Destination ledge at local origin, previous admitted grip
+            // 90 cm below it. Only an animation audit, no native terrain.
+            FVector Pos(Old.Definition.gripOffsets[1].x,0,Old.Definition.gripOffsets[1].z-90.);
+            FQuat Rot=Facing;
+            const FVector Initial=Pos;
+            Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=2;Plan.profile=Old.Definition.profile;
+            Plan.startTick=100;Plan.expiresTick=400;Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required[0]=bit(Role::Front);
+            auto* BB=NewObject<UMoverBlackboard>();
+            int32 Evaluated=0;double MaxLateral=0,MaxSpeed=0;
+            for(float F=0;F<Profile.Length;){
+                const float To=FMath::Min(float(Profile.Length),F+1.f/60.f);if(To<=F)break;
+                const uint64 Tick=100+uint64(Evaluated);
+                View V{S,Tick,Plan.profile,77,true};
+                Decision D;D.next={Plan,Phase::Approach,Tick,0,true};D.outcome=Outcome::Proceed;D.resolved=1;
+                D.anchors[0]={0,0,0,1,0,0};
+                FMoverTickStartData Start;auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+                Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+                FMoverTimeStep Time;Time.ServerFrame=int32(Tick+50);Time.BaseSimTimeMs=int32(Tick*16);Time.StepMs=16;
+                const FHistoricalWarpClock Clock{Tick,Time.ServerFrame,double(Time.BaseSimTimeMs),16,1./60};
+                TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,Facing,Profile.FrontWarpOffset}};
+                const auto Step=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Profile,Bindings,*BB);
+                if(Step.Status!=ERootStep::Evaluated||!Step.HasActorRotation){
+                    AddError(FString::Printf(TEXT("HOP_ROOT_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s"),
+                        unsigned(C.ParkourType),Side,F,To,int32(Step.Status),*Pos.ToString()));break;
+                }
+                Time.bIsResimulating=true;
+                const auto Replay=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Profile,Bindings,*BB);
+                TestTrue(TEXT("exact root replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&
+                    Replay.Velocity.z==Step.Velocity.z&&Replay.ActorRotation==Step.ActorRotation);
+                Pos+=FVector(Step.Velocity.x/60,0,Step.Velocity.z/60);Rot=Step.ActorRotation;
+                MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Step.DiscardedLateralCm));
+                MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
+                ++Evaluated;F=To;
+            }
+            const double Error=std::hypot(Pos.X-Offset.X,Pos.Z-Offset.Z);
+            AddInfo(FString::Printf(TEXT("HOP_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f max_speed=%.3f"),
+                unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,MaxSpeed));
+            const bool Good=Evaluated>=int32(Profile.Length*60)-1&&Error<5.&&Pos.Y==0&&Side*Offset.X>30&&Offset.Z<0;
+            TestTrue(TEXT("strict root trajectory reaches actual held endpoint"),Good);
+            Passed+=int32(Good);
+        }
+        Pawn->Destroy();
+    }
+    AddInfo(FString::Printf(TEXT("HOP_ROOT summary profiles=%d passed=%d"),Profiles,Passed));
+    TestEqual(TEXT("both original vertical variants and sides examined"),Profiles,4);
+    TestEqual(TEXT("both original variants compatible with strict existing evaluator"),Passed,4);
+    return true;
+}
+// Exact real attached chooser inventory. This test is intentionally
+// isolated from physics: it establishes the actual multi-window/terminal
+// requirements before the existing NP action owner can admit a transition.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HangChooserTest,"PWGv3.GP040.HangChooser",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040HangChooserTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    auto* Result=LoadObject<UScriptStruct>(nullptr,TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"));
+    if(!TestNotNull(TEXT("original attached chooser"),Table)||!TestNotNull(TEXT("actual AST library"),Library)||
+       !TestNotNull(TEXT("actual game instance"),GIClass)||!TestNotNull(TEXT("original result schema"),Result))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    uint8 InState=0,OutState=0;
+    if(!TestTrue(TEXT("actual authored result state literals"),
+       NamedEnumByte(Result,TEXT("InState"),TEXT("NewEnumerator5"),InState)&&
+       NamedEnumByte(Result,TEXT("OutState"),TEXT("NewEnumerator0"),OutState)))return false;
+    int32 Captured=0,Empty=0,Rejected=0;
+    TSet<uint8> Seen;
+    for(double Height:{130.,165.,210.,250.})for(double Depth:{50.,80.,150.})for(uint8 Style:{uint8(0),uint8(1)}){
+        FNativeAstGroundChooserInput G;G.bFromHang=true;G.WallHeight=Height;G.WallDepth=Depth;
+        G.LedgeType=Depth>60?2:1;G.VaultHeight=G.LedgeType==1?210.:0.;G.NextClimbStyle=Style;
+        TArray<FNativeAstAirCandidate> Candidates;
+        const auto Status=ReadAstCandidatesInWorld(World,Table,Library,Style,&G,Candidates);
+        if(Status==EAstAirCapture::NoChoice){++Empty;continue;}
+        if(Status!=EAstAirCapture::Captured){++Rejected;continue;}
+        ++Captured;
+        FString Types;
+        for(const auto& C:Candidates){
+            auto* M=C.Montage.Get();
+            TestTrue(TEXT("original attached result states"),M&&C.InState==InState&&C.OutState==OutState);
+            if(!M)continue;
+            Types+=FString::Printf(TEXT("%u,"),unsigned(C.ParkourType));
+            if(Seen.Contains(C.ParkourType))continue;
+            Seen.Add(C.ParkourType);
+            auto* MeshAsset=M->GetPreviewMesh();
+            if(!MeshAsset&&M->GetSkeleton())MeshAsset=M->GetSkeleton()->GetPreviewMesh(true);
+            if(!TestNotNull(TEXT("actual attached montage mesh"),MeshAsset))return false;
+            auto* Pawn=World->SpawnActor<ACharacter>();
+            if(!TestNotNull(TEXT("reference pawn"),Pawn))return false;
+            auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+            Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+            FNativeAstAirWarpProfile Profile;
+            if(!TestTrue(TEXT("original attached warp profile supported"),CaptureWarpProfile(M,Mesh,nullptr,Profile)))return false;
+            for(int Side:{-1,1}){
+                FNativeAstCatchDefinition Def,Again;
+                if(!TestTrue(TEXT("actual attached terminal definition"),BuildNativeAstHangUpDefinition(C,Profile,Side,30,86,80,Def)))continue;
+                TestTrue(TEXT("stable immutable attached definition"),BuildNativeAstHangUpDefinition(C,Profile,Side,30,86,80,Again)&&
+                    Def.Definition.revision==Again.Definition.revision&&Def.Definition.assetRevision==Again.Definition.assetRevision);
+                TestTrue(TEXT("no hang grip during terminal action"),Def.Grips==std::array<uint8_t,PhaseCount>{0,0,0,0}&&
+                    Def.Definition.modes[0]==DriveMode::Supported&&Def.Definition.modes[3]==DriveMode::Supported);
+                // Actual original prior air-catch definition supplies the
+                // initial hang geometry. Test the same runtime evaluator
+                // from every contiguous 60Hz sample, then exact replay.
+                TArray<FNativeAstAirCandidate> OldCandidates;
+                auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+                if(!TestTrue(TEXT("actual prior hang catalogue"),ReadAstCandidatesInWorld(World,Air,Library,Style,nullptr,OldCandidates)==EAstAirCapture::Captured&&OldCandidates.Num()==1))return false;
+                FNativeAstAirWarpProfile OldProfile;
+                FNativeAstCatchDefinition Old;
+                if(!TestTrue(TEXT("original previous attached definition"),CaptureWarpProfile(OldCandidates[0].Montage.Get(),Mesh,nullptr,OldProfile)&&
+                    BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)))return false;
+                FVector Pos(Old.Definition.gripOffsets[1].x,0,Old.Definition.gripOffsets[1].z);
+                const FVector Initial=Pos;
+                const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+                Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=2;Plan.profile=Def.Definition.profile;
+                Plan.startTick=100;Plan.expiresTick=400;Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required=Def.Required;
+                auto* BB=NewObject<UMoverBlackboard>();
+                int32 Evaluated=0;double MaxLateral=0,MaxSpeed=0;
+                for(float F=0;F<Profile.Length;){
+                    const float To=FMath::Min(float(Profile.Length),F+1.f/60.f);if(To<=F)break;
+                    const uint64 Tick=100+uint64(Evaluated);
+                    View V{S,Tick,Plan.profile,77,true};
+                    Decision D;D.next={Plan,Phase::Approach,Tick,0,true};D.outcome=Outcome::Proceed;D.resolved=1;
+                    D.anchors[0]={0,0,0,1,0,0};
+                    FMoverTickStartData Start;auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+                    Sync.SetTransforms_WorldSpace(Pos,Facing.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+                    FMoverTimeStep Time;Time.ServerFrame=int32(Tick+50);Time.BaseSimTimeMs=int32(Tick*16);Time.StepMs=16;
+                    const FHistoricalWarpClock Clock{Tick,Time.ServerFrame,double(Time.BaseSimTimeMs),16,1./60};
+                    TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,Facing,Profile.FrontWarpOffset}};
+                    const auto Step=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Def.Warp,Bindings,*BB);
+                    if(!TestTrue(TEXT("actual planar authored interval evaluated"),Step.Status==ERootStep::Evaluated)){
+                        AddError(FString::Printf(TEXT("HANG_ROOT_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s"),unsigned(C.ParkourType),Side,F,To,int32(Step.Status),*Pos.ToString()));break;
+                    }
+                    Time.bIsResimulating=true;
+                    const auto Replay=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Def.Warp,Bindings,*BB);
+                    TestTrue(TEXT("exact authored replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&Replay.Velocity.z==Step.Velocity.z);
+                    Pos+=FVector(Step.Velocity.x/60,0,Step.Velocity.z/60);
+                    MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Step.DiscardedLateralCm));
+                    MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
+                    ++Evaluated;F=To;
+                }
+                const auto End=Def.Definition.gripOffsets[3];
+                const double Error=std::hypot(Pos.X-End.x,Pos.Z-End.z);
+                AddInfo(FString::Printf(TEXT("HANG_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f max_speed=%.3f"),
+                    unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,MaxSpeed));
+                TestTrue(TEXT("all original intervals evaluated"),Evaluated>=int32(Profile.Length*60)-1);
+                TestTrue(TEXT("planar terminal is near original projected endpoint"),Error<5.0&&Pos.Y==0);
+                AddInfo(FString::Printf(TEXT("HANG_DEFINITION type=%u side=%d id=%llu revision=%llu window=(%.3f,%.3f) terminal=(%.3f,%.3f)"),
+                    unsigned(C.ParkourType),Side,Def.Definition.id,Def.Definition.revision,
+                    Def.Definition.gripOffsets[0].x,Def.Definition.gripOffsets[0].z,
+                    Def.Definition.gripOffsets[3].x,Def.Definition.gripOffsets[3].z));
+            }
+            Pawn->Destroy();
+            TArray<FMotionWarpingWindowData> Windows;
+            UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+            AddInfo(FString::Printf(TEXT("HANG_PROFILE type=%u asset=%s len=%.6f rate=%.6f in=%u out=%u windows=%d"),
+                unsigned(C.ParkourType),*M->GetPathName(),M->GetPlayLength(),M->RateScale,unsigned(C.InState),unsigned(C.OutState),Windows.Num()));
+            for(const auto& W:Windows){
+                const auto* Mod=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+                AddInfo(FString::Printf(TEXT("HANG_WINDOW type=%u from=%.6f to=%.6f target=%s bone=%s feet=%d provider=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                    unsigned(C.ParkourType),W.StartTime,W.EndTime,Mod?*Mod->WarpTargetName.ToString():TEXT("unsupported"),
+                    Mod?*Mod->WarpPointAnimBoneName.ToString():TEXT("none"),int32(Mod&&Mod->bWarpToFeetLocation),
+                    Mod?int32(Mod->WarpPointAnimProvider):-1,int32(Mod&&Mod->bWarpTranslation),
+                    int32(Mod&&Mod->bWarpRotation),int32(Mod&&Mod->bIgnoreZAxis),int32(Mod&&Mod->bSubtractRemainingRootMotion)));
+            }
+        }
+        AddInfo(FString::Printf(TEXT("HANG_CHOOSER h=%.0f d=%.0f ledge=%u style=%u rows=%d types=%s"),
+            Height,Depth,unsigned(G.LedgeType),unsigned(Style),Candidates.Num(),*Types));
+    }
+    AddInfo(FString::Printf(TEXT("HANG_CHOOSER summary captured=%d empty=%d rejected=%d types=%d"),Captured,Empty,Rejected,Seen.Num()));
+    TestTrue(TEXT("actual attached selector yielded original montages"),Captured>0);
+    TestEqual(TEXT("no schema refusal for valid attached vectors"),Rejected,0);
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040GroundCatchProfileTest,"PWGv3.GP040.GroundCatchProfile",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040GroundCatchProfileTest::RunTest(const FString&){
+    // Exercise actual selected assets; do not assume GroundCatch shares
+    // the airborne Catch warp contract or substitute a montage.
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original chooser"),Table)||!TestNotNull(TEXT("actual AST library"),Library)||
+       !TestNotNull(TEXT("actual game instance class"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);
+    World->SetGameInstance(GI);
+    int32 Compatible=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        FNativeAstGroundChooserInput G;
+        G.WallHeight=210;G.WallDepth=50;G.VaultHeight=300;G.CharacterMovementSpeed=250;
+        G.NextClimbStyle=Style;G.LedgeType=2;
+        TArray<FNativeAstAirCandidate> Candidates;
+        const auto Status=ReadAstCandidatesInWorld(World,Table,Library,Style,&G,Candidates);
+        if(!TestTrue(TEXT("actual high ground catch row"),Status==EAstAirCapture::Captured&&Candidates.Num()==1))return false;
+        const auto& C=Candidates[0];
+        auto* Asset=C.Montage.Get();
+        if(!TestTrue(TEXT("actual selected ground catch identity"),IsValid(Asset)&&C.ParkourType==(Style?4:2)&&C.InState==4&&C.OutState==3))return false;
+        AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE type=%u asset=%s len=%.6f rate=%.6f"),
+            unsigned(C.ParkourType),*Asset->GetPathName(),Asset->GetPlayLength(),Asset->RateScale));
+        TArray<FMotionWarpingWindowData> Windows;
+        UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Asset,Windows);
+        for(const auto& W:Windows){
+            const auto* M=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+            AddInfo(FString::Printf(TEXT("GROUND_CATCH_WINDOW type=%u from=%.6f to=%.6f target=%s bone=%s feet=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                unsigned(C.ParkourType),W.StartTime,W.EndTime,M?*M->WarpTargetName.ToString():TEXT("unsupported"),
+                M?*M->WarpPointAnimBoneName.ToString():TEXT("none"),int32(M&&M->bWarpToFeetLocation),
+                int32(M&&M->bWarpTranslation),int32(M&&M->bWarpRotation),int32(M&&M->bIgnoreZAxis),int32(M&&M->bSubtractRemainingRootMotion)));
+        }
+        auto* MeshAsset=Asset->GetPreviewMesh();
+        if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!TestNotNull(TEXT("actual montage compatible mesh"),MeshAsset))return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();
+        if(!TestNotNull(TEXT("transient reference pawn"),Pawn))return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile;
+        const bool Ok=CaptureWarpProfile(Asset,Mesh,nullptr,Profile);
+        AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE result type=%u compatible=%d windows=%d root=%s"),
+            unsigned(C.ParkourType),int32(Ok),Windows.Num(),*Profile.RootRelativeToAttach.ToString()));
+        if(Ok){
+            ++Compatible;
+            FNativeAstCatchDefinition Wrong;
+            TestFalse(TEXT("air-only builder refuses ground asset"),BuildNativeAstCatchDefinition(C,Profile,-1,30,86,80,Wrong));
+            for(int Side:{-1,1}){
+                FNativeAstCatchDefinition Def,Again;
+                const bool Built=BuildNativeAstGroundCatchDefinition(C,Profile,Side,30,86,80,Def);
+                TestTrue(TEXT("actual authored ground definition"),Built);
+                if(Built){
+                    TestTrue(TEXT("distinct grounded identity"),Def.Definition.id==uint64(C.ParkourType)*2+uint64(Side>0));
+                    TestTrue(TEXT("deterministic actual asset revision"),BuildNativeAstGroundCatchDefinition(C,Profile,Side,30,86,80,Again)&&
+                        Def.Definition.revision==Again.Definition.revision&&Def.Definition.assetRevision==Again.Definition.assetRevision);
+                    TestTrue(TEXT("physical scope remains supported-to-grip"),Def.Definition.modes[0]==DriveMode::Supported&&Def.Definition.modes[1]==DriveMode::Grip&&
+                        Def.Required[0]==bit(Role::Front)&&Def.Grips[1]==bit(Role::Front));
+                    AddInfo(FString::Printf(TEXT("GROUND_CATCH_DEFINITION type=%u side=%d id=%llu assetrev=%llu dx=%.4f dz=%.4f"),
+                        unsigned(C.ParkourType),Side,(unsigned long long)Def.Definition.id,(unsigned long long)Def.Definition.assetRevision,
+                        Def.Definition.gripOffsets[1].x,Def.Definition.gripOffsets[1].z));
+                }
+            }
+        }
+        Pawn->Destroy();
+    }
+    AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE summary compatible=%d/2"),Compatible));
+    // A negative is meaningful evidence and deliberately not counted as
+    // compatibility PASS. The actual contract is required before reuse.
+    TestEqual(TEXT("both actual ground variants fit existing single-window contract"),Compatible,2);
+    return true;
+}
+}
+#endif
