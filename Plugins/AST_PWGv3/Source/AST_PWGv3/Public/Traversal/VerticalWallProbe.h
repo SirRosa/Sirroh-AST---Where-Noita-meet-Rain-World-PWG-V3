@@ -1,0 +1,95 @@
+#pragma once
+#include "Traversal/BoundFieldTraversal.h"
+
+namespace pwg::traversal {
+// Read-only projection of AST Check Vertical Wall (280C9446). A complete
+// terrain view is required. This is NOT physical admission: the existing
+// owner still checks grounded input, body/POI inventory, root and ACK.
+struct VerticalWallProbe {
+    LedgeStatus status=LedgeStatus::Invalid;
+    std::optional<TerrainTargetDescriptor> wall;
+    Vec2 facePoint{},frontLocation{};
+    double travelCm=0;
+    bool far=false;
+    size_t visited=0;
+};
+// Authored capsule trace: radius 25, half-height 90, actor center + Z50.
+// Forward distance and Parkour capability come from the trusted owner;
+// do not derive permission from collision solidity or search past a blocker.
+inline VerticalWallProbe probeVerticalWall(const BoundFieldTraversal& frame,
+        const CapsuleProfile& pawn,Vec2 center,int outwardSide,double forwardCm,
+        uint64_t parkourCapability,size_t maxEdges=512){
+    VerticalWallProbe out;
+    const auto& v=frame.view();const auto& g=frame.geometry();
+    if(!pawn.valid()||pawn.revision!=v.profile||!center.finite()||
+       (outwardSide!=-1&&outwardSide!=1)||!std::isfinite(forwardCm)||forwardCm<=0||
+       forwardCm>1.e7||!parkourCapability||!maxEdges||maxEdges>512)return out;
+    constexpr double R=25.,H=90.,Stem=H-R;
+    const Vec2 start{center.x,center.z+50.},end{center.x-outwardSide*forwardCm,start.z};
+    const Bounds2 box{{std::min(start.x,end.x)-R,start.z-H},{std::max(start.x,end.x)+R,start.z+H}};
+    if(g.coverage(box,v)!=Availability::Valid||g.interior(start,v)!=Interior::Air){
+        out.status=LedgeStatus::Unavailable;return out;
+    }
+    // A horizontal sweep of an upright capsule against an axis-aligned
+    // segment reduces exactly to an interval on the center-X axis.
+    // Consider ALL contour segments, even non-parkour materials.
+    double first=std::numeric_limits<double>::infinity(),gapAtHit=0.;
+    const CollisionEdge* hit=nullptr;
+    bool ambiguous=false;
+    const double stemLo=start.z-Stem,stemHi=start.z+Stem;
+    for(const auto& edge:g.edges()){
+        if(out.visited==maxEdges){out.status=LedgeStatus::Incomplete;return out;}
+        ++out.visited;
+        if(!edge.a.finite()||!edge.b.finite()||
+           (edge.a.x!=edge.b.x&&edge.a.z!=edge.b.z)||
+           (edge.a.x==edge.b.x&&edge.a.z==edge.b.z)){
+            out.status=LedgeStatus::Unavailable;return out;
+        }
+        const double loZ=std::min(edge.a.z,edge.b.z),hiZ=std::max(edge.a.z,edge.b.z);
+        const double gap=std::max({loZ-stemHi,stemLo-hiZ,0.});
+        if(gap>R)continue;
+        const double margin=std::sqrt(std::max(0.,R*R-gap*gap));
+        const double lo=std::min(edge.a.x,edge.b.x)-margin,hi=std::max(edge.a.x,edge.b.x)+margin;
+        if(start.x>=lo&&start.x<=hi){out.status=LedgeStatus::NoTarget;return out;}
+        const double travel=outwardSide>0?start.x-hi:lo-start.x;
+        if(travel<0||travel>forwardCm)continue;
+        if(travel<first-1.e-7){first=travel;gapAtHit=gap;hit=&edge;ambiguous=false;}
+        else if(std::abs(travel-first)<=1.e-7)ambiguous=true;
+    }
+    if(!hit){out.status=LedgeStatus::NoTarget;return out;}
+    // Endpoint/corner impacts or tied first hits do not prove a wall
+    // normal; conservative refusal rather than inventing a front face.
+    const double lo=std::max(stemLo,std::min(hit->a.z,hit->b.z));
+    const double hi=std::min(stemHi,std::max(hit->a.z,hit->b.z));
+    if(ambiguous||gapAtHit!=0||hit->a.x!=hit->b.x||hi<=lo){
+        out.status=LedgeStatus::NoTarget;return out;
+    }
+    const Vec2 point{hit->a.x,(lo+hi)*.5};
+    // Resolve the exact canonical material-qualified feature, not a
+    // nearest eligible wall behind the first blocker. The query point
+    // is in the open overlap of wall and capsule stem.
+    QueryProfile q{v.profile,parkourCapability,.001,0.,1.,{double(outwardSide),0.}};
+    const auto result=g.features()->query(v,q,point,maxEdges,2);
+    if(result.status!=QueryStatus::GeometryOnly){
+        out.status=result.status==QueryStatus::Incomplete?LedgeStatus::Incomplete:LedgeStatus::Unavailable;return out;
+    }
+    if(result.candidates.size()!=1){out.status=LedgeStatus::NoTarget;return out;}
+    const auto& c=result.candidates.front();
+    if(c.anchor.x!=point.x||std::abs(c.anchor.z-point.z)>1.e-6||
+       c.anchor.nx!=outwardSide||c.anchor.nz!=0){
+        out.status=LedgeStatus::NoTarget;return out;
+    }
+    const auto descriptor=frame.describe(c.ref);
+    if(!descriptor){out.status=LedgeStatus::Unavailable;return out;}
+    const auto exact=frame.resolve(*descriptor);
+    if(exact.status!=Availability::Valid||exact.anchor.x!=point.x||
+       std::abs(exact.anchor.z-point.z)>1.e-5||exact.anchor.nx!=outwardSide||exact.anchor.nz!=0){
+        out.status=LedgeStatus::Unavailable;return out;
+    }
+    out.status=LedgeStatus::Ready;out.wall=descriptor;out.facePoint={exact.anchor.x,exact.anchor.z};
+    // AST Find VerticalJump Montage: original impact XY, actor foot +60 Z.
+    out.frontLocation={exact.anchor.x,center.z-pawn.halfHeightCm+60.};
+    out.travelCm=first;out.far=std::abs(center.x-exact.anchor.x)>100.;
+    return out;
+}
+}
