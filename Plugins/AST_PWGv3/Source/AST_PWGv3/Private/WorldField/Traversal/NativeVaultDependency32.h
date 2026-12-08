@@ -49,7 +49,7 @@ inline bool sameTarget(const T::TerrainTargetDescriptor& a,const T::TerrainTarge
 inline std::optional<J::TerrainActionDependency> dependency(const T::BoundFieldTraversal& frame,
         const T::TerrainTargetDescriptor& front,T::Vec2 center,const T::CapsuleProfile& cap,
         double warpTravel,double terminalTravel,const W::Definition& def,
-        uint64_t sequence,uint64_t start,uint64_t expires){
+        uint64_t sequence,uint64_t start,uint64_t expires,double initialPosition=0.){
     const auto g=measure(frame,front,center,cap,warpTravel,terminalTravel);
     if(!g||!definition(def,g->measured.side,cap)||!sequence||start<=frame.view().tick||
        expires<=start||expires-start>300||expires-start<180)return {};
@@ -57,7 +57,7 @@ inline std::optional<J::TerrainActionDependency> dependency(const T::BoundFieldT
     out.scope=frame.view().scope;out.sequence=sequence;out.start=start;out.expires=expires;
     out.definition=a.id;out.definitionRevision=a.revision;out.asset=a.asset;out.assetRevision=a.assetRevision;out.profile=a.profile;
     out.targets[0]=g->measured.front;out.targets[1]=g->measured.back;out.targets[2]=g->terminal.descriptor;
-    out.initial=J::TerrainStartClip{1,0.,1.};
+    out.initial=J::TerrainStartClip{1,initialPosition,1.};
     return W::encode(out)?std::optional<J::TerrainActionDependency>(out):std::nullopt;
 }
 // Reconstruct from exactly the received front, historical local field,
@@ -69,9 +69,9 @@ inline std::optional<d32::wire::ActionDependency> (verify)(const J::TerrainActio
     if(closure.bound()!=frame.lease()||incoming.scope!=frame.view().scope||
        !incoming.targets[0]||!incoming.targets[1]||!incoming.targets[2]||incoming.targets[3]||
        incoming.predecessor||!incoming.initial||incoming.initial->section!=1||
-       incoming.initial->position!=0.||incoming.initial->rate!=1.)return {};
+       !J::vault11StartPosition(incoming.initial->position)||incoming.initial->rate!=1.)return {};
     const auto expected=dependency(frame,*incoming.targets[0],center,cap,warpTravel,terminalTravel,def,
-        incoming.sequence,incoming.start,incoming.expires);
+        incoming.sequence,incoming.start,incoming.expires,incoming.initial->position);
     if(!expected)return {};
     const auto a=W::encode(*expected),b=W::encode(incoming);
     if(!a||!b||*a!=*b)return {};

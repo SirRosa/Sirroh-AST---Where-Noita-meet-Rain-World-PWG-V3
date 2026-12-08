@@ -2,6 +2,7 @@
 #include "World32.h"
 #include "Traversal/NativeAstVaultWarp.h"
 #include "Traversal/GroundObstacleMeasure.h"
+#include "Physics2D/GP020Terrain/J3ClientDomain32.h"
 
 // CP124: scoped native Hurdle11 motor policy. Uses the existing action
 // transaction and supported impulse owner. No native body/actor writes,
@@ -127,7 +128,8 @@ inline bool RootWitness11(const T::vault11::Profile& P,const Binding11& Bind,
     intervals=holds=0;
     const int Side=Bind.side;
     if(!IsInGameThread()||!V.coherent||!V.receipt||!P.asset.IsValid()||P.windows.Num()!=3||
-       (Side!=-1&&Side!=1)||InitialPosition!=0.||!Cap.valid()||Cap.revision!=V.profile||
+       (Side!=-1&&Side!=1)||!terrain::j3::vault11StartPosition(InitialPosition)||
+       InitialPosition>=P.windows[0].begin||!Cap.valid()||Cap.revision!=V.profile||
        !SourceSupport.id||SourceSupport.epoch!=V.scope.domainEpoch||Contact.support!=SourceSupport||
        !std::isfinite(Source.angle)||std::abs(Source.angle)>1.e-5||Contact.nz<.9f||
        !std::isfinite(Contact.point.z)||!std::isfinite(Source.v.x)||!std::isfinite(Source.v.z)||

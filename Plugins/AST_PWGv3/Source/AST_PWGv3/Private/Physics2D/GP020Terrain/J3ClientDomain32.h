@@ -225,8 +225,13 @@ struct TerrainActionDependency {
 // the static proven subset, not admission of a live action. Exact pose,
 // terrain reach, profile and full root witness remain owner requirements.
 inline constexpr uint8_t Vault11RoleMask=tr::bit(tr::Role::Front)|tr::bit(tr::Role::Back)|tr::bit(tr::Role::Landing);
+// Preserve the actual float PoseSearch sample; never round it to zero.
+// Only zero and the observed 2/60 second sample are eligible for the
+// full independently recomputed owner proof, not an arbitrary interval.
+inline constexpr double Vault11ObservedStart=double(2.f/60.f);
+inline bool vault11StartPosition(double p){return p==0.||p==Vault11ObservedStart;}
 inline bool vault11DependencyShape(const TerrainActionDependency& d){
-    if(d.asset!=11||!d.initial||d.initial->section!=1||d.initial->position!=0.||
+    if(d.asset!=11||!d.initial||d.initial->section!=1||!vault11StartPosition(d.initial->position)||
        d.initial->rate!=1.||d.predecessor||!d.targets[0]||!d.targets[1]||!d.targets[2]||d.targets[3]||
        d.expires<=d.start||d.expires-d.start<180||d.expires-d.start>300)return false;
     auto side=[](const tr::TerrainTargetDescriptor& t){

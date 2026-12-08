@@ -1553,6 +1553,7 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             Status==EAstAirCapture::Captured&&Local.ContainsByPredicate([&](const auto& Row){return Row.ParkourType==11&&Row.Montage==C->Montage;}));
     }
     int32 Cases=0,Passed=0;
+    constexpr double SelectedStart=d32::terrain::j3::Vault11ObservedStart;
     for(int Side:{-1,1})for(double StartX:{50.,75.}){
         ++Cases;
         const Scope S{17,9,1,1};
@@ -1593,8 +1594,8 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         const View First{S,Ticket.startTick,Def.profile,77,true};
         FNativeAstAirSelection Selection;
         Selection.Montage=Asset;Selection.ParkourType=C->ParkourType;Selection.InState=C->InState;Selection.OutState=C->OutState;
-        Selection.ClimbStyle=C->ClimbStyle;Selection.Section=1;Selection.StartTime=0.;Selection.Rate=1.;
-        ClipSample Clip;if(!MakeAcceptedAstAirClip(Selection,Def,Asset,Ticket,First,Clip))return false;
+        Selection.ClimbStyle=C->ClimbStyle;Selection.Section=1;Selection.StartTime=SelectedStart;Selection.Rate=1.;
+        ClipSample Clip;if(!MakeAcceptedAstAirClip(Selection,Def,Asset,Ticket,First,Clip)||Clip.position!=SelectedStart)return false;
         const auto Start=beginAction(Ticket,Def,Clip,First,F);
         auto Apply=[&](const ActionStep& Step,uint64 Frame){
             const auto Pose=Physics.pose(Key);
@@ -1628,7 +1629,7 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         const auto BeforeWitness=Physics.stateHash();
         unsigned WitnessIntervals=0,WitnessHolds=0;
         const View WitnessView{S,Warm,Def.profile,77,true};
-        const bool Witness=d32::vaultmotor::RootWitness11(P,Binding,Initial,Ground,Floor,0.,
+        const bool Witness=d32::vaultmotor::RootWitness11(P,Binding,Initial,Ground,Floor,SelectedStart,
             WitnessView,F,F.Cap,ClearInventory,WitnessIntervals,WitnessHolds);
         AddInfo(FString::Printf(TEXT("VAULT11_WITNESS side=%d start=%.0f intervals=%u holds=%u pass=%d"),Side,StartX,WitnessIntervals,WitnessHolds,int32(Witness)));
         TestTrue(TEXT("full frozen geometric witness on native start"),Witness);
@@ -1738,7 +1739,7 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         TestTrue(TEXT("actual full montage, floor landing, completion and exact owner replay"),Good);Passed+=int32(Good);
     }
     TestEqual(TEXT("both directions and source ranges"),Cases,4);
-    TestEqual(TEXT("native physical completion"),Passed,4);return true;
+    TestEqual(TEXT("observed nonzero start native physical completion"),Passed,4);return true;
 }
 #endif
 // Real authored Hop chooser and actual catalogue. Isolated transient
@@ -3167,7 +3168,7 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
         VAULT_OWNER_CHECK(!O::Probe11(*current.field,*inv,cap,-side));
         FNativeAstAirSelection chosen;chosen.Montage=Asset;chosen.ParkourType=11;
         chosen.InState=Candidate->InState;chosen.OutState=Candidate->OutState;chosen.ClimbStyle=Candidate->ClimbStyle;
-        chosen.Section=1;chosen.StartTime=0.;chosen.Rate=1.;
+        chosen.Section=1;chosen.StartTime=C::Vault11ObservedStart;chosen.Rate=1.;
         // Fixture selected clip, NOT proof of live PoseSearch. Ensure the
         // new boundary refuses uncertified start instead of coercing zero.
         auto wrong=chosen;wrong.StartTime=.066667;VAULT_OWNER_CHECK(!O::Selection11(*def,wrong));
@@ -3175,7 +3176,7 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
         const auto start=world.tick()+30;
         const auto offer=O::Offer11(*def,chosen,*front,1,start,start+240,*closure,current,packet->seed,
             pawn,world.ground(pawn),cap,coverage,binding);
-        VAULT_OWNER_CHECK(offer&&world.stateHash()==before);
+        VAULT_OWNER_CHECK(offer&&offer->initial&&offer->initial->position==chosen.StartTime&&world.stateHash()==before);
         const auto proof=O::Prove11(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,binding);
         VAULT_OWNER_CHECK(proof&&proof->intervals>0&&world.stateHash()==before);
         auto damaged=*offer;damaged.targets[2]=damaged.targets[0];
@@ -3189,6 +3190,7 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
         const auto beforeStart=world.stateHash();
         const auto prepared=O::Step11(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,nullptr,binding);
         VAULT_OWNER_CHECK(prepared&&prepared->step.status==ActionStatus::Ready&&prepared->step.drive.status==DriveStatus::Ready);
+        VAULT_OWNER_CHECK(prepared->step.next.clip.position==chosen.StartTime);
         VAULT_OWNER_CHECK(prepared->step.drive.command.supportRole==Role::Landing&&prepared->floor==proof->exact.floor);
         VAULT_OWNER_CHECK(world.stateHash()==beforeStart);
         AddInfo(FString::Printf(TEXT("VAULT11_OWNER_SEAM profile=%u side=%d intervals=%u holds=%u support=%llu PASS"),

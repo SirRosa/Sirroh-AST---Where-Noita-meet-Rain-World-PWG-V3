@@ -38,8 +38,8 @@ inline bool Selection11(const Definition11& def,const T::FNativeAstAirSelection&
     return IsValid(asset)&&selection.Montage.Get()==asset&&def.candidate.Montage.Get()==asset&&
         selection.ParkourType==11&&selection.InState==def.candidate.InState&&
         selection.OutState==def.candidate.OutState&&selection.ClimbStyle==def.candidate.ClimbStyle&&
-        selection.Section==1&&selection.StartTime==0.&&selection.Rate==1.&&
-        asset->GetSectionIndexFromPosition(0.f)==0;
+        selection.Section==1&&J::vault11StartPosition(selection.StartTime)&&selection.Rate==1.&&
+        selection.StartTime<def.warp.windows[0].begin&&asset->GetSectionIndexFromPosition(float(selection.StartTime))==0;
 }
 inline T::FNativeAstAirSelection ReceivedSelection11(const Definition11& def,const J::TerrainActionDependency& offer){
     T::FNativeAstAirSelection s;
@@ -249,7 +249,7 @@ std::optional<J::TerrainActionDependency> Offer11(const Definition11& def,const 
         const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
     if(!field.field||!Selection11(def,selected))return {};
     auto offer=V11::dependency(*field.field,front,field.capsuleCenter,cap,
-        def.warpTravel,def.terminalTravel,def.trusted,sequence,start,expires);
+        def.warpTravel,def.terminalTravel,def.trusted,sequence,start,expires,selected.StartTime);
     return offer&&Prove11(def,*offer,closure,field,seed,pawn,contact,cap,coverage,binding)?offer:std::nullopt;
 }
 struct PreparedStep11 {
