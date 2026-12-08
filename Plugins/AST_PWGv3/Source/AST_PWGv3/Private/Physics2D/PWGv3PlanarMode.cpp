@@ -189,10 +189,10 @@ void AstLedgeIntent(APawn& Pawn,int8 Direction,double Horizontal){
     if(Back||(Direction!=1&&Direction!=-1)||V.ClimbStyle>1||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))){D->AstHopHeld=0;return;}
     if(D->AstHopHeld==Direction||V.ParkourState!=3)return;
     D->AstHopHeld=Direction;D->AstHopCheck=Direction;
-    if(Direction>0)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_UP pawn=%s role=%d stack=%s"),
-        *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
-    else UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_DOWN pawn=%s role=%d stack=%s"),
-        *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+    if(Direction>0){UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_UP pawn=%s role=%d stack=%s"),
+        *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());}
+    else {UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_DOWN pawn=%s role=%d stack=%s"),
+        *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());}
 }
 pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     using R=pwg::traversal::EAstInputRoute;
@@ -795,10 +795,10 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             }else if(AstLastBackHopSampleFrame>GFrameCounter||GFrameCounter-AstLastBackHopSampleFrame>1)bAstBackHopHeld=false;
             if(HopOwned&&HopCmd&&HopDownCmd&&AstHopCheck&&!(BackCmd&&BackCmd->Intent)&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
                 HopCmd->HopUp=AstHopCheck==1?1:0;HopDownCmd->HopDown=AstHopCheck==-1?1:0;
-                if(AstHopCheck>0)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_UP pawn=%s role=%d engine=%llu"),
-                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
-                else UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_DOWN pawn=%s role=%d engine=%llu"),
-                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+                if(AstHopCheck>0){UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_UP pawn=%s role=%d engine=%llu"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);}
+                else {UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_DOWN pawn=%s role=%d engine=%llu"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);}
             }
             if((bAstAirCheck||bAstDropCheck||bAstGroundCheck)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
                PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&
