@@ -1,0 +1,36 @@
+FILE cp93-hop-late.log SHA256 459E8C08A4C7C160E790E159B8067AC4192404E32777548F263C94D4483873AD
+[2026.12.08-04.57.21:446][ 58]LogAutomationController: Display: Test Completed. Result={Success} Name={HopMotor} Path={PWGv3.GP040.HopMotor}
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=36 side=-1 start=0.218726 window_start=0.070556 acquired=49 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=36 side=-1 start=0.366897 window_start=0.070556 acquired=55 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=36 side=-1 start=0.515068 window_start=0.070556 acquired=57 error=0.340741 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR_ADMISSION_DENY type=36 side=-1 start=0.633604 window_end=0.663238 old_retained=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=36 side=1 start=0.218726 window_start=0.070556 acquired=49 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=36 side=1 start=0.366897 window_start=0.070556 acquired=55 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=36 side=1 start=0.515068 window_start=0.070556 acquired=57 error=0.340741 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR_ADMISSION_DENY type=36 side=1 start=0.633604 window_end=0.663238 old_retained=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=38 side=-1 start=0.218726 window_start=0.070556 acquired=49 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=38 side=-1 start=0.366897 window_start=0.070556 acquired=55 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=38 side=-1 start=0.515068 window_start=0.070556 acquired=57 error=0.340741 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR_ADMISSION_DENY type=38 side=-1 start=0.633604 window_end=0.663238 old_retained=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=38 side=1 start=0.218726 window_start=0.070556 acquired=49 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=38 side=1 start=0.366897 window_start=0.070556 acquired=55 error=0.340703 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR type=38 side=1 start=0.515068 window_start=0.070556 acquired=57 error=0.340741 frames=110 result=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR_ADMISSION_DENY type=38 side=1 start=0.633604 window_end=0.663238 old_retained=1
+[2026.12.08-04.57.21:447][ 58]LogAutomationController: HOP_MOTOR summary cases=16 passed=12 denied=4 late=1
+[2026.12.08-04.57.21:448][ 59]LogAutomationCommandLine: Display: ...Automation Test Queue Empty 1 tests performed.
+FILE cp93-hop-early.log SHA256 457577B2DFD70CFA0A808E5D52AF5AD50FEBF5E04AEFF4760F134F28105E1B96
+[2026.12.08-04.58.19:418][ 56]LogAutomationController: Display: Test Completed. Result={Success} Name={HopMotor} Path={PWGv3.GP040.HopMotor}
+[2026.12.08-04.58.19:418][ 56]LogAutomationController: HOP_MOTOR type=36 side=-1 start=0.000000 window_start=0.070556 acquired=62 error=0.340985 frames=110 result=1
+[2026.12.08-04.58.19:418][ 56]LogAutomationController: HOP_MOTOR type=36 side=-1 start=0.035278 window_start=0.070556 acquired=60 error=0.340847 frames=110 result=1
+[2026.12.08-04.58.19:418][ 56]LogAutomationController: HOP_MOTOR type=36 side=-1 start=0.070556 window_start=0.070556 acquired=58 error=0.340764 frames=110 result=1
+[2026.12.08-04.58.19:418][ 56]LogAutomationController: HOP_MOTOR type=36 side=1 start=0.000000 window_start=0.070556 acquired=62 error=0.340985 frames=110 result=1
+[2026.12.08-04.58.19:418][ 56]LogAutomationController: HOP_MOTOR type=36 side=1 start=0.035278 window_start=0.070556 acquired=60 error=0.340847 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR type=36 side=1 start=0.070556 window_start=0.070556 acquired=58 error=0.340764 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR type=38 side=-1 start=0.000000 window_start=0.070556 acquired=62 error=0.340985 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR type=38 side=-1 start=0.035278 window_start=0.070556 acquired=60 error=0.340847 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR type=38 side=-1 start=0.070556 window_start=0.070556 acquired=58 error=0.340764 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR type=38 side=1 start=0.000000 window_start=0.070556 acquired=62 error=0.340985 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR type=38 side=1 start=0.035278 window_start=0.070556 acquired=60 error=0.340847 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR type=38 side=1 start=0.070556 window_start=0.070556 acquired=58 error=0.340764 frames=110 result=1
+[2026.12.08-04.58.19:419][ 56]LogAutomationController: HOP_MOTOR summary cases=12 passed=12 denied=0 late=0
+[2026.12.08-04.58.19:429][ 56]LogAutomationCommandLine: Display: ...Automation Test Queue Empty 1 tests performed.
