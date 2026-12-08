@@ -1,0 +1,46 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "{24320C71-4FC5-017A-9475-0BBD71320A8D}",
+  "Description": "CP06 isolated native IK and retarget oracle",
+  "Modules": [
+    {
+      "Name": "CP06Oracle",
+      "Type": "Editor",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "IKRig",
+      "Enabled": true
+    },
+    {
+      "Name": "Fab",
+      "Enabled": false
+    },
+    {
+      "Name": "EOSShared",
+      "Enabled": false
+    },
+    {
+      "Name": "Bridge",
+      "Enabled": false
+    },
+    {
+      "Name": "UdpMessaging",
+      "Enabled": false
+    },
+    {
+      "Name": "TcpMessaging",
+      "Enabled": false
+    },
+    {
+      "Name": "AndroidFileServer",
+      "Enabled": false
+    },
+    {
+      "Name": "NeoStackAI",
+      "Enabled": false
+    }
+  ]
+}
