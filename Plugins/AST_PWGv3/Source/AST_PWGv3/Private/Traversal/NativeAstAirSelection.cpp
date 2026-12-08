@@ -1843,6 +1843,261 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
     TestEqual(TEXT("both selected starts, directions and source ranges"),Cases,8);
     TestEqual(TEXT("retimed native physical completion"),Passed,8);return true;
 }
+// CP167: physical Vault6 fixture, no live registration. Identical safety limits.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault6PhysicalGate,"PWGv3.GP040.Vault6PhysicalGate",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault6PhysicalGate::RunTest(const FString&){
+    struct Fixture final:Provider,ClearanceGeometry{
+        std::array<Ref,3> Refs;
+        std::array<Anchor,3> Anchors;
+        CapsuleProfile Cap;
+        Vec2 Center;
+        Bounds2 Obstacle;
+        std::vector<CollisionEdge> E;
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-500&&B.max.x<=500&&B.min.z>=-200&&B.max.z<=500?Availability::Valid:Availability::Unavailable;}
+        Interior interior(Vec2 v,const View&)const override{
+            return v.z<0||(v.x>Obstacle.min.x&&v.x<Obstacle.max.x&&v.z>0&&v.z<90)?Interior::Solid:Interior::Air;}
+        const std::vector<CollisionEdge>& edges()const override{return E;}
+        Evidence resolve(const Ref& R,const View& V)const override{
+            for(size_t i=0;i<Refs.size();++i)if(d32::sameRef(R,Refs[i]))return {Availability::Valid,V.tick,V.receipt,Anchors[i]};
+            return {Availability::Invalid,V.tick,V.receipt,{}};
+        }
+        Clearance clearance(const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& V)const override{
+            return sweepCapsulePath(V,Cap,{{Center,0},{Center,0}},*this,1).evidence;
+        }
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=20;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;
+    TArray<FNativeAstAirCandidate> Candidates;
+    if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return false;
+    const auto* C=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==6;});
+    if(!C||C->InState!=1||C->OutState!=0)return false;
+    auto* Asset=C->Montage.Get();if(!Asset)return false;
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    if(!MeshAsset)return false;
+    auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+    auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    vault11::Profile P;if(!vault11::capture6(Asset,Mesh,P))return false;
+    vault11::Profile SecondProfile;if(!vault11::capture6(Asset,Mesh,SecondProfile))return false;
+    for(double H:{89.993134,90.006866}){
+        auto Input=G;Input.WallHeight=H;TArray<FNativeAstAirCandidate> Local;
+        const auto Status=ReadAstCandidatesInWorld(World,Table,Library,1,&Input,Local);
+        TestTrue(TEXT("actual chooser row remains valid at native floor contact tolerance"),
+            Status==EAstAirCapture::Captured&&Local.ContainsByPredicate([&](const auto& Row){return Row.ParkourType==6&&Row.Montage==C->Montage;}));
+    }
+    int32 Cases=0,Passed=0;
+    // Two fixture starts, not a claim that the live Vault6 PoseSearch selected either.
+    for(double SelectedStart:{0.,d32::terrain::j3::Vault11ObservedStart})
+    for(int Side:{-1,1})for(double StartX:{50.,75.}){
+        ++Cases;
+        const Scope S{17,9,1,1};
+        const d32::Key Floor{9,1},Wall{9,2},Key{9,3};
+        d32::World Physics(9);
+        if(!Physics.box(Floor,{0,-50},{500,50},0)||
+           !Physics.box(Wall,{float(-Side*10),45},{10,45},0)||
+           !Physics.capsule(Key,{float(Side*StartX),88},30,86,80)||
+           !Physics.setPawn(Key)||!Physics.capture())return false;
+        constexpr uint64 Warm=30;
+        for(uint64 F=1;F<=Warm;++F)if(!Physics.step(F,{})||!Physics.capture())return false;
+        const auto Initial=Physics.pose(Key);
+        const auto Ground=Physics.ground(Key);
+        if(!TestTrue(TEXT("actual initial floor"),Ground.support==Floor&&Ground.nz>=.9f&&std::hypot(Initial.v.x,Initial.v.z)<20.))continue;
+        double Travel=0.;
+        if(!TestTrue(TEXT("actual terminal tail travel"),vault11::terminalTravel6(P,Side,Travel)&&std::abs(Travel-75.902614594)<1.e-5))continue;
+        const Vec2 Landing{-Side*(20.+Travel),86.02};
+        Fixture F;
+        F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77},Ref{Source::Terrain,2,1,1,77}};
+        F.Anchors={Anchor{0,90,0,1,0,0},Anchor{-Side*20.,90,0,1,0,0},Anchor{Landing.x,0,0,1,0,0}};
+        F.Obstacle={{Side>0?-20.:0.,0},{Side>0?0.:20.,90}};
+        const auto Lo=F.Obstacle.min.x,Hi=F.Obstacle.max.x;
+        F.E={{{500,0},{Hi,0}},{{Hi,0},{Hi,90}},{{Hi,90},{Lo,90}},{{Lo,90},{Lo,0}},{{Lo,0},{-500,0}}};
+        ActionDefinition Def,Second;
+        if(!TestTrue(TEXT("actual trusted static Vault definition"),vault11::buildDefinition<6>(*C,P,Side,30,86,80,Def)))continue;
+        if(!TestTrue(TEXT("independent local recapture same revision"),vault11::buildDefinition<6>(*C,SecondProfile,Side,30,86,80,Second)&&Def.revision==Second.revision&&Def.assetRevision==Second.assetRevision))continue;
+        TestFalse(TEXT("Vault11 production definition refuses Vault6"),vault11::buildDefinition(*C,P,Side,30,86,80,Second));
+        auto WrongCandidate=*C;WrongCandidate.ParkourType=10;
+        TestFalse(TEXT("unverified asset type rejected"),vault11::buildDefinition<6>(WrongCandidate,P,Side,30,86,80,Second));
+        TestFalse(TEXT("unverified capsule rejected"),vault11::buildDefinition<6>(*C,P,Side,31,86,80,Second));
+        auto Shift=P;Shift.floorDistance+=1.;
+        TestTrue(TEXT("changed authored profile cannot alias accepted definition"),vault11::buildDefinition<6>(*C,Shift,Side,30,86,80,Second)&&Def.revision!=Second.revision);
+        AddInfo(FString::Printf(TEXT("VAULT6_DEFINITION side=%d asset=%llu revision=%llu"),Side,(unsigned long long)Def.assetRevision,(unsigned long long)Def.revision));
+        F.Cap={Def.profile,30,86,.01};
+        F.Center={Initial.p.x,Initial.p.z};
+        Plan Ticket;Ticket.scope=S;Ticket.sequence=1;Ticket.startTick=101+Warm;Ticket.expiresTick=401+Warm;Ticket.profile=Def.profile;
+        std::copy(F.Refs.begin(),F.Refs.end(),Ticket.targets.begin());
+        Ticket.required.fill(bit(Role::Front)|bit(Role::Back)|bit(Role::Landing));
+        const View First{S,Ticket.startTick,Def.profile,77,true};
+        FNativeAstAirSelection Selection;
+        Selection.Montage=Asset;Selection.ParkourType=C->ParkourType;Selection.InState=C->InState;Selection.OutState=C->OutState;
+        Selection.ClimbStyle=C->ClimbStyle;Selection.Section=1;Selection.StartTime=SelectedStart;Selection.Rate=1.;
+        ClipSample Clip;if(!MakeAcceptedAstAirClip(Selection,Def,Asset,Ticket,First,Clip)||Clip.position!=SelectedStart)return false;
+        const auto Start=beginAction(Ticket,Def,Clip,First,F);
+        auto Apply=[&](const ActionStep& Step,uint64 Frame){
+            const auto Pose=Physics.pose(Key);
+            const Vec2 Center{Pose.p.x,Pose.p.z};const View V{S,100+Frame,Def.profile,77,true};
+            if(Step.status!=ActionStatus::Ready&&Step.status!=ActionStatus::Ended)return false;
+            d32::AcceptedTraversalFrame Accepted{Step.next,{}};
+            if(Step.status==ActionStatus::Ready){
+                if(Step.drive.status!=DriveStatus::Ready)return false;
+                const auto& D=Step.drive.command;
+                if(sweepCapsulePath(V,F.Cap,{{Center,0},{Center+D.relativeVelocity*(1./60.),0}},F,1).evidence.status!=Availability::Valid)return false;
+                const auto Local=d32::cm(b2Body_GetLocalPoint(Physics.nativeBody(Floor),d32::meters({float(Landing.x),0})));
+                Accepted.drive=d32::NativeTraversalDrive{D,Floor,Local};
+            }
+            if(!d32::validAcceptedTraversal(Accepted,Key,V.tick))return false;
+            d32::Command Cmd;Cmd.type=d32::Command::Traversal;Cmd.key=Key;Cmd.domainTick=V.tick;Cmd.action=Accepted.state;
+            if(Accepted.drive){Cmd.traversal=*Accepted.drive;Cmd.traversal.command.tick=Frame;}
+            if(!Physics.step(Frame,{Cmd})||!Physics.capture())return false;
+            const auto After=Physics.pose(Key);
+            const auto GapFloor=Physics.freshPair(Key,Floor),GapWall=Physics.freshPair(Key,Wall);
+            const auto ActualSweep=sweepCapsulePath(V,F.Cap,{{Center,0},{{After.p.x,After.p.z},0}},F,1).evidence.status;
+            const bool Lost=Physics.traversalGripLost(Key);
+            if(Lost||GapFloor<-.05f||GapWall<-.05f||ActualSweep!=Availability::Valid)
+                AddInfo(FString::Printf(TEXT("VAULT6_ACTUAL_STEP_DENY frame=%llu before=%.6f,%.6f after=%.6f,%.6f vel=%.6f,%.6f floor=%.6f wall=%.6f sweep=%d lost=%d"),(unsigned long long)Frame,Center.x,Center.z,After.p.x,After.p.z,After.v.x,After.v.z,GapFloor,GapWall,int32(ActualSweep),int32(Lost)));
+            return !Lost&&GapFloor>=-.05f&&GapWall>=-.05f&&ActualSweep==Availability::Valid;
+        };
+        // Scoped single-pawn fixture. Floor and wall are in F's exact
+        // geometry; there are no other dynamic bodies in this world.
+        auto ClearInventory=[&](Vec2 A,Vec2 B,const View& W){
+            return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&
+                W.scope==S&&W.profile==Def.profile;
+        };
+        // Frozen geometric witness uses actual initial native pose/contact,
+        // with the same delta policy; it cannot advance the native owner.
+        const d32::vaultmotor::Binding11 Binding{{0,90},{-Side*20.,90},Landing,Side};
+        const auto BeforeWitness=Physics.stateHash();
+        unsigned WitnessIntervals=0,WitnessHolds=0;
+        const View WitnessView{S,Warm,Def.profile,77,true};
+        const bool Witness=d32::vaultmotor::RootWitness11<6>(P,Binding,Initial,Ground,Floor,SelectedStart,
+            WitnessView,F,F.Cap,ClearInventory,WitnessIntervals,WitnessHolds);
+        AddInfo(FString::Printf(TEXT("VAULT6_WITNESS side=%d start=%.0f intervals=%u holds=%u pass=%d"),Side,StartX,WitnessIntervals,WitnessHolds,int32(Witness)));
+        TestTrue(TEXT("full frozen geometric witness on native start"),Witness);
+        unsigned N=0,H=0;
+        TestFalse(TEXT("uncertified selected start denied"),d32::vaultmotor::RootWitness11<6>(P,Binding,Initial,Ground,Floor,.066667,WitnessView,F,F.Cap,ClearInventory,N,H));
+        auto Wrong=Binding;Wrong.landing.x+=1.;
+        TestFalse(TEXT("changed terminal denied"),d32::vaultmotor::RootWitness11<6>(P,Wrong,Initial,Ground,Floor,0.,WitnessView,F,F.Cap,ClearInventory,N,H));
+        const auto Blocked=[&](Vec2 A,Vec2 B,const View& W){
+            return ClearInventory(A,B,W)&&!(Side*(B.x-Binding.back.x)<0.);
+        };
+        TestFalse(TEXT("future path inventory refusal"),d32::vaultmotor::RootWitness11<6>(P,Binding,Initial,Ground,Floor,0.,WitnessView,F,F.Cap,Blocked,N,H));
+        TestTrue(TEXT("witness and refusals do not mutate solver"),Physics.stateHash()==BeforeWitness);
+        auto Step=[&](uint64 Frame){
+            const auto Old=Physics.traversalAction(Key);if(!Old)return ActionStep{};
+            const auto Pose=Physics.pose(Key);F.Center={Pose.p.x,Pose.p.z};
+            const View V{S,100+Frame,Def.profile,77,true};
+            return d32::vaultmotor::Continue11<6>(*Old,P,{{0,90},{-Side*20.,90},Landing,Side},
+                Pose,Physics.ground(Key),Floor,V,F,F,F.Cap,ClearInventory);
+        };
+        // Check the actual motor's fail-closed paths on an accepted state.
+        // No denial can touch the solver or publish a usable drive.
+        auto Negative=[&](){
+            const auto Old=Physics.traversalAction(Key);
+            if(!Old)return false;
+            const auto Before=Physics.stateHash();const auto Pose=Physics.pose(Key);
+            F.Center={Pose.p.x,Pose.p.z};
+            const View V{S,Old->ticket.lastTick+1,Def.profile,77,true};
+            const d32::vaultmotor::Binding11 B{{0,90},{-Side*20.,90},Landing,Side};
+            auto Check=[&](const Provider& Pr,const ClearanceGeometry& Geom,
+                           const d32::vaultmotor::Binding11& Bind,const View& W){
+                const auto R=d32::vaultmotor::Continue11<6>(*Old,P,Bind,Pose,Physics.ground(Key),Floor,W,Pr,Geom,F.Cap,ClearInventory);
+                return R.status!=ActionStatus::Ready&&R.drive.status!=DriveStatus::Ready&&Physics.stateHash()==Before;
+            };
+            struct DeniedProvider final:Provider{
+                const Fixture& F;int RoleIndex;Availability Status;bool Stale;
+                DeniedProvider(const Fixture& In,int I,Availability A,bool T=false):F(In),RoleIndex(I),Status(A),Stale(T){}
+                Evidence resolve(const Ref& R,const View& W)const override{
+                    auto E=F.resolve(R,W);
+                    if(d32::sameRef(R,F.Refs[RoleIndex])){E.status=Status;if(Stale)--E.receipt;}return E;
+                }
+                Clearance clearance(const Plan& P,Phase Ph,uint8_t M,const std::array<Anchor,RoleCount>& A,const View& W)const override{
+                    return F.clearance(P,Ph,M,A,W);
+                }
+            };
+            bool Good=true;
+            for(int I=0;I<3;++I){
+                for(auto A:{Availability::Unavailable,Availability::Removed,Availability::Stale}){
+                    DeniedProvider D(F,I,A);Good=Check(D,F,B,V)&&Good;
+                }
+                DeniedProvider D(F,I,Availability::Valid,true);Good=Check(D,F,B,V)&&Good;
+            }
+            auto Wrong=B;Wrong.back.x+=1.;Good=Check(F,F,Wrong,V)&&Good;
+            Wrong=B;Wrong.landing.x+=1.;Good=Check(F,F,Wrong,V)&&Good;
+            auto BadView=V;BadView.coherent=false;Good=Check(F,F,B,BadView)&&Good;
+            struct MissingGeometry final:ClearanceGeometry{
+                const Fixture& F;explicit MissingGeometry(const Fixture& In):F(In){}
+                Availability coverage(const Bounds2&,const View&)const override{return Availability::Unavailable;}
+                Interior interior(Vec2,const View&)const override{return Interior::Unknown;}
+                const std::vector<CollisionEdge>& edges()const override{return F.E;}
+            } Missing(F);
+            Good=Check(F,Missing,B,V)&&Good;
+            for(int Mode:{0,1}){
+                unsigned Calls=0;
+                const auto Deny=[&](Vec2,Vec2,const View&){
+                    ++Calls;return Mode==1&&Calls==1;
+                };
+                const auto R=d32::vaultmotor::Continue11<6>(*Old,P,B,Pose,Physics.ground(Key),Floor,V,F,F,F.Cap,Deny);
+                Good=R.status!=ActionStatus::Ready&&R.drive.status!=DriveStatus::Ready&&
+                    Calls==unsigned(Mode+1)&&Physics.stateHash()==Before&&Good;
+            }
+            return Good;
+        };
+        struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
+        const auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
+        auto Match=[&](size_t I){const auto A=Physics.pose(Key);const auto& R=History[I];
+            return Physics.stateHash()==R.Hash&&A.p.x==R.Pose.p.x&&A.p.z==R.Pose.p.z&&A.v.x==R.Pose.v.x&&A.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
+        auto ReplayRange=[&](uint64 Base,uint64 End){
+            if(End<=Base||End-Base>=121||!Physics.restore(Base))return false;
+            for(uint64 Frame=Base+1;Frame<=End;++Frame){
+                if(!Apply(Frame==Warm+1?Start:Step(Frame),Frame)||!Match(size_t(Frame-Warm-1))){
+                    AddInfo(FString::Printf(TEXT("VAULT6_REPLAY_MISMATCH side=%d start=%.0f frame=%llu base=%llu"),Side,StartX,(unsigned long long)Frame,(unsigned long long)Base));
+                    return false;
+                }
+            }
+            return true;
+        };
+        bool Good=Apply(Start,Warm+1);if(Good)Save();
+        if(Good)Good=TestTrue(TEXT("18 exact missing stale changed target geometry or inventory refusals without state mutation"),Negative());
+        constexpr uint64 Split=Warm+75;
+        uint64 Complete=0,HoldFrames=0,RetimedFrames=0,MovingHoldFrames=0;
+        constexpr uint64 MaxHoldFrames=12;
+        bool FirstReplay=false,SecondReplay=false;
+        for(uint64 Frame=Warm+2;Good&&Frame<=Warm+250;++Frame){
+            const auto Prior=Physics.traversalAction(Key);
+            const auto Next=Step(Frame);Good=Apply(Next,Frame);
+            if(Good&&Prior&&Prior->clip.position<P.length){
+                const double Delta=Next.next.clip.position-Prior->clip.position;
+                if(Delta==0.){
+                    ++HoldFrames;
+                    const auto After=Physics.pose(Key);
+                    if(std::hypot(After.p.x-F.Center.x,After.p.z-F.Center.z)>.1)++MovingHoldFrames;
+                }else if(Delta>0.&&Delta<1./60.-1.e-6&&Prior->clip.position>=0.&&Prior->clip.position<P.windows[2].begin)++RetimedFrames;
+                else if(Delta<0.||Delta>1./60.+1.e-6)Good=false;
+            }
+            if(!Good){AddInfo(FString::Printf(TEXT("VAULT6_GATE_REFUSE side=%d start=%.0f frame=%llu status=%d drive=%d clip=%.6f pose=%.6f,%.6f"),Side,StartX,(unsigned long long)Frame,int32(Next.status),int32(Next.drive.status),Next.next.clip.position,F.Center.x,F.Center.z));break;}
+            Save();if(Frame==Split){FirstReplay=ReplayRange(Warm,Split);Good=Good&&FirstReplay;}
+            if(Next.status==ActionStatus::Ended){Complete=Frame;break;}
+        }
+        const auto End=Physics.pose(Key);
+        const double Error=std::hypot(End.p.x-Landing.x,End.p.z-Landing.z);
+        Good=Good&&Complete&&HoldFrames<=MaxHoldFrames&&RetimedFrames>=40&&Error<5.&&Physics.ground(Key).support==Floor&&!Physics.traversalAction(Key)->ticket.active;
+        if(Good&&Complete>Split)SecondReplay=ReplayRange(Split,Complete);
+        Good=Good&&FirstReplay&&SecondReplay;
+        AddInfo(FString::Printf(TEXT("VAULT6_REPLAY side=%d start=%.0f split=%llu first=%d second=%d history=%d"),Side,StartX,(unsigned long long)Split,int32(FirstReplay),int32(SecondReplay),int32(Physics.historyCount())));
+        AddInfo(FString::Printf(TEXT("VAULT6_GATE side=%d start=%.0f complete=%llu hold=%llu frames=%d end=%.6f,%.6f target=%.6f,%.6f error=%.6f pass=%d"),Side,StartX,(unsigned long long)Complete,(unsigned long long)HoldFrames,int32(History.size()),End.p.x,End.p.z,Landing.x,Landing.z,Error,int32(Good)));
+        AddInfo(FString::Printf(TEXT("VAULT6_RETIME initial=%.6f side=%d reach=%.0f retimed=%llu hold=%llu moving_hold=%llu limit=%llu pass=%d"),SelectedStart,Side,StartX,(unsigned long long)RetimedFrames,(unsigned long long)HoldFrames,(unsigned long long)MovingHoldFrames,(unsigned long long)MaxHoldFrames,int32(Good)));
+        TestTrue(TEXT("actual full montage, floor landing, bounded hold and exact owner replay"),Good);Passed+=int32(Good);
+    }
+    TestEqual(TEXT("both selected starts, directions and source ranges"),Cases,8);
+    TestEqual(TEXT("retimed native physical completion"),Passed,8);return true;
+}
 #endif
 // Real authored Hop chooser and actual catalogue. Isolated transient
 // world only; this does not assert target geometry, physical admission,

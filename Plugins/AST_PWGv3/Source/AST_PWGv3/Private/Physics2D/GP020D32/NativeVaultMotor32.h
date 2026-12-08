@@ -16,11 +16,12 @@ struct Binding11 {
 // One deterministic proposal shared by the live motor and the frozen
 // geometric witness. The witness never advances the native solver.
 struct Proposal11 {double position=0;T::Vec2 delta{};bool gate=false;};
-template<class ClearInventory>
+template<unsigned Type=11,class ClearInventory>
 inline std::optional<Proposal11> Propose11(const T::vault11::Profile& P,const Binding11& Bind,
     const T::vault11::Targets& Targets,const FQuat& Facing,T::Vec2 Center,double Position,
     const T::View& V,const T::ClearanceGeometry& Geometry,const T::CapsuleProfile& Cap,
     ClearInventory&& clearInventory){
+    static_assert(Type==11||Type==6);
     if(!Center.finite()||!std::isfinite(Position)||Position<0.||Position>P.length||!V.coherent||
        P.windows.Num()!=3||!Cap.valid()||Cap.revision!=V.profile)return {};
     const int Side=Bind.side;if(Side!=-1&&Side!=1)return {};
@@ -31,7 +32,8 @@ inline std::optional<Proposal11> Propose11(const T::vault11::Profile& P,const Bi
     // sample keeps the original montage moving during lift and cross.
     // The full-height native capsule, exact geometry and all checks below
     // are unchanged; no new writer, no altered asset or cosmetic time.
-    const bool Transit=Position>=P.windows[0].begin&&Position<P.windows[2].begin;
+    // Vault6 authored prefix already collides at sample four, before FrontLedge.
+    const bool Transit=Position>=(Type==6?0.:P.windows[0].begin)&&Position<P.windows[2].begin;
     Proposal11 out;out.position=std::min(P.length,Position+(Transit?0.5:1.)/60.);
     const bool Across=Side*(Center.x-BackX)<=-(Cap.radiusCm+5.);
     out.gate=Position<P.windows[2].begin&&out.position>=P.windows[2].begin&&!Across;
@@ -81,15 +83,17 @@ inline std::optional<Proposal11> Propose11(const T::vault11::Profile& P,const Bi
         if(Status!=T::Availability::Valid||!clearInventory(Center,Center+Delta,V))return {};
     return out;
 }
-template<class ClearInventory>
+template<unsigned Type=11,class ClearInventory>
 inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Profile& P,
     const Binding11& Bind,const Pose& Physical,const ContactView& Contact,Key Floor,
     const T::View& V,const T::Provider& Provider,const T::ClearanceGeometry& Geometry,
     const T::CapsuleProfile& Cap,ClearInventory&& clearInventory){
     constexpr uint8_t All=T::bit(T::Role::Front)|T::bit(T::Role::Back)|T::bit(T::Role::Landing);
     const auto& Def=Old.definition;const auto& Ticket=Old.ticket.plan;const int Side=Bind.side;
-    if(!IsInGameThread()||!P.asset.IsValid()||P.windows.Num()!=3||Def.asset!=11||
-       (Side!=-1&&Side!=1)||Def.id!=22+uint64_t(Side>0)||Def.length!=P.length||
+    static_assert(Type==11||Type==6);
+    if(!IsInGameThread()||!P.asset.IsValid()||P.windows.Num()!=3||Def.asset!=Type||
+       (Type==6&&(P.asset->GetPathName()!=T::vault11::AssetPath6||Side*(Bind.front.x-Bind.back.x)!=20.))||
+       (Side!=-1&&Side!=1)||Def.id!=2*Type+uint64_t(Side>0)||Def.length!=P.length||
        Old.clip.rate!=1.||Ticket.predecessor||!Cap.valid()||Cap.revision!=V.profile||
        !Bind.front.finite()||!Bind.back.finite()||!Bind.landing.finite()||
        Bind.front.z!=Bind.back.z||!Floor.id||Floor.epoch!=V.scope.domainEpoch||
@@ -116,7 +120,7 @@ inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Prof
     const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
     T::vault11::Targets Targets;
     if(!T::vault11::targets(P,{Bind.front.x,0,Bind.front.z},{Bind.back.x,0,Bind.back.z},FloorZ,Side,Targets))return {};
-    const auto Proposal=Propose11(P,Bind,Targets,Facing,Center,Old.clip.position,V,Geometry,Cap,clearInventory);
+    const auto Proposal=Propose11<Type>(P,Bind,Targets,Facing,Center,Old.clip.position,V,Geometry,Cap,clearInventory);
     auto Next=Old.clip;Next.simTick=V.tick;
     if(Proposal)Next.position=Proposal->position;
     auto PhaseNow=Old.ticket.phase;
@@ -143,11 +147,12 @@ inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Prof
 // Source contact and exact start must be independently captured by owner.
 // Every actual interval still requires fresh inventory/geometry and native
 // contact; this query cannot publish a plan, ACK or an action state.
-template<class ClearInventory>
+template<unsigned Type=11,class ClearInventory>
 inline bool RootWitness11(const T::vault11::Profile& P,const Binding11& Bind,
     const Pose& Source,const ContactView& Contact,Key SourceSupport,double InitialPosition,
     const T::View& V,const T::ClearanceGeometry& Geometry,const T::CapsuleProfile& Cap,
     ClearInventory&& clearInventory,unsigned& intervals,unsigned& holds){
+    static_assert(Type==11||Type==6);
     intervals=holds=0;
     const int Side=Bind.side;
     if(!IsInGameThread()||!V.coherent||!V.receipt||!P.asset.IsValid()||P.windows.Num()!=3||
@@ -162,9 +167,9 @@ inline bool RootWitness11(const T::vault11::Profile& P,const Binding11& Bind,
     if(!Bind.front.finite()||!Bind.back.finite()||!Bind.landing.finite()||
        std::abs(Contact.point.z-FloorZ)>.05||std::abs(Source.p.z-FloorZ-Cap.halfHeightCm)>.05||
        Bind.front.z-FloorZ!=90.||Bind.front.z!=Bind.back.z||
-       Side*(Bind.front.x-Bind.back.x)!=50.||Reach<49.99||Reach>75.01)return false;
+       Side*(Bind.front.x-Bind.back.x)!=(Type==6?20.:50.)||Reach<49.99||Reach>75.01)return false;
     double Travel=0.;
-    if(!T::vault11::terminalTravel(P,Side,Travel)||
+    if(!(Type==6?T::vault11::terminalTravel6(P,Side,Travel):T::vault11::terminalTravel(P,Side,Travel))||
        std::abs(Bind.landing.x-(Bind.back.x-Side*Travel))>1.e-5)return false;
     const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
     T::vault11::Targets Targets;
@@ -177,7 +182,7 @@ inline bool RootWitness11(const T::vault11::Profile& P,const Binding11& Bind,
         if(Position==P.length&&Error<.1)
             return clearInventory(Center,Bind.landing,V)&&
                 T::sweepCapsulePath(V,Cap,{{Center,0},{Bind.landing,0}},Geometry,1).evidence.status==T::Availability::Valid;
-        const auto next=Propose11(P,Bind,Targets,Facing,Center,Position,V,Geometry,Cap,clearInventory);
+        const auto next=Propose11<Type>(P,Bind,Targets,Facing,Center,Position,V,Geometry,Cap,clearInventory);
         if(!next)return false;
         if(next->gate&&++holds>120)return false;
         const auto New=Center+next->delta;
