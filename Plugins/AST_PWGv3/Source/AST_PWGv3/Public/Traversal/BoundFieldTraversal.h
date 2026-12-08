@@ -3,6 +3,7 @@
 #pragma once
 #include "Integration/GP020GP030J1.h"
 #include "Traversal/FieldTraversalView.h"
+#include "Traversal/ActionRuntime.h"
 
 namespace pwg::traversal {
 // Q0.32 plus the exact endpoint 2^32. Always reconstruct from the descriptor.
@@ -48,6 +49,18 @@ struct LedgeQuery {
     LedgeStatus status=LedgeStatus::Invalid;
     std::vector<LedgeTarget> targets;
     size_t visited=0,edgeVisits=0;
+};
+// Exact scoped proof for a static, attached Front grip only. This is
+// geometry evidence, not an accepted command or permission to rebind an
+// active NP action. The existing owner must admit it atomically at CAS and
+// carry its value through the authenticated cutover/history.
+struct StaticGripContinuation {
+    Scope scope;
+    uint64_t sequence=0,profile=0,tick=0;
+    TerrainTargetDescriptor before,after;
+    Ref previous,next;
+    Anchor anchor;
+    size_t visited=0,materialReads=0,edgeVisits=0;
 };
 class BoundFieldTraversal final {
     // Non-owning history semantics: only the current query pins the admitted
@@ -244,6 +257,110 @@ public:
             return a.descriptor.parameter<b.descriptor.parameter;
         });
         out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;return out;
+    }
+    // K40-C: exact integer endpoint identity plus bounded material and
+    // capsule witness. Only existing attached static Front grip actions;
+    // no nearest-feature fallback, arbitrary interior parameter, landing,
+    // moving body, origin rebase, or multi-role transfer is authorized.
+    std::optional<StaticGripContinuation> proveStaticGrip(
+            const BoundFieldTraversal& next,const ActionState& action,
+            const LedgeProfile& profile,Vec2 center,
+            size_t maxRuns=512,size_t maxCells=4096,size_t maxEdges=65536)const{
+        const auto& t=action.ticket;const auto& p=t.plan;const auto& d=action.definition;
+        const auto role=bit(Role::Front);
+        if(!profile.valid()||!center.finite()||!maxRuns||maxRuns>512||!maxCells||maxCells>4096||
+           !maxEdges||maxEdges>65536||!t.active||action.suspended||t.phase!=Phase::Attached||
+           t.held!=role||p.required[unsigned(t.phase)]!=role||p.grips[unsigned(t.phase)]!=role||
+           !p.valid()||!d.valid()||d.modes[unsigned(t.phase)]!=DriveMode::Grip||
+           d.supportRoles[unsigned(t.phase)]!=Role::Front||
+           p.scope!=view_.scope||p.scope!=next.view_.scope||p.profile!=view_.profile||
+           p.profile!=d.profile||p.profile!=next.view_.profile||p.profile!=profile.query.revision||
+           t.lastTick!=view_.tick||!matchingClip(d,p,action.clip,view_)||
+           view_.tick==UINT64_MAX||next.view_.tick!=view_.tick+1||next.view_.tick>=p.expiresTick||
+           next.bound_->id.completedDomainTick!=view_.tick||next.bound_->id.activationTick!=next.view_.tick||
+           next.bound_->source->base!=bound_->finalRoot||
+           next.bound_->id.content.baseTx!=bound_->id.content.nextTx||
+           next.bound_->id.content.origin!=bound_->id.content.origin||
+           next.bound_->id.content.request.fieldEpoch!=bound_->id.content.request.fieldEpoch||
+           &next.bound_->finalRoot->registry()!=&bound_->finalRoot->registry())return {};
+        for(unsigned i=1;i<RoleCount;++i)if(p.targets[i].valid())return {};
+        auto old=describe(p.targets[0]);if(!old)return {};
+        const auto oldSide=outward(old->run,old->parameter);
+        if(!oldSide||(profile.outwardSide&&profile.outwardSide!=oldSide))return {};
+        const auto grip=d.gripOffsets[unsigned(t.phase)];
+        if(grip.x!=oldSide*profile.hangOutwardCm||grip.z!=-profile.hangDownCm)return {};
+        const auto& cfg=bound_->finalRoot->config();
+        const auto& newCfg=next.bound_->finalRoot->config();
+        if(cfg.side!=newCfg.side||cfg.cellCmNumerator!=newCfg.cellCmNumerator||
+           cfg.cellCmDenominator!=newCfg.cellCmDenominator)return {};
+        const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+        // Conservative footprint at least the actual capsule radius. No
+        // new tunable material/hand tolerance. Compare exact material IDs
+        // in every covered cell, including the vertical corner and air.
+        const double extent=std::max(profile.capsule.radiusCm,profile.query.gripMarginCm);
+        if(!std::isfinite(extent)||extent<=0||extent/cell>32)return {};
+        const int n=int(std::ceil(extent/cell));
+        auto at=old->parameter==0?old->run.a:old->run.b;
+        const auto basePoint=[&](field::Key k,field::Point point)->std::optional<std::pair<int64_t,int64_t>>{
+            const auto o=bound_->id.content.origin;
+            const auto x=field::relativeAxis(k.x,o.chunk.x,0,cfg.side,o.radius);
+            const auto z=field::relativeAxis(k.z,o.chunk.z,0,cfg.side,o.radius);
+            if(!x||!z)return {};
+            return std::pair<int64_t,int64_t>{*x+point.x,*z+point.z};
+        };
+        auto point=basePoint(old->feature.owner,at);if(!point)return {};
+        size_t reads=0;
+        for(int z=-n;z<n;++z)for(int x=-n;x<n;++x){
+            if(++reads>maxCells)return {};
+            auto a=field::offset(field::Address{old->feature.owner,0,0},at.x+x,at.z+z,cfg.side);
+            if(!a)return {};
+            const auto read=[&](const j1::Root& root)->std::optional<field::MaterialId>{
+                auto i=root->chunks().find(a->chunk);
+                if(i==root->chunks().end()||!i->second||!root->derivedReady(a->chunk))return {};
+                auto m=i->second->at(a->x,a->z);
+                return root->registry().find(m)?std::optional<field::MaterialId>(m):std::nullopt;
+            };
+            auto x0=read(bound_->finalRoot),x1=read(next.bound_->finalRoot);
+            if(!x0||!x1||*x0!=*x1)return {};
+        }
+        // Full inventory, exact endpoint and orientation; ambiguity fails
+        // closed even if two candidates look identical in floating point.
+        std::optional<TerrainTargetDescriptor> found;size_t visits=0;
+        for(size_t i=0;i<next.owners_.size();++i){
+            const auto& o=next.owners_[i];const auto c=next.bound_->finalRoot->derived(o.key);
+            if(!c)return {};
+            for(size_t k=0;k<c->runs.size();++k){
+                if(++visits>maxRuns)return {};
+                const auto& r=c->runs[k];
+                for(uint64_t u:{uint64_t{0},ParameterOne}){
+                    if(outward(r,u)!=oldSide)continue;
+                    const auto q=basePoint(o.key,u==0?r.a:r.b);
+                    if(!q||*q!=*point)continue;
+                    if(found)return {};
+                    const Ref ref{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),
+                        next.bound_->id.content.job,decodeParameter(u)};
+                    found=next.describe(ref);if(!found)return {};
+                }
+            }
+        }
+        if(!found)return {};
+        auto oldRef=localRef(*old);auto newRef=next.localRef(*found);
+        if(!oldRef||!newRef||oldRef->bundle==newRef->bundle)return {};
+        const auto before=resolve(*old),after=next.resolve(*found);
+        if(before.status!=Availability::Valid||after.status!=Availability::Valid||
+           before.anchor.x!=after.anchor.x||before.anchor.z!=after.anchor.z||
+           before.anchor.nx!=after.anchor.nx||before.anchor.nz!=after.anchor.nz)return {};
+        // Both views must admit the same conservative grip interval and
+        // actual capsule sweep. A cut at the far end of a run may be valid;
+        // losing the required local length or clearance is not.
+        auto required=profile;required.query.gripMarginCm=extent;
+        const Vec2 hand{before.anchor.x,before.anchor.z};
+        auto q0=validateLedge(*old,required,hand,center,maxEdges);
+        if(q0.status!=LedgeStatus::Ready||q0.edgeVisits>=maxEdges)return {};
+        auto q1=next.validateLedge(*found,required,hand,center,maxEdges-q0.edgeVisits);
+        if(q1.status!=LedgeStatus::Ready||q1.targets.size()!=1)return {};
+        return StaticGripContinuation{p.scope,p.sequence,p.profile,next.view_.tick,*old,*found,*oldRef,*newRef,
+            after.anchor,visits,reads,q0.edgeVisits+q1.edgeVisits};
     }
     LedgeQuery validateLedge(const TerrainTargetDescriptor& desc,const LedgeProfile& p,Vec2 hand,Vec2 center,
                              size_t maxEdgeVisits=65536)const{
