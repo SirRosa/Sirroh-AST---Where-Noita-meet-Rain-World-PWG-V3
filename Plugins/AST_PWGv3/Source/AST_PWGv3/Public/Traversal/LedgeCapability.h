@@ -38,6 +38,17 @@ inline std::optional<LedgeCapability> ledgeCapability(const ActionDefinition& de
     LedgeCapability row{definition,capsule,required,grips,side,style};
     return row.valid()?std::optional<LedgeCapability>(row):std::nullopt;
 }
+// The catalogue revision encodes its captured capsule dimensions. A
+// live stance/capsule mismatch must not borrow that profile revision.
+inline std::optional<LedgeCapability> ledgeCapabilityForShape(const ActionDefinition& definition,
+    const CapsuleProfile& capsule,const std::array<uint8_t,PhaseCount>& required,
+    const std::array<uint8_t,PhaseCount>& grips,int side,int style,double capturedRadius,double capturedHalfHeight){
+    if(!std::isfinite(capturedRadius)||!std::isfinite(capturedHalfHeight)||
+       capturedRadius<=0||capturedHalfHeight<capturedRadius||
+       std::abs(capsule.radiusCm-capturedRadius)>.01||
+       std::abs(capsule.halfHeightCm-capturedHalfHeight)>.01)return {};
+    return ledgeCapability(definition,capsule,required,grips,side,style);
+}
 inline bool exactTerrainTarget(const TerrainTargetDescriptor& a,const TerrainTargetDescriptor& b){
     return a.activation==b.activation&&a.feature==b.feature&&equalRun(a.run,b.run)&&a.parameter==b.parameter;
 }

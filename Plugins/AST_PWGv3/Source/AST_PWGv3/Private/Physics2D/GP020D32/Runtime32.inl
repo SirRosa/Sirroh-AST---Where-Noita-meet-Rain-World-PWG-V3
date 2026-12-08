@@ -177,7 +177,7 @@ bool BackHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     if(!Ref||A.status!=T::Availability::Valid)return false;
     const auto Interior=Field.geometry().interior({A.anchor.x-Def.OutwardSide,A.anchor.z-Capsule.halfHeightCm},Field.view());
     if(Interior==T::Interior::Unknown||Def.Candidate.ClimbStyle!=uint8(Interior==T::Interior::Air))return false;
-    const auto Row=T::ledgeCapability(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle);
+    const auto Row=T::ledgeCapabilityForShape(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle,Def.RadiusCm,Def.HalfHeightCm);
     if(!Row)return false;
     const auto Q=Field.backHopLedges(Row->queryProfile(),Source,Center,512,32,65536,Row->style);
     return Q.status==T::LedgeStatus::Ready&&!Q.targets.empty()&&d32::sameRef(Q.targets.front().ref,*Ref);
@@ -194,7 +194,7 @@ bool LowerDropTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     const T::Vec2 Center{Pose.p.x,Pose.p.z};
     if(!T::NativeAstLowerDropAsset(Def.Definition.asset)||!Ground.support.id||Ground.support!=Support||
        Ground.nz<.9f||std::hypot(Pose.v.x,Pose.v.z)>20.||!Center.finite())return false;
-    const auto Row=T::ledgeCapability(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle);
+    const auto Row=T::ledgeCapabilityForShape(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle,Def.RadiusCm,Def.HalfHeightCm);
     return Row&&T::lowerDropTargetGeometry(Field,*Row,Target,Center,Ground.point.z);
 }
 
@@ -1651,7 +1651,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
                 const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,Materials);
                 if(!Field.field)return;
-                const auto Row=T::ledgeCapability(Profile->Definition,Capsule,Profile->Required,Profile->Grips,Side,CandidateStyle);
+                const auto Row=T::ledgeCapabilityForShape(Profile->Definition,Capsule,Profile->Required,Profile->Grips,Side,CandidateStyle,Profile->RadiusCm,Profile->HalfHeightCm);
                 if(!Row){Deny(TEXT("style_capability"));return;}
                 const auto Q=Field.field->lowerDropLedges(Row->queryProfile(),Center,75.,512,32,65536,Row->style);
                 UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_QUERY player=%d side=%d style=%u status=%d count=%d visited=%d edges=%d"),V.PlayerId,Side,unsigned(CandidateStyle),int32(Q.status),int32(Q.targets.size()),int32(Q.visited),int32(Q.edgeVisits));

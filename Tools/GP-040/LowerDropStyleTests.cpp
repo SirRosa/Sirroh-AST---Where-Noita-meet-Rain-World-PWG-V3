@@ -148,7 +148,8 @@ int main(){
             d.supportRoles.fill(Role::Front);d.limits[0]=d.limits[1]={600,235440,20,12};
             d.gripOffsets[1]={dir*outward,-down};
             auto profileCap=cap;profileCap.revision=revision;
-            const auto row=ledgeCapability(d,profileCap,{1,1,0,0},{0,1,0,0},dir,style);CHECK(row);
+            const auto row=ledgeCapabilityForShape(d,profileCap,{1,1,0,0},{0,1,0,0},dir,style,30,86);CHECK(row);
+            CHECK(!ledgeCapabilityForShape(d,profileCap,{1,1,0,0},{0,1,0,0},dir,style,30,60));
             CHECK(!ledgeCapability(d,profileCap,{1,1,0,0},{0,1,0,0},dir,1-style));
             CHECK(!ledgeCapability(d,cap,{1,1,0,0},{0,1,0,0},dir,style));
             auto profileView=v;profileView.profile=revision;
@@ -188,7 +189,14 @@ int main(){
         const Vec2 center{fromSide*155.,165.};
         const int style=fromSide<0?1:0;
         const double outward=style?65.:55.,down=style?70.:75.;
-        LedgeProfile p{{6,1,300.,0,.99,{0,1}},cap,outward,down,-fromSide};
+        ActionDefinition d;d.asset=style?82:80;d.assetRevision=3;
+        d.id=d.asset*2+uint64_t(fromSide<0);d.revision=d.profile=6;d.length=1;
+        d.modes={DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
+        d.supportRoles.fill(Role::Front);d.limits[0]=d.limits[1]={600,235440,20,12};
+        d.gripOffsets[1]={-fromSide*outward,-down};
+        auto row=ledgeCapabilityForShape(d,cap,{9,1,0,0},{0,1,0,0},-fromSide,style,30,86);CHECK(row);
+        CHECK(!ledgeCapabilityForShape(d,cap,{9,1,0,0},{0,1,0,0},-fromSide,1-style,30,86));
+        auto p=row->queryProfile();
         const auto q=view->backHopLedges(p,*front,center,512,32,65536,style);
         CHECK(q.status==LedgeStatus::Ready&&!q.targets.empty());
         const auto& t=q.targets.front();
