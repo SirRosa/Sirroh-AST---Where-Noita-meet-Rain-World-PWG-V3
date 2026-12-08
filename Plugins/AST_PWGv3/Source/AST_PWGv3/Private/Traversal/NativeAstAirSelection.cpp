@@ -1923,7 +1923,7 @@ bool FGP040LowerDropGroundedRangeTest::RunTest(const FString&){
             const auto End=Physics.pose(Key);const double Error=std::hypot(End.p.x-Hang.x,End.p.z-Hang.z);
             Good=Good&&Attached&&Error<5.;
             if(Good){
-                Good=Physics.restore(Warm)&&Apply(Start,1);
+                Good=Physics.restore(Warm)&&Apply(Start,Warm+1);
                 auto Match=[&](size_t I){const auto Pose=Physics.pose(Key);const auto& R=History[I];
                     return Physics.stateHash()==R.Hash&&Pose.p.x==R.Pose.p.x&&Pose.p.z==R.Pose.p.z&&Pose.v.x==R.Pose.v.x&&Pose.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
                 if(Good)Good=Match(0);
