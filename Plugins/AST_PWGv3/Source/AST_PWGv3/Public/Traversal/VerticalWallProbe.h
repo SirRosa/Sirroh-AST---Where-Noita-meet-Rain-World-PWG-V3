@@ -95,14 +95,18 @@ inline VerticalWallProbe probeVerticalWall(const BoundFieldTraversal& frame,
     }
     if(result.candidates.size()!=1){out.status=LedgeStatus::NoTarget;out.reason="feature_count";return out;}
     const auto& c=result.candidates.front();
-    if(c.anchor.x!=point.x||std::abs(c.anchor.z-point.z)>1.e-6||
+    // FeatureSnapshot::resolve interpolates even the constant X
+    // coordinate using x*(1-u)+x*u. A finite wall midpoint can differ
+    // by a rounding bit. Require the exact canonical endpoints below;
+    // this tolerance is numerical only, not a geometric reach change.
+    if(std::abs(c.anchor.x-point.x)>1.e-6||std::abs(c.anchor.z-point.z)>1.e-6||
        c.anchor.nx!=outwardSide||c.anchor.nz!=0){
         out.status=LedgeStatus::NoTarget;out.reason="feature_anchor";return out;
     }
     const auto descriptor=frame.describe(c.ref);
     if(!descriptor){out.status=LedgeStatus::Unavailable;out.reason="descriptor";return out;}
     const auto exact=frame.resolve(*descriptor);
-    if(exact.status!=Availability::Valid||exact.anchor.x!=point.x||
+    if(exact.status!=Availability::Valid||std::abs(exact.anchor.x-point.x)>1.e-6||
        std::abs(exact.anchor.z-point.z)>1.e-5||exact.anchor.nx!=outwardSide||exact.anchor.nz!=0){
         out.status=LedgeStatus::Unavailable;out.reason="exact_anchor";return out;
     }
@@ -113,8 +117,10 @@ inline VerticalWallProbe probeVerticalWall(const BoundFieldTraversal& frame,
     auto a=*descriptor,b=*descriptor;a.parameter=0;b.parameter=ParameterOne;
     const auto ea=frame.resolve(a),eb=frame.resolve(b);
     if(ea.status!=Availability::Valid||eb.status!=Availability::Valid||
-       ea.anchor.x!=exact.anchor.x||eb.anchor.x!=exact.anchor.x||
-       ea.anchor.z==eb.anchor.z){out.status=LedgeStatus::Unavailable;out.reason="endpoints";return out;}
+       ea.anchor.x!=hit->a.x||eb.anchor.x!=hit->b.x||
+       ea.anchor.z!=hit->a.z||eb.anchor.z!=hit->b.z||
+       ea.anchor.nx!=outwardSide||eb.anchor.nx!=outwardSide||
+       ea.anchor.nz!=0||eb.anchor.nz!=0||ea.anchor.z==eb.anchor.z){out.status=LedgeStatus::Unavailable;out.reason="endpoints";return out;}
     const double u=(frontZ-ea.anchor.z)/(eb.anchor.z-ea.anchor.z);
     const auto parameter=encodeParameter(u);
     if(!parameter||!*parameter||*parameter==ParameterOne){out.status=LedgeStatus::NoTarget;out.reason="front_parameter";return out;}
@@ -124,7 +130,7 @@ inline VerticalWallProbe probeVerticalWall(const BoundFieldTraversal& frame,
        std::abs(ef.anchor.x-exact.anchor.x)>1.e-6||std::abs(ef.anchor.z-frontZ)>1.e-5){
         out.status=LedgeStatus::Unavailable;out.reason="front_anchor";return out;
     }
-    out.status=LedgeStatus::Ready;out.wall=front;out.facePoint={exact.anchor.x,exact.anchor.z};
+    out.status=LedgeStatus::Ready;out.wall=front;out.facePoint={hit->a.x,exact.anchor.z};
     out.frontLocation={ef.anchor.x,ef.anchor.z};
     out.travelCm=first;out.far=std::abs(center.x-exact.anchor.x)>100.;
     out.reason="ready";return out;
