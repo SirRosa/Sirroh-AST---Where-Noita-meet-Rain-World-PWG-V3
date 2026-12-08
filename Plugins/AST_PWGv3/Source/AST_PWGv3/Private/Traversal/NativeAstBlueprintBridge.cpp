@@ -92,8 +92,8 @@ int32 InvokeOriginalAstHangCheck(APawn& Pawn){
     FStructOnScope Args(Fn);BPC->ProcessEvent(Fn,Args.GetStructMemory());
     return Output->GetPropertyValue_InContainer(Args.GetStructMemory())?0:5;
 }
-bool OriginalAstReachReady(APawn& Pawn){
-    if(!IsInGameThread()||!Pawn.IsLocallyControlled())return false;
+bool OriginalAstReachReady(APawn& Pawn,double ExpectedDegree){
+    if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!FMath::IsFinite(ExpectedDegree))return false;
     TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
     UActorComponent* BPC=nullptr;
     for(auto* C:Components)if(ParkourPawn(C)==&Pawn){if(BPC)return false;BPC=C;}
@@ -111,9 +111,14 @@ bool OriginalAstReachReady(APawn& Pawn){
     // The exported original Get Reach Ledge returns this exact property.
     const auto* Alpha=FindFProperty<FNumericProperty>(Anim->GetClass(),TEXT("Reach Alpha"));
     const auto* Try=FindFProperty<FBoolProperty>(Anim->GetClass(),TEXT("Try Reach Ledge"));
-    if(!Alpha||!Alpha->IsFloatingPoint()||!Try||!Try->GetPropertyValue_InContainer(Anim))return false;
+    const auto* Degree=FindFProperty<FNumericProperty>(Anim->GetClass(),TEXT("Reach Degree"));
+    if(!Alpha||!Alpha->IsFloatingPoint()||!Try||!Try->GetPropertyValue_InContainer(Anim)||!Degree||!Degree->IsFloatingPoint())return false;
+    const double ActualDegree=Degree->GetFloatingPointPropertyValue(Degree->ContainerPtrToValuePtr<void>(Anim));
+    if(!FMath::IsFinite(ActualDegree)||!FMath::IsNearlyEqual(ActualDegree,ExpectedDegree,.001))return false;
     const double Value=Alpha->GetFloatingPointPropertyValue(Alpha->ContainerPtrToValuePtr<void>(Anim));
-    return FMath::IsFinite(Value)&&Value>.95&&Value<=1.;
+    if(!FMath::IsFinite(Value)||Value<=.95||Value>1.)return false;
+    UE_LOG(LogTemp,Display,TEXT("GP040_FAR_HOP_LAYER_READY pawn=%s alpha=%.6f degree=%.6f"),*GetNameSafe(&Pawn),Value,ActualDegree);
+    return true;
 }
 bool ProjectAstIKPoint(const FPresentedIK& IK,const FVector& Origin,
     const FNativeAstIKBinding& Binding,FTransform& Out) {
