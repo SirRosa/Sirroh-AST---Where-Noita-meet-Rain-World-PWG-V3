@@ -6121,22 +6121,47 @@ struct FPWGv3J3Client {
         const T::CapsuleProfile Capsule{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
         const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
-        auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,Roster);};
         const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0);
-        const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
+        static const bool VaultDetailEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+        const bool VaultDetail=Def->Vault11&&VaultDetailEnabled&&(Start||Next%15==0||(Old&&Old->clip.position>=1.55));
+        uint32 VaultBindings=0;double VaultBindingMs=0.;
+        auto Binding=[&](d32::Key K){
+            const double Begin=VaultDetail?FPlatformTime::Seconds():0.;
+            const bool Valid=Replica->SupportBinding(K,Roster);
+            if(VaultDetail){++VaultBindings;VaultBindingMs+=(FPlatformTime::Seconds()-Begin)*1000.;}
+            return Valid;
+        };
+        const double FieldStart=(FieldPerf||VaultDetail)?FPlatformTime::Seconds():0.;
         const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
         if(Def->Vault11){
-            if(Successor||!Current.field)return false;
+            const double FieldEnd=VaultDetail?FPlatformTime::Seconds():0.;
+            double GroundMs=0.,StepMs=0.,AnchorMs=0.;
+            auto Detail=[&](const TCHAR* Stage,bool Ok){
+                if(VaultDetail)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_DETAIL player=%llu tick=%llu sequence=%llu resim=%d start=%d stage=%s ok=%d field_ms=%.6f ground_ms=%.6f step_ms=%.6f anchor_ms=%.6f binding_count=%u binding_ms=%.6f runs=%llu"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,
+                    int32(Params.TimeStep.bIsResimulating),int32(Start),Stage,int32(Ok),
+                    (FieldEnd-FieldStart)*1000.,GroundMs,StepMs,AnchorMs,VaultBindings,VaultBindingMs,
+                    (unsigned long long)Bound->source->totalRuns);
+            };
+            if(Successor||!Current.field){Detail(TEXT("field"),false);return false;}
+            const auto Ground=Replica->Ground(In.pawn,Roster);
+            const double GroundEnd=VaultDetail?FPlatformTime::Seconds():0.;
+            if(VaultDetail)GroundMs=(GroundEnd-FieldEnd)*1000.;
             const auto P=d32::vaultowner::Step11(*Def->Vault11,*Offer,*Closure,Current,*Restored,In.pawn,
-                Replica->Ground(In.pawn,Roster),Capsule,Coverage,Old,Binding);
-            if(!P||Replica->Bound()!=Bound)return false;
+                Ground,Capsule,Coverage,Old,Binding);
+            if(VaultDetail)StepMs=(FPlatformTime::Seconds()-GroundEnd)*1000.;
+            if(!P||Replica->Bound()!=Bound){Detail(TEXT("step"),false);return false;}
             d32::AcceptedTraversalFrame Frame{P->step.next,{}};
             if(P->step.status==T::ActionStatus::Ready){
+                const double AnchorBegin=VaultDetail?FPlatformTime::Seconds():0.;
                 const auto Local=Replica->TerrainLocalAnchor(P->floor,{float(P->floorPoint.x),float(P->floorPoint.z)},Tick,Packet.geometry,Roster);
-                if(!Local)return false;
+                if(VaultDetail)AnchorMs=(FPlatformTime::Seconds()-AnchorBegin)*1000.;
+                if(!Local){Detail(TEXT("anchor"),false);return false;}
                 Frame.drive=d32::NativeTraversalDrive{P->step.drive.command,P->floor,*Local};
             }
-            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next)){Detail(TEXT("frame"),false);return false;}
+            Detail(TEXT("prepared"),true);
             In={In.pawn,0,0,false,Frame};return true;
         }
         const auto Support=Current.field?F::seedFieldSupport(*Current.field,*Offer->targets[0],*Restored,Binding):std::nullopt;
