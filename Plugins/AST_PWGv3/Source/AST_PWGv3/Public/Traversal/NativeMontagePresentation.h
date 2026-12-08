@@ -25,6 +25,9 @@ public:
     // Serial/generation watermarks are retained, so stale publications cannot resurrect clips.
     bool Release();
     bool IsBusy() const;
+    // An equal sim tick is not an equal snapshot after a correction or AnimInstance reinit.
+    bool HasLiveInstance(UAnimInstance*,UAnimMontage*) const;
+    bool IsCurrent(UAnimInstance*,UAnimMontage*,const ClipSample&,float Weight) const;
     const ClipCursor& Cursor() const;
     int32 InstanceId() const;
 private:

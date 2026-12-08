@@ -44,6 +44,22 @@ FNativeMontagePresentation::~FNativeMontagePresentation() {
 const ClipCursor& FNativeMontagePresentation::Cursor() const{return Impl->State;}
 int32 FNativeMontagePresentation::InstanceId() const{return Impl->Id;}
 bool FNativeMontagePresentation::IsBusy() const{return Impl->Busy();}
+bool FNativeMontagePresentation::HasLiveInstance(UAnimInstance* Anim,UAnimMontage* Asset) const{
+    return IsInGameThread()&&IsValid(Anim)&&Anim->IsInitialized()&&IsValid(Asset)&&
+        Impl->State.hasInstance&&Impl->Anim.Get()==Anim&&Impl->Asset.Get()==Asset&&Impl->Instance()!=nullptr;
+}
+bool FNativeMontagePresentation::IsCurrent(UAnimInstance* Anim,UAnimMontage* Asset,
+    const ClipSample& Sample,float Weight) const{
+    if(!HasLiveInstance(Anim,Asset)||Impl->Busy()||!Impl->State.hasSample||!Sample.valid())return false;
+    const auto& Last=Impl->State.last;
+    const auto* Instance=Impl->Instance();
+    return sameClip(Last,Sample)&&Last.simTick==Sample.simTick&&Last.section==Sample.section&&
+        Last.cycle==Sample.cycle&&Last.position==Sample.position&&Last.length==Sample.length&&
+        Last.rate==Sample.rate&&Last.phase==Sample.phase&&Last.blendSeconds==Sample.blendSeconds&&
+        !Instance->IsPlaying()&&Instance->IsRootMotionDisabled()&&
+        FMath::IsNearlyEqual(double(Instance->GetPosition()),Sample.position,1.e-5)&&
+        FMath::IsNearlyEqual(Instance->GetWeight(),Weight,1.e-5f);
+}
 bool FNativeMontagePresentation::Release(){
     if(!IsInGameThread()||Impl->Busy())return false;
     Impl->Remove();return true;
@@ -64,6 +80,20 @@ EClipPublish FNativeMontagePresentation::Publish(UAnimInstance* Anim,UAnimMontag
        !FMath::IsNearlyEqual(double(Asset->GetPlayLength()),Sample.length,1.e-5))return EClipPublish::Invalid;
     auto* Mesh=Anim->GetSkelMeshComponent();
     if(!Mesh||Mesh->IsRunningParallelEvaluation())return EClipPublish::Busy;
+    // An animation reinitialization can discard the owned array entry or replace
+    // the AnimInstance while the admitted physics sample remains unchanged.
+    // Recreate only on an explicit correction, preserving serial and generation
+    // watermarks; do not modify any other montage or replay gameplay callbacks.
+    const bool Rebound=Impl->State.hasInstance&&
+        (Impl->Anim.Get()!=Anim||!Impl->Instance());
+    if(Rebound){
+        if(Kind!=SampleKind::Correction)
+            return Impl->Anim.Get()!=Anim?EClipPublish::Conflict:EClipPublish::InstanceLost;
+        auto Missing=Impl->State;Missing.hasInstance=false;
+        Update=projectClip(Missing,Serial,Sample,Kind);
+        if(Update.command!=ClipCommand::CreateAndSeek)return EClipPublish::Invalid;
+        Update.retireGeneration=Impl->State.generation;
+    }
     if(Update.command==ClipCommand::CreateAndSeek){
         if(!Mesh->GetSkeletalMeshAsset()||!Asset->GetSkeleton()->IsCompatibleMesh(Mesh->GetSkeletalMeshAsset()))
             return EClipPublish::Invalid;
@@ -74,10 +104,8 @@ EClipPublish FNativeMontagePresentation::Publish(UAnimInstance* Anim,UAnimMontag
             Names.Add(Track.SlotName);
         }
     }
-    // Different animation owners require an explicit release/correction.
-    if(Impl->State.hasInstance&&Impl->Anim.Get()!=Anim)return EClipPublish::Conflict;
+    // A validated correction may retire only this consumer's previous owner.
     auto* Current=Impl->Instance();
-    if(Impl->State.hasInstance&&!Current)return EClipPublish::InstanceLost;
     if(Update.command!=ClipCommand::CreateAndSeek&&Impl->Asset.Get()!=Asset)return EClipPublish::Invalid;
     // Refuse to interrupt any foreign instance in the same slot group, including
     // a paused one. A montage asset is not an ownership token.

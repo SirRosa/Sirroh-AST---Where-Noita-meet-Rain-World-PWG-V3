@@ -366,10 +366,6 @@ struct FCatchMontageConsumer {
             const auto& Y=X.Definition;return Y.id==A.definition.id&&Y.revision==A.definition.revision&&
                 Y.asset==C.asset&&Y.assetRevision==C.assetRevision&&Y.profile==A.definition.profile;
         });
-        if(bVisible&&LastFrame==C.simTick&&LastSequence==C.action){
-            if(Def)RefreshNativeVisual(Pawn,A,*Def,Offer,Bound,Center);
-            Capture.Pump(&Pawn,&A,true);return;
-        }
         auto* M=Pawn.FindComponentByClass<UMoverComponent>();
         auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
         auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
@@ -395,8 +391,15 @@ struct FCatchMontageConsumer {
             // evaluation, change animation settings or wait in the physics step.
             Mesh->AddTickPrerequisiteActor(Presenter);OrderedMesh=Mesh;TickOwner=Presenter;
         }
-        const auto Kind=!bVisible||LastSequence!=C.action||C.simTick<=LastFrame?
-            T::SampleKind::Correction:T::SampleKind::Forward;
+        // Same frame/action does not imply the same admitted clip after rollback.
+        // Validate the actual owner/instance too: AnimInstance can reinitialize
+        // without changing the simulation tick, mesh, or action sequence.
+        if(bVisible&&Montage.IsCurrent(Anim,Asset,C,1.f)){
+            RefreshNativeVisual(Pawn,A,*Def,Offer,Bound,Center);
+            Capture.Pump(&Pawn,&A,true);return;
+        }
+        const auto Kind=!bVisible||LastSequence!=C.action||C.simTick<=LastFrame||
+            !Montage.HasLiveInstance(Anim,Asset)?T::SampleKind::Correction:T::SampleKind::Forward;
         T::ClipUpdate Range;
         const auto Result=Montage.Publish(Anim,Asset,++Serial,C,Kind,1.f,Range);
         if(Result==T::EClipPublish::Busy){Trace(7);return;}
