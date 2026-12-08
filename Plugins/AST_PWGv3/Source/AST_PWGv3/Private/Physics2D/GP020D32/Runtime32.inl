@@ -2237,14 +2237,18 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             F::FieldFrame{T::BoundFieldTraversal::build({Offer.scope,Tick,Capsule.revision,B->bound->id.content.job,true},
                 B->bound,B->bound,Tick,Coverage,Materials),Center}:
             F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
-        if(Def->VerticalStart){
-            if(!Interactive||Joint->busy()||Successor||!Current.field){Refuse(TEXT("vertical_owner"));return;}
+        if(Def->VerticalStart||Def->VerticalSuccess){
+            if(!Interactive||Joint->busy()||(Def->VerticalStart&&Successor)||!Current.field){Refuse(TEXT("vertical_owner"));return;}
+            if(Def->VerticalSuccess&&!Successor&&Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params))){Refuse(TEXT("vertical_release"));return;}
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
             auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
             const auto Inventory=Receipt?TerrainCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,Binding):std::nullopt;
             if(!Inventory){Refuse(TEXT("vertical_inventory"));return;}
-            const auto Prepared=d32::verticalowner::prepare(*Def,Offer,Current,*Inventory,Receipt->seed,V.Key,Ground,Capsule,
+            const auto* Previous=Successor?V.CatchCatalogue.FindByPredicate([&](const auto& X){return Prior&&X.VerticalStart&&X.Definition.revision==Prior->definition.revision;}):nullptr;
+            if(Def->VerticalSuccess&&!Active){Refuse(TEXT("vertical_requires_predecessor"));return;}
+            const auto Prepared=Def->VerticalSuccess?d32::verticalowner::prepareSuccess(*Def,Offer,Current,*Inventory,Receipt->seed,V.Key,Ground,Capsule,
+                *Prior,Previous,Params,*Blackboard,Binding):d32::verticalowner::prepare(*Def,Offer,Current,*Inventory,Receipt->seed,V.Key,Ground,Capsule,
                 Active?&*Prior:nullptr,Params,*Blackboard,Binding);
             if(!Prepared||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("vertical_step"));return;}
             d32::AcceptedTraversalFrame Frame{Prepared->step.next,{}};
@@ -2260,6 +2264,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(Starting||!Frame.state.ticket.active||Next%15==0)
                 UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_MOTOR role=authority player=%d tick=%llu active=%d clip=%.6f x=%.3f z=%.3f grounded=%d"),
                     V.PlayerId,(unsigned long long)Next,int32(Frame.state.ticket.active),Frame.state.clip.position,Center.x,Center.z,int32(bool(Ground.support.id)));
+            if(Successor){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_SUCCESS_START player=%d sequence=%llu tick=%llu previous=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,(unsigned long long)Prior->ticket.plan.sequence);
+                V.CatchOffer=std::move(V.HangUpOffer);V.HangUpOffer.reset();
+            }
             return;
         }
         if(Def->Vault11||Def->VaultRun){
@@ -2309,8 +2318,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Ref||Evidence.status!=T::Availability::Valid){Refuse(TEXT("target"));return;}
         const auto& A=Evidence.anchor;
         const bool HangUp=T::NativeAstHangUpAsset(Offer.asset);
-        const bool VerticalSuccess=bool(Def->VerticalSuccess);
-        const bool Hop=T::nativeExplicitSuccessorAsset(Offer.asset);
+        const bool Hop=T::NativeAstLedgeHopAsset(Offer.asset);
         const bool Drop=T::NativeAstLowerDropAsset(Offer.asset);
         if(Drop&&Starting&&!LowerDropTarget32(*Current.field,*Offer.targets[0],Capsule,*Def,Pose,Ground,*Support)){
             Refuse(TEXT("lower_drop_ground_or_target"));return;
@@ -2323,14 +2331,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             Refuse(TEXT("hop_source"));return;
         }
         const bool BackHop=T::NativeAstBackHopAsset(Offer.asset);
-        if(VerticalSuccess&&Starting){
-            const auto* Previous=V.CatchCatalogue.FindByPredicate([&](const auto& X){return Prior&&X.VerticalStart&&X.Definition.revision==Prior->definition.revision;});
-            if(!Successor||!Previous||!d32::verticalowner::successWindow(*Previous,*Prior,Next)||
-               !d32::verticalowner::successTarget(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,*Def)){
-                Refuse(TEXT("vertical_success_window_or_target"));return;
-            }
-        }
-        if(Hop&&!VerticalSuccess&&Starting&&!(BackHop?BackHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,*Def,Center):
+        if(Hop&&Starting&&!(BackHop?BackHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,*Def,Center):
             VerticalHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,Def->OutwardSide,Center))){
             Refuse(TEXT("hop_geometry"));return;
         }
@@ -2369,13 +2370,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         });
         T::ActionStep Step;
         if(Starting){
-            if(!HangUp&&!Drop&&!BackHop&&!VerticalSuccess&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120){Refuse(TEXT("start_range"));return;}
+            if(!HangUp&&!Drop&&!BackHop&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120){Refuse(TEXT("start_range"));return;}
             T::Plan Plan;Plan.scope=Offer.scope;Plan.sequence=Offer.sequence;Plan.startTick=Offer.start;
             Plan.expiresTick=Offer.expires;Plan.profile=Offer.profile;
             Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
             if(Hop){Plan.targets[SourceRole]=*SourceRef;Plan.predecessor=Offer.predecessor;}
             T::ClipSample Clip;
-            if((Successor&&!(VerticalSuccess?d32::permitsVerticalSuccessor(*Prior,Plan,Def->Definition,Next):Hop?d32::permitsBracedHopSuccessor(*Prior,Plan,Def->Definition,Next):d32::permitsHangUpSuccessor(*Prior,Plan,Def->Definition,Next)))||
+            if((Successor&&!(Hop?d32::permitsBracedHopSuccessor(*Prior,Plan,Def->Definition,Next):d32::permitsHangUpSuccessor(*Prior,Plan,Def->Definition,Next)))||
                !T::MakeAcceptedAstAirClip(Chosen.Selection,Def->Definition,Asset,Plan,View,Clip)){
                 Refuse(TEXT("clip"));return;
             }
@@ -2430,10 +2431,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         In={V.Key,0,0,false,Frame};
         if(Starting)V.CatchOffer->DeferredJump=0;
         if(Successor){
-            if(VerticalSuccess){
-                UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_SUCCESS_START player=%d sequence=%llu tick=%llu previous=%llu"),
-                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,(unsigned long long)Prior->ticket.plan.sequence);
-            }else if(Hop){
+            if(Hop){
                 UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_START player=%d sequence=%llu tick=%llu previous=%llu"),
                     V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,(unsigned long long)Prior->ticket.plan.sequence);
             }else{
@@ -6492,13 +6490,14 @@ struct FPWGv3J3Client {
         };
         const double FieldStart=(FieldPerf||VaultDetail)?FPlatformTime::Seconds():0.;
         const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
-        if(Def->VerticalStart){
-            if(Successor||!Current.field)return false;
+        if(Def->VerticalStart||Def->VerticalSuccess){
+            if((Def->VerticalStart&&Successor)||!Current.field||(Def->VerticalSuccess&&!Old))return false;
             const auto Ground=Replica->Ground(In.pawn,Roster);
             const auto Inventory=TerrainCatchObstacles32(Current,*Restored,In.pawn,Coverage,Binding);
             auto* Scratch=M.GetSimBlackboard_Mutable();
             if(!Inventory||!Scratch)return false;
-            const auto P=d32::verticalowner::prepare(*Def,*Offer,Current,*Inventory,*Restored,In.pawn,Ground,Capsule,
+            const auto P=Def->VerticalSuccess?d32::verticalowner::prepareSuccess(*Def,*Offer,Current,*Inventory,*Restored,In.pawn,Ground,Capsule,
+                *Old,Successor?CatchDefinition(*Member):nullptr,Params,*Scratch,Binding):d32::verticalowner::prepare(*Def,*Offer,Current,*Inventory,*Restored,In.pawn,Ground,Capsule,
                 Old,Params,*Scratch,Binding);
             if(!P||Replica->Bound()!=Bound)return false;
             d32::AcceptedTraversalFrame Frame{P->step.next,{}};
@@ -6552,11 +6551,10 @@ struct FPWGv3J3Client {
             (unsigned long long)Bound->source->totalRuns,(FieldCurrent-FieldStart)*1000.,(FPlatformTime::Seconds()-FieldCurrent)*1000.);
         const auto Ref=Field->localRef(*Offer->targets[0]);
         const auto Evidence=Field->resolve(*Offer->targets[0]);
-        if(!Ref||Evidence.status!=T::Availability::Valid||(Old&&!(Successor&&T::nativeExplicitSuccessorAsset(Offer->asset))&&!d32::sameRef(*Ref,Old->ticket.plan.targets[0])))return false;
+        if(!Ref||Evidence.status!=T::Availability::Valid||(Old&&!(Successor&&T::NativeAstLedgeHopAsset(Offer->asset))&&!d32::sameRef(*Ref,Old->ticket.plan.targets[0])))return false;
         const auto& Anchor=Evidence.anchor;
         const bool HangUp=T::NativeAstHangUpAsset(Offer->asset);
-        const bool VerticalSuccess=bool(Def->VerticalSuccess);
-        const bool Hop=T::nativeExplicitSuccessorAsset(Offer->asset);
+        const bool Hop=T::NativeAstLedgeHopAsset(Offer->asset);
         const bool Drop=T::NativeAstLowerDropAsset(Offer->asset);
         if(Drop&&Start&&!LowerDropTarget32(*Current.field,*Offer->targets[0],Capsule,*Def,Pose,Replica->Ground(In.pawn,Roster),*Support))return false;
         const auto SourceRole=unsigned(T::Role::Support);
@@ -6565,12 +6563,7 @@ struct FPWGv3J3Client {
             (Start&&(!Successor||!Old||!d32::sameRef(*SourceRef,Old->ticket.plan.targets[0])))||
             ((Start||Old->ticket.phase==T::Phase::Approach)&&!F::seedFieldSupport(*Current.field,*Offer->targets[SourceRole],*Restored,Binding))))return false;
         const bool BackHop=T::NativeAstBackHopAsset(Offer->asset);
-        if(VerticalSuccess&&Start){
-            const auto* Previous=CatchDefinition(*Member);
-            if(!Successor||!Previous||!Old||!d32::verticalowner::successWindow(*Previous,*Old,Next)||
-               !d32::verticalowner::successTarget(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,*Def))return false;
-        }
-        if(Hop&&!VerticalSuccess&&Start&&!(BackHop?BackHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,*Def,Center):
+        if(Hop&&Start&&!(BackHop?BackHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,*Def,Center):
             VerticalHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,Def->OutwardSide,Center)))return false;
         const T::Vec2 Hang{Anchor.x+Def->Definition.gripOffsets[1].x,Anchor.z+Def->Definition.gripOffsets[1].z};
         const auto Landing=HangUp?HangUpLanding32(*Field,*Offer->targets[0],Capsule,*Def,Center):std::optional<T::Vec2>{};
@@ -6601,13 +6594,13 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         if(!Asset||!Blackboard)return false;
         T::ActionStep Step;
         if(Start){
-            if(!HangUp&&!Drop&&!BackHop&&!VerticalSuccess&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120)return false;
+            if(!HangUp&&!Drop&&!BackHop&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120)return false;
             T::Plan Plan;Plan.scope=Offer->scope;Plan.sequence=Offer->sequence;Plan.startTick=Offer->start;
             Plan.expiresTick=Offer->expires;Plan.profile=Offer->profile;
             Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
             if(Hop){Plan.targets[SourceRole]=*SourceRef;Plan.predecessor=Offer->predecessor;}
             T::FNativeAstAirSelection Selection;T::ClipSample Clip;
-            if((Successor&&!(VerticalSuccess?d32::permitsVerticalSuccessor(*Old,Plan,Def->Definition,Next):Hop?d32::permitsBracedHopSuccessor(*Old,Plan,Def->Definition,Next):d32::permitsHangUpSuccessor(*Old,Plan,Def->Definition,Next)))||
+            if((Successor&&!(Hop?d32::permitsBracedHopSuccessor(*Old,Plan,Def->Definition,Next):d32::permitsHangUpSuccessor(*Old,Plan,Def->Definition,Next)))||
                !CatchStartSelection32(*Offer,*Def,Selection)||
                !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
