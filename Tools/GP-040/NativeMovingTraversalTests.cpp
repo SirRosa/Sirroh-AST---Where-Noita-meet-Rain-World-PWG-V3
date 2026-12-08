@@ -114,7 +114,7 @@ int main(){
     wrongOwner=ownerRecords;wrongOwner[1].ledgeCapabilities=1;CHECK(!N::nativeObjectInventory(seed,wrongOwner));
     wrongOwner=ownerRecords;wrongOwner.push_back(wrongOwner[0]);CHECK(!N::nativeObjectInventory(seed,wrongOwner));
     wrongOwner=ownerRecords;wrongOwner[0].key.epoch++;CHECK(!N::nativeObjectInventory(seed,wrongOwner));
-    auto poi=target;poi.ref={Source::POI,1001,4,7,2,0};poi.a={-20,15};poi.b={20,15};
+    auto poi=target;poi.ref={Source::POI,1001,4,7,2,0};poi.a.x=-20;poi.b.x=20;
     std::vector<N::MovingTargetBinding> bindings{target,poi};
 
     auto moving=N::movingFrame(frame,frozen->receipt(),p1,coverage,bindings,true,binding);
@@ -158,7 +158,7 @@ int main(){
     auto e=moving->targets->resolve(ref,frame.field->view());
     CHECK(e.status==Availability::Valid);
     auto support=moving->support(ref,frame.field->view());
-    CHECK(support&&support->first==platform&&support->second.x==0&&support->second.z==15);
+    CHECK(support&&support->first==platform&&support->second.x==0&&support->second.z==ownerRecords[0].half.z);
     auto pr=poi.ref;pr.parameter=.5;
     auto pe=moving->targets->resolve(pr,frame.field->view());
     CHECK(pe.status==Availability::Valid&&std::abs(pe.anchor.x-e.anchor.x)<1.e-6&&std::abs(pe.anchor.vz-e.anchor.vz)<1.e-6);
