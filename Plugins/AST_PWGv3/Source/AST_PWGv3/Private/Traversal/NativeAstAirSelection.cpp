@@ -1436,6 +1436,209 @@ bool FGP040Vault11Physics::RunTest(const FString&){
     TestEqual(TEXT("native physical completion"),Passed,4);return true;
 }
 #endif
+#if PWGV3_WITH_BOX2D32 && WITH_EDITOR
+// CP122: actual original Hurdle11 with bounded physical phase gate before
+// authored BackFloor descent. Clip hold is explicit, never a pose write.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault11PhysicalGate,"PWGv3.GP040.Vault11PhysicalGate",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault11PhysicalGate::RunTest(const FString&){
+    struct Fixture final:Provider,ClearanceGeometry{
+        std::array<Ref,3> Refs;
+        std::array<Anchor,3> Anchors;
+        CapsuleProfile Cap;
+        Vec2 Center;
+        Bounds2 Obstacle;
+        std::vector<CollisionEdge> E;
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-500&&B.max.x<=500&&B.min.z>=-200&&B.max.z<=500?Availability::Valid:Availability::Unavailable;}
+        Interior interior(Vec2 v,const View&)const override{
+            return v.z<0||(v.x>Obstacle.min.x&&v.x<Obstacle.max.x&&v.z>0&&v.z<90)?Interior::Solid:Interior::Air;}
+        const std::vector<CollisionEdge>& edges()const override{return E;}
+        Evidence resolve(const Ref& R,const View& V)const override{
+            for(size_t i=0;i<Refs.size();++i)if(d32::sameRef(R,Refs[i]))return {Availability::Valid,V.tick,V.receipt,Anchors[i]};
+            return {Availability::Invalid,V.tick,V.receipt,{}};
+        }
+        Clearance clearance(const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& V)const override{
+            return sweepCapsulePath(V,Cap,{{Center,0},{Center,0}},*this,1).evidence;
+        }
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;
+    TArray<FNativeAstAirCandidate> Candidates;
+    if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return false;
+    const auto* C=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==11;});
+    if(!C||C->InState!=1||C->OutState!=0)return false;
+    auto* Asset=C->Montage.Get();if(!Asset)return false;
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    if(!MeshAsset)return false;
+    auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+    auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    vault11::Profile P;if(!vault11::capture(Asset,Mesh,P))return false;
+    uint64 Revision=14695981039346656037ULL;
+    auto HashAsset=[&](const UObject* A){
+        if(!IsValid(A)||A->GetPackage()->GetSavedHash()==FIoHash::Zero)return false;
+        const FString S=A->GetPathName()+LexToString(A->GetPackage()->GetSavedHash());
+        FTCHARToUTF8 Utf8(*S);pwg::field::hashWord(Revision,uint64(Utf8.Length()));
+        for(int32 I=0;I<Utf8.Length();++I){Revision^=uint8(Utf8.Get()[I]);Revision*=1099511628211ULL;}
+        return true;
+    };
+    if(!HashAsset(Asset)||!HashAsset(Asset->GetSkeleton()))return false;
+    for(const auto& Segment:Asset->SlotAnimTracks[0].AnimTrack.AnimSegments)if(!HashAsset(Segment.GetAnimReference()))return false;
+    int32 Cases=0,Passed=0;
+    for(int Side:{-1,1})for(double StartX:{50.,75.}){
+        ++Cases;
+        const Scope S{17,9,1,1};
+        const d32::Key Floor{9,1},Wall{9,2},Key{9,3};
+        d32::World Physics(9);
+        if(!Physics.box(Floor,{0,-50},{500,50},0)||
+           !Physics.box(Wall,{float(-Side*25),45},{25,45},0)||
+           !Physics.capsule(Key,{float(Side*StartX),88},30,86,80)||
+           !Physics.setPawn(Key)||!Physics.capture())return false;
+        constexpr uint64 Warm=30;
+        for(uint64 F=1;F<=Warm;++F)if(!Physics.step(F,{})||!Physics.capture())return false;
+        const auto Initial=Physics.pose(Key);
+        const auto Ground=Physics.ground(Key);
+        if(!TestTrue(TEXT("actual initial floor"),Ground.support==Floor&&Ground.nz>=.9f&&std::hypot(Initial.v.x,Initial.v.z)<20.))continue;
+        const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+        vault11::Targets Targets;
+        if(!vault11::targets(P,{0,0,90},{-Side*50.,0,90},0,Side,Targets))return false;
+        // Exact authored tail X, actual upright capsule center on floor.
+        FTransform TailStart(Facing,Targets.feet[2].GetLocation()-Facing.RotateVector(P.visual.GetLocation()));
+        if(!vault11::step(P,Targets,P.windows[2].end,float(P.length),TailStart))return false;
+        const Vec2 Landing{TailStart.GetLocation().X,86.02};
+        Fixture F;
+        F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77},Ref{Source::Terrain,2,1,1,77}};
+        F.Anchors={Anchor{0,90,0,1,0,0},Anchor{-Side*50.,90,0,1,0,0},Anchor{Landing.x,0,0,1,0,0}};
+        F.Obstacle={{Side>0?-50.:0.,0},{Side>0?0.:50.,90}};
+        const auto Lo=F.Obstacle.min.x,Hi=F.Obstacle.max.x;
+        F.E={{{500,0},{Hi,0}},{{Hi,0},{Hi,90}},{{Hi,90},{Lo,90}},{{Lo,90},{Lo,0}},{{Lo,0},{-500,0}}};
+        ActionDefinition Def;
+        Def.id=22+uint64(Side>0);Def.asset=11;Def.assetRevision=Revision;Def.revision=Revision;
+        for(auto Word:{Def.id,uint64(30),uint64(86),uint64(80),uint64(122)})pwg::field::hashWord(Def.revision,Word);
+        Def.profile=Def.revision;Def.length=P.length;Def.velocitySpace=RootVelocitySpace::World;
+        Def.modes.fill(DriveMode::Supported);Def.supportRoles.fill(Role::Landing);
+        Def.limits.fill({600.,80.*981.*3.,20.,12.});
+        F.Cap={Def.profile,30,86,.01};
+        F.Center={Initial.p.x,Initial.p.z};
+        Plan Ticket;Ticket.scope=S;Ticket.sequence=1;Ticket.startTick=101+Warm;Ticket.expiresTick=401+Warm;Ticket.profile=Def.profile;
+        std::copy(F.Refs.begin(),F.Refs.end(),Ticket.targets.begin());
+        Ticket.required.fill(bit(Role::Front)|bit(Role::Back)|bit(Role::Landing));
+        const View First{S,Ticket.startTick,Def.profile,77,true};
+        ClipSample Clip;Clip.scope=S;Clip.action=1;Clip.asset=11;Clip.assetRevision=Revision;Clip.section=1;Clip.simTick=First.tick;Clip.length=P.length;
+        const auto Start=beginAction(Ticket,Def,Clip,First,F);
+        auto Apply=[&](const ActionStep& Step,uint64 Frame){
+            const auto Pose=Physics.pose(Key);
+            const Vec2 Center{Pose.p.x,Pose.p.z};const View V{S,100+Frame,Def.profile,77,true};
+            if(Step.status!=ActionStatus::Ready&&Step.status!=ActionStatus::Ended)return false;
+            d32::AcceptedTraversalFrame Accepted{Step.next,{}};
+            if(Step.status==ActionStatus::Ready){
+                if(Step.drive.status!=DriveStatus::Ready)return false;
+                const auto& D=Step.drive.command;
+                if(sweepCapsulePath(V,F.Cap,{{Center,0},{Center+D.relativeVelocity*(1./60.),0}},F,1).evidence.status!=Availability::Valid)return false;
+                const auto Local=d32::cm(b2Body_GetLocalPoint(Physics.nativeBody(Floor),d32::meters({float(Landing.x),0})));
+                Accepted.drive=d32::NativeTraversalDrive{D,Floor,Local};
+            }
+            if(!d32::validAcceptedTraversal(Accepted,Key,V.tick))return false;
+            d32::Command Cmd;Cmd.type=d32::Command::Traversal;Cmd.key=Key;Cmd.domainTick=V.tick;Cmd.action=Accepted.state;
+            if(Accepted.drive){Cmd.traversal=*Accepted.drive;Cmd.traversal.command.tick=Frame;}
+            if(!Physics.step(Frame,{Cmd})||!Physics.capture())return false;
+            const auto After=Physics.pose(Key);
+            return !Physics.traversalGripLost(Key)&&Physics.freshPair(Key,Floor)>=-.05f&&Physics.freshPair(Key,Wall)>=-.05f&&
+                sweepCapsulePath(V,F.Cap,{{Center,0},{{After.p.x,After.p.z},0}},F,1).evidence.status==Availability::Valid;
+        };
+        auto Step=[&](uint64 Frame){
+            const auto Old=Physics.traversalAction(Key);if(!Old)return ActionStep{};
+            const auto Pose=Physics.pose(Key);const Vec2 Center{Pose.p.x,Pose.p.z};F.Center=Center;
+            const View V{S,100+Frame,Def.profile,77,true};
+            auto Next=Old->clip;Next.simTick=V.tick;Next.position=std::min(Next.length,Next.position+1./60.);
+            // An upright capsule can lag the authored feet when climbing the
+            // obstacle. Do not start the descent window until the real
+            // capsule clears the opposite face. No new history variable:
+            // gate is entirely a function of accepted clip and native pose.
+            const double BackX=-Side*50.;
+            const double TopCenter=90.+F.Cap.halfHeightCm;
+            const double CrossX=BackX-Side*(F.Cap.radiusCm+12.);
+            const bool Across=Side*(Center.x-BackX)<=-(F.Cap.radiusCm+5.);
+            const bool Gate=Old->clip.position<P.windows[2].begin&&Next.position>=P.windows[2].begin&&!Across;
+            if(Gate)Next.position=Old->clip.position;
+            auto PhaseNow=Old->ticket.phase;
+            if(PhaseNow==Phase::Approach&&Next.position>=P.windows[0].end)PhaseNow=Phase::Attached;
+            else if(PhaseNow==Phase::Attached&&Next.position>=P.windows[1].end)PhaseNow=Phase::Transfer;
+            else if(PhaseNow==Phase::Transfer&&Next.position>=Next.length)PhaseNow=Phase::Recovery;
+            const auto Contact=Physics.ground(Key);
+            const bool Finish=Old->ticket.phase==Phase::Recovery&&Old->clip.position>=Old->clip.length&&
+                Contact.support==Floor&&Contact.nz>=.9f&&std::abs(Contact.point.z)<2.&&
+                std::abs(Center.x-Landing.x)<5.&&std::abs(Center.z-Landing.z)<3.&&std::hypot(Pose.v.x,Pose.v.z)<20.;
+            if(Finish)Next.phase=ClipPhase::Finished;
+            return advanceAction(*Old,V,PhaseNow,Finish,Next,F,[&](const ClipSample& A,const ClipSample& B,const Decision& D,Vec2& Velocity){
+                if(D.resolved!=Ticket.required[0])return false;
+                Vec2 Delta;
+                if(Gate){
+                    // Rise on the near side and cross above the exact top.
+                    // This is a conservative physical adaptation, not an
+                    // authored warp or a new kinematic transform.
+                    const Vec2 Goal{Center.z<TopCenter+3.?Center.x:CrossX,TopCenter+8.};
+                    const Vec2 Error=Goal-Center;const double Dist=std::hypot(Error.x,Error.z);
+                    if(Dist>0.)Delta=Error*(std::min(Dist,std::min({240.,8.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
+                }else if(A.position<A.length){
+                    FTransform Raw(Facing,FVector(Center.x,0,Center.z));
+                    if(!vault11::step(P,Targets,float(A.position),float(B.position),Raw)||FMath::Abs(Raw.GetLocation().Y)>1.e-5||
+                       !Raw.GetRotation().Equals(Facing,1.e-4))return false;
+                    Delta={Raw.GetLocation().X-Center.x,Raw.GetLocation().Z-Center.z};
+                    const double Len=std::hypot(Delta.x,Delta.z);if(Len>10.)Delta=Delta*(10./Len);
+                }else{
+                    const Vec2 Error=Landing-Center;const double Dist=std::hypot(Error.x,Error.z);
+                    if(Dist>0.)Delta=Error*(std::min(Dist,std::min({600.,12.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
+                }
+                auto Clear=[&](Vec2 Dv){return sweepCapsulePath(V,F.Cap,{{Center,0},{Center+Dv,0}},F,1).evidence.status;};
+                auto Status=Clear(Delta);
+                if(Status==Availability::Removed){
+                    const auto Front=constrainGroundApproach(V,F.Cap,F,Center,Delta,{0,90},Side,true,false);
+                    const auto Back=constrainLowerDrop(V,F.Cap,F,Center,Delta,{-Side*50.,90},-Side);
+                    const bool Aok=Front.status==Availability::Valid,Bok=Back.status==Availability::Valid;
+                    if(!Aok&&!Bok)return false;
+                    if(Aok&&Bok&&std::hypot(Front.delta.x-Back.delta.x,Front.delta.z-Back.delta.z)>1.e-6)return false;
+                    Delta=Aok?Front.delta:Back.delta;Status=Clear(Delta);
+                }
+                if(Status!=Availability::Valid)return false;
+                Velocity=Delta*60.;return true;
+            });
+        };
+        struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
+        const auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
+        bool Good=Apply(Start,Warm+1);if(Good)Save();
+        uint64 Complete=0,HoldFrames=0;
+        for(uint64 Frame=Warm+2;Good&&Frame<=Warm+250;++Frame){
+            const auto Prior=Physics.traversalAction(Key);
+            const auto Next=Step(Frame);Good=Apply(Next,Frame);
+            if(Good&&Prior&&Prior->clip.position<P.length&&Next.next.clip.position==Prior->clip.position)++HoldFrames;
+            if(!Good){AddInfo(FString::Printf(TEXT("VAULT11_GATE_REFUSE side=%d start=%.0f frame=%llu status=%d drive=%d clip=%.6f pose=%.6f,%.6f"),Side,StartX,(unsigned long long)Frame,int32(Next.status),int32(Next.drive.status),Next.next.clip.position,F.Center.x,F.Center.z));break;}
+            Save();if(Next.status==ActionStatus::Ended){Complete=Frame;break;}
+        }
+        const auto End=Physics.pose(Key);
+        const double Error=std::hypot(End.p.x-Landing.x,End.p.z-Landing.z);
+        Good=Good&&Complete&&HoldFrames>0&&HoldFrames<=120&&Error<5.&&Physics.ground(Key).support==Floor&&!Physics.traversalAction(Key)->ticket.active;
+        if(Good){
+            Good=Physics.restore(Warm)&&Apply(Start,Warm+1);
+            const auto Match=[&](size_t I){const auto A=Physics.pose(Key);const auto& R=History[I];
+                return Physics.stateHash()==R.Hash&&A.p.x==R.Pose.p.x&&A.p.z==R.Pose.p.z&&A.v.x==R.Pose.v.x&&A.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
+            Good=Good&&Match(0);
+            for(size_t I=1;Good&&I<History.size();++I)Good=Apply(Step(Warm+1+I),Warm+1+I)&&Match(I);
+        }
+        AddInfo(FString::Printf(TEXT("VAULT11_GATE side=%d start=%.0f complete=%llu hold=%llu frames=%d end=%.6f,%.6f target=%.6f,%.6f error=%.6f pass=%d"),Side,StartX,(unsigned long long)Complete,(unsigned long long)HoldFrames,int32(History.size()),End.p.x,End.p.z,Landing.x,Landing.z,Error,int32(Good)));
+        TestTrue(TEXT("actual full montage, floor landing, completion and exact owner replay"),Good);Passed+=int32(Good);
+    }
+    TestEqual(TEXT("both directions and source ranges"),Cases,4);
+    TestEqual(TEXT("native physical completion"),Passed,4);return true;
+}
+#endif
 // Real authored Hop chooser and actual catalogue. Isolated transient
 // world only; this does not assert target geometry, physical admission,
 // animation playback or gameplay success.
