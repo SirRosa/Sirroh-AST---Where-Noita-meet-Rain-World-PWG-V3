@@ -1,0 +1,89 @@
+{
+  "run": {
+    "pid": 41596,
+    "exit": 0,
+    "tcp_samples": 235,
+    "guard_failure": null,
+    "timed_out": false,
+    "elapsed": 53.52,
+    "config_after": {
+      "VendorTests.uproject": "ce29f6e0e4c9ecdcfaa6a62fa6ab7bcf7bd31ef4db4e8fbbac353dfece7592b3",
+      "Config\\DefaultEngine.ini": "e8b3aae5866d20e5a083bc055b6e503d2e73250128f5d48ea57f4e4fe509f2ef",
+      "Config\\DefaultNeoStackAI.ini": "cec4e6671d59a0a980fba1a150c0f2ec9704d8f3087f6d6f1425804c7d897534"
+    },
+    "config_unchanged": true,
+    "report_exists": true,
+    "test_asset_files": []
+  },
+  "tests": {
+    "NeoStack.ControlRig.PinBridgeUndo": {
+      "status": "PASS",
+      "report_matches": 1,
+      "events": [],
+      "log": [
+        "[2026.12.08-16.59.58:365][215]LogAutomationController: Display: Test Started. Name={PinBridgeUndo} Path={NeoStack.ControlRig.PinBridgeUndo}",
+        "[2026.12.08-17.00.05:494][217]LogAutomationController: Display: Test Completed. Result={Success} Name={PinBridgeUndo} Path={NeoStack.ControlRig.PinBridgeUndo}"
+      ]
+    },
+    "NeoStack.ControlRig.NestedRefusalPreservesOuter": {
+      "status": "PASS",
+      "report_matches": 1,
+      "events": [
+        {
+          "type": "Warning",
+          "message": "LogAssetRegistry: D:/0 Sirro/Reports/GP-040-NEOSTACK-CP05/VendorTests/Content/_BindingTests/CR_NestedProbe_63F056AB4F44E6FD7F26E2A737CFF7B4.uasset: package was marked as deleted in editor, but has been modified on disk. It will once again be returned from AssetRegistry queries."
+        }
+      ],
+      "log": [
+        "[2026.12.08-16.59.52:691][214]LogAutomationController: Display: Test Started. Name={NestedRefusalPreservesOuter} Path={NeoStack.ControlRig.NestedRefusalPreservesOuter}",
+        "[2026.12.08-16.59.58:360][215]LogAutomationController: Display: Test Completed. Result={Success} Name={NestedRefusalPreservesOuter} Path={NeoStack.ControlRig.NestedRefusalPreservesOuter}"
+      ]
+    },
+    "NeoStack.IKRetarget.OverrideSetUndo": {
+      "status": "PASS",
+      "report_matches": 1,
+      "events": [],
+      "log": [
+        "[2026.12.08-17.00.05:735][224]LogAutomationController: Display: Test Started. Name={OverrideSetUndo} Path={NeoStack.IKRetarget.OverrideSetUndo}",
+        "[2026.12.08-17.00.05:805][226]LogAutomationController: Display: Test Completed. Result={Success} Name={OverrideSetUndo} Path={NeoStack.IKRetarget.OverrideSetUndo}"
+      ]
+    },
+    "NeoStack.IKRetarget.OverrideRefusals": {
+      "status": "PASS",
+      "report_matches": 1,
+      "events": [],
+      "log": [
+        "[2026.12.08-17.00.05:618][220]LogAutomationController: Display: Test Started. Name={OverrideRefusals} Path={NeoStack.IKRetarget.OverrideRefusals}",
+        "[2026.12.08-17.00.05:651][222]LogAutomationController: Display: Test Completed. Result={Success} Name={OverrideRefusals} Path={NeoStack.IKRetarget.OverrideRefusals}"
+      ]
+    },
+    "NeoStack.IKRetarget.OverrideSetHierarchy": {
+      "status": "PASS",
+      "report_matches": 1,
+      "events": [],
+      "log": [
+        "[2026.12.08-17.00.05:651][222]LogAutomationController: Display: Test Started. Name={OverrideSetHierarchy} Path={NeoStack.IKRetarget.OverrideSetHierarchy}",
+        "[2026.12.08-17.00.05:734][224]LogAutomationController: Display: Test Completed. Result={Success} Name={OverrideSetHierarchy} Path={NeoStack.IKRetarget.OverrideSetHierarchy}"
+      ]
+    },
+    "NeoStack.IKRetarget.BatchGate": {
+      "status": "PASS",
+      "report_matches": 1,
+      "events": [
+        {
+          "type": "Warning",
+          "message": "Not exercised here: the 5.8 RunBatchRetarget path is covered by the Lua binding tests."
+        }
+      ],
+      "log": [
+        "[2026.12.08-17.00.05:500][217]LogAutomationController: Display: Test Started. Name={BatchGate} Path={NeoStack.IKRetarget.BatchGate}",
+        "[2026.12.08-17.00.05:616][220]LogAutomationController: Display: Test Completed. Result={Success} Name={BatchGate} Path={NeoStack.IKRetarget.BatchGate}"
+      ]
+    }
+  },
+  "counts": {
+    "PASS": 6,
+    "FAIL": 0,
+    "NOT_RUN": 0
+  }
+}
