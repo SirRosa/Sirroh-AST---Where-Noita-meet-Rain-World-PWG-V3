@@ -86,9 +86,26 @@ inline VerticalWallProbe probeVerticalWall(const BoundFieldTraversal& frame,
        std::abs(exact.anchor.z-point.z)>1.e-5||exact.anchor.nx!=outwardSide||exact.anchor.nz!=0){
         out.status=LedgeStatus::Unavailable;return out;
     }
-    out.status=LedgeStatus::Ready;out.wall=descriptor;out.facePoint={exact.anchor.x,exact.anchor.z};
-    // AST Find VerticalJump Montage: original impact XY, actor foot +60 Z.
-    out.frontLocation={exact.anchor.x,center.z-pawn.halfHeightCm+60.};
+    // Resolve the original FrontLedge Z as a second point on the very
+    // same canonical run. Never send a fabricated wall anchor or an offset
+    // which is absent from the trusted dependency.
+    const double frontZ=center.z-pawn.halfHeightCm+60.;
+    auto a=*descriptor,b=*descriptor;a.parameter=0;b.parameter=ParameterOne;
+    const auto ea=frame.resolve(a),eb=frame.resolve(b);
+    if(ea.status!=Availability::Valid||eb.status!=Availability::Valid||
+       ea.anchor.x!=exact.anchor.x||eb.anchor.x!=exact.anchor.x||
+       ea.anchor.z==eb.anchor.z){out.status=LedgeStatus::Unavailable;return out;}
+    const double u=(frontZ-ea.anchor.z)/(eb.anchor.z-ea.anchor.z);
+    const auto parameter=encodeParameter(u);
+    if(!parameter||!*parameter||*parameter==ParameterOne){out.status=LedgeStatus::NoTarget;return out;}
+    auto front=*descriptor;front.parameter=*parameter;
+    const auto ef=frame.resolve(front);
+    if(ef.status!=Availability::Valid||ef.anchor.nx!=outwardSide||ef.anchor.nz!=0||
+       std::abs(ef.anchor.x-exact.anchor.x)>1.e-6||std::abs(ef.anchor.z-frontZ)>1.e-5){
+        out.status=LedgeStatus::Unavailable;return out;
+    }
+    out.status=LedgeStatus::Ready;out.wall=front;out.facePoint={exact.anchor.x,exact.anchor.z};
+    out.frontLocation={ef.anchor.x,ef.anchor.z};
     out.travelCm=first;out.far=std::abs(center.x-exact.anchor.x)>100.;
     return out;
 }

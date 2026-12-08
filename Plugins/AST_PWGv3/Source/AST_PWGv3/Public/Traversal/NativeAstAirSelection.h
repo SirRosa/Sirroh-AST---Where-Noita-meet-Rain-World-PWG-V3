@@ -140,7 +140,13 @@ struct FNativeAstCatchDefinition {
     // Vault has its own immutable three-window owner; never a Catch warp.
     std::shared_ptr<const d32::vaultowner::Definition11> Vault11;
     std::shared_ptr<const d32::vaultowner::DefinitionRun> VaultRun;
+    std::shared_ptr<const FNativeAstVerticalRunProfile> VerticalStart;
 };
+AST_PWGV3_API bool BuildNativeAstVerticalStartDefinition(const FNativeAstAirCandidate&,
+    const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
+    FNativeAstCatchDefinition&);
+AST_PWGV3_API EAstAirCapture CaptureNativeAstVerticalStartSelection(APawn&,const FNativeAstVerticalChooserInput&,
+    const FVector& FrontLocation,const FVector& FrontNormal,FNativeAstAirSelection&);
 AST_PWGV3_API bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
     FNativeAstCatchDefinition&);
@@ -162,7 +168,7 @@ inline constexpr bool NativeAstVault11Asset(uint64 Asset){return Asset==11;}
 inline constexpr bool NativeAstStationaryVaultAsset(uint64 Asset){return Asset==11||Asset==6;}
 inline constexpr bool NativeAstVaultRunAsset(uint64 Asset){return Asset==14||Asset==15;}
 inline constexpr bool NativeAstVaultAsset(uint64 Asset){return NativeAstStationaryVaultAsset(Asset)||NativeAstVaultRunAsset(Asset);}
-inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVaultAsset(Asset);}
+inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVaultAsset(Asset)||nativeVerticalStartAsset(Asset);}
 inline constexpr bool NativeAstGroundStartAsset(uint64 Asset){return NativeAstDeferredGroundAsset(Asset)||NativeAstLowerDropAsset(Asset);}
 // Ground-to-hanging only, distinct from an attached release. Not in live catalogue yet.
 AST_PWGV3_API bool BuildNativeAstLowerDropDefinition(const FNativeAstAirCandidate&,

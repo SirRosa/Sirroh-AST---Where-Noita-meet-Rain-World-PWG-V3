@@ -273,6 +273,15 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
        received.start<id.activationTick||bool(received.predecessor)!=tr::nativeLedgeHopAsset(received.asset)||
        (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length))||
        ((tr::nativeLedgeHopAsset(received.asset)||tr::nativeLowerDropAsset(received.asset))&&(!received.initial||received.initial->position>=trusted.length)))return {};
+    if(tr::nativeVerticalStartAsset(received.asset)){
+        constexpr auto front=tr::bit(tr::Role::Front);
+        if(!received.initial||received.initial->position>=trusted.length||!received.targets[0]||
+           received.targets[0]->run.direction!=(trusted.id%2?1:3)||
+           trusted.id/2!=trusted.asset||trusted.velocitySpace!=tr::RootVelocitySpace::World)return {};
+        for(unsigned i=0;i<tr::PhaseCount;++i)
+            if(required[i]!=front||grips[i]||trusted.modes[i]!=tr::DriveMode::Supported||
+               trusted.supportRoles[i]!=tr::Role::Front||trusted.gripOffsets[i].x!=0||trusted.gripOffsets[i].z!=0)return {};
+    }
     if(tr::nativeLowerDropAsset(received.asset)){
         constexpr auto front=tr::bit(tr::Role::Front);
         if(required!=std::array<uint8_t,tr::PhaseCount>{front,front,0,0}||
