@@ -40,7 +40,9 @@ inline bool validTarget(const tr::TerrainTargetDescriptor& t,const j::Activation
     return k.direction==0?(dx>0&&!dz):k.direction==1?(!dx&&dz>0):
         k.direction==2?(dx<0&&!dz):(!dx&&dz<0);
 }
-inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d){
+namespace detail {
+inline constexpr uint32_t CutoverValueMagic=0x31435450u; // PTC1, never ordinary admission
+inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover){
     if(!d.scope.valid()||!d.sequence||!d.start||d.expires<=d.start||
        !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile||(d.initial&&!d.initial->valid()))return {};
     const j::ActivationId* activation=nullptr;uint8_t mask=0;
@@ -49,13 +51,13 @@ inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d){
         if(!validTarget(*d.targets[i],*activation))return {};
         mask|=uint8_t(1u<<i);
     }
-    if(!activation||!validActivation(*activation,d.scope)||d.start<activation->activationTick)return {};
+    if(!activation||!validActivation(*activation,d.scope)||(!cutover&&d.start<activation->activationTick))return {};
     wire::Writer w(MaxBytes);
     auto i32=[&](int32_t n){w.u(std::bit_cast<uint32_t>(n),4);};
     auto i64=[&](int64_t n){w.u(std::bit_cast<uint64_t>(n),8);};
     auto key=[&](f::Key k){i64(k.x);i64(k.z);};
     auto point=[&](f::Point p){i32(p.x);i32(p.z);};
-    w.u(Magic,4);w.u(d.initial?VersionWithStart:Version,1);
+    w.u(cutover?CutoverValueMagic:Magic,4);w.u(d.initial?VersionWithStart:Version,1);
     for(auto n:{d.scope.world,d.scope.domainEpoch,d.scope.pawn,d.scope.pawnEpoch,
         d.sequence,d.start,d.expires,d.definition,d.definitionRevision,d.asset,d.assetRevision,d.profile})w.u(n,8);
     const auto& a=*activation;const auto& c=a.content;
@@ -80,10 +82,10 @@ inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d){
     if(w.b.size()!=HeaderBytes+(d.initial?StartBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
     return std::move(w.b);
 }
-inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> bytes){
+inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_t> bytes,bool cutover){
     if(bytes.size()<HeaderBytes+RoleBytes||bytes.size()>MaxBytes)return {};
     wire::Reader r(bytes);
-    if(r.u(4)!=Magic)return {};
+    if(r.u(4)!=(cutover?CutoverValueMagic:Magic))return {};
     const auto version=r.u(1);if(version!=Version&&version!=VersionWithStart)return {};
     auto i32=[&](){return std::bit_cast<int32_t>(uint32_t(r.u(4)));};
     auto i64=[&](){return std::bit_cast<int64_t>(r.u(8));};
@@ -114,9 +116,69 @@ inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> by
         d.targets[i]=std::move(t);
     }
     if(!r.done())return {};
-    auto canonical=encode(d);
+    auto canonical=encodeValue(d,cutover);
     if(!canonical||canonical->size()!=bytes.size()||!std::equal(canonical->begin(),canonical->end(),bytes.begin()))return {};
     return d;
+}
+
+} // namespace detail
+inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d){
+    return detail::encodeValue(d,false);
+}
+inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> bytes){
+    return detail::decodeValue(bytes,false);
+}
+
+// Cutover-only canonical payload. Syntax is NOT a proof or admission:
+// the owner must match the exact prior admitted dependency, reconstruct
+// CP71 against both verified leases and the actual held state, then stage
+// the result until the existing cutover commits. No standalone RPC.
+struct StaticGripTransfer {TerrainActionDependency previous,next;};
+inline constexpr uint32_t TransferMagic=0x31524754u; // TGR1
+inline constexpr size_t TransferHeader=9;
+inline constexpr size_t TransferValueMax=HeaderBytes+StartBytes+RoleBytes;
+inline constexpr size_t TransferMax=TransferHeader+2*TransferValueMax;
+static_assert(TransferMax<2048);
+inline bool transferSyntax(const StaticGripTransfer& t){
+    const auto& a=t.previous;const auto& b=t.next;
+    if(!a.targets[0]||!b.targets[0]||a.scope!=b.scope||a.sequence!=b.sequence||
+       a.start!=b.start||a.expires!=b.expires||a.profile!=b.profile||
+       a.definition!=b.definition||a.definitionRevision!=b.definitionRevision||
+       a.asset!=b.asset||a.assetRevision!=b.assetRevision||bool(a.initial)!=bool(b.initial))return false;
+    if(a.initial&&(a.initial->section!=b.initial->section||a.initial->position!=b.initial->position||
+                  a.initial->rate!=b.initial->rate))return false;
+    for(unsigned i=1;i<tr::RoleCount;++i)if(a.targets[i]||b.targets[i])return false;
+    const auto& x=a.targets[0]->activation;const auto& y=b.targets[0]->activation;
+    const auto& u=x.content;const auto& v=y.content;
+    if(!validActivation(x,a.scope)||!validActivation(y,b.scope)||
+       a.start>y.completedDomainTick||x.activationTick>y.completedDomainTick||
+       y.activationTick>=a.expires||v.baseTx!=u.nextTx||u.origin!=v.origin||
+       u.request.fieldEpoch!=v.request.fieldEpoch||u.geometryRevision==UINT64_MAX||
+       v.geometryRevision!=u.geometryRevision+1||y.nativeOutputFrame<=x.nativeOutputFrame)return false;
+    for(const auto* d:{&*a.targets[0],&*b.targets[0]})
+        if(d->run.direction!=2||(d->parameter!=0&&d->parameter!=tr::ParameterOne))return false;
+    return true;
+}
+inline std::optional<wire::Bytes> encodeTransfer(const StaticGripTransfer& t){
+    if(!transferSyntax(t))return {};
+    auto a=detail::encodeValue(t.previous,true);auto b=detail::encodeValue(t.next,true);
+    if(!a||!b||a->size()>TransferValueMax||b->size()>TransferValueMax)return {};
+    wire::Writer w(TransferMax);w.u(TransferMagic,4);w.u(1,1);w.u(a->size(),2);w.u(b->size(),2);
+    w.b.insert(w.b.end(),a->begin(),a->end());w.b.insert(w.b.end(),b->begin(),b->end());
+    return std::move(w.b);
+}
+inline std::optional<StaticGripTransfer> decodeTransfer(std::span<const uint8_t> bytes){
+    if(bytes.size()<TransferHeader||bytes.size()>TransferMax)return {};
+    wire::Reader r(bytes);
+    if(r.u(4)!=TransferMagic||r.u(1)!=1)return {};
+    const auto a=r.u(2);const auto b=r.u(2);
+    if(!r.ok()||a>TransferValueMax||b>TransferValueMax||TransferHeader+a+b!=bytes.size())return {};
+    auto x=detail::decodeValue(bytes.subspan(TransferHeader,size_t(a)),true);
+    auto y=detail::decodeValue(bytes.subspan(TransferHeader+size_t(a),size_t(b)),true);
+    if(!x||!y)return {};
+    StaticGripTransfer t{*x,*y};auto canonical=encodeTransfer(t);
+    if(!canonical||!std::equal(canonical->begin(),canonical->end(),bytes.begin(),bytes.end()))return {};
+    return t;
 }
 
 // Bounded dependency index of the existing replica owner. It contains only
