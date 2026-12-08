@@ -12,7 +12,11 @@ enum class Source:uint8_t {Terrain,Body,POI};
 constexpr uint8_t bit(Role r){return uint8_t(1u<<unsigned(r));}
 inline constexpr bool nativeBracedHopAsset(uint64_t asset){return asset==36||asset==38;}
 inline constexpr bool nativeBackHopAsset(uint64_t asset){return asset>=80&&asset<=83;}
-inline constexpr bool nativeLedgeHopAsset(uint64_t asset){return nativeBracedHopAsset(asset)||nativeBackHopAsset(asset);}
+// Actual same-side up rows of CHT_ParkourHopMontages (CP83).
+inline constexpr bool nativeVerticalHopAsset(uint64_t asset){return asset>=36&&asset<=39||asset==56||asset==57;}
+inline constexpr int nativeVerticalHopSourceStyle(uint64_t asset){return !nativeVerticalHopAsset(asset)?-1:(asset==37||asset==39||asset==56)?1:0;}
+inline constexpr int nativeVerticalHopDestinationStyle(uint64_t asset){return !nativeVerticalHopAsset(asset)?-1:(asset==56||asset==57)?1:0;}
+inline constexpr bool nativeLedgeHopAsset(uint64_t asset){return nativeVerticalHopAsset(asset)||nativeBackHopAsset(asset);}
 inline constexpr bool nativeLowerDropAsset(uint64_t asset){return asset==78||asset==79;}
 inline constexpr bool nativeVerticalStartAsset(uint64_t asset){return asset==84||asset==85;}
 inline constexpr bool nativeVerticalSuccessAsset(uint64_t asset){return asset==86||asset==87;}
