@@ -6128,7 +6128,7 @@ struct FPWGv3J3Client {
                 const T::CapsuleProfile Cap{Def->Definition.profile,M.radius,M.half,.01};
                 const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
                 return T::LedgeProfile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
-            },{},ReceiptMode);
+            },std::shared_ptr<const C::ObjectAdmission>{},std::optional<d32::wire::TraversalReceipt>{ReceiptMode});
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
         ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,ReceiptMode);
