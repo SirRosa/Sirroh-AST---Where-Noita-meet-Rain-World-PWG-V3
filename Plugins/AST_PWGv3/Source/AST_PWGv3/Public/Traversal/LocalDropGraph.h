@@ -1,0 +1,194 @@
+#pragma once
+#include "Traversal/LedgeCapability.h"
+namespace pwg::traversal {
+// C18 local directed candidate graph. Value-only: no new history, actor,
+// component, gameplay authority, persistent root, or second field store.
+// An interval is a valid standing range; a particular action still has
+// an exact launch parameter. Hang is a degenerate interval at a corner.
+enum class LocalNodeKind:uint8_t {Stand,Hang};
+struct LocalNode {
+    LocalNodeKind kind=LocalNodeKind::Stand;
+    TerrainTargetDescriptor feature;
+    uint64_t first=0,last=0;
+    Vec2 centerA,centerB;
+    std::vector<j1::OwnerManifest> dependencies;
+};
+struct LocalDropEdge {
+    size_t from=0,to=0;
+    Vec2 launch,terminal;
+    Bounds2 geometryEnvelope;
+    std::vector<j1::OwnerManifest> dependencies;
+};
+struct StandSample {TerrainTargetDescriptor support;Vec2 center;};
+enum class GraphFreshness:uint8_t {Current,NeedsRecheck,Dirty,Unavailable};
+inline bool sameFeature(const TerrainTargetDescriptor& a,const TerrainTargetDescriptor& b){
+    return a.activation==b.activation&&a.feature==b.feature&&equalRun(a.run,b.run);
+}
+inline Bounds2 capsuleEnvelope(Vec2 a,Vec2 b,const CapsuleProfile& capsule){
+    return {{std::min(a.x,b.x)-capsule.radiusCm,std::min(a.z,b.z)-capsule.halfHeightCm},
+            {std::max(a.x,b.x)+capsule.radiusCm,std::max(a.z,b.z)+capsule.halfHeightCm}};
+}
+inline Bounds2 joinBounds(Bounds2 a,Bounds2 b){
+    return {{std::min(a.min.x,b.min.x),std::min(a.min.z,b.min.z)},
+            {std::max(a.max.x,b.max.x),std::max(a.max.z,b.max.z)}};
+}
+// Local dependency closure (owner + actual nine halo stamps) of a geometry
+// footprint. This is a conservative dirty hint, NEVER a rebind proof.
+inline std::optional<std::vector<j1::OwnerManifest>> graphDependencies(
+    const BoundFieldTraversal& frame,const Bounds2& bounds){
+    if(frame.geometry().coverage(bounds,frame.view())!=Availability::Valid)return {};
+    const auto& lease=frame.lease();
+    const auto& cfg=lease->finalRoot->config();
+    const auto& origin=lease->id.content.origin;
+    const double cm=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+    std::vector<j1::OwnerManifest> result;
+    for(const auto& o:lease->source->owners){
+        const auto x=field::relativeAxis(o.key.x,origin.chunk.x,0,cfg.side,origin.radius);
+        const auto z=field::relativeAxis(o.key.z,origin.chunk.z,0,cfg.side,origin.radius);
+        if(!x||!z)return {};
+        if(double(*x+cfg.side)*cm<bounds.min.x||double(*x)*cm>bounds.max.x||
+           double(*z+cfg.side)*cm<bounds.min.z||double(*z)*cm>bounds.max.z)continue;
+        result.push_back(o);
+    }
+    return result.empty()?std::nullopt:std::optional<std::vector<j1::OwnerManifest>>(std::move(result));
+}
+inline void addGraphDependencies(std::vector<j1::OwnerManifest>& dest,const std::vector<j1::OwnerManifest>& src){
+    for(const auto& o:src)if(std::none_of(dest.begin(),dest.end(),[&](const auto& x){return x.key==o.key;}))
+        dest.push_back(o);
+    std::sort(dest.begin(),dest.end(),[](const auto& a,const auto& b){return a.key<b.key;});
+}
+class LocalDropGraph {
+    j1::ActivationId activation_;
+    Scope scope_;
+    LedgeCapability row_;
+    std::vector<LocalNode> nodes_;
+    std::vector<LocalDropEdge> edges_;
+    LocalDropGraph()=default;
+    GraphFreshness freshness(const BoundFieldTraversal& frame,const std::vector<j1::OwnerManifest>& deps)const{
+        const auto& lease=frame.lease();
+        if(!lease||frame.view().profile!=row_.capsule.revision||frame.view().scope!=scope_||
+           lease->id.content.request.world!=activation_.content.request.world||
+           lease->id.content.request.fieldEpoch!=activation_.content.request.fieldEpoch||
+           lease->id.content.request.domainEpoch!=activation_.content.request.domainEpoch||
+           lease->id.content.origin!=activation_.content.origin||
+           lease->id.content.nextTx<activation_.content.nextTx)return GraphFreshness::Unavailable;
+        for(const auto& dep:deps){
+            const auto& owners=lease->source->owners;
+            auto next=std::find_if(owners.begin(),owners.end(),[&](const auto& o){return o.key==dep.key;});
+            if(next==owners.end()||next->owner!=dep.owner||next->halo!=dep.halo)return GraphFreshness::Dirty;
+        }
+        // Unchanged dependencies are not permission to substitute a new
+        // ActivationId. Rebuild the affected query on the exact new lease.
+        return lease->id==activation_?GraphFreshness::Current:GraphFreshness::NeedsRecheck;
+    }
+    static std::optional<LocalNode> standNode(const BoundFieldTraversal& frame,
+        const LedgeCapability& row,const StandSample& s){
+        const auto& capsule=row.capsule;
+        const auto& v=frame.view();const auto& geom=frame.geometry();
+        const auto a=frame.resolve(s.support);
+        if(a.status!=Availability::Valid||a.anchor.nz!=1.||!s.center.finite()||
+           std::abs(s.center.x-a.anchor.x)>1.e-5||
+           std::abs(s.center.z-capsule.halfHeightCm-a.anchor.z)>capsule.contactToleranceCm||
+           s.support.run.direction!=2||s.support.run.a.z!=s.support.run.b.z)return {};
+        auto right=s.support,left=s.support;right.parameter=0;left.parameter=ParameterOne;
+        const auto er=frame.resolve(right),el=frame.resolve(left);
+        if(er.status!=Availability::Valid||el.status!=Availability::Valid||
+           er.anchor.z!=el.anchor.z||er.anchor.x<=el.anchor.x)return {};
+        const double lo=el.anchor.x+capsule.radiusCm,hi=er.anchor.x-capsule.radiusCm;
+        if(s.center.x<lo||s.center.x>hi)return {};
+        const auto clear=[&](Vec2 from,Vec2 to){
+            return sweepCapsulePath(v,capsule,{{from,0},{to,0}},geom,1).evidence.status;
+        };
+        if(clear(s.center,s.center)!=Availability::Valid)return {};
+        // Use the entire uninterrupted run only when the full upright
+        // capsule sweep is clear; otherwise retain the exact sampled point.
+        LocalNode n{LocalNodeKind::Stand,s.support,s.support.parameter,s.support.parameter,s.center,s.center,{}};
+        const Vec2 start{hi,s.center.z},end{lo,s.center.z};
+        if(clear(start,end)==Availability::Valid){
+            const auto length=er.anchor.x-el.anchor.x;
+            const auto u=encodeParameter((er.anchor.x-hi)/length),w=encodeParameter((er.anchor.x-lo)/length);
+            if(!u||!w||*u>*w)return {};
+            // Round inward, never expand support beyond the capsule margin.
+            n.first=*u;n.last=*w;
+            while(er.anchor.x-length*decodeParameter(n.first)>hi&&n.first<n.last)++n.first;
+            while(er.anchor.x-length*decodeParameter(n.last)<lo&&n.last>n.first)--n.last;
+            n.centerA={er.anchor.x-length*decodeParameter(n.first),s.center.z};
+            n.centerB={er.anchor.x-length*decodeParameter(n.last),s.center.z};
+        }
+        const auto deps=graphDependencies(frame,capsuleEnvelope(n.centerA,n.centerB,capsule));
+        if(!deps)return {};
+        n.dependencies=*deps;
+        return n;
+    }
+public:
+    const auto& nodes()const{return nodes_;}
+    const auto& edges()const{return edges_;}
+    const LedgeCapability& capability()const{return row_;}
+    GraphFreshness nodeFreshness(size_t i,const BoundFieldTraversal& frame)const{
+        return i<nodes_.size()?freshness(frame,nodes_[i].dependencies):GraphFreshness::Unavailable;
+    }
+    GraphFreshness edgeFreshness(size_t i,const BoundFieldTraversal& frame)const{
+        return i<edges_.size()?freshness(frame,edges_[i].dependencies):GraphFreshness::Unavailable;
+    }
+    // Explicit, bounded stand samples; no unbounded all-pairs or guessed
+    // input/chooser. For now only the real 78/79 contract contributes edges.
+    static std::optional<LocalDropGraph> build(const BoundFieldTraversal& frame,
+        const LedgeCapability& row,const std::vector<StandSample>& sources,size_t budget=128){
+        if(!row.valid()||!nativeLowerDropAsset(row.definition.asset)||
+           row.capsule.revision!=frame.view().profile||!budget||budget>128||sources.size()>budget)return {};
+        LocalDropGraph out;out.activation_=frame.lease()->id;out.scope_=frame.view().scope;out.row_=row;
+        for(const auto& s:sources){
+            auto stand=standNode(frame,row,s);if(!stand)return {};
+            const size_t from=out.nodes_.size();out.nodes_.push_back(*stand);
+            const auto ground=frame.resolve(s.support);
+            auto q=lowerDropGeometry(frame,row,s.center,ground.anchor.z);
+            if(q.status==Availability::Removed)continue;
+            if(q.status!=Availability::Valid||!q.target)return {};
+            const auto& t=*q.target;
+            // Runtime requires the same installed support feature, not just
+            // another ledge with the same height. No seam identity guessing.
+            if(!sameFeature(s.support,t.descriptor))continue;
+            if(!(t.hangCenter.z<s.center.z))return {};
+            LocalNode hang{LocalNodeKind::Hang,t.descriptor,t.descriptor.parameter,
+                t.descriptor.parameter,t.hangCenter,t.hangCenter,{}};
+            const auto hd=graphDependencies(frame,capsuleEnvelope(t.hangCenter,t.hangCenter,row.capsule));
+            if(!hd)return {};
+            hang.dependencies=*hd;
+            const size_t to=out.nodes_.size();out.nodes_.push_back(hang);
+            // Union of stand, terminal, original Lower Drop sweep envelope
+            // and measured top span. Full authored root path is checked
+            // separately at query time; it is NOT implied by this envelope.
+            const double x=s.center.x+row.side*75.,z=s.center.z-90.;
+            Bounds2 footprint{{std::min(s.center.x,x)-35.,z-35.},{std::max(s.center.x,x)+35.,z+35.}};
+            footprint=joinBounds(footprint,capsuleEnvelope(s.center,t.hangCenter,row.capsule));
+            footprint=joinBounds(footprint,{{std::min(q.obstacle.front.x,q.obstacle.back.x)-row.capsule.radiusCm,q.obstacle.front.z-row.capsule.halfHeightCm},
+                {std::max(q.obstacle.front.x,q.obstacle.back.x)+row.capsule.radiusCm,q.obstacle.front.z+row.capsule.halfHeightCm}});
+            const Vec2 gap{t.anchor.x+row.side*55.,t.anchor.z-75.};
+            footprint=joinBounds(footprint,capsuleEnvelope(gap,gap,{row.capsule.revision,35.,88.,row.capsule.contactToleranceCm}));
+            auto deps=graphDependencies(frame,footprint);if(!deps)return {};
+            addGraphDependencies(*deps,stand->dependencies);addGraphDependencies(*deps,hang.dependencies);
+            out.edges_.push_back({from,to,s.center,t.hangCenter,footprint,std::move(*deps)});
+        }
+        return out;
+    }
+    // This graph intentionally exposes no cached traversable/reachable bit.
+    // The existing native owner must supply its real full-root and obstacle
+    // witness (and actual start/selection constraints) on the current frame.
+    // A caller may use this result only as a witnessed local route candidate;
+    // authority/AP still validate the accepted command and each motor tick.
+    template<class FullWitness>
+    Availability revalidate(size_t i,const BoundFieldTraversal& frame,const StandSample& actual,
+                            FullWitness&& fullWitness)const{
+        if(i>=edges_.size())return Availability::Invalid;
+        if(edgeFreshness(i,frame)!=GraphFreshness::Current)return Availability::Stale;
+        const auto& e=edges_[i];
+        if(!exactTerrainTarget(actual.support,nodes_[e.from].feature)||
+           actual.center.x!=e.launch.x||actual.center.z!=e.launch.z)return Availability::Removed;
+        const auto stand=standNode(frame,row_,actual);if(!stand)return Availability::Unavailable;
+        const auto q=lowerDropGeometry(frame,row_,actual.center,frame.resolve(actual.support).anchor.z);
+        if(q.status!=Availability::Valid)return q.status;
+        if(!q.target||!exactTerrainTarget(q.target->descriptor,nodes_[e.to].feature))return Availability::Removed;
+        return fullWitness(row_,actual,*q.target,frame);
+    }
+};
+}
