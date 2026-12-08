@@ -818,6 +818,9 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+#if PWGV3_WITH_BOX2D32
+#include "Physics2D/GP020D32/NativeCatchMotor32.h"
+#endif
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "GameFramework/Character.h"
@@ -1122,6 +1125,180 @@ bool FGP040HopRootTest::RunTest(const FString&){
     TestEqual(TEXT("both original variants compatible with strict existing evaluator"),Passed,4);
     return true;
 }
+#if PWGV3_WITH_BOX2D32
+// Actual original montage + same production motor function + actual Box2D
+// owner. Deliberately isolated: no Blueprint invocation or network request,
+// no fake runtime input, no writes to saved assets/field.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopMotorTest,"PWGv3.GP040.HopMotor",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040HopMotorTest::RunTest(const FString&){
+    struct FStaticProvider final:Provider,ClearanceGeometry {
+        Ref SourceRef,TargetRef;
+        Anchor SourceAnchor,TargetAnchor;
+        Vec2 Center;
+        CapsuleProfile Capsule;
+        std::vector<Bounds2> Boxes;
+        std::vector<CollisionEdge> Edges;
+        void Add(Bounds2 B){
+            Boxes.push_back(B);
+            const Vec2 A=B.min,C=B.max,D{A.x,C.z},E{C.x,A.z};
+            Edges.insert(Edges.end(),{{A,E},{E,C},{C,D},{D,A}});
+        }
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-400&&B.max.x<=400&&B.min.z>=-500&&B.max.z<=500?
+                Availability::Valid:Availability::Unavailable;
+        }
+        Interior interior(Vec2 P,const View&)const override{
+            for(const auto& B:Boxes)if(P.x>B.min.x&&P.x<B.max.x&&P.z>B.min.z&&P.z<B.max.z)return Interior::Solid;
+            return Interior::Air;
+        }
+        const std::vector<CollisionEdge>& edges()const override{return Edges;}
+        Evidence resolve(const Ref& R,const View& V)const override{
+            if(d32::sameRef(R,SourceRef))return {Availability::Valid,V.tick,V.receipt,SourceAnchor};
+            if(d32::sameRef(R,TargetRef))return {Availability::Valid,V.tick,V.receipt,TargetAnchor};
+            return {Availability::Invalid,V.tick,V.receipt,{}};
+        }
+        Clearance clearance(const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& V)const override{
+            auto P=Capsule;P.revision=V.profile;
+            return sweepCapsulePath(V,P,{{Center,0},{Center,0}},*this,1).evidence;
+        }
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,HopChooser);
+    auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Air||!Library||!GIClass){AddError(TEXT("original asset dependencies missing"));return false;}
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    FNativeAstHopChooserInput Hop{0.,0,0};
+    TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
+    if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2)||
+       !TestTrue(TEXT("real old braced row"),ReadAstCandidatesInWorld(World,Air,Library,0,nullptr,OldCandidates)==EAstAirCapture::Captured&&OldCandidates.Num()==1))return false;
+    int32 Cases=0,Passed=0;
+    for(const auto& C:Candidates){
+        auto* Asset=C.Montage.Get();
+        if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();
+        if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();
+        if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile,OldProfile;
+        if(!CaptureWarpProfile(Asset,Mesh,nullptr,Profile)||
+           !CaptureWarpProfile(OldCandidates[0].Montage.Get(),Mesh,nullptr,OldProfile))return false;
+        for(int Side:{-1,1}){
+            FNativeAstCatchDefinition Old,Def;
+            if(!BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)||
+               !BuildNativeAstHopDefinition(C,Profile,Side,30,86,80,Def))return false;
+            for(double StartTime:{0.,Profile.WindowStart*.5,Profile.WindowStart}){
+                ++Cases;
+                d32::World Physics(9);
+                const d32::Key Lower{9,1},Upper{9,2},Key{9,3};
+                const Scope ScopeId{17,9,1,1};
+                const Vec2 Hang=Def.Definition.gripOffsets[1];
+                const Vec2 Initial=Old.Definition.gripOffsets[1]+Vec2{0,-100};
+                if(!Physics.box(Lower,{float(-Side*40),-205},{40,105},0)||
+                   !Physics.box(Upper,{float(-Side*40),-45},{40,45},0)||
+                   !Physics.capsule(Key,{float(Initial.x),float(Initial.z)},30,86,80)||!Physics.setPawn(Key))return false;
+                FStaticProvider Provider;
+                const double Left=Side>0?-80.:0.,Right=Side>0?0.:80.;
+                Provider.Add({{Left,-310.},{Right,-100.}});
+                Provider.Add({{Left,-90.},{Right,0.}});
+                Provider.Capsule={Def.Definition.profile,30,86,.01};
+                Provider.Center=Initial;
+                Provider.SourceRef={Source::Terrain,1,1,1,77};
+                Provider.TargetRef={Source::Terrain,1,1,2,77};
+                Provider.SourceAnchor={0,-100,0,1,0,0};Provider.TargetAnchor={0,0,0,1,0,0};
+                Plan Previous;Previous.scope=ScopeId;Previous.sequence=17;Previous.startTick=50;Previous.expiresTick=400;
+                Previous.profile=Old.Definition.profile;Previous.targets[0]=Provider.SourceRef;Previous.required=Old.Required;Previous.grips=Old.Grips;
+                ClipSample PreviousClip;PreviousClip.scope=ScopeId;PreviousClip.action=17;PreviousClip.asset=Old.Definition.asset;
+                PreviousClip.assetRevision=Old.Definition.assetRevision;PreviousClip.section=1;PreviousClip.simTick=100;
+                PreviousClip.position=Old.Definition.length;PreviousClip.length=Old.Definition.length;
+                ActionState Held{{Previous,Phase::Attached,100,bit(Role::Front),true},Old.Definition,PreviousClip,false};
+                if(!Physics.seedTraversalAction(Key,Held,100)||!Physics.capture())return false;
+                Plan Next=Previous;Next.sequence=19;Next.predecessor=17;Next.startTick=101;Next.expiresTick=401;
+                Next.profile=Def.Definition.profile;Next.targets[0]=Provider.TargetRef;Next.targets[3]=Provider.SourceRef;
+                Next.required=Def.Required;Next.grips=Def.Grips;
+                FNativeAstAirSelection Selection;Selection.Montage=Asset;Selection.StartTime=StartTime;
+                Selection.Section=uint64(Asset->GetSectionIndexFromPosition(float(StartTime)))+1;
+                Selection.ParkourType=C.ParkourType;Selection.InState=C.InState;Selection.OutState=C.OutState;
+                ClipSample Clip;
+                const View FirstView{ScopeId,101,Next.profile,77,true};
+                if(!d32::permitsBracedHopSuccessor(Held,Next,Def.Definition,101)||
+                   !MakeAcceptedAstAirClip(Selection,Def.Definition,Asset,Next,FirstView,Clip))return false;
+                auto Start=beginAction(Next,Def.Definition,Clip,FirstView,Provider);
+                auto* BB=NewObject<UMoverBlackboard>();
+                auto Apply=[&](const ActionStep& Step,uint64 Frame){
+                    if(Step.status!=ActionStatus::Ready||Step.recover||Step.drive.status!=DriveStatus::Ready)return false;
+                    const View V{ScopeId,100+Frame,Next.profile,77,true};
+                    const auto P=Physics.pose(Key);
+                    const Vec2 Center{P.p.x,P.p.z};
+                    const auto End=d32::catchmotor::CatchStepDestination32(Step.drive.command,Hang,Center);
+                    if(sweepCapsulePath(V,Provider.Capsule,{{Center,0},{End,0}},Provider,1).evidence.status!=Availability::Valid)return false;
+                    const auto Local=d32::cm(b2Body_GetLocalPoint(Physics.nativeBody(Upper),d32::meters({0,0})));
+                    d32::AcceptedTraversalFrame Accepted{Step.next,d32::NativeTraversalDrive{Step.drive.command,Upper,Local}};
+                    if(!d32::validAcceptedTraversal(Accepted,Key,V.tick))return false;
+                    d32::Command Cmd;Cmd.type=d32::Command::Traversal;Cmd.key=Key;Cmd.domainTick=V.tick;
+                    Cmd.action=Accepted.state;Cmd.traversal=*Accepted.drive;Cmd.traversal.command.tick=Frame;
+                    return Physics.step(Frame,{Cmd})&&Physics.capture()&&!Physics.traversalGripLost(Key)&&
+                        Physics.freshPair(Key,Lower)>=-.05f&&Physics.freshPair(Key,Upper)>=-.05f;
+                };
+                auto Step=[&](uint64 Frame,bool Replay){
+                    const auto P=Physics.pose(Key);
+                    Provider.Center={P.p.x,P.p.z};
+                    const View V{ScopeId,100+Frame,Next.profile,77,true};
+                    FSimulationTickParams Params;
+                    Params.TimeStep.ServerFrame=int32(V.tick+49);Params.TimeStep.BaseSimTimeMs=int32((V.tick-1)*16);
+                    Params.TimeStep.StepMs=16;Params.TimeStep.bIsResimulating=Replay;
+                    return d32::catchmotor::ContinueCatch32(*Physics.traversalAction(Key),Def,P,Hang,V,Provider,Params,Asset,*BB);
+                };
+                bool Good=Apply(Start,1);
+                struct FRecord{uint64 Hash;d32::Pose Pose;ActionState Action;};
+                std::vector<FRecord> History;
+                auto Record=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
+                if(Good)Record();
+                uint64 Attached=0,Frame=2;
+                for(;Good&&Frame<=110;++Frame){
+                    const auto S=Step(Frame,false);
+                    Good=Apply(S,Frame);
+                    if(!Good){
+                        AddError(FString::Printf(TEXT("HOP_MOTOR_REFUSE type=%u side=%d start=%.6f frame=%llu status=%d drive=%d clip=%.6f pose=(%.3f,%.3f)"),
+                            unsigned(C.ParkourType),Side,StartTime,(unsigned long long)Frame,int32(S.status),int32(S.drive.status),S.next.clip.position,
+                            Provider.Center.x,Provider.Center.z));break;
+                    }
+                    Record();
+                    if(!Attached&&S.next.ticket.phase==Phase::Attached)Attached=Frame;
+                }
+                const auto End=Physics.pose(Key);const double Error=std::hypot(End.p.x-Hang.x,End.p.z-Hang.z);
+                Good=Good&&Attached&&Error<5.;
+                // Replay from exact old held state; rebuild root commands
+                // using saved native state, never re-run chooser/PoseSearch.
+                Good=Good&&Physics.restore(0)&&d32::sameAction(*Physics.traversalAction(Key),Held)&&Apply(Start,1);
+                auto Match=[&](size_t I){
+                    const auto P=Physics.pose(Key);const auto& R=History[I];
+                    return Physics.stateHash()==R.Hash&&P.p.x==R.Pose.p.x&&P.p.z==R.Pose.p.z&&P.v.x==R.Pose.v.x&&P.v.z==R.Pose.v.z&&
+                        d32::sameAction(*Physics.traversalAction(Key),R.Action);
+                };
+                if(Good)Good=Match(0);
+                for(uint64 I=2;Good&&I<=History.size();++I)Good=Apply(Step(I,true),I)&&Match(size_t(I-1));
+                AddInfo(FString::Printf(TEXT("HOP_MOTOR type=%u side=%d start=%.6f window_start=%.6f acquired=%llu error=%.6f frames=%d result=%d"),
+                    unsigned(C.ParkourType),Side,StartTime,Profile.WindowStart,(unsigned long long)Attached,Error,int32(History.size()),int32(Good)));
+                TestTrue(TEXT("actual native motor reaches target and replays exactly"),Good);
+                Passed+=int32(Good);
+            }
+        }
+        Pawn->Destroy();
+    }
+    AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d"),Cases,Passed));
+    TestEqual(TEXT("all four original profiles and three sampled start times"),Cases,12);
+    TestEqual(TEXT("all cases passed"),Passed,Cases);
+    return true;
+}
+#endif
 // Exact real attached chooser inventory. This test is intentionally
 // isolated from physics: it establishes the actual multi-window/terminal
 // requirements before the existing NP action owner can admit a transition.

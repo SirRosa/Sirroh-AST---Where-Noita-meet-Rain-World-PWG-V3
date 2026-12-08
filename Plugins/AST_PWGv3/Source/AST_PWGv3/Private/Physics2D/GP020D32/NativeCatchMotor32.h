@@ -1,0 +1,88 @@
+#pragma once
+#include "Physics2D/GP020D32/World32.h"
+#include "Traversal/NativeAstAirSelection.h"
+#include "Traversal/NativeActionAdapter.h"
+#include "MoverSimulationTypes.h"
+#include "Math/RotationMatrix.h"
+
+namespace d32::catchmotor {
+// Shared forward/replay evaluator for an already admitted Catch state.
+// All geometry/pose/definition and the scratch blackboard belong to the
+// caller's exact restored or authoritative frame; no live animation reads.
+inline pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionState& Old,
+    const pwg::traversal::FNativeAstCatchDefinition& Definition,const d32::Pose& Pose,
+    pwg::traversal::Vec2 Hang,const pwg::traversal::View& View,
+    const pwg::traversal::Provider& Provider,const FSimulationTickParams& Params,
+    UAnimMontage* Asset,UMoverBlackboard& Scratch){
+    namespace T=pwg::traversal;
+    const auto* Prior=&Old;
+    const auto* Def=&Definition;
+    auto* Blackboard=&Scratch;
+    const uint64 Next=View.tick;
+    const T::Vec2 Center{Pose.p.x,Pose.p.z};
+    T::ActionStep Step;
+    auto Clip=Prior->clip;Clip.simTick=Next;
+    Clip.position=FMath::Min(Clip.length,Clip.position+Def->Warp.RateScale*Clip.rate/60.);
+    // The authored FrontLedge attach-bone warping window is the
+    // physical acquisition boundary, not the end of the montage.
+    // Never enable the grip outside its existing acquisition limit.
+    const double Error=std::hypot(Center.x-Hang.x,Center.z-Hang.z);
+    const double ActualSpeed=std::hypot(Pose.v.x,Pose.v.z);
+    const auto& Limits=Def->Definition.limits[1];
+    // Conservative acceleration budget (one gravity) within the
+    // existing three-body-weight force cap; allow for gravity and
+    // discrete substeps. Acquire only when even the worst-direction
+    // braking distance fits INSIDE the grip-loss radius.
+    constexpr double BrakeCmS2=981.;
+    constexpr double MarginCm=3.;
+    const double StoppingDistance=ActualSpeed*ActualSpeed/(2*BrakeCmS2);
+    const bool WarpDone=Prior->clip.position>=(T::NativeAstHopAsset(Def->Definition.asset)?Prior->clip.length:Def->Warp.WindowEnd);
+    const auto Phase=Prior->ticket.phase==T::Phase::Attached||
+        (WarpDone&&Error+StoppingDistance+MarginCm<=Limits.maxGripErrorCm)?
+        T::Phase::Attached:T::Phase::Approach;
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock WarpClock{Next,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    // Evaluate from the already completed native solver pose, not
+    // StartState (which may still be the prior frame's Mover pose).
+    FMoverTickStartData Start=Params.StartState;
+    auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def->OutwardSide,0,0)).ToQuat();
+    Sync.SetTransforms_WorldSpace(FVector(Pose.p.x,0,Pose.p.z),Facing.Rotator(),FVector(Pose.v.x,0,Pose.v.z),FVector::ZeroVector);
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def->Warp.FrontWarpOffset}};
+    const auto Native=T::AdvanceNativeAction(*Prior,View,Phase,false,Clip,Provider,Asset,WarpClock,Start,Time,
+        FVector::ZeroVector,Def->Warp.VisualRelative,Bindings,*Blackboard,false,&Def->Warp);
+    Step=Native.Action;
+    // Keep the original root-motion evaluator through the warp
+    // window. After it, the physical motor follows the authored
+    // final capsule target, not the uncorrected animation tail.
+    // Use one feedback law only: solveDrive already applies grip
+    // error correction for Attached; Supported needs that velocity
+    // explicitly while acquiring. No change to grip error/force cap.
+    if(Step.status==T::ActionStatus::Ready&&Step.drive.status==T::DriveStatus::Ready){
+        auto& Drive=Step.drive.command;
+        if(Phase==T::Phase::Attached)Drive.relativeVelocity={};
+        else {
+            // Preserve authored root direction before the end of the
+            // warp, but bound its speed by the distance remaining
+            // to the final physical center. Do not feed a late
+            // unbrakeable animation impulse into the motor.
+            if(WarpDone)Drive.relativeVelocity=(Hang-Center)*Limits.gripGainPerS;
+            const double MaxApproach=FMath::Min(Limits.maxSpeedCmS,
+                FMath::Sqrt(2*BrakeCmS2*Error));
+            const double Requested=std::hypot(Drive.relativeVelocity.x,Drive.relativeVelocity.z);
+            if(Requested>MaxApproach&&Requested>0)
+                Drive.relativeVelocity=Drive.relativeVelocity*(MaxApproach/Requested);
+        }
+    }
+    return Step;
+}
+inline pwg::traversal::Vec2 CatchStepDestination32(const pwg::traversal::DriveCommand& Drive,
+    pwg::traversal::Vec2 Hang,pwg::traversal::Vec2 Center){
+    namespace T=pwg::traversal;
+    auto Wanted=Drive.relativeVelocity;
+    if(Drive.mode==T::DriveMode::Grip)Wanted=Wanted+(Hang-Center)*Drive.limits.gripGainPerS;
+    const double WantedSpeed=std::hypot(Wanted.x,Wanted.z);
+    const auto VIntent=Wanted*(WantedSpeed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/WantedSpeed:1.);
+    return Center+VIntent*(1./60);
+}
+}
