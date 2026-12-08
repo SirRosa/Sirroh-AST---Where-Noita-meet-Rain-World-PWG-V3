@@ -12,10 +12,11 @@ struct Binding11 {
     T::Vec2 front,back,landing;
     int side=0;
 };
+template<class ClearInventory>
 inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Profile& P,
     const Binding11& Bind,const Pose& Physical,const ContactView& Contact,Key Floor,
     const T::View& V,const T::Provider& Provider,const T::ClearanceGeometry& Geometry,
-    const T::CapsuleProfile& Cap){
+    const T::CapsuleProfile& Cap,ClearInventory&& clearInventory){
     constexpr uint8_t All=T::bit(T::Role::Front)|T::bit(T::Role::Back)|T::bit(T::Role::Landing);
     const auto& Def=Old.definition;const auto& Ticket=Old.ticket.plan;const int Side=Bind.side;
     if(!IsInGameThread()||!P.asset.IsValid()||P.windows.Num()!=3||Def.asset!=11||
@@ -41,7 +42,8 @@ inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Prof
         if(E.status!=T::Availability::Valid||!T::sameView(E.tick,E.receipt,V)||!AnchorMatches(i,E.anchor))return {};
     }
     const T::Vec2 Center{Physical.p.x,Physical.p.z};
-    if(!Center.finite()||!std::isfinite(Physical.v.x)||!std::isfinite(Physical.v.z))return {};
+    if(!Center.finite()||!std::isfinite(Physical.v.x)||!std::isfinite(Physical.v.z)||
+       !clearInventory(Center,Center,V))return {};
     const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
     T::vault11::Targets Targets;
     if(!T::vault11::targets(P,{Bind.front.x,0,Bind.front.z},{Bind.back.x,0,Bind.back.z},FloorZ,Side,Targets))return {};
@@ -59,7 +61,10 @@ inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Prof
     const bool Finish=Old.ticket.phase==T::Phase::Recovery&&Old.clip.position>=Old.clip.length&&
         Contact.support==Floor&&Contact.nz>=.9f&&std::abs(Contact.point.z-FloorZ)<2.&&
         std::abs(Center.x-Bind.landing.x)<5.&&std::abs(Center.z-Bind.landing.z)<3.&&std::hypot(Physical.v.x,Physical.v.z)<20.;
-    if(Finish)Next.phase=T::ClipPhase::Finished;
+    if(Finish){
+        if(!clearInventory(Center,Bind.landing,V))return {};
+        Next.phase=T::ClipPhase::Finished;
+    }
     return T::advanceAction(Old,V,PhaseNow,Finish,Next,Provider,[&](const T::ClipSample& A,const T::ClipSample& B,const T::Decision& D,T::Vec2& Velocity){
         if(D.resolved!=All)return false;
         for(unsigned i=0;i<3;++i)if(!AnchorMatches(i,D.anchors[i]))return false;
@@ -88,7 +93,7 @@ inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Prof
             if(Aok&&Bok&&std::hypot(Front.delta.x-Back.delta.x,Front.delta.z-Back.delta.z)>1.e-6)return false;
             Delta=Aok?Front.delta:Back.delta;Status=Clear(Delta);
         }
-        if(Status!=T::Availability::Valid)return false;
+        if(Status!=T::Availability::Valid||!clearInventory(Center,Center+Delta,V))return false;
         Velocity=Delta*60.;return true;
     });
 }

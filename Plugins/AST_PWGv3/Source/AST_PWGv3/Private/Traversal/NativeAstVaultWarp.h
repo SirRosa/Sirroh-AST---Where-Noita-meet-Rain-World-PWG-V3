@@ -230,4 +230,18 @@ inline bool step(const Profile& p,const Targets& t,float from,float to,FTransfor
     if(pos<to&&!advance(pos,to,-1))return false;
     actor=current;return true;
 }
+// Derive the terminal X from the actual tail of the captured montage,
+// not a diagnostic constant or the initial 55 cm floor trace.
+inline bool terminalTravel(const Profile& p,int side,double& out){
+    out=0.;
+    Targets t;
+    if(!targets(p,{0,0,90},{-side*50.,0,90},0.,side,t))return false;
+    const auto facing=FRotationMatrix::MakeFromX(FVector(-side,0,0)).ToQuat();
+    FTransform tail(facing,t.feet[2].GetLocation()-facing.RotateVector(p.visual.GetLocation()));
+    if(!step(p,t,p.windows[2].end,float(p.length),tail)||
+       !tail.GetRotation().Equals(facing,1.e-4)||FMath::Abs(tail.GetLocation().Y)>1.e-5)return false;
+    const double dist=-side*tail.GetLocation().X-50.;
+    if(!FMath::IsFinite(dist)||dist<=landingTravel(p)||dist>300.)return false;
+    out=dist;return true;
+}
 }

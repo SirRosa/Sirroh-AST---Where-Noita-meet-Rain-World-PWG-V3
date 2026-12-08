@@ -1524,13 +1524,9 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         const auto Initial=Physics.pose(Key);
         const auto Ground=Physics.ground(Key);
         if(!TestTrue(TEXT("actual initial floor"),Ground.support==Floor&&Ground.nz>=.9f&&std::hypot(Initial.v.x,Initial.v.z)<20.))continue;
-        const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
-        vault11::Targets Targets;
-        if(!vault11::targets(P,{0,0,90},{-Side*50.,0,90},0,Side,Targets))return false;
-        // Exact authored tail X, actual upright capsule center on floor.
-        FTransform TailStart(Facing,Targets.feet[2].GetLocation()-Facing.RotateVector(P.visual.GetLocation()));
-        if(!vault11::step(P,Targets,P.windows[2].end,float(P.length),TailStart))return false;
-        const Vec2 Landing{TailStart.GetLocation().X,86.02};
+        double Travel=0.;
+        if(!TestTrue(TEXT("actual terminal tail travel"),vault11::terminalTravel(P,Side,Travel)&&std::abs(Travel-79.976185)<1.e-5))continue;
+        const Vec2 Landing{-Side*(50.+Travel),86.02};
         Fixture F;
         F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77},Ref{Source::Terrain,2,1,1,77}};
         F.Anchors={Anchor{0,90,0,1,0,0},Anchor{-Side*50.,90,0,1,0,0},Anchor{Landing.x,0,0,1,0,0}};
@@ -1577,12 +1573,18 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             return !Physics.traversalGripLost(Key)&&Physics.freshPair(Key,Floor)>=-.05f&&Physics.freshPair(Key,Wall)>=-.05f&&
                 sweepCapsulePath(V,F.Cap,{{Center,0},{{After.p.x,After.p.z},0}},F,1).evidence.status==Availability::Valid;
         };
+        // Scoped single-pawn fixture. Floor and wall are in F's exact
+        // geometry; there are no other dynamic bodies in this world.
+        auto ClearInventory=[&](Vec2 A,Vec2 B,const View& W){
+            return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&
+                W.scope==S&&W.profile==Def.profile;
+        };
         auto Step=[&](uint64 Frame){
             const auto Old=Physics.traversalAction(Key);if(!Old)return ActionStep{};
             const auto Pose=Physics.pose(Key);F.Center={Pose.p.x,Pose.p.z};
             const View V{S,100+Frame,Def.profile,77,true};
             return d32::vaultmotor::Continue11(*Old,P,{{0,90},{-Side*50.,90},Landing,Side},
-                Pose,Physics.ground(Key),Floor,V,F,F,F.Cap);
+                Pose,Physics.ground(Key),Floor,V,F,F,F.Cap,ClearInventory);
         };
         // Check the actual motor's fail-closed paths on an accepted state.
         // No denial can touch the solver or publish a usable drive.
@@ -1595,7 +1597,7 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             const d32::vaultmotor::Binding11 B{{0,90},{-Side*50.,90},Landing,Side};
             auto Check=[&](const Provider& Pr,const ClearanceGeometry& Geom,
                            const d32::vaultmotor::Binding11& Bind,const View& W){
-                const auto R=d32::vaultmotor::Continue11(*Old,P,Bind,Pose,Physics.ground(Key),Floor,W,Pr,Geom,F.Cap);
+                const auto R=d32::vaultmotor::Continue11(*Old,P,Bind,Pose,Physics.ground(Key),Floor,W,Pr,Geom,F.Cap,ClearInventory);
                 return R.status!=ActionStatus::Ready&&R.drive.status!=DriveStatus::Ready&&Physics.stateHash()==Before;
             };
             struct DeniedProvider final:Provider{
@@ -1626,6 +1628,15 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
                 const std::vector<CollisionEdge>& edges()const override{return F.E;}
             } Missing(F);
             Good=Check(F,Missing,B,V)&&Good;
+            for(int Mode:{0,1}){
+                unsigned Calls=0;
+                const auto Deny=[&](Vec2,Vec2,const View&){
+                    ++Calls;return Mode==1&&Calls==1;
+                };
+                const auto R=d32::vaultmotor::Continue11(*Old,P,B,Pose,Physics.ground(Key),Floor,V,F,F,F.Cap,Deny);
+                Good=R.status!=ActionStatus::Ready&&R.drive.status!=DriveStatus::Ready&&
+                    Calls==unsigned(Mode+1)&&Physics.stateHash()==Before&&Good;
+            }
             return Good;
         };
         struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
@@ -1643,7 +1654,7 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             return true;
         };
         bool Good=Apply(Start,Warm+1);if(Good)Save();
-        if(Good)Good=TestTrue(TEXT("16 exact missing stale changed target or geometry refusals without state mutation"),Negative());
+        if(Good)Good=TestTrue(TEXT("18 exact missing stale changed target geometry or inventory refusals without state mutation"),Negative());
         constexpr uint64 Split=Warm+75;
         uint64 Complete=0,HoldFrames=0;
         bool FirstReplay=false,SecondReplay=false;
