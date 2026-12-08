@@ -3175,6 +3175,53 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
         auto binding=[&](D::Key k){return world.bindingValid(k);};
         auto current=field();VAULT_OWNER_CHECK(current.field);
         auto packet=receipt();VAULT_OWNER_CHECK(packet);
+        // CP163: exercise the exact-frame batch against the real native replica
+        // seeded from the existing authority/terrain fixture; no mocked binding.
+        {
+            const C::Roster roster{{{1,1,p1,30,86,80},{2,1,p2,30,86,80}}};
+            const C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
+            const auto tp=closure->transportProfile();
+            const auto bytes=W::encode(*packet,W::Profile::Legacy,tp,W::TraversalReceipt::Version1);
+            VAULT_OWNER_CHECK(bytes);
+            const W::ActionResolver resolver=[](const W::GeometryStamp&,const D::topology::Member&,uint64_t,const W::ActionStamp&)
+                ->std::optional<W::ActionDependency>{return {};};
+            C::ClientDomain client(player,{},W::Profile::Legacy,W::Profile::Legacy,tp,
+                W::TraversalReceipt::Version1,W::TraversalReceipt::Version1,resolver);
+            VAULT_OWNER_CHECK(!client.terrainPairBindings(packet->seed,packet->geometry,roster,installed));
+            VAULT_OWNER_CHECK(client.receive(*bytes,roster,installed)==C::Receive::Reseeded);
+            const auto* local=client.gameplay(roster,installed);VAULT_OWNER_CHECK(local);
+            const auto frame=local->frame;
+            auto batch=client.terrainPairBindings(*local,packet->geometry,roster,installed);
+            VAULT_OWNER_CHECK(batch&&batch->size()==local->bodies.size()+local->segments.size());
+            for(const auto& body:local->bodies){
+                VAULT_OWNER_CHECK(std::count(batch->begin(),batch->end(),body.key)==1&&client.supportBinding(body.key,roster,installed));
+            }
+            for(const auto& seg:local->segments){
+                VAULT_OWNER_CHECK(std::count(batch->begin(),batch->end(),seg.key)==1&&client.supportBinding(seg.key,roster,installed));
+            }
+            const auto copied=*local;
+            VAULT_OWNER_CHECK(!client.terrainPairBindings(copied,packet->geometry,roster,installed));
+            auto wrongStamp=packet->geometry;++wrongStamp.job;
+            VAULT_OWNER_CHECK(!client.terrainPairBindings(*local,wrongStamp,roster,installed));
+            const auto* still=client.gameplay(roster,installed);
+            VAULT_OWNER_CHECK(still&&still->frame==frame);
+            VAULT_OWNER_CHECK(client.advance(D::Input{pawn,0,0,false},roster,installed));
+            const auto* next=client.gameplay(roster,installed);VAULT_OWNER_CHECK(next&&next->frame==frame+1);
+            VAULT_OWNER_CHECK(!client.terrainPairBindings(copied,packet->geometry,roster,installed));
+            VAULT_OWNER_CHECK(client.terrainPairBindings(*next,packet->geometry,roster,installed));
+            auto wrongRoster=roster;++wrongRoster[0].generation;
+            VAULT_OWNER_CHECK(!client.terrainPairBindings(*next,packet->geometry,wrongRoster,installed));
+            VAULT_OWNER_CHECK(!client.gameplay(roster,installed));
+            C::ClientDomain other(player,{},W::Profile::Legacy,W::Profile::Legacy,tp,
+                W::TraversalReceipt::Version1,W::TraversalReceipt::Version1,resolver);
+            VAULT_OWNER_CHECK(other.receive(*bytes,roster,installed)==C::Receive::Reseeded);
+            const auto* otherSeed=other.gameplay(roster,installed);VAULT_OWNER_CHECK(otherSeed);
+            auto wrongField=installed;wrongField.observedRender.reset();
+            VAULT_OWNER_CHECK(!other.terrainPairBindings(*otherSeed,packet->geometry,roster,wrongField));
+            VAULT_OWNER_CHECK(!other.gameplay(roster,installed));
+            AddInfo(FString::Printf(TEXT("VAULT11_BATCH_NEGATIVE profile=%u side=%d keys=%llu PASS"),
+                unsigned(resolution),side,(unsigned long long)batch->size()));
+        }
         auto front=exactFront(*current.field,{side>0?-210.:210.,120.},side);VAULT_OWNER_CHECK(front);
         const auto inv=O::Inventory11(current,packet->seed,pawn,world.ground(pawn),coverage,binding);VAULT_OWNER_CHECK(inv);
         const auto probe=O::Probe11(*current.field,*inv,cap,side);VAULT_OWNER_CHECK(probe&&probe->style==0);
