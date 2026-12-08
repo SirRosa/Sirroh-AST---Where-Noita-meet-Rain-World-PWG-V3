@@ -1,0 +1,217 @@
+{
+  "detail_available": true,
+  "detail_samples": 23,
+  "by_phase": {
+    "start": {
+      "field_ms": {
+        "n": 1,
+        "median": 0.186197,
+        "p95": 0.186197,
+        "max": 0.186197
+      },
+      "ground_ms": {
+        "n": 1,
+        "median": 0.217602,
+        "p95": 0.217602,
+        "max": 0.217602
+      },
+      "step_ms": {
+        "n": 1,
+        "median": 0.659898,
+        "p95": 0.659898,
+        "max": 0.659898
+      },
+      "anchor_ms": {
+        "n": 1,
+        "median": 0.244301,
+        "p95": 0.244301,
+        "max": 0.244301
+      },
+      "binding_ms": {
+        "n": 1,
+        "median": 0.008602,
+        "p95": 0.008602,
+        "max": 0.008602
+      },
+      "binding_count": {
+        "n": 1,
+        "median": 162.0,
+        "p95": 162.0,
+        "max": 162.0
+      },
+      "runs": {
+        "n": 1,
+        "median": 75.0,
+        "p95": 75.0,
+        "max": 75.0
+      },
+      "batch_ms": {
+        "n": 1,
+        "median": 0.163402,
+        "p95": 0.163402,
+        "max": 0.163402
+      },
+      "batch_keys": {
+        "n": 1,
+        "median": 77.0,
+        "p95": 77.0,
+        "max": 77.0
+      },
+      "binding_share_percent": 0.6576462655141675,
+      "batch_plus_binding_median_ms": 0.172004
+    },
+    "forward_continuation": {
+      "field_ms": {
+        "n": 16,
+        "median": 0.157401,
+        "p95": 0.198599,
+        "max": 0.198599
+      },
+      "ground_ms": {
+        "n": 16,
+        "median": 0.1023485,
+        "p95": 0.197999,
+        "max": 0.197999
+      },
+      "step_ms": {
+        "n": 16,
+        "median": 0.0779015,
+        "p95": 0.1368,
+        "max": 0.1368
+      },
+      "anchor_ms": {
+        "n": 16,
+        "median": 0.1323,
+        "p95": 0.386897,
+        "max": 0.386897
+      },
+      "binding_ms": {
+        "n": 16,
+        "median": 0.0036940000000000002,
+        "p95": 0.004895,
+        "max": 0.004895
+      },
+      "binding_count": {
+        "n": 16,
+        "median": 81.0,
+        "p95": 81.0,
+        "max": 81.0
+      },
+      "runs": {
+        "n": 16,
+        "median": 75.0,
+        "p95": 75.0,
+        "max": 75.0
+      },
+      "batch_ms": {
+        "n": 16,
+        "median": 0.149049,
+        "p95": 0.271399,
+        "max": 0.271399
+      },
+      "batch_keys": {
+        "n": 16,
+        "median": 77.0,
+        "p95": 77.0,
+        "max": 77.0
+      },
+      "binding_share_percent": 0.68552111615455,
+      "batch_plus_binding_median_ms": 0.1522955
+    },
+    "replay_continuation": {
+      "field_ms": {
+        "n": 6,
+        "median": 0.1243,
+        "p95": 0.190098,
+        "max": 0.190098
+      },
+      "ground_ms": {
+        "n": 6,
+        "median": 0.09899949999999999,
+        "p95": 0.179403,
+        "max": 0.179403
+      },
+      "step_ms": {
+        "n": 6,
+        "median": 0.070201,
+        "p95": 0.121597,
+        "max": 0.121597
+      },
+      "anchor_ms": {
+        "n": 6,
+        "median": 0.12714999999999999,
+        "p95": 0.258997,
+        "max": 0.258997
+      },
+      "binding_ms": {
+        "n": 6,
+        "median": 0.003755,
+        "p95": 0.004608,
+        "max": 0.004608
+      },
+      "binding_count": {
+        "n": 6,
+        "median": 81.0,
+        "p95": 81.0,
+        "max": 81.0
+      },
+      "runs": {
+        "n": 6,
+        "median": 75.0,
+        "p95": 75.0,
+        "max": 75.0
+      },
+      "batch_ms": {
+        "n": 6,
+        "median": 0.13170199999999999,
+        "p95": 0.2339,
+        "max": 0.2339
+      },
+      "batch_keys": {
+        "n": 6,
+        "median": 77.0,
+        "p95": 77.0,
+        "max": 77.0
+      },
+      "binding_share_percent": 0.8145354499551837,
+      "batch_plus_binding_median_ms": 0.135101
+    }
+  },
+  "detail_refusals": [],
+  "ap_refusals": [],
+  "ap_prepare_ms": {
+    "n": 16,
+    "median": 1.1065,
+    "p95": 1.731,
+    "max": 1.731
+  },
+  "ap_total_ms": {
+    "n": 16,
+    "median": 1.6915,
+    "p95": 2.551,
+    "max": 2.551
+  },
+  "capture_attempts": 13,
+  "captured_ticks": [
+    832,
+    844,
+    854,
+    864,
+    874,
+    885,
+    896,
+    906,
+    917,
+    928,
+    940,
+    950,
+    960
+  ],
+  "archive_ms": {
+    "n": 13,
+    "median": 21.303,
+    "p95": 22.706,
+    "max": 22.706
+  },
+  "visual_samples": 6
+}
