@@ -20,3 +20,6 @@ CP206 new test runs original GroundChooser at speed165/375, fixture wall90/depth
 
 ## Slot and constraints
 No UE/BUILD/K8C matches in process census at 15:53:06, no pilot transfer confirmed in A15 chat. A15 did not start or stop engine, did not write D:/PWG. No NeoStack invocation/retry; CP78/owner workspace refusals honored. No configuration, permission, installation, graph or base NP/Mover changes. No K8C transfer (no established >=12min independent window). All changes confined to assigned branch and reports. Resume from CP207; report TIME at turn end or documented blocker, not final acceptance.
+
+### Runner audit before STOP
+CP204 runner has no startup-only option visible in source; it calls Win32 PostMessageW for D/Space and is not appropriate as-is for a startup-only experiment under current input constraints. Do not execute it unchanged. Use explicitly permitted no-input startup observation path with exact guard/rollback preserved; do not retry/bypass CP78 or substitute an unapproved input mechanism. CP206 automation is isolated UE native test, no input posting. No execution before pilot grant.
