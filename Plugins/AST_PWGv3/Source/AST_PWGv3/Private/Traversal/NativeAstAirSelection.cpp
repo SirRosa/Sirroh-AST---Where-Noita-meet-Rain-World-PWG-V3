@@ -4007,7 +4007,9 @@ bool FGP040HopMotorTest::RunTest(const FString&){
     TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
     const bool Back=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopMotorTest"));
     const bool Only57=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotor57"));
+    const bool Down=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorDown"));
     const bool Styles=Only57||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorStyles"));
+    if(Down&&(Back||Styles))return false;
     if(Styles&&Back)return false;
     if(Back){
         Table=LoadObject<UChooserTable>(nullptr,BackHopChooser);if(!Table)return false;
@@ -4017,6 +4019,15 @@ bool FGP040HopMotorTest::RunTest(const FString&){
             for(const auto& R:Rows)if(!Candidates.ContainsByPredicate([&](const auto& X){return X.ParkourType==R.ParkourType;}))Candidates.Add(R);
         }
         if(!TestEqual(TEXT("all real BackHop rows"),Candidates.Num(),4))return false;
+    }else if(Down){
+        for(uint8 Current:{uint8(0),uint8(1)})for(uint8 Next:{uint8(0),uint8(1)})for(double Angle:{-180.,180.}){
+            FNativeAstHopChooserInput H{Angle,Current,Next};TArray<FNativeAstAirCandidate> Rows;
+            if(ReadAstCandidatesInWorld(World,Table,Library,Next,nullptr,Rows,&H)!=EAstAirCapture::Captured||Rows.Num()!=1)return false;
+            const auto& C=Rows[0];
+            if(!nativeDownHopAsset(C.ParkourType)||nativeVerticalHopSourceStyle(C.ParkourType)!=Current||nativeVerticalHopDestinationStyle(C.ParkourType)!=Next)return false;
+            Candidates.Add(C);
+        }
+        if(!TestEqual(TEXT("eight actual downward rows"),Candidates.Num(),8))return false;
     }else if(Styles){
         for(uint8 Current:{uint8(0),uint8(1)})for(uint8 Next:{uint8(0),uint8(1)}){
             if(!Current&&!Next)continue;
@@ -4076,19 +4087,19 @@ bool FGP040HopMotorTest::RunTest(const FString&){
                 const d32::Key Lower{9,1},Upper{9,2},Key{9,3};
                 const Scope ScopeId{17,9,1,1};
                 const Vec2 Hang=Def.Definition.gripOffsets[1];
-                const Vec2 SourceAnchor=Back?Vec2{Side*200.,0.}:Vec2{0,-100};
+                const Vec2 SourceAnchor=Back?Vec2{Side*200.,0.}:Vec2{0,Down?100.:-100.};
                 const Vec2 Initial=Old.Definition.gripOffsets[1]+SourceAnchor;
-                const bool SourceFree=Styles&&nativeVerticalHopSourceStyle(C.ParkourType)==1;
-                const bool TargetFree=Styles&&nativeVerticalHopDestinationStyle(C.ParkourType)==1;
-                const float SourceHalf=SourceFree?15.f:105.f,TargetHalf=TargetFree?15.f:45.f;
-                if(!Physics.box(Lower,Back?d32::XZ{float(Side*240),-155}:d32::XZ{float(-Side*40),-100.f-SourceHalf},Back?d32::XZ{40,155}:d32::XZ{40,SourceHalf},0)||
+                const bool SourceFree=(Styles||Down)&&nativeVerticalHopSourceStyle(C.ParkourType)==1;
+                const bool TargetFree=(Styles||Down)&&nativeVerticalHopDestinationStyle(C.ParkourType)==1;
+                const float SourceHalf=SourceFree?15.f:(Down?45.f:105.f),TargetHalf=TargetFree?15.f:(Down?105.f:45.f);
+                if(!Physics.box(Lower,Back?d32::XZ{float(Side*240),-155}:d32::XZ{float(-Side*40),float(SourceAnchor.z)-SourceHalf},Back?d32::XZ{40,155}:d32::XZ{40,SourceHalf},0)||
                    !Physics.box(Upper,Back?d32::XZ{float(-Side*40),-155}:d32::XZ{float(-Side*40),-TargetHalf},Back?d32::XZ{40,155}:d32::XZ{40,TargetHalf},0)||
                    !Physics.capsule(Key,{float(Initial.x),float(Initial.z)},30,86,80)||!Physics.setPawn(Key))return false;
                 FStaticProvider Provider;
                 const double Left=Side>0?-80.:0.,Right=Side>0?0.:80.;
                 if(Back){Provider.Add({{std::min(Side*200.,Side*280.),-310.},{std::max(Side*200.,Side*280.),0.}});
                     Provider.Add({{Left,-310.},{Right,0.}});}
-                else {Provider.Add({{Left,-100.-2.*SourceHalf},{Right,-100.}});Provider.Add({{Left,-2.*TargetHalf},{Right,0.}});}
+                else {Provider.Add({{Left,SourceAnchor.z-2.*SourceHalf},{Right,SourceAnchor.z}});Provider.Add({{Left,-2.*TargetHalf},{Right,0.}});}
                 Provider.Capsule={Def.Definition.profile,30,86,.01};
                 Provider.Center=Initial;
                 Provider.SourceRef={Source::Terrain,1,1,1,77};
