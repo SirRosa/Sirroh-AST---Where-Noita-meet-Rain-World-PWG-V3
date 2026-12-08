@@ -1,0 +1,16 @@
+{
+  "scope": "independent inspection; producer shutdown FAIL",
+  "source_exit": 1,
+  "source_pid": 43076,
+  "assets": {
+    "AS_Walk_Tgt.uasset": "3faa9ee5af69e7c23e0cdf26c9f0bd3e856b4cda0fd9bf6ddc923f0dfb9036dc",
+    "IKR_Solve.uasset": "8aeb2e9155da16b4a3753f0e13d6d23a71379285a5ff1825ecf7e422011bbd09",
+    "IKR_Src.uasset": "f0f8982b3231fc2a3c10ae435cb01198c0974c6ab4ae8bd1ce6877b40e73a047",
+    "IKR_Tgt.uasset": "66b8b92aea08f306a5bcbbc54c4818a24b3ed628f9a9517c7b65f2f307f53aa4",
+    "RTG_Test.uasset": "782aa10772b6d5df51420ec44c1cd500b6478670a7d0919920f34f2ede051b4f",
+    "SK_Src.uasset": "3fb1d9b60e66b44459160651fed864dd0fa9c72df8f1429adda8cb95faee8e5a",
+    "SK_Tgt.uasset": "2d39eb6d1b3c260a519536bafd1d10f2a36a63cd87e9333cac6bd41bac54433f"
+  },
+  "source_receipt_sha256": "07b2773257e0dce0e05ab12a7c616f092ae92d7d691bd40420ca27935a7dd738",
+  "log_sha256": "a2d341e817c60862613e2a0311d1cb67ac2e24003bb002e97de8e673102c2261"
+}
