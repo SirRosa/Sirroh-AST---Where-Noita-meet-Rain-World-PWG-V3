@@ -1136,150 +1136,81 @@ bool FGP040LowerDropCatalogueTest::RunTest(const FString&){
     TestTrue(TEXT("nonempty actual drop assets"),Assets>0&&WindowsCount>0);
     return true;
 }
-// CP97: actual lower-drop assets, original destination-style chooser and
-// full remaining root range. Isolated rectangles, not live terrain receipts;
-// no new input path or activation of the production catalogue.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropRootTest,"PWGv3.GP040.LowerDropRoot",
+#if PWGV3_WITH_BOX2D32
+// CP111: CP97's historical held-source assumption was disproved by CP98-108.
+// Preserve a regression for the actual negative transition. Positive Ground
+// Lower Drop remains covered by the original asset/geometry/motor/start/replay
+// tests below. Do not admit a fresh drop over an active old grip.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropHeldRefusalTest,"PWGv3.GP040.LowerDropHeldRefusal",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FGP040LowerDropRootTest::RunTest(const FString&){
-    struct FDropFixture final:ClearanceGeometry {
-        std::vector<Bounds2> Boxes;
-        std::vector<CollisionEdge> Edges;
-        void Add(Bounds2 B){
-            Boxes.push_back(B);
-            const Vec2 A=B.min,C=B.max,D{A.x,C.z},E{C.x,A.z};
-            Edges.insert(Edges.end(),{{A,E},{E,C},{C,D},{D,A}});
-        }
-        Availability coverage(const Bounds2& B,const View&)const override{
-            return B.min.x>=-500&&B.max.x<=500&&B.min.z>=-500&&B.max.z<=500?
-                Availability::Valid:Availability::Unavailable;
-        }
-        Interior interior(Vec2 P,const View&)const override{
-            for(const auto& B:Boxes)if(P.x>B.min.x&&P.x<B.max.x&&P.z>B.min.z&&P.z<B.max.z)return Interior::Solid;
-            return Interior::Air;
-        }
-        const std::vector<CollisionEdge>& edges()const override{return Edges;}
-    };
+bool FGP040LowerDropHeldRefusalTest::RunTest(const FString&){
     auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
     auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
-    if(!Table||!Air||!Library||!GIClass){AddError(TEXT("original lower-drop dependencies missing"));return false;}
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
-    if(!World)return false;
+    if(!Table||!Air||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
     ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
     auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    const Scope S{17,9,1,1};const d32::Key PawnKey{9,2};
     int32 Cases=0,Passed=0;
     for(uint8 TargetStyle:{uint8(0),uint8(1)}){
         TArray<FNativeAstAirCandidate> Targets;
-        if(!TestTrue(TEXT("exact destination style chooser"),
-            ReadAstCandidatesInWorld(World,Table,Library,TargetStyle,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&
-            Targets.Num()==1))return false;
-        const auto& C=Targets[0];auto* Asset=C.Montage.Get();
-        if(!TestTrue(TEXT("original lower drop type and states"),IsValid(Asset)&&C.ParkourType==78+TargetStyle&&
-            C.ClimbStyle==TargetStyle&&C.InState==4&&C.OutState==3))return false;
-        auto* MeshAsset=Asset->GetPreviewMesh();
-        if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
-        if(!TestNotNull(TEXT("actual target preview mesh"),MeshAsset))return false;
-        auto* Pawn=World->SpawnActor<ACharacter>();
-        if(!Pawn)return false;
+        if(!TestTrue(TEXT("actual destination row"),ReadAstCandidatesInWorld(World,Table,Library,TargetStyle,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&Targets.Num()==1))return false;
+        const auto& C=Targets[0];auto* Asset=C.Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
         auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
         Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
-        FNativeAstAirWarpProfile Profile;
-        if(!TestTrue(TEXT("strict actual drop warp profile"),CaptureWarpProfile(Asset,Mesh,nullptr,Profile)))return false;
+        FNativeAstAirWarpProfile Profile;if(!CaptureWarpProfile(Asset,Mesh,nullptr,Profile))return false;
         for(uint8 SourceStyle:{uint8(0),uint8(1)}){
             TArray<FNativeAstAirCandidate> Sources;
-            if(!TestTrue(TEXT("exact original old grip"),
-                ReadAstCandidatesInWorld(World,Air,Library,SourceStyle,nullptr,Sources)==EAstAirCapture::Captured&&Sources.Num()==1))return false;
-            FNativeAstAirWarpProfile OldProfile;
-            if(!CaptureWarpProfile(Sources[0].Montage.Get(),Mesh,nullptr,OldProfile))return false;
+            if(!TestTrue(TEXT("actual source row"),ReadAstCandidatesInWorld(World,Air,Library,SourceStyle,nullptr,Sources)==EAstAirCapture::Captured&&Sources.Num()==1))return false;
+            FNativeAstAirWarpProfile OldProfile;if(!CaptureWarpProfile(Sources[0].Montage.Get(),Mesh,nullptr,OldProfile))return false;
             for(int Side:{-1,1}){
-                ++Cases;
-                FNativeAstCatchDefinition Old,Def,Again,Wrong;
-                if(!TestTrue(TEXT("strict original terminal definitions"),
-                    BuildNativeAstCatchDefinition(Sources[0],OldProfile,Side,30,86,80,Old)&&
-                    BuildNativeAstCatchDefinitionImpl(C,Profile,Side,30,86,80,false,Def,false,false,true)&&
-                    BuildNativeAstCatchDefinitionImpl(C,Profile,Side,30,86,80,false,Again,false,false,true)))continue;
+                ++Cases;FNativeAstCatchDefinition Old,Def,Wrong;
+                if(!TestTrue(TEXT("actual definitions"),BuildNativeAstCatchDefinition(Sources[0],OldProfile,Side,30,86,80,Old)&&
+                    BuildNativeAstLowerDropDefinition(C,Profile,Side,30,86,80,Def)))continue;
                 auto Bad=C;Bad.ClimbStyle=uint8(1-TargetStyle);
-                TestFalse(TEXT("wrong destination style cannot build"),
-                    BuildNativeAstCatchDefinitionImpl(Bad,Profile,Side,30,86,80,false,Wrong,false,false,true));
-                TestTrue(TEXT("unchanged owner roles and deterministic definition"),
-                    Def.Required[0]==uint8(bit(Role::Front)|bit(Role::Support))&&
-                    Def.Required[1]==bit(Role::Front)&&Def.Grips[1]==bit(Role::Front)&&
-                    Def.Definition.revision==Again.Definition.revision&&!Def.Warp.bPlanarHangUp);
-                const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
-                const Vec2 Terminal=Def.Definition.gripOffsets[1];
-                // Original Find Parkour Drop Location sweeps horizontally
-                // at actor center Z-90, NOT previous ledge Z-90.
-                // Keep both actual previous grip offsets; origin at target.
-                const double SourceZ=90.-Old.Definition.gripOffsets[1].z;
-                FDropFixture Geometry;
-                const double Left=Side>0?-80.:0.,Right=Side>0?0.:80.;
-                Geometry.Add({{Left,SourceZ-(SourceStyle==0?100.:20.)},{Right,SourceZ}});
-                Geometry.Add({{Left,TargetStyle==0?-160.:-20.},{Right,0.}});
-                const CapsuleProfile Capsule{Def.Definition.profile,30,86,.01};
-                FVector Pos(Old.Definition.gripOffsets[1].x,0,90.);
-                const FVector Initial=Pos;
-                FQuat Rot=Facing;
-                Scope S{1,2,3,4};Plan P;P.scope=S;P.sequence=2;P.predecessor=1;
-                P.profile=Capsule.revision;P.startTick=100;P.expiresTick=400;
-                P.targets[0]={Source::Terrain,1,1,2,77};P.targets[3]={Source::Terrain,1,1,1,77};
-                P.required=Def.Required;P.grips=Def.Grips;
-                auto* BB=NewObject<UMoverBlackboard>();
-                int32 Evaluated=0;double MaxLateral=0,MaxSpeed=0;
-                for(float F=0;F<Profile.Length;){
-                    const float To=FMath::Min(float(Profile.Length),F+1.f/60.f);if(To<=F)break;
-                    const uint64 Tick=100+uint64(Evaluated);
-                    const View V{S,Tick,P.profile,77,true};
-                    Decision D;D.next={P,Phase::Approach,Tick,0,true};D.outcome=Outcome::Proceed;
-                    D.resolved=uint8(bit(Role::Front)|bit(Role::Support));
-                    D.anchors[0]={0,0,0,1,0,0};D.anchors[3]={0,SourceZ,0,1,0,0};
-                    FMoverTickStartData Start;auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
-                    Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
-                    FMoverTimeStep Time;Time.ServerFrame=int32(Tick+50);Time.BaseSimTimeMs=int32(Tick*16);Time.StepMs=16;
-                    const FHistoricalWarpClock Clock{Tick,Time.ServerFrame,double(Time.BaseSimTimeMs),16,1./60};
-                    TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,Facing,Profile.FrontWarpOffset}};
-                    const auto Step=EvaluateNativeAstAirRootStep(Asset,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Profile,Bindings,*BB);
-                    if(Step.Status!=ERootStep::Evaluated||!Step.HasActorRotation||!Step.Velocity.finite()){
-                        AddError(FString::Printf(TEXT("LOWER_DROP_ROOT_REFUSE source=%u target=%u side=%d from=%.6f to=%.6f status=%d pos=%s"),
-                            unsigned(SourceStyle),unsigned(TargetStyle),Side,F,To,int32(Step.Status),*Pos.ToString()));break;
-                    }
-                    Time.bIsResimulating=true;
-                    const auto Replay=EvaluateNativeAstAirRootStep(Asset,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Profile,Bindings,*BB);
-                    TestTrue(TEXT("exact root replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&
-                        Replay.Velocity.z==Step.Velocity.z&&Replay.ActorRotation==Step.ActorRotation);
-                    const FVector Next=Pos+FVector(Step.Velocity.x/60.,0,Step.Velocity.z/60.);
-                    const std::vector<PathPoint> Path{{{Pos.X,Pos.Z},0},{{Next.X,Next.Z},0}};
-                    if(sweepCapsulePath(V,Capsule,Path,Geometry,1).evidence.status!=Availability::Valid){
-                        AddError(FString::Printf(TEXT("LOWER_DROP_CLEARANCE_REFUSE source=%u target=%u side=%d from=%.6f to=%.6f pos=%s next=%s"),
-                            unsigned(SourceStyle),unsigned(TargetStyle),Side,F,To,*Pos.ToString(),*Next.ToString()));break;
-                    }
-                    if(Evaluated==0){
-                        auto Blocked=Geometry;
-                        Blocked.Add({{Pos.X-1,Pos.Z-1},{Pos.X+1,Pos.Z+1}});
-                        TestTrue(TEXT("occupied corridor denies"),
-                            sweepCapsulePath(V,Capsule,Path,Blocked,1).evidence.status==Availability::Removed);
-                    }
-                    Pos=Next;Rot=Step.ActorRotation;F=To;++Evaluated;
-                    MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Step.DiscardedLateralCm));
-                    MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
-                }
-                const double Error=std::hypot(Pos.X-Terminal.x,Pos.Z-Terminal.z);
-                const bool Good=Evaluated>=int32(Profile.Length*60)-1&&Error<5.&&Pos.Y==0;
-                AddInfo(FString::Printf(TEXT("LOWER_DROP_ROOT type=%u source_style=%u target_style=%u side=%d source_z=%.6f intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f max_speed=%.3f result=%d"),
-                    unsigned(C.ParkourType),unsigned(SourceStyle),unsigned(TargetStyle),Side,SourceZ,Evaluated,
-                    *Initial.ToString(),*Pos.ToString(),Error,MaxLateral,MaxSpeed,int32(Good)));
-                TestTrue(TEXT("actual lower drop complete root and capsule trajectory"),Good);
-                Passed+=int32(Good);
+                TestFalse(TEXT("wrong destination style cannot build"),BuildNativeAstLowerDropDefinition(Bad,Profile,Side,30,86,80,Wrong));
+                const auto Make=[&](const FNativeAstCatchDefinition& D,uint64 Seq,uint64 Tick,uint64 Feature,ActionState& State){
+                    Plan P;P.scope=S;P.sequence=Seq;P.startTick=Tick;P.expiresTick=400;P.profile=D.Definition.profile;
+                    P.targets[0]={Source::Terrain,1,1,Feature,77};P.required=D.Required;P.grips=D.Grips;
+                    FNativeAstAirSelection Selection;
+                    if(!d32::catchmotor::ResolveCatchStart32(1,0.,1.,D,Selection))return false;
+                    ClipSample Clip;const View V{S,Tick,P.profile,77,true};
+                    if(!MakeAcceptedAstAirClip(Selection,D.Definition,D.Candidate.Montage.Get(),P,V,Clip))return false;
+                    State={{P,Phase::Approach,Tick,P.grips[0],true},D.Definition,Clip,false};
+                    return d32::validActionState(State,PawnKey,Tick);
+                };
+                ActionState Held,Fresh;
+                if(!TestTrue(TEXT("valid admitted action shapes"),Make(Old,1,70,1,Held)&&Make(Def,2,101,2,Fresh)))continue;
+                Held.ticket.phase=Phase::Attached;Held.ticket.held=Held.ticket.plan.grips[1];Held.ticket.lastTick=100;
+                Held.clip.simTick=100;Held.clip.position=Old.Warp.WindowEnd;
+                Held.clip.section=uint64(Old.Candidate.Montage->GetSectionIndexFromPosition(float(Held.clip.position)))+1;
+                if(!TestTrue(TEXT("valid actual old held state"),d32::validActionState(Held,PawnKey,100)&&Held.ticket.held==bit(Role::Front)))continue;
+                const auto Before=Held;
+                auto Forged=Fresh;Forged.ticket.plan.predecessor=1;
+                Forged.ticket.plan.targets[unsigned(Role::Support)]=Held.ticket.plan.targets[0];
+                Forged.ticket.plan.required[0]|=bit(Role::Support);
+                TestFalse(TEXT("Lower Drop cannot use held successor stamp"),d32::validActionState(Forged,PawnKey,101));
+                TestFalse(TEXT("held plan cannot be replaced by fresh drop"),d32::continuesTraversal(Held,Fresh));
+                TestFalse(TEXT("held plan cannot be replaced by forged drop"),d32::continuesTraversal(Held,Forged));
+                TestTrue(TEXT("prior action untouched"),d32::sameAction(Held,Before));
+                const auto Released=d32::abortTraversal(Held,100).state;
+                TestTrue(TEXT("ordinary release remains valid"),d32::validActionState(Released,PawnKey,100));
+                TestTrue(TEXT("inactive owner may accept a fresh valid drop shape"),d32::continuesTraversal(Released,Fresh));
+                Passed+=int32(!d32::continuesTraversal(Held,Fresh)&&!d32::validActionState(Forged,PawnKey,101)&&d32::continuesTraversal(Released,Fresh));
             }
         }
         Pawn->Destroy();
     }
-    AddInfo(FString::Printf(TEXT("LOWER_DROP_ROOT summary cases=%d passed=%d"),Cases,Passed));
-    TestEqual(TEXT("both source and destination styles and sides"),Cases,8);
-    TestEqual(TEXT("all sampled original drop profiles clear"),Passed,8);
+    TestEqual(TEXT("both old and destination styles and sides"),Cases,8);
+    TestEqual(TEXT("all eight invalid held-source transitions denied"),Passed,8);
     return true;
 }
+#endif
 // CP98 diagnostic: recover the authored root transform at clip start
 // from the actual warp endpoint, including rotation. No synthetic gameplay
 // source or relaxation of the planar contract.
