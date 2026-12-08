@@ -1,4 +1,5 @@
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "WorldField/Traversal/NativeObjectInventory32.h"
 #include "Traversal/MovingFeatureView.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
@@ -97,7 +98,22 @@ int main(){
     CHECK(frame.field);
     const auto native=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& o){return o.key==platform;});
     CHECK(native!=seed.bodies.end());
-    N::MovingTargetBinding target{{Source::Body,platform.id,platform.epoch,1,1,0},platform,native->shape,native->half,{-100,15},{100,15},{0,1},1};
+    // Owner records are supplied from the actual creation arguments, not
+    // inferred from a replicated pose or an anonymous collider.
+    const std::vector<N::NativeObjectOwnerRecord> ownerRecords{
+        {platform,D::topology::Shape::Box,{100,15},1,1},
+        {ball,D::topology::Shape::Circle,{20,20},1,0},
+        {wall,D::topology::Shape::StaticBox,{20,60},1,0}};
+    auto ownerBindings=N::nativeObjectInventory(seed,ownerRecords);
+    CHECK(ownerBindings&&ownerBindings->size()==1);
+    auto target=ownerBindings->front();
+    CHECK(target.body==platform&&target.ref.source==Source::Body&&target.ref.owner==platform.id&&target.ref.generation==platform.epoch);
+    CHECK(target.a.x==-100&&target.b.x==100&&target.a.z==15&&target.b.z==15);
+    auto incomplete=ownerRecords;incomplete.pop_back();CHECK(!N::nativeObjectInventory(seed,incomplete));
+    auto wrongOwner=ownerRecords;wrongOwner[0].half.x+=1;CHECK(!N::nativeObjectInventory(seed,wrongOwner));
+    wrongOwner=ownerRecords;wrongOwner[1].ledgeCapabilities=1;CHECK(!N::nativeObjectInventory(seed,wrongOwner));
+    wrongOwner=ownerRecords;wrongOwner.push_back(wrongOwner[0]);CHECK(!N::nativeObjectInventory(seed,wrongOwner));
+    wrongOwner=ownerRecords;wrongOwner[0].key.epoch++;CHECK(!N::nativeObjectInventory(seed,wrongOwner));
     auto poi=target;poi.ref={Source::POI,1001,4,7,2,0};poi.a={-20,15};poi.b={20,15};
     std::vector<N::MovingTargetBinding> bindings{target,poi};
 
