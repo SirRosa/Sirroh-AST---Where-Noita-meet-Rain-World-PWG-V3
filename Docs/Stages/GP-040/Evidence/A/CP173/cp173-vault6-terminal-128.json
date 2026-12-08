@@ -1,0 +1,23 @@
+{
+  "run": "20261208-GP040-CP172-VAULT6-MP-128-R01",
+  "runtime_status": "CP172_VAULT6_MP_PASS_SCOPED",
+  "authority_terminal": 888,
+  "ap_terminal": [
+    {
+      "player": "257",
+      "frame": "888",
+      "sequence": "1",
+      "phase": "3",
+      "active": "0",
+      "authority_seed": "0",
+      "resim": "0"
+    }
+  ],
+  "ap_last_logged_active": 886,
+  "receipt_window": [
+    871,
+    888,
+    905
+  ],
+  "crossing_corrections": []
+}
