@@ -1,0 +1,310 @@
+GRAPH Find Vault Location 12
+E4C28241 Find Vault Location []
+0D71EA95 Get Start Point []
+76718DA0 Get Ledge Direction []
+E0605DBE vector * vector ["B=150.000000"]
+77515880 vector + vector []
+D57B36F1 Make Array ["[0]=ObjectTypeQuery7"]
+5E2A959E BreakHitResult ["self=Default__GameplayStatics"]
+24F1F8B4 Sphere Trace For Objects ["self=Default__KismetSystemLibrary", "Radius=35.000000", "bTraceComplex=false", "DrawDebugType=None", "bIgnoreSelf=true", "TraceColor=(R=1.000000,G=0.000000,B=0.000000,A=1.000000)", "TraceHitColor=(R=0.000000,G=1.000000,B=0.000000,A=1.000000)", "DrawTime=5.000000"]
+82F3C0A3 Return Node []
+A58BEC9D Return Node ["ReturnValue=false", "VaultPoint=0, 0, 0", "VaultNormal=0, 0, 0"]
+0650A352 Branch []
+B8AD0B3A Normalize ["self=Default__KismetMathLibrary", "Tolerance=0.000100"]
+EDGES
+E4C28241 then -> 24F1F8B4 execute
+0D71EA95 Start Point -> 77515880 A
+0D71EA95 Start Point -> 24F1F8B4 End
+76718DA0 Ledge Direction -> B8AD0B3A A
+E0605DBE ReturnValue -> 77515880 B
+77515880 ReturnValue -> 24F1F8B4 Start
+D57B36F1 Array -> 24F1F8B4 ObjectTypes
+5E2A959E bBlockingHit -> 82F3C0A3 ReturnValue
+5E2A959E bBlockingHit -> 0650A352 Condition
+5E2A959E ImpactPoint -> 82F3C0A3 VaultPoint
+5E2A959E ImpactNormal -> 82F3C0A3 VaultNormal
+5E2A959E HitActor -> 82F3C0A3 HitActor
+24F1F8B4 then -> 0650A352 execute
+24F1F8B4 OutHit -> 5E2A959E Hit
+0650A352 then -> 82F3C0A3 execute
+0650A352 else -> A58BEC9D execute
+B8AD0B3A ReturnValue -> E0605DBE A
+GRAPH Select Parkour Type 121
+E5261AD5 Select Parkour Type []
+0A46DB35 Sequence []
+77C4021A Get LedgeInfo []
+4EAA9322 Evaluate Chooser: CHT_ParkourType []
+BC501269 Make S Parkour Montage Chooser Input ["CurrentClimbStyle_17_55A946354936F6F0E076B4A6BBFC9928=NewEnumerator0"]
+DC90D5EF Break S Parkour Type Output []
+C4B44BC4 Get MoverComponent []
+9E69610C GetVelocity []
+42EA964F Vector Length XY ["self=Default__KismetMathLibrary"]
+7B14AA3A Get LedgeInfo []
+20BD31AA Break S Ledge Info []
+99DEF27F Get LedgeInfo []
+3D5A9C9B Switch on E_LedgeType ["NotEqual_ByteByte=Default__KismetMathLibrary"]
+4367DED6 Find Vault Location []
+70E652FF Get LedgeInfo []
+854A1C8E Break S Ledge Info []
+E1895F8E vector * vector ["B=55.000000"]
+528531A5 vector + vector []
+9C909E44 Make Array ["[0]=ObjectTypeQuery7"]
+195AECFE BreakHitResult ["self=Default__GameplayStatics"]
+8A12EA73 Normalize ["self=Default__KismetMathLibrary", "Tolerance=0.000100"]
+66FBA292 vector - vector ["B=0.000000,0.000000,250.000000"]
+23562D0C Sphere Trace By Channel ["self=Default__KismetSystemLibrary", "Radius=35.000000", "TraceChannel=TraceTypeQuery1", "bTraceComplex=false", "DrawDebugType=None", "bIgnoreSelf=true", "TraceColor=(R=1.000000,G=0.000000,B=0.000000,A=1.000000)", "TraceHitColor=(R=0.000000,G=1.000000,B=0.000000,A=1.000000)", "DrawTime=5.000000"]
+2D4443F4 Get ParkourCheckResult []
+13551641 Break S Ledge Info []
+31BCF3E6 Get ParkourCheckResult []
+16782F89 Get Actor Location []
+6A31DEC7 vector - vector []
+7739AB91 Get ParkourCheckResult []
+A5FE5A15 Absolute (Float) ["self=Default__KismetMathLibrary"]
+87C39B5A vector - vector ["B_X=0.0", "B_Y=0.0"]
+BFF6276D Get CapsuleCollision []
+3685B0D0 Get CapsuleHalfHeight []
+1EAAA849 GetOwner []
+FB8038FF Get Actor Location []
+620762EE Set Actor Location []
+FA4D3D55 Reroute Node []
+8426567A Get ParkourCheckResult []
+987C252E Set members in S Parkour Check Result []
+0932F044 Reroute Node []
+022110CD Break S Parkour Check Result []
+00DC4743 Set members in S Parkour Check Result []
+D135526C Get ParkourCheckResult []
+D0D7129F Set members in S Parkour Check Result []
+D0ECD0D3 vector - vector []
+AB9A7C24 Vector Length XY ["self=Default__KismetMathLibrary"]
+248E7040 Get ParkourCheckResult []
+51038987 Break S Parkour Check Result []
+94032B80 Set members in S Parkour Check Result []
+32095D02 Get ParkourCheckResult []
+ED7B20B1 Break S Parkour Check Result []
+0BD649DB Branch []
+9022835D Get ParkourCheckResult []
+621D769F Set members in S Parkour Check Result []
+2BE9B465 vector - vector []
+325D9C95 Absolute (Float) ["self=Default__KismetMathLibrary"]
+13AAED81 Get ParkourCheckResult []
+6E3E37FC Break S Parkour Check Result []
+29FCC5E5 Break S Parkour Check Result []
+81F841F8 GetParkourMontages ["self=Default__BPFL_AST_C"]
+CA65F7C4 GetAnimInstance []
+831597D3 MotionMatch ["self=Default__PoseSearchLibrary", "PoseHistoryName=PoseHistory"]
+0BBFB971 Break Pose Search Blueprint Result []
+A13B50E3 Get Mesh []
+DF3059F0 Get ParkourCheckResult []
+5AA1422F Set members in S Parkour Check Result ["PlayRate_74_00E9AF42469278FFB8DE808171FD4ABF=1.000000"]
+87506C16 Cast To AnimMontage []
+0A8FFD56 Get ParkourCheckResult []
+81CBCB74 Set Parkour Result []
+B0BA3B38 Reroute Node []
+15C43DC6 PerformTraversalAction []
+0078A570 PerformTraversalAction_Server []
+A70CE2E9 NegateVector ["self=Default__KismetMathLibrary"]
+EEF198C4 Normalize ["self=Default__KismetMathLibrary", "Tolerance=0.000100"]
+5C855921 GetAnimInstance []
+CA29EE99 Cast To BPI_SandboxCharacter_ABP []
+5BC0245B Set_InteractionTransform []
+06FCA37E Get Mesh []
+E4DF4FE4 NegateVector ["self=Default__KismetMathLibrary"]
+C92ADE00 MakeRotFromX ["self=Default__KismetMathLibrary"]
+B630D801 Get ParkourCheckResult []
+90CC5C4D Break S Parkour Check Result []
+A2C75C62 MakeTransform ["self=Default__KismetMathLibrary", "Scale=1.000000,1.000000,1.000000"]
+7EB246E4 Get ParkourCheckResult []
+2A925F6E Set members in S Parkour Check Result []
+72338FCB Reroute Node []
+373DAFFE For Each Loop []
+DB4483DF Get ChoosenMontages []
+61B3FA71 Add ["self=Default__KismetArrayLibrary"]
+CFCC60C5 Get ChoosenMontages []
+776B21A8 Equal (Enum) ["B=NewEnumerator1"]
+8E1D2983 Equal (Integer) []
+1AC9416A Branch []
+A4241A81 Get ParkourCheckResult []
+5A299B8E Set members in S Parkour Check Result []
+E5076EE7 Reroute Node []
+9C95823D Reroute Node []
+A85064A0 Reroute Node []
+95213DCD float > float ["B=60.000000"]
+ACDFACC8 Branch []
+E002E8D0 Get ParkourCheckResult []
+51D4161F Set members in S Parkour Check Result ["LedgeType_79_FC7266A642FA03F447DE1BB263485E3C=NewEnumerator2"]
+66A21FA6 Reroute Node []
+316FE99D Reroute Node []
+ADE53D76 GetOwner []
+30E5512B GetComponentByClass ["ComponentClass=StateActorComponent_C"]
+023534B8 Get Parkour State []
+1E6358E1 Return Node []
+48EEDE01 Get (a copy) []
+025CCC31 To Integer (Byte) ["self=Default__KismetMathLibrary"]
+36D05E81 int - int ["B=1"]
+FD42F017 Get Spline []
+2039AB02 Get Parkour Result []
+A5D00E04 Branch []
+85C94941 Get ParkourCheckResult []
+4A7766AE Set members in S Parkour Check Result ["BackFloorLocation_58_0BB660F246B00F3211984E9AC5FE310D=0.000000,0.000000,0.000000", "BackLedgeHeight_64_FA78930E475E1B89F0CCC5BC6F6043A3=300.000000"]
+091F3EC6 Set BackLedgeActor []
+B542270C Reroute Node []
+9791ACE8 Get BackLedgeActor []
+F08F8D9B Get BackLedgeActor []
+13051D07 Get Spline []
+EDGES
+E5261AD5 then -> 0A46DB35 execute
+0A46DB35 then_0 -> FA4D3D55 InputPin
+0A46DB35 then_1 -> 0932F044 InputPin
+0A46DB35 then_2 -> 4EAA9322 execute
+0A46DB35 then_3 -> B0BA3B38 InputPin
+77C4021A LedgeInfo -> 13551641 S_LedgeInfo
+4EAA9322 execute -> 373DAFFE Exec
+4EAA9322 S_ParkourTypeOutput -> 373DAFFE Array
+BC501269 S_ParkourMontageChooserInput -> 4EAA9322 S_ParkourMontageChooserInput
+DC90D5EF ParkourTypeNumber_5_74602135497C2E07217C7A9EE3B6C016 -> 025CCC31 InByte
+DC90D5EF InState_10_76F9E494468C1639AA93C6BF9A8353E5 -> E5076EE7 InputPin
+DC90D5EF OutState_11_613F975D4116EE71B25D8BA0754169A4 -> 9C95823D InputPin
+C4B44BC4 MoverComponent -> 9E69610C self
+9E69610C ReturnValue -> 42EA964F A
+42EA964F ReturnValue -> BC501269 CharacterMovementSpeed_9_3EC2FC9D4A0B987FF6CD6C8B9E8D4C39
+7B14AA3A LedgeInfo -> 20BD31AA S_LedgeInfo
+20BD31AA LedgeActor_6_A1262E904ED823695B31849E6879E613 -> 99DEF27F self
+99DEF27F then -> 2A925F6E execute
+99DEF27F LedgeType -> 3D5A9C9B Selection
+99DEF27F LedgeType -> 72338FCB InputPin
+99DEF27F ClimbStyle -> A85064A0 InputPin
+3D5A9C9B NewEnumerator1 -> 4367DED6 execute
+3D5A9C9B NewEnumerator2 -> 4367DED6 execute
+4367DED6 then -> 091F3EC6 execute
+4367DED6 VaultPoint -> D0D7129F BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F
+4367DED6 VaultNormal -> D0D7129F BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3
+4367DED6 HitActor -> 091F3EC6 BackLedgeActor
+70E652FF LedgeInfo -> 854A1C8E S_LedgeInfo
+854A1C8E LedgeLocation_8_4C460CAB456591805BB513AE714C82B6 -> 4367DED6 Start Point
+854A1C8E LedgeDirection_7_61D0BB64437031B80767ABB1A576C70D -> 4367DED6 Ledge Direction
+854A1C8E LedgeActor_6_A1262E904ED823695B31849E6879E613 -> 4367DED6 LedgeActor
+E1895F8E ReturnValue -> 528531A5 B
+528531A5 ReturnValue -> 66FBA292 A
+528531A5 ReturnValue -> 23562D0C Start
+195AECFE bBlockingHit -> A5D00E04 Condition
+195AECFE ImpactPoint -> 621D769F BackFloorLocation_58_0BB660F246B00F3211984E9AC5FE310D
+195AECFE ImpactPoint -> 2BE9B465 A
+8A12EA73 ReturnValue -> E1895F8E A
+66FBA292 ReturnValue -> 23562D0C End
+23562D0C then -> A5D00E04 execute
+23562D0C OutHit -> 195AECFE Hit
+2D4443F4 ParkourCheckResult -> 29FCC5E5 S_ParkourCheckResult
+13551641 LedgeLocation_8_4C460CAB456591805BB513AE714C82B6 -> 987C252E FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8
+13551641 LedgeDirection_7_61D0BB64437031B80767ABB1A576C70D -> EEF198C4 A
+13551641 LedgeActor_6_A1262E904ED823695B31849E6879E613 -> 987C252E LedgeActor_91_2773D2D04B7E705C9BC92394D40AAEAF
+13551641 LedgeActor_6_A1262E904ED823695B31849E6879E613 -> FD42F017 self
+31BCF3E6 ParkourCheckResult -> 00DC4743 StructRef
+16782F89 Actor Location -> 87C39B5A A
+6A31DEC7 ReturnValue_Z -> A5FE5A15 A
+7739AB91 ParkourCheckResult -> 022110CD S_ParkourCheckResult
+A5FE5A15 ReturnValue -> 00DC4743 ObstacleHeight_63_0A6EB46D4C92C5D9173661B88701D23F
+87C39B5A ReturnValue -> 6A31DEC7 A
+BFF6276D CapsuleCollision -> 3685B0D0 self
+3685B0D0 CapsuleHalfHeight -> 87C39B5A B_Z
+1EAAA849 ReturnValue -> FB8038FF self
+FB8038FF ReturnValue -> 620762EE Actor Location
+FA4D3D55 OutputPin -> 620762EE execute
+8426567A ParkourCheckResult -> 987C252E StructRef
+987C252E then -> 00DC4743 execute
+0932F044 OutputPin -> FD42F017 execute
+022110CD FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 -> 6A31DEC7 B
+00DC4743 then -> 99DEF27F execute
+D135526C ParkourCheckResult -> D0D7129F StructRef
+D0D7129F then -> 94032B80 execute
+D0ECD0D3 ReturnValue -> AB9A7C24 A
+AB9A7C24 ReturnValue -> 94032B80 ObstacleDepth_17_34DBDE1142FC8B90DA8440A77C6664CB
+AB9A7C24 ReturnValue -> 95213DCD A
+248E7040 ParkourCheckResult -> 51038987 S_ParkourCheckResult
+248E7040 ParkourCheckResult -> 94032B80 StructRef
+51038987 FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 -> D0ECD0D3 A
+51038987 BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F -> D0ECD0D3 B
+94032B80 then -> ACDFACC8 execute
+32095D02 ParkourCheckResult -> ED7B20B1 S_ParkourCheckResult
+ED7B20B1 BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F -> 528531A5 A
+ED7B20B1 BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3 -> 8A12EA73 A
+ED7B20B1 LedgeType_79_FC7266A642FA03F447DE1BB263485E3C -> 776B21A8 A
+0BD649DB then -> 23562D0C execute
+9022835D ParkourCheckResult -> 621D769F StructRef
+2BE9B465 ReturnValue_Z -> 325D9C95 A
+325D9C95 ReturnValue -> 621D769F BackLedgeHeight_64_FA78930E475E1B89F0CCC5BC6F6043A3
+13AAED81 ParkourCheckResult -> 6E3E37FC S_ParkourCheckResult
+6E3E37FC BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F -> 2BE9B465 B
+29FCC5E5 ObstacleHeight_63_0A6EB46D4C92C5D9173661B88701D23F -> BC501269 WallHeight_2_3C1F8F154E625D073C7A32922E2D2269
+29FCC5E5 ObstacleDepth_17_34DBDE1142FC8B90DA8440A77C6664CB -> BC501269 WallDepth_5_38B3B5534074ED1DB95952BE4C657915
+29FCC5E5 BackLedgeHeight_64_FA78930E475E1B89F0CCC5BC6F6043A3 -> BC501269 VaultHeight_6_75F483E64EADD440AEC7D19DD3347EE3
+29FCC5E5 LedgeType_79_FC7266A642FA03F447DE1BB263485E3C -> BC501269 LedgeType_27_5D184D514DB50B2FAE04F2806D794CDF
+29FCC5E5 ClimbStyle_88_C706CA994EEEEDBB81DE759091868C1F -> BC501269 NextClimbStyle_19_04057B46442B66A49BCB558A176D863E
+81F841F8 ParkourMontages -> 48EEDE01 Array
+CA65F7C4 ReturnValue -> 831597D3 AnimInstance
+831597D3 Result -> 0BBFB971 PoseSearchBlueprintResult
+0BBFB971 SelectedAnim -> 87506C16 Object
+0BBFB971 SelectedTime -> 5AA1422F StartTime_76_4FA49F3344FEA4D96254CDB1FC1F017C
+A13B50E3 Mesh -> CA65F7C4 self
+DF3059F0 ParkourCheckResult -> 5AA1422F StructRef
+87506C16 then -> 5AA1422F execute
+87506C16 CastFailed -> 1E6358E1 execute
+87506C16 AsAnim Montage -> 5AA1422F ChosenMontage_71_7693BD7146A29E9A85C28DB52F45F7FD
+0A8FFD56 ParkourCheckResult -> 81CBCB74 Parkour Result
+81CBCB74 then -> 15C43DC6 execute
+B0BA3B38 OutputPin -> 81CBCB74 execute
+15C43DC6 then -> 0078A570 execute
+A70CE2E9 ReturnValue -> 987C252E FrontLedgeNormal_51_3C4F46204EAF10E382D4D9A8E26ACB5A
+EEF198C4 ReturnValue -> A70CE2E9 A
+5C855921 ReturnValue -> CA29EE99 Object
+CA29EE99 then -> 5BC0245B execute
+CA29EE99 AsBPI Sandbox Character ABP -> 5BC0245B self
+5BC0245B then -> 87506C16 execute
+06FCA37E Mesh -> 5C855921 self
+E4DF4FE4 ReturnValue -> C92ADE00 X
+C92ADE00 ReturnValue -> A2C75C62 Rotation
+B630D801 ParkourCheckResult -> 90CC5C4D S_ParkourCheckResult
+90CC5C4D FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 -> A2C75C62 Location
+90CC5C4D FrontLedgeNormal_51_3C4F46204EAF10E382D4D9A8E26ACB5A -> E4DF4FE4 A
+A2C75C62 ReturnValue -> 5BC0245B InteractionTransform
+7EB246E4 ParkourCheckResult -> 2A925F6E StructRef
+2A925F6E then -> 3D5A9C9B execute
+72338FCB OutputPin -> 2A925F6E LedgeType_79_FC7266A642FA03F447DE1BB263485E3C
+373DAFFE LoopBody -> 61B3FA71 execute
+373DAFFE Array Element -> DC90D5EF S_ParkourTypeOutput
+373DAFFE Array Index -> 8E1D2983 A
+373DAFFE Completed -> CA29EE99 execute
+DB4483DF ChoosenMontages -> 61B3FA71 TargetArray
+61B3FA71 then -> 1AC9416A execute
+CFCC60C5 ChoosenMontages -> 831597D3 AssetsToSearch
+776B21A8 ReturnValue -> 0BD649DB Condition
+8E1D2983 ReturnValue -> 1AC9416A Condition
+1AC9416A then -> 5A299B8E execute
+A4241A81 ParkourCheckResult -> 5A299B8E StructRef
+E5076EE7 OutputPin -> 5A299B8E InState_84_7C25F2A042971A81A7999F9F19F6DF6C
+9C95823D OutputPin -> 5A299B8E OutState_85_490F6A764ED4A3C9052D0FBA3DDB436D
+A85064A0 OutputPin -> 2A925F6E ClimbStyle_88_C706CA994EEEEDBB81DE759091868C1F
+95213DCD ReturnValue -> ACDFACC8 Condition
+ACDFACC8 then -> 51D4161F execute
+ACDFACC8 else -> 316FE99D InputPin
+E002E8D0 ParkourCheckResult -> 51D4161F StructRef
+51D4161F then -> 0BD649DB execute
+66A21FA6 OutputPin -> 0BD649DB execute
+316FE99D OutputPin -> 66A21FA6 InputPin
+ADE53D76 ReturnValue -> 30E5512B self
+30E5512B ReturnValue -> 023534B8 self
+023534B8 ReturnValue -> BC501269 CurrentState_12_DBC465B44694885FE03C77A2FA52844A
+48EEDE01 Output -> 61B3FA71 NewItem
+025CCC31 ReturnValue -> 36D05E81 A
+36D05E81 ReturnValue -> 48EEDE01 Dimension 1
+FD42F017 then -> 987C252E execute
+FD42F017 Spline -> 987C252E Spline_94_348F3FF34170AFF2A5766DACADC5B35C
+2039AB02 Parkour Result -> 0078A570 TraversalResult
+A5D00E04 then -> 621D769F execute
+A5D00E04 else -> B542270C InputPin
+85C94941 ParkourCheckResult -> 4A7766AE StructRef
+091F3EC6 then -> D0D7129F execute
+B542270C OutputPin -> 13051D07 execute
+9791ACE8 BackLedgeActor -> 4A7766AE LedgeActor_91_2773D2D04B7E705C9BC92394D40AAEAF
+F08F8D9B BackLedgeActor -> 13051D07 self
+13051D07 then -> 4A7766AE execute
+13051D07 Spline -> 4A7766AE Spline_94_348F3FF34170AFF2A5766DACADC5B35C

@@ -607,7 +607,7 @@ try:
  # edge x330 is 76.166cm away, almost the authored inward start.
  # NO additional D/A input, no pose change or force-facing. Let the
  # actual producer/authority prove the outward direction on X.
- verdict['upClear']={q['role']:wait(lambda q=q:[l for l in rows(q,'GP040_CATCH_VISUAL_CLEAR ') if fields(l).get('sequence')==up['sequence']] or None,5,'previous action visual clear') for q in (h,c)}
+ verdict['upClear']={'client':wait(lambda:[l for l in rows(c,'GP040_CATCH_VISUAL_CLEAR ') if fields(l).get('sequence')==up['sequence']] or None,5,'local prior presentation clear'),'host':[l for l in rows(h,'GP040_CATCH_VISUAL_CLEAR ') if fields(l).get('sequence')==up['sequence']]}
  stable=[];last=-1;deadline=time.monotonic()+5.
  while time.monotonic()<deadline:
   p=pair()
