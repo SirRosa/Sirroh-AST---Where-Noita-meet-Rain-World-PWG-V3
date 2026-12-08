@@ -3996,7 +3996,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
     FNativeAstHopChooserInput Hop{0.,0,0};
     TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
     const bool Back=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopMotorTest"));
-    const bool Styles=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorStyles"));
+    const bool Only57=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotor57"));
+    const bool Styles=Only57||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorStyles"));
     if(Styles&&Back)return false;
     if(Back){
         Table=LoadObject<UChooserTable>(nullptr,BackHopChooser);if(!Table)return false;
@@ -4017,6 +4018,7 @@ bool FGP040HopMotorTest::RunTest(const FString&){
             }
         }
         if(!TestEqual(TEXT("four additional real upward rows"),Candidates.Num(),4))return false;
+        if(Only57)Candidates.RemoveAll([](const auto& C){return C.ParkourType!=57;});
     }else if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2))return false;
     const bool Late=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorLate"));
     int32 Cases=0,Passed=0,Denied=0;
@@ -4182,7 +4184,7 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         Pawn->Destroy();
     }
     AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d denied=%d late=%d"),Cases,Passed,Denied,int32(Late)));
-    TestEqual(TEXT("all original profiles and sampled start times"),Cases,(Back||Styles?2:1)*(Late?16:12));
+    TestEqual(TEXT("all original profiles and sampled start times"),Cases,Candidates.Num()*2*(Late?4:3));
     TestEqual(TEXT("every admitted case passed motor and exact replay"),Passed+Denied,Cases);
     TestTrue(TEXT("nonempty admitted motor coverage"),Passed>0);
     return true;
