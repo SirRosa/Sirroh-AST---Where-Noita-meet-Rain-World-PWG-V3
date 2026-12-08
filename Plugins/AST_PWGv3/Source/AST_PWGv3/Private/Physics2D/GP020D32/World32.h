@@ -201,7 +201,7 @@ inline bool compatibleVerticalSuccessPlans(const tr::Plan& a,const tr::ActionDef
 }
 inline bool permitsVerticalSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
     const auto& t=old.ticket;
-    return t.active&&!old.suspended&&t.phase==tr::Phase::Transfer&&!t.held&&
+    return t.active&&!old.suspended&&(t.phase==tr::Phase::Transfer||t.phase==tr::Phase::Recovery)&&!t.held&&
         t.lastTick!=UINT64_MAX&&tick==t.lastTick+1&&p.startTick==tick&&
         compatibleVerticalSuccessPlans(t.plan,old.definition,p,def);
 }
