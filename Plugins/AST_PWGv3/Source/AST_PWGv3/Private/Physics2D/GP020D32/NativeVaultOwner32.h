@@ -18,6 +18,7 @@ struct Definition11 {
     T::vault11::Profile warp;
     W::Definition trusted;
     int side=0;
+    double warpTravel=0,terminalTravel=0;
 };
 inline std::optional<Definition11> Capture11(const T::FNativeAstAirCandidate& candidate,
         USkeletalMeshComponent* mesh,int side,double radius,double half,double mass){
@@ -25,6 +26,8 @@ inline std::optional<Definition11> Capture11(const T::FNativeAstAirCandidate& ca
     if(!T::vault11::capture(candidate.Montage.Get(),mesh,out.warp)||
        !T::vault11::buildDefinition(candidate,out.warp,side,radius,half,mass,out.trusted.action))return {};
     out.trusted.required.fill(V11::Roles);
+    out.warpTravel=T::vault11::landingTravel(out.warp);
+    if(!T::vault11::terminalTravel(out.warp,side,out.terminalTravel))return {};
     return out;
 }
 // Authority only passes a real result from the original selector. The
@@ -74,11 +77,10 @@ std::optional<Exact11> Resolve11(const Definition11& def,const J::TerrainActionD
         anchors[i]=ev.anchor;out.refs[i]=*ref;supports[i]=*support;
     }
     const auto& front=anchors[0];const auto& back=anchors[1];const auto& floor=anchors[2];
-    double travel=0.;
     if(supports[0]!=supports[1]||supports[0]==supports[2]||
        front.z!=back.z||front.z-floor.z!=90.||def.side*(front.x-back.x)!=50.||
-       !T::vault11::terminalTravel(def.warp,def.side,travel)||
-       std::abs(floor.x-(back.x-def.side*travel))>1.e-5)return {};
+       !std::isfinite(def.terminalTravel)||def.terminalTravel<=def.warpTravel||
+       std::abs(floor.x-(back.x-def.side*def.terminalTravel))>1.e-5)return {};
     out.geometry.front={front.x,front.z};out.geometry.back={back.x,back.z};
     out.floorPoint={floor.x,floor.z};
     out.geometry.landing={floor.x,floor.z+cap.halfHeightCm+2.*cap.contactToleranceCm};
@@ -132,10 +134,8 @@ std::optional<Proof11> Prove11(const Definition11& def,const J::TerrainActionDep
        support->a.x<=support->b.x||std::abs(contact.point.z-support->a.z)>.05||
        contact.point.x<std::min(support->a.x,support->b.x)-.05||
        contact.point.x>std::max(support->a.x,support->b.x)+.05)return {};
-    double travel=0.;
-    if(!T::vault11::terminalTravel(def.warp,def.side,travel))return {};
     const auto bound=V11::verify(offer,closure,*field.field,field.capsuleCenter,cap,
-        T::vault11::landingTravel(def.warp),travel,def.trusted);
+        def.warpTravel,def.terminalTravel,def.trusted);
     const auto exact=Resolve11(def,offer,*field.field,seed,cap,binding);
     if(!bound||!exact)return {};
     Proof11 proof{*bound,*exact};
@@ -153,10 +153,70 @@ std::optional<J::TerrainActionDependency> Offer11(const Definition11& def,const 
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
         const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
     if(!field.field||!Selection11(def,selected))return {};
-    double travel=0.;
-    if(!T::vault11::terminalTravel(def.warp,def.side,travel))return {};
     auto offer=V11::dependency(*field.field,front,field.capsuleCenter,cap,
-        T::vault11::landingTravel(def.warp),travel,def.trusted,sequence,start,expires);
+        def.warpTravel,def.terminalTravel,def.trusted,sequence,start,expires);
     return offer&&Prove11(def,*offer,closure,field,seed,pawn,contact,cap,coverage,binding)?offer:std::nullopt;
+}
+struct PreparedStep11 {
+    T::ActionStep step;
+    Key floor;
+    T::Vec2 floorPoint;
+};
+// Both forward authority and historical AP call with exact restored
+// seed and native contact. The returned command is consumed only by
+// the pre-existing action transaction, never written here.
+template<class Binding>
+std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainActionDependency& offer,
+        const J::GeometryClosure& closure,const F::FieldFrame& current,const topology::Seed& seed,Key pawn,
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,
+        const T::ActionState* old,Binding&& binding){
+    if(!current.field||closure.bound()!=current.field->lease())return {};
+    const auto& now=current.field->view();
+    if(now.tick==UINT64_MAX||now.tick+1<offer.start||now.tick+1>=offer.expires)return {};
+    const auto frame=Inventory11(current,seed,pawn,contact,coverage,binding);
+    const auto exact=Resolve11(def,offer,*current.field,seed,cap,binding);
+    if(!frame||!exact)return {};
+    const auto next=current.field->nextSameLease(current.field->lease(),closure.bound(),now.tick+1);
+    if(!next)return {};
+    const auto& v=next->view();
+    auto clear=[&](T::Vec2 from,T::Vec2 to,const T::View& view){return Clear11(*frame,cap,from,to,view);};
+    const T::Vec2 center{frame->pose.p.x,frame->pose.p.z};
+    T::IndexedProvider provider(next->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+            const std::array<T::Anchor,T::RoleCount>&,const T::View& requested){
+        const bool ok=clear(center,center,requested)&&T::sweepCapsulePath(requested,cap,
+            {{center,0},{center,0}},next->geometry(),1).evidence.status==T::Availability::Valid;
+        return T::Clearance{ok?T::Availability::Valid:T::Availability::Removed,requested.tick,requested.receipt};
+    });
+    T::ActionStep step;
+    if(v.tick==offer.start){
+        // No preexisting active action may be silently overwritten.
+        if(old&&old->ticket.active)return {};
+        const auto proof=Prove11(def,offer,closure,current,seed,pawn,contact,cap,coverage,binding);
+        if(!proof)return {};
+        const auto s=ReceivedSelection11(def,offer);
+        T::ClipSample clip;
+        if(!T::MakeAcceptedAstAirClip(s,def.trusted.action,def.warp.asset.Get(),proof->bound.plan,v,clip))return {};
+        step=T::beginAction(proof->bound.plan,def.trusted.action,clip,v,provider);
+    }else{
+        if(!old||!old->ticket.active||old->suspended||old->ticket.lastTick!=now.tick||
+           old->definition.id!=offer.definition||old->definition.revision!=offer.definitionRevision||
+           old->definition.asset!=offer.asset||old->definition.assetRevision!=offer.assetRevision||
+           old->ticket.plan.scope!=offer.scope||old->ticket.plan.sequence!=offer.sequence||
+           old->ticket.plan.startTick!=offer.start||old->ticket.plan.expiresTick!=offer.expires||
+           old->ticket.plan.profile!=offer.profile||old->ticket.plan.required!=def.trusted.required||
+           old->ticket.plan.grips!=def.trusted.grips||old->ticket.plan.predecessor||
+           old->ticket.plan.targets[3].valid())return {};
+        for(unsigned i=0;i<3;++i)if(!sameRef(old->ticket.plan.targets[i],exact->refs[i]))return {};
+        step=vaultmotor::Continue11(*old,def.warp,exact->geometry,frame->pose,contact,exact->floor,
+            v,provider,next->geometry(),cap,clear);
+    }
+    if(step.status==T::ActionStatus::Ended&&step.decision.outcome==T::Outcome::Complete)
+        return PreparedStep11{step,exact->floor,exact->floorPoint};
+    if(step.status!=T::ActionStatus::Ready||step.recover||step.drive.status!=T::DriveStatus::Ready||
+       step.drive.command.mode!=T::DriveMode::Supported)return {};
+    const auto delta=step.drive.command.relativeVelocity*(1./60.);
+    if(!clear(center,center+delta,v)||T::sweepCapsulePath(v,cap,
+        {{center,0},{center+delta,0}},next->geometry(),1).evidence.status!=T::Availability::Valid)return {};
+    return PreparedStep11{step,exact->floor,exact->floorPoint};
 }
 } // namespace d32::vaultowner
