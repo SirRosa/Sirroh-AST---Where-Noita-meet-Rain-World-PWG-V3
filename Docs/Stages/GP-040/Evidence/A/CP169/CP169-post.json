@@ -1,0 +1,9 @@
+{
+  "Private/Traversal/NativeAstVaultWarp.h": "fcfcad1aa2cc5322e4dacd039db9693c78ca5d31",
+  "Private/Physics2D/GP020D32/NativeVaultMotor32.h": "98675202a23d6d205293ecfb5886a74b73de5ee1",
+  "Private/Physics2D/GP020Terrain/J3ClientDomain32.h": "097d0bf7069efeadfd908e8efdbdd47642cbd4f9",
+  "Private/Physics2D/GP020Terrain/J3TraversalDependency32.h": "57916c95a98659c96ab7a2b013a877651c50bf2e",
+  "Private/WorldField/Traversal/NativeVaultDependency32.h": "65c532465367b7fb35dfd72e7d50f7384c3e648f",
+  "Private/Physics2D/GP020D32/NativeVaultOwner32.h": "b3eb7d4d30bf8da29d567dab1472111c1ef2af56",
+  "Private/Traversal/NativeAstAirSelection.cpp": "c3bc9959d6868c6b0e56efe484903c8733bbfa08"
+}
