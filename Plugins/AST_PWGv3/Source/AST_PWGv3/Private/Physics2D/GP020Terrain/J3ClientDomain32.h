@@ -707,7 +707,7 @@ public:
         const auto own=std::find_if(s.members.begin(),s.members.end(),[&](const auto& m){return m.player==recipient_;});
         if(own==s.members.end()||!topology::validInput(local,own->capsule))return false;
         if(local.traversal){
-            if(traversal_!=wire::TraversalReceipt::Version1||!validTraversalInput(local,s.frame+1))return false;
+            if(!wire::hasActions(traversal_)||!validTraversalInput(local,s.frame+1))return false;
             const auto& state=local.traversal->state;
             auto checked=wire::hydrateAction(geometry_->stamp(),*own,s.frame+1,wire::actionStamp(state),resolve_);
             if(!checked||!sameAction(*checked,state))return false;
