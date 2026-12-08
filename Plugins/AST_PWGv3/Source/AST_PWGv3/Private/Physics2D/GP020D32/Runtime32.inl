@@ -134,7 +134,7 @@ using d32::catchmotor::CatchStepDestination32;
 // Near Hop only (original Far Hop branch above 110 cm is not admitted).
 bool VerticalHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     const pwg::traversal::TerrainTargetDescriptor& Source,const pwg::traversal::TerrainTargetDescriptor& Target,
-    const pwg::traversal::CapsuleProfile& Capsule,int Side,pwg::traversal::Vec2 Center){
+    const pwg::traversal::CapsuleProfile& Capsule,int Side,pwg::traversal::Vec2 Center,int DestinationStyle=-1){
     namespace T=pwg::traversal;
     if((Side!=-1&&Side!=1)||!Center.finite()||Source.activation!=Target.activation)return false;
     const auto S=Field.localRef(Source),D=Field.localRef(Target);
@@ -152,8 +152,9 @@ bool VerticalHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
         return Side>0?(X.parameter==0&&R.ghostBefore.x==R.a.x&&R.ghostBefore.z<R.a.z):
             (X.parameter==T::ParameterOne&&R.ghostAfter.x==R.b.x&&R.ghostAfter.z<R.b.z);
     };
-    if(!Corner(Source)||!Corner(Target)||
-       Field.geometry().interior({B.anchor.x-Side,B.anchor.z-Capsule.halfHeightCm},Field.view())!=T::Interior::Solid)return false;
+    const auto Interior=Field.geometry().interior({B.anchor.x-Side,B.anchor.z-Capsule.halfHeightCm},Field.view());
+    if(!Corner(Source)||!Corner(Target)||Interior==T::Interior::Unknown||
+       (DestinationStyle!=-1&&DestinationStyle!=int(Interior==T::Interior::Air)))return false;
     // Exact 2D adaptation of the authored gap capsule (35,88), on the
     // outward side; no legacy Chaos trace or guessed spline.
     const T::CapsuleProfile Gap{Capsule.revision,35,88,Capsule.contactToleranceCm};
@@ -1306,7 +1307,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!B||O.targets[0]->activation!=B->bound->id||Tick+T::NativeAstGroundOfferLeadTicks>=O.expires||
            V.CatchSequence==MAX_uint64)return;
         const auto* OldDef=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==O.definition&&X.Definition.revision==O.definitionRevision;});
-        if(!OldDef||(!Back&&OldDef->Candidate.ClimbStyle!=0)||T::NativeAstHangUpAsset(O.asset))return;
+        if(!OldDef||OldDef->Candidate.ClimbStyle>1||T::NativeAstHangUpAsset(O.asset))return;
         const int SourceSide=OldDef->OutwardSide,Side=Back?-SourceSide:SourceSide;
         const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==(Back?80:36);});
         if(!Profile)return;
@@ -1343,9 +1344,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 }
             }
         }else{
-            // Both actual Braced-up rows can have different authored terminal
-            // offsets. Enumerate geometry before the original PoseSearch.
-            for(uint64 Asset:{36,38}){
+            // Enumerate all actual upward rows from the held style, before
+            // the original chooser selects the destination style and montage.
+            for(uint64 Asset:{36,37,38,39,56,57}){
+                if(T::nativeVerticalHopSourceStyle(Asset)!=OldDef->Candidate.ClimbStyle)continue;
                 const auto* Variant=V.CatchCatalogue.FindByPredicate([&](const auto& X){
                     return X.OutwardSide==Side&&X.Definition.asset==Asset;
                 });
@@ -1388,7 +1390,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const FTransform LastClimb(FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat(),FVector(Source.anchor.x,0,Source.anchor.z));
                 T::FNativeAstHopChooserInput H;
                 if(!T::NativeAstHopDegrees(LastClimb,FVector(Target.anchor.x,0,Target.anchor.z),H.HopDegrees))continue;
-                H.CurrentClimbStyle=H.NextClimbStyle=0;
+                const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-Capsule.halfHeightCm},Field.field->view());
+                if(Interior==T::Interior::Unknown)continue;
+                H.CurrentClimbStyle=OldDef->Candidate.ClimbStyle;H.NextClimbStyle=uint8(Interior==T::Interior::Air);
                 Status=T::CaptureNativeAstHopSelection(*Pawn,H,FVector(Target.anchor.x,0,Target.anchor.z),FVector(Side,0,0),Selection);
             }
             if(Status!=T::EAstAirCapture::Captured)continue;
@@ -1401,7 +1405,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
             const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,SelectedCapsule,Coverage,Materials);
             if(!Selected.field||!(Back?BackHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,*Def,Center):
-                VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center)))continue;
+                VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center,Def->Candidate.ClimbStyle)))continue;
             const T::Vec2 SelectedHang{Target.anchor.x+Def->Definition.gripOffsets[1].x,Target.anchor.z+Def->Definition.gripOffsets[1].z};
             const auto SelectedObstacles=TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
                 [&](d32::Key K){return Solver->bindingValid(K);});
@@ -2332,7 +2336,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         }
         const bool BackHop=T::NativeAstBackHopAsset(Offer.asset);
         if(Hop&&Starting&&!(BackHop?BackHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,*Def,Center):
-            VerticalHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,Def->OutwardSide,Center))){
+            VerticalHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,Def->OutwardSide,Center,Def->Candidate.ClimbStyle))){
             Refuse(TEXT("hop_geometry"));return;
         }
         const T::Vec2 Hang{A.x+Def->Definition.gripOffsets[1].x,A.z+Def->Definition.gripOffsets[1].z};
@@ -6564,7 +6568,7 @@ struct FPWGv3J3Client {
             ((Start||Old->ticket.phase==T::Phase::Approach)&&!F::seedFieldSupport(*Current.field,*Offer->targets[SourceRole],*Restored,Binding))))return false;
         const bool BackHop=T::NativeAstBackHopAsset(Offer->asset);
         if(Hop&&Start&&!(BackHop?BackHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,*Def,Center):
-            VerticalHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,Def->OutwardSide,Center)))return false;
+            VerticalHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,Def->OutwardSide,Center,Def->Candidate.ClimbStyle)))return false;
         const T::Vec2 Hang{Anchor.x+Def->Definition.gripOffsets[1].x,Anchor.z+Def->Definition.gripOffsets[1].z};
         const auto Landing=HangUp?HangUpLanding32(*Field,*Offer->targets[0],Capsule,*Def,Center):std::optional<T::Vec2>{};
         if(HangUp&&!Landing)return false;
