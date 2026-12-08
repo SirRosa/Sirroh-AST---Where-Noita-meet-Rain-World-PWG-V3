@@ -53,9 +53,10 @@ inline bool distanceCurve(UAnimMontage* m,float time,double& value){
     value=segment->GetAnimReference()->EvaluateCurveData(name,FAnimExtractContext(double(t)));
     return FMath::IsFinite(value);
 }
-inline bool captureStand(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out,bool left){
+// Exact authored three-window extraction. Callers must pin the original asset path.
+inline bool captureThreeWindow(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out,const TCHAR* expectedPath){
     out={};
-    if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=(left?AssetPath6:AssetPath)||
+    if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=expectedPath||
        !IsValid(mesh)||!mesh->GetSkeletalMeshAsset()||m->SlotAnimTracks.Num()!=1||
        m->CompositeSections.Num()!=1||m->RateScale!=1.)return false;
     Profile p;p.asset=m;p.meshAsset=mesh->GetSkeletalMeshAsset();p.length=m->GetPlayLength();
@@ -105,8 +106,15 @@ inline bool captureStand(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& o
        !FMath::IsFinite(p.floorDistance-p.backDistance))return false;
     out=MoveTemp(p);return true;
 }
-inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureStand(m,mesh,out,false);}
-inline bool capture6(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureStand(m,mesh,out,true);}
+inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureThreeWindow(m,mesh,out,AssetPath);}
+inline bool capture6(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureThreeWindow(m,mesh,out,AssetPath6);}
+// Raw audit only; neither moving variant is a trusted motor definition yet.
+inline constexpr TCHAR AssetPath14[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Lfoot");
+inline constexpr TCHAR AssetPath15[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Rfoot");
+inline bool captureRunAudit(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out,unsigned type){
+    if(type!=14&&type!=15){out={};return false;}
+    return captureThreeWindow(m,mesh,out,type==14?AssetPath14:AssetPath15);
+}
 inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-p.backDistance);}
 // CP127: independently captured editor asset/mesh content revision and
 // full three-window profile. This is a trusted local definition, not an
