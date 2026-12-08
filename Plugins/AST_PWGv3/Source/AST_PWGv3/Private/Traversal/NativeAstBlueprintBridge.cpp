@@ -159,13 +159,14 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(UActorComponent* Park
     using namespace pwg::traversal;
     APawn* P=ParkourPawn(Parkour);
     if(!P||!OwnerToken||!Hooks.InputOwns||!Hooks.InputOwns(*P,EPWGv3AstInput::LedgeMovement))return false;
-    // Match original LedgeMovement B38AF3E1/F7DA20C0. Only positive vertical
-    // is in this slice. No target, clip, motion, RPC or local gameplay state.
-    const bool Up=FMath::IsFinite(Horizontal)&&FMath::IsFinite(Vertical)&&
-        FMath::Abs(Horizontal)<.25&&Vertical>.25&&Vertical<=1.&&!bAim&&bWeaponAllowed;
+    // Original LedgeMovement B38AF3E1/F7DA20C0 tests Abs(Vertical),
+    // then Ledge Montage Control B456A519 uses signed Vertical * 90.
+    // Only the same-side vertical intent crosses this existing hook.
+    const int8 Direction=FMath::IsFinite(Horizontal)&&FMath::IsFinite(Vertical)&&
+        FMath::Abs(Horizontal)<.25&&FMath::Abs(Vertical)>.25&&FMath::Abs(Vertical)<=1.&&!bAim&&bWeaponAllowed?(Vertical>0?1:-1):0;
     const double BackAxis=FMath::IsFinite(Horizontal)&&FMath::Abs(Horizontal)<=1.&&
         FMath::IsFinite(Vertical)&&FMath::Abs(Vertical)<=1.&&!bAim&&bWeaponAllowed?Horizontal:0.;
-    if(Hooks.LedgeIntent&&P->IsLocallyControlled())Hooks.LedgeIntent(*P,Up,BackAxis);
+    if(Hooks.LedgeIntent&&P->IsLocallyControlled())Hooks.LedgeIntent(*P,Direction,BackAxis);
     return true;
 }
 bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual) {
