@@ -12,8 +12,8 @@ struct AuthoredNativeBox32 {
     uint64_t capabilities;
 };
 inline constexpr std::array<AuthoredNativeBox32,2> AuthoredNativeBoxes32{{
-    {3,{-700,130},{45,100},40,1},
-    {4,{700,130},{45,100},160,1}
+    {3,{-700,150},{45,100},40,1},
+    {4,{700,150},{45,100},160,1}
 }};
 inline std::optional<ObjectAdmission> authoredNativeBodyAdmission32(
         uint64_t world,uint64_t epoch,const Roster& roster){

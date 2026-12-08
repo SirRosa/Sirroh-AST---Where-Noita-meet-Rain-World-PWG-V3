@@ -4189,10 +4189,16 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         return R;
     }
+    bool NativeObjectReceiptMatches32(const d32::wire::Packet& Packet,uint64_t Recipient)const{
+        const auto Mode=SelectedTraversalReceipt32();
+        return Mode==d32::wire::TraversalReceipt::Version2Owners?
+            NativeObjectContract&&NativeObjectContract->descriptor(Packet,J3Roster(),Recipient):
+            !NativeObjectContract;
+    }
     std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
         auto R=AuthorityRegistry();if(!Clock||Own.PlayerId<=0||!R)return {};
         if(Joint){auto Packet=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
-            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()));if(!Packet)return {};return std::move(Packet->seed);}
+            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()));if(!Packet||!NativeObjectReceiptMatches32(*Packet,uint64_t(Own.PlayerId)))return {};return std::move(Packet->seed);}
         return d32::topology::AuthorityReceipt::capture(*Clock,*R,uint64_t(Own.PlayerId));
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
@@ -4231,7 +4237,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             const auto Traversal=SelectedTraversalReceipt32();
             auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
                 (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),Traversal):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),Traversal));
-            auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile(),Traversal):std::nullopt;
+            auto bytes=p&&NativeObjectReceiptMatches32(*p,uint64_t(Own.PlayerId))?d32::wire::encode(*p,Profile,Joint->transportProfile(),Traversal):std::nullopt;
             if(!bytes||p->seed.frame>uint64_t(MAX_int32)||p->seed.revision>uint64_t(MAX_int32)||
                p->seed.geometryRevision>uint64_t(MAX_int32)||Own.Key.id>uint64_t(MAX_int32))return false;
             Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile(),Traversal);Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
@@ -5644,7 +5650,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 const auto Traversal=SelectedTraversalReceipt32();
                 auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):
                     (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId),Traversal):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),Traversal));
-                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile(),Traversal):std::nullopt;
+                auto Bytes=Receipt&&NativeObjectReceiptMatches32(*Receipt,uint64_t(V.PlayerId))?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile(),Traversal):std::nullopt;
                 if(!Bytes)return false;
                 if(!GripWitnesses.empty()&&!V.bLocal){
                     const auto B=Joint->bundle();
