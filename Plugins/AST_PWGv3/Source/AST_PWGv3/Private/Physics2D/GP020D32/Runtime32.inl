@@ -1056,7 +1056,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     const int Cell=C.cellCmNumerator;
                     for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
                         const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
-                        Cells[size_t(Z)*C.side+X]=(Wz<30||(Wx>=Left&&Wx<Right&&Wz>=50&&Wz<120))?7:0;
+                        Cells[size_t(Z)*C.side+X]=Wz<30?(Key.x<0?7:42):((Wx>=Left&&Wx<Right&&Wz>=50&&Wz<120)?7:0);
                     }
                     auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
                     if(!New)return false;Old=std::move(New);
