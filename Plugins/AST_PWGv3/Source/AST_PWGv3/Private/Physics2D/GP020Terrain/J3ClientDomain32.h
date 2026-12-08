@@ -212,6 +212,22 @@ struct TerrainStartClip {
         return section&&section<=INT32_MAX&&std::isfinite(position)&&position>=0&&rate==1.;
     }
 };
+// NP10 target identity is not a terrain contour. The immutable owner and
+// exact body-local anchor must be verified against native history before ACK.
+struct NativeActionTarget32 {
+    j::ActivationId activation;
+    tr::Ref ref;
+    Key body;
+    uint64_t shapeRevision=0,capabilities=0;
+    tr::Vec2 localAnchor;
+    bool valid()const noexcept{
+        return ref.valid()&&(ref.source==tr::Source::Body||ref.source==tr::Source::POI)&&
+            body.id&&body.epoch&&shapeRevision&&capabilities&&localAnchor.finite()&&
+            std::abs(localAnchor.x)<=1000&&std::abs(localAnchor.z)<=1000&&
+            (ref.source!=tr::Source::Body||(ref.owner==body.id&&ref.generation==body.epoch&&
+                ref.bundle==shapeRevision));
+    }
+};
 struct TerrainActionDependency {
     tr::Scope scope;
     uint64_t sequence=0,start=0,expires=0,definition=0,definitionRevision=0,asset=0,assetRevision=0,profile=0;
@@ -219,6 +235,7 @@ struct TerrainActionDependency {
     // Only the captured initial chooser result, not a second action owner.
     std::optional<TerrainStartClip> initial;
     uint64_t predecessor=0; // authenticated exact prior action for vertical Hop
+    std::optional<NativeActionTarget32> nativeFront; // NP10 single-front target, never a terrain descriptor
 };
 // CP131: reject malformed Hurdle11 dependencies at the common receiver
 // boundary even when a caller supplies a matching catalogue ID. This is
@@ -267,7 +284,7 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
         const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
         const std::array<uint8_t,tr::PhaseCount>& grips,const GeometryClosure& closure){
     const auto& id=closure.bound()->id;
-    if(!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
+    if(received.nativeFront||!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
        received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
        received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
        received.start<id.activationTick||bool(received.predecessor)!=tr::nativeExplicitSuccessorAsset(received.asset)||
@@ -377,13 +394,13 @@ struct ObjectAdmission {
         }
         return true;
     }
-    bool descriptor(const wire::Packet& p,const Roster& roster,uint64_t recipient)const{
+    bool matchesOwners(const wire::Packet& p)const{
         const auto& s=p.seed;
         if(!valid()||
            p.geometry.world!=world||p.geometry.fieldEpoch!=fieldEpoch||s.epoch!=domainEpoch||
            !wire::stampValid(p,wire::Profile::Legacy)||!topology::valid(s)||
-           !s.joints.empty()||!s.groups.empty()||s.bodies.size()!=roster.size()+objects.size()||
-           s.objectOwners.size()!=objects.size()||!matchesCapsuleMembers(s,roster,recipient))return false;
+           !s.joints.empty()||!s.groups.empty()||s.bodies.size()!=s.members.size()+objects.size()||
+           s.objectOwners.size()!=objects.size())return false;
         auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.01f;};
         for(size_t i=0;i<objects.size();++i){
             const auto& x=objects[i];
@@ -395,6 +412,9 @@ struct ObjectAdmission {
                (x.body.shape==topology::Shape::StaticBox&&!wire::eq(x.body.pose.p,y->pose.p)))return false;
         }
         return true;
+    }
+    bool descriptor(const wire::Packet& p,const Roster& roster,uint64_t recipient)const{
+        return matchesOwners(p)&&matchesCapsuleMembers(p.seed,roster,recipient);
     }
 };
 // Trusted independently admitted fixed attached layout; no receipt-derived

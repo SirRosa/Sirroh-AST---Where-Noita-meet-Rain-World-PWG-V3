@@ -7,8 +7,8 @@
 
 namespace d32::terrain::j3::traversalwire {
 inline constexpr uint32_t Magic=0x31445450u; // PTD1
-inline constexpr uint8_t Version=1,VersionWithStart=2,VersionWithHop=3;
-inline constexpr size_t StartBytes=24,HopBytes=8;
+inline constexpr uint8_t Version=1,VersionWithStart=2,VersionWithHop=3,VersionNativeFront=4;
+inline constexpr size_t StartBytes=24,HopBytes=8,NativeFrontBytes=1+11*8;
 inline constexpr size_t HeaderBytes=5+12*8+148+1;
 inline constexpr size_t RoleBytes=8+16+9*32+8+1+8+4*8+1+8;
 inline constexpr size_t MaxBytes=HeaderBytes+StartBytes+HopBytes+tr::RoleCount*RoleBytes;
@@ -43,7 +43,14 @@ inline bool validTarget(const tr::TerrainTargetDescriptor& t,const j::Activation
 namespace detail {
 inline constexpr uint32_t CutoverValueMagic=0x31435450u; // PTC1, never ordinary admission
 inline constexpr uint32_t ReachPreviewMagic=0x31525050u; // PPR1, presentation only
-inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover,bool preview=false){
+inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover,bool preview=false,bool allowNative=false){
+    const bool native=bool(d.nativeFront);
+    if(native&&(!allowNative||cutover||preview||!d.initial||d.predecessor||
+       !d.nativeFront->valid()||d.nativeFront->body.epoch!=d.scope.domainEpoch||
+       std::any_of(d.targets.begin(),d.targets.end(),[](const auto& t){return bool(t);})||
+       tr::nativeExplicitSuccessorAsset(d.asset)||tr::nativeLowerDropAsset(d.asset)||
+       tr::nativeVerticalStartAsset(d.asset)||tr::nativeVerticalSuccessAsset(d.asset)||
+       d.asset==6||d.asset==11||vaultRunAsset(d.asset)))return {};
     // Preview dates describe validity, not a scheduled physical start.
     if(preview&&(cutover||!tr::nativeVerticalHopAsset(d.asset)||!d.targets[0]||
        !d.targets[unsigned(tr::Role::Support)]||d.targets[unsigned(tr::Role::Back)]||
@@ -55,7 +62,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     if((d.asset==11||d.asset==6)&&(cutover||!(d.asset==6?vault11DependencyShape<6>(d):vault11DependencyShape(d))))return {};
     if(vaultRunAsset(d.asset)&&(cutover||!vaultRunDependencyShape(d)))return {};
     if(hop?(!d.initial||!d.predecessor||d.predecessor>=d.sequence||cutover):bool(d.predecessor))return {};
-    const j::ActivationId* activation=nullptr;uint8_t mask=0;
+    const j::ActivationId* activation=native?&d.nativeFront->activation:nullptr;uint8_t mask=native?tr::bit(tr::Role::Front):0;
     for(unsigned i=0;i<tr::RoleCount;++i)if(d.targets[i]){
         if(!activation)activation=&d.targets[i]->activation;
         if(!validTarget(*d.targets[i],*activation))return {};
@@ -71,7 +78,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     auto i64=[&](int64_t n){w.u(std::bit_cast<uint64_t>(n),8);};
     auto key=[&](f::Key k){i64(k.x);i64(k.z);};
     auto point=[&](f::Point p){i32(p.x);i32(p.z);};
-    w.u(preview?ReachPreviewMagic:cutover?CutoverValueMagic:Magic,4);w.u(hop?VersionWithHop:d.initial?VersionWithStart:Version,1);
+    w.u(preview?ReachPreviewMagic:cutover?CutoverValueMagic:Magic,4);w.u(native?VersionNativeFront:hop?VersionWithHop:d.initial?VersionWithStart:Version,1);
     for(auto n:{d.scope.world,d.scope.domainEpoch,d.scope.pawn,d.scope.pawnEpoch,
         d.sequence,d.start,d.expires,d.definition,d.definitionRevision,d.asset,d.assetRevision,d.profile})w.u(n,8);
     const auto& a=*activation;const auto& c=a.content;
@@ -94,14 +101,23 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
         point(t.run.ghostBefore);point(t.run.a);point(t.run.b);point(t.run.ghostAfter);
         w.u(t.run.direction,1);w.u(t.parameter,8);
     }
-    if(w.b.size()!=HeaderBytes+(d.initial?StartBytes:0)+(hop?HopBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
+    if(native){
+        const auto& t=*d.nativeFront;const auto& ref=t.ref;
+        w.u(uint8_t(ref.source),1);
+        for(auto n:{ref.owner,ref.generation,ref.feature,ref.bundle})w.u(n,8);
+        w.u(std::bit_cast<uint64_t>(ref.parameter),8);
+        for(auto n:{t.body.epoch,t.body.id,t.shapeRevision,t.capabilities})w.u(n,8);
+        w.u(std::bit_cast<uint64_t>(t.localAnchor.x),8);w.u(std::bit_cast<uint64_t>(t.localAnchor.z),8);
+    }
+    if(w.b.size()!=HeaderBytes+(d.initial?StartBytes:0)+(hop?HopBytes:0)+(native?NativeFrontBytes:size_t(std::popcount(unsigned(mask)))*RoleBytes))return {};
     return std::move(w.b);
 }
-inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_t> bytes,bool cutover,bool preview=false){
-    if(bytes.size()<HeaderBytes+RoleBytes||bytes.size()>MaxBytes)return {};
+inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_t> bytes,bool cutover,bool preview=false,bool allowNative=false){
+    if(bytes.size()<HeaderBytes+std::min(RoleBytes,StartBytes+NativeFrontBytes)||bytes.size()>MaxBytes)return {};
     wire::Reader r(bytes);
     if(r.u(4)!=(preview?ReachPreviewMagic:cutover?CutoverValueMagic:Magic))return {};
-    const auto version=r.u(1);if(version!=Version&&version!=VersionWithStart&&version!=VersionWithHop)return {};
+    const auto version=r.u(1);const bool native=version==VersionNativeFront;
+    if(native?(!allowNative||cutover||preview):(version!=Version&&version!=VersionWithStart&&version!=VersionWithHop))return {};
     const bool hop=version==VersionWithHop;
     if(hop&&cutover)return {};
     auto i32=[&](){return std::bit_cast<int32_t>(uint32_t(r.u(4)));};
@@ -118,14 +134,14 @@ inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_
     for(auto& n:c.digest)n=uint8_t(r.u(1));
     a.completedDomainTick=r.u(8);a.activationTick=r.u(8);a.nativeOutputFrame=i64();
     const auto mask=uint8_t(r.u(1));
-    if(!r.ok()||!mask||(mask&0xf0)||bytes.size()!=HeaderBytes+(version!=Version?StartBytes:0)+(hop?HopBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
+    if(!r.ok()||!mask||(mask&0xf0)||(native&&mask!=tr::bit(tr::Role::Front))||bytes.size()!=HeaderBytes+(version!=Version?StartBytes:0)+(hop?HopBytes:0)+(native?NativeFrontBytes:size_t(std::popcount(unsigned(mask)))*RoleBytes))return {};
     if(version!=Version){
         d.initial=TerrainStartClip{r.u(8),std::bit_cast<double>(r.u(8)),std::bit_cast<double>(r.u(8))};
         if(!d.initial->valid())return {};
     }
     if(hop)d.predecessor=r.u(8);
     if(hop!=tr::nativeExplicitSuccessorAsset(d.asset))return {};
-    for(unsigned i=0;i<tr::RoleCount;++i)if(mask&(1u<<i)){
+    for(unsigned i=0;!native&&i<tr::RoleCount;++i)if(mask&(1u<<i)){
         tr::TerrainTargetDescriptor t;t.activation=a;auto& k=t.feature;
         k.fieldEpoch=r.u(8);k.owner=key();
         for(auto& s:k.halo){s.key=key();s.epoch=r.u(8);s.revision=r.u(8);}
@@ -134,18 +150,27 @@ inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_
         t.run.direction=uint8_t(r.u(1));t.parameter=r.u(8);
         d.targets[i]=std::move(t);
     }
+    if(native){
+        NativeActionTarget32 t;t.activation=a;
+        t.ref.source=static_cast<tr::Source>(r.u(1));
+        t.ref.owner=r.u(8);t.ref.generation=r.u(8);t.ref.feature=r.u(8);t.ref.bundle=r.u(8);
+        t.ref.parameter=std::bit_cast<double>(r.u(8));
+        t.body={r.u(8),r.u(8)};t.shapeRevision=r.u(8);t.capabilities=r.u(8);
+        t.localAnchor={std::bit_cast<double>(r.u(8)),std::bit_cast<double>(r.u(8))};
+        d.nativeFront=std::move(t);
+    }
     if(!r.done())return {};
-    auto canonical=encodeValue(d,cutover,preview);
+    auto canonical=encodeValue(d,cutover,preview,allowNative);
     if(!canonical||canonical->size()!=bytes.size()||!std::equal(canonical->begin(),canonical->end(),bytes.begin()))return {};
     return d;
 }
 
 } // namespace detail
-inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d){
-    return detail::encodeValue(d,false);
+inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d,wire::TraversalReceipt mode=wire::TraversalReceipt::Version1){
+    return wire::hasActions(mode)?detail::encodeValue(d,false,false,mode==wire::TraversalReceipt::Version2Owners):std::nullopt;
 }
-inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> bytes){
-    return detail::decodeValue(bytes,false);
+inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> bytes,wire::TraversalReceipt mode=wire::TraversalReceipt::Version1){
+    return wire::hasActions(mode)?detail::decodeValue(bytes,false,false,mode==wire::TraversalReceipt::Version2Owners):std::nullopt;
 }
 
 // A Far Hop reach preview reuses the bounded target/chooser representation,
