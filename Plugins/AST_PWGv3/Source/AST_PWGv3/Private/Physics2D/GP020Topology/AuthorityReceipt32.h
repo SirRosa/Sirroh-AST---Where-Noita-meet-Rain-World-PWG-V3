@@ -12,6 +12,7 @@ struct Registry {
     std::vector<Group> groups;
     std::vector<Member> members;
     transport::Profile transportProfile=transport::Profile::Legacy;
+    std::vector<NativeObjectOwnerRecord> objectOwners;
 };
 class AuthorityReceipt {
     friend class d32::terrain::j3::JoinAdmission;
@@ -119,7 +120,7 @@ private:
            registry.terrain.size()+registry.bodies.size()+registry.joints.size()!=w.records.size())return {};
         Seed s;s.transportProfile=registry.transportProfile;s.epoch=w.epoch;s.frame=w.frame;s.revision=w.revision;s.high=w.high;s.nativeOrigin=nativeOrigin;
         s.geometryRevision=registry.geometryRevision;s.originId=registry.originId;s.ownPlayer=ownPlayer;
-        s.members=registry.members;s.groups=registry.groups;
+        s.members=registry.members;s.groups=registry.groups;s.objectOwners=registry.objectOwners;
         std::set<uint64_t> seen;
         for(auto& rec:w.records){
             if(rec.key.epoch!=w.epoch||!seen.insert(rec.key.id).second)return {};
@@ -161,6 +162,7 @@ private:
            counts.jointCount!=int(s.joints.size()))return {};
         auto order=[](const auto& a,const auto& b){return a.key.id<b.key.id;};
         std::sort(s.segments.begin(),s.segments.end(),order);std::sort(s.bodies.begin(),s.bodies.end(),order);std::sort(s.joints.begin(),s.joints.end(),order);
+        std::sort(s.objectOwners.begin(),s.objectOwners.end(),order);
         std::sort(s.groups.begin(),s.groups.end(),[](auto& a,auto& b){return a.id<b.id;});
         std::sort(s.members.begin(),s.members.end(),[](auto& a,auto& b){return a.player<b.player;});
         std::vector<Key> caps;
