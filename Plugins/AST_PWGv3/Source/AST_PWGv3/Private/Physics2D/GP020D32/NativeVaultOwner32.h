@@ -134,7 +134,7 @@ std::optional<Proof11> Prove11(const Definition11& def,const J::TerrainActionDep
        support->a.x<=support->b.x||std::abs(contact.point.z-support->a.z)>.05||
        contact.point.x<std::min(support->a.x,support->b.x)-.05||
        contact.point.x>std::max(support->a.x,support->b.x)+.05)return {};
-    const auto bound=V11::verify(offer,closure,*field.field,field.capsuleCenter,cap,
+    const auto bound=(V11::verify)(offer,closure,*field.field,field.capsuleCenter,cap,
         def.warpTravel,def.terminalTravel,def.trusted);
     const auto exact=Resolve11(def,offer,*field.field,seed,cap,binding);
     if(!bound||!exact)return {};

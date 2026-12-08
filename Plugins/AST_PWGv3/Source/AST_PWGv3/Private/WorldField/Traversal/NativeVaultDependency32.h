@@ -63,7 +63,7 @@ inline std::optional<J::TerrainActionDependency> dependency(const T::BoundFieldT
 // Reconstruct from exactly the received front, historical local field,
 // local actual asset profile and actual source pose. Never trust a merely
 // syntactically valid triple of existing target refs.
-inline std::optional<d32::wire::ActionDependency> verify(const J::TerrainActionDependency& incoming,
+inline std::optional<d32::wire::ActionDependency> (verify)(const J::TerrainActionDependency& incoming,
         const J::GeometryClosure& closure,const T::BoundFieldTraversal& frame,T::Vec2 center,
         const T::CapsuleProfile& cap,double warpTravel,double terminalTravel,const W::Definition& def){
     if(closure.bound()!=frame.lease()||incoming.scope!=frame.view().scope||
