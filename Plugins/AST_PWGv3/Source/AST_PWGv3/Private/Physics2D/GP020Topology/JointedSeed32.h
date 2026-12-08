@@ -17,6 +17,15 @@ struct Body {
     Key key{}; Shape shape=Shape::Box; XZ half{}; float mass=0,friction=0;
     bool lock=false,noContacts=false; Pose pose{};
 };
+// Immutable owner descriptor. Geometry alone never grants traversal.
+struct NativeObjectOwnerRecord {
+    Key key{}; Shape shape=Shape::Box; XZ half{};
+    uint64_t shapeRevision=0,ledgeCapabilities=0;
+    bool operator==(const NativeObjectOwnerRecord& o)const{
+        return key==o.key&&shape==o.shape&&half.x==o.half.x&&half.z==o.half.z&&
+            shapeRevision==o.shapeRevision&&ledgeCapabilities==o.ledgeCapabilities;
+    }
+};
 struct Joint { Key key{},a{},b{}; XZ localA{},localB{}; };
 struct Group {
     uint64_t id=0; Assembly kind=Assembly::NativePendulum;
@@ -46,6 +55,7 @@ struct Seed {
     std::vector<Group> groups;
     std::vector<Member> members;
     transport::Profile transportProfile=transport::Profile::Legacy;
+    std::vector<NativeObjectOwnerRecord> objectOwners;
 };
 inline bool bounded(XZ v,float limit=10000){return finite(v)&&std::hypot(v.x,v.z)<=limit;}
 inline bool motion(const Pose& p){return bounded(p.p)&&bounded(p.v)&&std::isfinite(p.angle)&&std::isfinite(p.omega)&&std::abs(p.angle)<=3.142f&&std::abs(p.omega)<=100;}
@@ -146,6 +156,23 @@ inline bool valid(const Seed& s){
     for(auto& b:s.bodies)if(b.shape==Shape::Capsule&&!capsules.contains(b.key.id))return false;
     // Hidden non-contact bodies outside declared assemblies could silently alter topology.
     for(auto& b:s.bodies)if(b.noContacts&&!groupBodies.contains(b.key.id))return false;
+    // Empty remains the legacy topology contract. Once owner records are
+    // present, every non-member body must be accounted for, with exact
+    // native dimensions and an immutable key/revision/capability identity.
+    if(!s.objectOwners.empty()){
+        if(!s.groups.empty()||!s.joints.empty()||s.objectOwners.size()>64||
+           s.objectOwners.size()+capsules.size()!=s.bodies.size())return false;
+        uint64_t previousOwner=0;
+        for(const auto& o:s.objectOwners){
+            const auto* b=body(o.key);
+            if(!b||o.key.id<=previousOwner||!o.shapeRevision||b->noContacts||
+               capsules.contains(o.key.id)||b->shape!=o.shape||
+               b->half.x!=o.half.x||b->half.z!=o.half.z||
+               (o.shape!=Shape::Box&&o.shape!=Shape::StaticBox&&o.shape!=Shape::Circle)||
+               (o.shape==Shape::Circle&&o.ledgeCapabilities))return false;
+            previousOwner=o.key.id;
+        }
+    }
     return true;
 }
 class FrozenDomain {
