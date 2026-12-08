@@ -141,10 +141,16 @@ struct FNativeAstCatchDefinition {
     std::shared_ptr<const d32::vaultowner::Definition11> Vault11;
     std::shared_ptr<const d32::vaultowner::DefinitionRun> VaultRun;
     std::shared_ptr<const FNativeAstVerticalRunProfile> VerticalStart;
+    // 86/87 are successors only; do not activate in the catalogue until
+    // predecessor/ACK/geometry admission is connected on authority and AP.
+    std::shared_ptr<const FNativeAstVerticalRunProfile> VerticalSuccess;
 };
 AST_PWGV3_API bool BuildNativeAstVerticalStartDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
     FNativeAstCatchDefinition&);
+AST_PWGV3_API bool BuildNativeAstVerticalSuccessDefinition(const FNativeAstAirCandidate&,
+    const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,FNativeAstCatchDefinition&);
+AST_PWGV3_API EAstAirCapture CaptureNativeAstVerticalSuccessSelection(APawn&,const FVector&,const FVector&,uint8,FNativeAstAirSelection&);
 AST_PWGV3_API EAstAirCapture CaptureNativeAstVerticalStartSelection(APawn&,const FNativeAstVerticalChooserInput&,
     const FVector& FrontLocation,const FVector& FrontNormal,FNativeAstAirSelection&);
 AST_PWGV3_API bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate&,
