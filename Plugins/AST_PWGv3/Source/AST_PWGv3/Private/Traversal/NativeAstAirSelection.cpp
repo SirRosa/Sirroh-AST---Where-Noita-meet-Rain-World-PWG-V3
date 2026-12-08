@@ -1502,8 +1502,14 @@ bool FGP040VaultRunTailAudit::RunTest(const FString&){
             if(!TestTrue(TEXT("actual native moving floor contact at tail entry"),Physics.ground(Pawn).support==Floor&&std::abs(Initial.v.x-Speeds.front())<5.))continue;
             std::vector<uint64> Hashes;bool Good=true;double Peak=0.;
             auto Run=[&](bool Replay){
+                double Expected=0.;
                 for(size_t I=0;I<Speeds.size();++I){
-                    Drive.value=Speeds[I];
+                    const double Actual=double(Physics.pose(Pawn).p.x)-Initial.p.x;
+                    // Correct native horizontal tracking error, not the authored
+                    // distance, contact or replay tolerance. One traction writer.
+                    const double Correction=std::clamp(8.*(Expected-Actual),-30.,30.);
+                    Drive.value=float(-Side*std::clamp(-Side*(double(Speeds[I])+Correction),0.,600.));
+                    Expected+=double(Speeds[I])/60.;
                     if(!Physics.step(Base+I+1,{Drive})||!Physics.capture())return false;
                     const auto Pose=Physics.pose(Pawn);
                     if(Physics.ground(Pawn).support!=Floor||Physics.freshPair(Pawn,Floor)<-.05f||
