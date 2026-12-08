@@ -1,0 +1,34 @@
+#pragma once
+#include "J3ClientDomain32.h"
+namespace d32::terrain::j3 {
+// Explicit opt-in authored body fixture, shared by the existing spawn owner
+// and the local replica. This is not a general POI catalogue and is never
+// constructed from a topology receipt. NP10 pilot uses the existing 30cm
+// showcase floor, both scaled profiles and the fixed two-capsule roster.
+struct AuthoredNativeBox32 {
+    uint64_t id;
+    XZ center,half;
+    float mass;
+    uint64_t capabilities;
+};
+inline constexpr std::array<AuthoredNativeBox32,2> AuthoredNativeBoxes32{{
+    {3,{-700,130},{45,100},40,1},
+    {4,{700,130},{45,100},160,1}
+}};
+inline std::optional<ObjectAdmission> authoredNativeBodyAdmission32(
+        uint64_t world,uint64_t epoch,const Roster& roster){
+    if(!world||!epoch||roster[0].capsule!=Key{epoch,1}||
+       roster[1].capsule!=Key{epoch,2}||!roster[0].player||!roster[1].player||
+       roster[0].player==roster[1].player||!roster[0].generation||!roster[1].generation)return {};
+    ObjectAdmission out;out.world=world;out.fieldEpoch=epoch;out.domainEpoch=epoch;
+    for(const auto& spec:AuthoredNativeBoxes32){
+        const Key key{epoch,spec.id};
+        const XZ half=cm(meters(spec.half));
+        topology::Body body;body.key=key;body.shape=topology::Shape::Box;
+        body.half=half;body.mass=spec.mass;body.friction=.25f;body.lock=false;
+        body.pose.p=cm(meters(spec.center));
+        out.objects.push_back({{key,body.shape,half,1,spec.capabilities},body});
+    }
+    return out.valid()?std::optional<ObjectAdmission>(std::move(out)):std::nullopt;
+}
+}

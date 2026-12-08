@@ -35,6 +35,7 @@
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "WorldField/Visual/ShowcaseUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
+#include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "WorldField/Persistence/F5NativeAdapterUE.h"
@@ -584,6 +585,7 @@ struct FPWGv3DynamicWorld {
     std::optional<d32::terrain::j3::PeerConnection> VerifiedAttachedHost,VerifiedAttachedInitialRemote;
     bool bVerifiedAttachedBootstrap=false;
     bool bJ3=false,bAttached=false;
+    std::shared_ptr<const d32::terrain::j3::ObjectAdmission> NativeObjectContract;
     // Before the existing owner-channel bootstrap, preserve the original NP9
     // local selection. After construction every live receipt uses the pinned
     // channel mode rather than re-reading independent command-line booleans.
@@ -2632,8 +2634,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 auto G=d32::terrain::j3::attachedAgreement(Channel,*Expected,J3Roster(),Active->bound->source);
                 if(!G)return false;
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Attached,PWGv3J3UE::MakeAttachedOffer(A,*G));
-            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active,
-                d32::terrain::j3::npTraversal(APWGv3DynamicPlayground::TraversalNPProtocolRequested()));
+            }else{
+                const auto Mode=SelectedTraversalReceipt32();
+                if(bool(NativeObjectContract)!=(Mode==d32::wire::TraversalReceipt::Version2Owners))return false;
+                J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active,
+                    Mode,NativeObjectContract);
+            }
         }
         if(!J3Peer->Matches(*Remote,A))return false;
         if(!bAttached&&JointInteractive())for(auto& V:Pawns)CaptureCatchCatalogue(V);
@@ -2839,6 +2845,34 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 F5ColdSpawnPositions.Add(Vector32(Admission.position));
             }
             Pawns.Add(V);Keys.push_back(V.Key);
+        }
+        // The narrow authored NP10 body scope uses the real existing spawn
+        // owner. Derive the client contract independently from the same
+        // authored scope, never from a received body/owner list.
+        if(SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners){
+            namespace C=d32::terrain::j3;
+            const auto Content=Joint?Joint->initialContent():nullptr;
+            if(!Content||!bJ3||bAttached||F5||J1Active.isLegacy()||!PWGv3Visual::ShowcaseScope()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               J1FloorBottom!=2*J1Scale||J1FloorThickness!=J1Scale||J1RemovalHalf!=12*J1Scale||
+               !Objects.IsEmpty())return false;
+            auto Contract=C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster());
+            if(!Contract)return false;
+            for(size_t I=0;I<C::AuthoredNativeBoxes32.size();++I){
+                const auto& Spec=C::AuthoredNativeBoxes32[I];
+                const auto& Entry=Contract->objects[I];
+                for(const auto& V:Pawns){const auto Pos=Solver->pose(V.Key).p;
+                    if(std::abs(Pos.x-Spec.center.x)<V.HX+Spec.half.x&&
+                       std::abs(Pos.z-Spec.center.z)<V.HZ+Spec.half.z)return false;
+                }
+                if(NewKey()!=Entry.owner.key||
+                   !SpawnBox(Spec.center.x,Spec.center.z,Spec.half.x,Spec.half.z,Spec.mass,Spec.capabilities,false)||
+                   !Objects.Last().Owner||!(*Objects.Last().Owner==Entry.owner))return false;
+            }
+            NativeObjectContract=std::make_shared<const C::ObjectAdmission>(std::move(*Contract));
+            UE_LOG(LogGP020C,Display,TEXT("GP040_NP10_NATIVE_OBJECTS role=authority epoch=%llu objects=%d"),
+                (unsigned long long)Epoch,Objects.Num());
         }
         // Gate real native asset until approved bridge is present; never silently
         // substitute a derivative in a native acceptance run.
@@ -6054,7 +6088,8 @@ struct FPWGv3J3Client {
         Config.seed=uint64_t(uint32(Admission.Seed));
         auto Side=PWGv3J3UE::LocalScaledSide();
         if(!Side||(*Side&&(PreparedContract||Offer||Attached))||
-           (TraversalProtocol&&(!*Side||TraversalProtocol!=9||!APWGv3DynamicPlayground::TraversalNPRequested())))
+           (TraversalProtocol&&(!*Side||(TraversalProtocol!=9&&TraversalProtocol!=10)||
+                TraversalProtocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested())))
             throw std::invalid_argument("J3 local scaled admission");
         auto Active=PWGv3J3UE::SelectFixture(Config,*Side);if(!Active)throw std::invalid_argument("J3 active profile");
         if(PWGv3Visual::ShowcaseRequested()){
@@ -6109,6 +6144,17 @@ struct FPWGv3J3Client {
             RecoveredPin=C::RecoveredInitialPin{Spec->first,Spec->budget,Spec->head.root};
         }
         const auto ReceiptMode=d32::terrain::j3::npTraversal(TraversalProtocol);
+        std::shared_ptr<const C::ObjectAdmission> ObjectContract;
+        if(ReceiptMode==d32::wire::TraversalReceipt::Version2Owners){
+            if(RecoveredPin||PreparedContract||Offer||Attached||!*Side||!PWGv3Visual::ShowcaseScope()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
+                throw std::invalid_argument("J3 NP10 authored native object scope");
+            auto Contract=C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members);
+            if(!Contract)throw std::invalid_argument("J3 NP10 authored native object roster");
+            ObjectContract=std::make_shared<const C::ObjectAdmission>(std::move(*Contract));
+        }
         Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin,
@@ -6128,7 +6174,7 @@ struct FPWGv3J3Client {
                 const T::CapsuleProfile Cap{Def->Definition.profile,M.radius,M.half,.01};
                 const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
                 return T::LedgeProfile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
-            },std::shared_ptr<const C::ObjectAdmission>{},std::optional<d32::wire::TraversalReceipt>{ReceiptMode});
+            },ObjectContract,std::optional<d32::wire::TraversalReceipt>{ReceiptMode});
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
         ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,ReceiptMode,Replica->ProfileContract().objects());
