@@ -68,6 +68,25 @@ struct FPWGv3AstHopCheckCmd : public FMoverDataStructBase
 };
 template<> struct TStructOpsTypeTraits<FPWGv3AstHopCheckCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstHopCheckCmd>{enum{WithNetSerializer=true,WithCopy=true};};
 
+// BackHop has its own command: 0 neutral, 1 new original BPC edge, 2 held.
+// Do not change the existing Air/Ground/vertical Hop wire layouts.
+USTRUCT()
+struct FPWGv3AstBackHopCheckCmd : public FMoverDataStructBase
+{
+    GENERATED_BODY()
+    UPROPERTY() uint8 Intent=0;
+    virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
+    virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstBackHopCheckCmd(*this);}
+    virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
+    virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
+        return Intent!=static_cast<const FPWGv3AstBackHopCheckCmd&>(AuthorityState).Intent;
+    }
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{Intent=0;}
+    virtual void Merge(const FMoverDataStructBase&)override{}
+    virtual void Decay(float)override{Intent=0;}
+};
+template<> struct TStructOpsTypeTraits<FPWGv3AstBackHopCheckCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstBackHopCheckCmd>{enum{WithNetSerializer=true,WithCopy=true};};
+
 // Native Mover sync data: carry and clock survive prediction rollback.
 USTRUCT()
 struct FPWGv3PlanarSyncState : public FMoverDataStructBase
@@ -183,6 +202,8 @@ public:
     bool bAstAirCheck=false,bAstRouteReported=false,bAstProduceReported=false;
     bool bAstDropCheck=false,bAstGroundCheck=false;
     bool bAstHopCheck=false,bAstHopHeld=false;
+    bool bAstBackHopCheck=false,bAstBackHopHeld=false;
+    uint64 AstLastBackHopSampleFrame=MAX_uint64;
     TWeakObjectPtr<AController> AstHopController;
     int32 AstHopPawnEpoch=INDEX_NONE,AstHopReadyEpoch=INDEX_NONE;
     uint64 AstLastDropFrame=MAX_uint64;

@@ -163,7 +163,9 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(UActorComponent* Park
     // is in this slice. No target, clip, motion, RPC or local gameplay state.
     const bool Up=FMath::IsFinite(Horizontal)&&FMath::IsFinite(Vertical)&&
         FMath::Abs(Horizontal)<.25&&Vertical>.25&&Vertical<=1.&&!bAim&&bWeaponAllowed;
-    if(Hooks.LedgeIntent&&P->IsLocallyControlled())Hooks.LedgeIntent(*P,Up);
+    const double BackAxis=FMath::IsFinite(Horizontal)&&FMath::Abs(Horizontal)<=1.&&
+        FMath::IsFinite(Vertical)&&FMath::Abs(Vertical)<=1.&&!bAim&&bWeaponAllowed?Horizontal:0.;
+    if(Hooks.LedgeIntent&&P->IsLocallyControlled())Hooks.LedgeIntent(*P,Up,BackAxis);
     return true;
 }
 bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual) {
