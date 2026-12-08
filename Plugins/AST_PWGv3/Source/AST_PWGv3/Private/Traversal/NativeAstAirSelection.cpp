@@ -567,7 +567,7 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
         const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:-1;
         if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
            X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
-           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79||Type==11))return false;
+           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79))return false;
         if(bool(X.Vault11)!=NativeAstVault11Asset(Type))return false;
         if(NativeAstLowerDropAsset(Type)!=X.Warp.bPlanarLowerDrop)return false;
         const uint32 Bit=1u<<(Base+(X.OutwardSide>0?1:0));
@@ -714,9 +714,9 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
     // actual CheckParkour + PoseSearch. No fallback or fixture start time.
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"))){
         auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
-        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=0;
         TArray<FNativeAstAirCandidate> Candidates;
-        const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,1,&G,Candidates);
+        const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,0,&G,Candidates);
         const auto* Row=Candidates.FindByPredicate([](const auto& X){return X.ParkourType==11;});
         TArray<FNativeAstCatchDefinition> Both;
         if(Status==EAstAirCapture::Captured&&Row&&Candidates.FilterByPredicate([](const auto& X){return X.ParkourType==11;}).Num()==1){
@@ -3077,9 +3077,9 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
     auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);VAULT_OWNER_CHECK(Scene);
     ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
     Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
-    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=0;
     TArray<FNativeAstAirCandidate> Candidates;
-    VAULT_OWNER_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,1,&G,Candidates)==EAstAirCapture::Captured);
+    VAULT_OWNER_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,0,&G,Candidates)==EAstAirCapture::Captured);
     const auto* Candidate=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==11;});
     VAULT_OWNER_CHECK(Candidate&&Candidate->InState==1&&Candidate->OutState==0);
     auto* Asset=Candidate->Montage.Get();VAULT_OWNER_CHECK(Asset);
@@ -3161,6 +3161,10 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
         auto current=field();VAULT_OWNER_CHECK(current.field);
         auto packet=receipt();VAULT_OWNER_CHECK(packet);
         auto front=exactFront(*current.field,{side>0?-210.:210.,120.},side);VAULT_OWNER_CHECK(front);
+        const auto inv=O::Inventory11(current,packet->seed,pawn,world.ground(pawn),coverage,binding);VAULT_OWNER_CHECK(inv);
+        const auto probe=O::Probe11(*current.field,*inv,cap,side);VAULT_OWNER_CHECK(probe&&probe->style==0);
+        VAULT_OWNER_CHECK(F::traversal32::vault11::sameTarget(probe->front,*front));
+        VAULT_OWNER_CHECK(!O::Probe11(*current.field,*inv,cap,-side));
         FNativeAstAirSelection chosen;chosen.Montage=Asset;chosen.ParkourType=11;
         chosen.InState=Candidate->InState;chosen.OutState=Candidate->OutState;chosen.ClimbStyle=Candidate->ClimbStyle;
         chosen.Section=1;chosen.StartTime=0.;chosen.Rate=1.;

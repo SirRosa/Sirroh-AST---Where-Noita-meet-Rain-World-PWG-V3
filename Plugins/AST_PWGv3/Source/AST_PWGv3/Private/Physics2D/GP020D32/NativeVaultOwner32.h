@@ -107,6 +107,98 @@ std::optional<Frame11> Inventory11(const F::FieldFrame& field,const topology::Se
     if(!inv||inv->obstacles.size()!=1)return {};
     return Frame11{std::move(*inv),own->pose,ground};
 }
+// Original CheckParkour front capsule trace (+50 Z, radius35,
+// half120) against the full canonical contour and actual other capsule.
+// Require the unique first hit to be the selected convex wall/top;
+// do not substitute the unrelated straight-to-hang query.
+struct GroundProbe11 {
+    T::TerrainTargetDescriptor front;
+    T::VaultLandingMeasure measured;
+    uint8_t style=0;
+};
+inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,const Frame11& inv,
+        const T::CapsuleProfile& cap,int side){
+    const T::Vec2 center{inv.pose.p.x,inv.pose.p.z};
+    if((side!=-1&&side!=1)||!center.finite()||!cap.valid()||cap.revision!=frame.view().profile||
+       !inv.ground.support.id||inv.ground.nz<.9f||std::hypot(inv.pose.v.x,inv.pose.v.z)>1.||
+       inv.inventory.obstacles.size()!=1)return {};
+    const auto& g=frame.geometry();const auto& v=frame.view();const auto& lease=frame.lease();
+    const double reach=75.+225.*std::clamp(std::abs(double(inv.pose.v.x))/375.,0.,1.);
+    const T::Vec2 from{center.x,center.z+50.},to{center.x-side*reach,center.z+50.};
+    const T::Bounds2 envelope{{std::min(from.x,to.x)-35.,from.z-120.},{std::max(from.x,to.x)+35.,from.z+120.}};
+    if(!lease||g.coverage(envelope,v)!=T::Availability::Valid||g.edges().size()>512)return {};
+    // Horizontal sweep of the vertical capsule's exact stem; distance
+    // to the edge's Z interval determines the horizontal contact radius.
+    double first=reach+1.;
+    auto hit=[&](const auto& e)->std::optional<double>{
+        if(!e.a.finite()||!e.b.finite()||(e.a.x!=e.b.x&&e.a.z!=e.b.z))return {};
+        const double lo=std::min(e.a.z,e.b.z),hi=std::max(e.a.z,e.b.z);
+        const double z=std::max({0.,lo-(from.z+85.),(from.z-85.)-hi});
+        if(z>35.)return {};
+        const double dx=std::sqrt(std::max(0.,35.*35.-z*z));
+        const double near=side*(from.x-(side>0?std::max(e.a.x,e.b.x):std::min(e.a.x,e.b.x)))-dx;
+        const double far=side*(from.x-(side>0?std::min(e.a.x,e.b.x):std::max(e.a.x,e.b.x)))+dx;
+        if(far<0.||near>reach)return {};
+        return std::max(0.,near);
+    };
+    for(const auto& e:g.edges()){
+        if(!e.a.finite()||!e.b.finite()||(e.a.x!=e.b.x&&e.a.z!=e.b.z))return {};
+        if(const auto t=hit(e))first=std::min(first,*t);
+    }
+    if(first<=0.||first>reach)return {};
+    std::optional<T::TerrainTargetDescriptor> front;T::Vec2 point{};size_t visited=0;
+    for(size_t i=0;i<lease->source->owners.size();++i){
+        const auto& o=lease->source->owners[i];const auto c=lease->finalRoot->derived(o.key);
+        if(!c)return {};
+        for(size_t k=0;k<c->runs.size();++k){
+            if(++visited>512)return {};
+            if(c->runs[k].direction!=2)continue;
+            T::Ref ref{T::Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),v.receipt,side>0?0.:1.};
+            const auto d=frame.describe(ref);if(!d)return {};
+            if(T::vaultOutwardSide(*d)!=side)continue;
+            const auto e=frame.resolve(*d);
+            if(e.status!=T::Availability::Valid)return {};
+            const double x=side*(center.x-e.anchor.x);
+            if(x<49.99||x>75.01||std::abs(x-35.-first)>1.e-5||
+               std::abs(e.anchor.z-from.z)>85.)continue;
+            if(front)return {};
+            front=*d;point={e.anchor.x,e.anchor.z};
+        }
+    }
+    if(!front)return {};
+    bool wall=false,top=false;
+    for(const auto& e:g.edges())if(const auto t=hit(e);t&&std::abs(*t-first)<=1.e-5){
+        const bool w=e.a.x==point.x&&e.b.x==point.x&&std::max(e.a.z,e.b.z)==point.z&&std::min(e.a.z,e.b.z)<point.z;
+        const bool h=e.a.z==point.z&&e.b.z==point.z&&e.a.x>e.b.x&&(side>0?e.a.x==point.x:e.b.x==point.x);
+        if(!w&&!h)return {};
+        wall|=w;top|=h;
+    }
+    if(!wall||!top)return {};
+    auto m=T::measureNativeVaultLanding(frame,*front,center,cap);
+    if(m.status!=T::Availability::Valid||std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=50.||m.vaultHeightCm!=90.)return {};
+    const T::Vec2 groundFrom{point.x+side*60.,point.z},groundTo{groundFrom.x,center.z-cap.halfHeightCm-20.};
+    const T::Vec2 pathFrom{center.x+side*60.,center.z+50.};
+    const auto ground=T::sweepGroundSphere(frame,groundFrom,groundTo,25.);
+    const auto path=T::sweepGroundSphere(frame,pathFrom,point,15.);
+    if(ground.status!=T::Availability::Valid||!ground.hit||ground.time<=0.||
+       path.status!=T::Availability::Valid||!path.hit||path.time<=0.||
+       std::hypot(path.impact.x-point.x,path.impact.z-point.z)>=25.)return {};
+    // Complete actual two-capsule inventory for all original traces,
+    // including the initial capsule sweep and the two vault spheres.
+    const auto& o=inv.inventory.obstacles.front();
+    const T::Vec2 oc{o.pose.p.x,o.pose.p.z};
+    const double stem=double(o.half.z)-double(o.half.x);
+    auto clear=[&](T::Vec2 a,T::Vec2 b,double radius,double extra=0.){
+        return oc.finite()&&std::isfinite(stem)&&stem>=0.&&
+          T::detail::segmentDistance(a,b,{oc.x,oc.z-stem-extra},{oc.x,oc.z+stem+extra})>radius+o.half.x;
+    };
+    const T::Vec2 backFrom{point.x-side*150.,point.z},floorFrom{m.backPoint.x-side*55.,m.backPoint.z};
+    if(!clear(from,to,35.,85.)||!clear(groundFrom,groundTo,25.)||!clear(pathFrom,point,15.)||
+       !clear(backFrom,point,35.)||!clear(floorFrom,{floorFrom.x,floorFrom.z-250.},35.))return {};
+    const auto interior=g.interior({point.x-side,point.z-cap.halfHeightCm},v);
+    if(interior==T::Interior::Unknown)return {};
+    return GroundProbe11{*front,std::move(m),uint8_t(interior==T::Interior::Air)};
+}
 inline bool Clear11(const Frame11& frame,const T::CapsuleProfile& cap,T::Vec2 from,T::Vec2 to,const T::View& view){
     const auto& now=frame.inventory.view;
     return view.coherent&&now.coherent&&view.scope==now.scope&&view.profile==now.profile&&view.receipt==now.receipt&&
@@ -134,6 +226,9 @@ std::optional<Proof11> Prove11(const Definition11& def,const J::TerrainActionDep
        support->a.x<=support->b.x||std::abs(contact.point.z-support->a.z)>.05||
        contact.point.x<std::min(support->a.x,support->b.x)-.05||
        contact.point.x>std::max(support->a.x,support->b.x)+.05)return {};
+    const auto probe=Probe11(*field.field,*frame,cap,def.side);
+    if(!probe||probe->style!=def.candidate.ClimbStyle||!offer.targets[0]||
+       !V11::sameTarget(probe->front,*offer.targets[0]))return {};
     const auto bound=(V11::verify)(offer,closure,*field.field,field.capsuleCenter,cap,
         def.warpTravel,def.terminalTravel,def.trusted);
     const auto exact=Resolve11(def,offer,*field.field,seed,cap,binding);

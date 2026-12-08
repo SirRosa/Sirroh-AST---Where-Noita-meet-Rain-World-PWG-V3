@@ -1022,13 +1022,19 @@ struct FPWGv3DynamicWorld {
             if(Shallow&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return false;
             const bool Wide=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"));
             if(Wide&&Shallow)return false;
-            const int Width=Wide?120:Shallow?50:80;
+            const bool Vault=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
+            if(Vault&&(Wide||Shallow||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
+            const int Width=Wide?120:(Shallow||Vault)?50:80;
+            const int FixtureTop=Vault?120:240;
             const int Left=AP?210:-210-Width,Right=AP?210+Width:-210;
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
 const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
             const bool Hop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
-            if(Hop&&(Free||Shallow))return false;
+            if((Hop&&(Free||Shallow||Vault))||(Vault&&Free))return false;
             const int FixtureBottom=Free?180:30;
             const F::Key K{AP?0:-1,0};auto It=Chunks.find(K);
             if(It==Chunks.end()||!It->second)return false;
@@ -1038,14 +1044,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
                 const int Wx=int(K.x)*1280+int(X)*Cell,Wz=int(Z)*Cell;
                 auto M=Old.at(X,Z);
-                if(Wx>=Left&&Wx<Right&&((Wz>=FixtureBottom&&Wz<240)||(Hop&&Wz>=250&&Wz<340))){
+                if(Wx>=Left&&Wx<Right&&((Wz>=FixtureBottom&&Wz<FixtureTop)||(Hop&&Wz>=250&&Wz<340))){
                     if(M!=0)return false;M=7;
                 }
                 Cells[size_t(Z)*C.side+X]=M;
             }
             auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
             if(!Next)return false;It->second=std::move(Next);
-            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=240 ap=%d bottom=%d free=%d"),Left,Right,int32(AP),FixtureBottom,int32(Free));
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=%d ap=%d bottom=%d free=%d"),Left,Right,FixtureTop,int32(AP),FixtureBottom,int32(Free));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
@@ -1379,6 +1385,57 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%u"),
             V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Offer.asset));
     }
+    // Scoped Vault11 from the original authenticated grounded CheckParkour.
+    // No alternative chooser, synthetic request, pose or clip substitution.
+    bool CaptureVaultIngress(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,
+                            const d32::ContactView& Ground,int Side){
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace O=d32::vaultowner;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&bool(X.Vault11);});
+        if(!Def||V.CatchSequence==MAX_uint64)return false;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        if(!B||std::hypot(Pose.v.x,Pose.v.z)>1.)return false;
+        const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};
+        const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+        const auto Closure=VaultGeometry(B->bound);
+        if(!Field.field||!Receipt||!Closure||!Closure->matches(*Receipt))return false;
+        auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        const auto Inventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding);
+        if(!Inventory)return false;
+        const auto Probe=O::Probe11(*Field.field,*Inventory,Cap,Side);
+        if(!Probe)return false;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return true;
+        const auto& M=Probe->measured;
+        T::FNativeAstGroundChooserInput G;G.WallHeight=M.wallHeightCm;G.WallDepth=M.wallDepthCm;G.VaultHeight=M.vaultHeightCm;
+        G.CharacterMovementSpeed=std::abs(double(Pose.v.x));G.LedgeType=1;G.NextClimbStyle=Probe->style;
+        T::FNativeAstAirSelection S;
+        const auto Status=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(M.frontPoint.x,0,M.frontPoint.z),FVector(Side,0,0),S);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_SELECT player=%d tick=%llu status=%d type=%u style=%u in=%u out=%u pose_start=%.6f speed=%.6f"),
+            V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(S.ParkourType),unsigned(S.ClimbStyle),unsigned(S.InState),unsigned(S.OutState),S.StartTime,G.CharacterMovementSpeed);
+        if(Status!=T::EAstAirCapture::Captured||!O::Selection11(*Def->Vault11,S))return true;
+        const auto Start=Tick+T::NativeAstGroundOfferLeadTicks;
+        const auto Offer=O::Offer11(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
+            Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
+        if(!Offer||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(*Offer,B->bound,Tick)){
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_INGRESS_DENY player=%d tick=%llu reason=proof_or_queue"),V.PlayerId,(unsigned long long)Tick);
+            return true;
+        }
+        V.CatchSequence=Offer->sequence;V.CatchOffer=FPawn32::FCatchOffer{*Offer,S,In.jump};V.CatchLastRequest=Tick;
+        In.jump=0;In.targetX=0;In.active=false;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_INGRESS player=%d sequence=%llu tick=%llu start=%llu side=%d x=%.3f z=%.3f"),
+            V.PlayerId,(unsigned long long)Offer->sequence,(unsigned long long)Tick,(unsigned long long)Start,Side,Center.x,Center.z);
+        return true;
+    }
     // First live request/ACK pilot. Use only actual fixed NP input and the
     // existing authority/native pose. No RPC from a client supplies a target,
     // revision, clip or physical force. The next step will consume the
@@ -1515,6 +1572,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 V.PlayerId,(unsigned long long)Tick,Center.x,Center.z,Direction);
             if(!Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Direction)||FMath::Abs(Direction)<.01)return;
             const int Side=Direction>0?-1:1;
+            if(CaptureVaultIngress(V,Params,In,Ground,Side))return;
             const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ParkourType==2;});
             if(!Profile)return;
             const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
