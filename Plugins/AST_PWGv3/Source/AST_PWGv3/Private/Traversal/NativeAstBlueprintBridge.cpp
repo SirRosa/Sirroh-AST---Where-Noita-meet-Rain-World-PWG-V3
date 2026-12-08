@@ -155,6 +155,17 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     default:bParkourSuccess=true;return true;
     }
 }
+bool UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(UActorComponent* Parkour,double Horizontal,double Vertical,bool bAim,bool bWeaponAllowed){
+    using namespace pwg::traversal;
+    APawn* P=ParkourPawn(Parkour);
+    if(!P||!OwnerToken||!Hooks.InputOwns||!Hooks.InputOwns(*P,EPWGv3AstInput::LedgeMovement))return false;
+    // Match original LedgeMovement B38AF3E1/F7DA20C0. Only positive vertical
+    // is in this slice. No target, clip, motion, RPC or local gameplay state.
+    const bool Up=FMath::IsFinite(Horizontal)&&FMath::IsFinite(Vertical)&&
+        FMath::Abs(Horizontal)<.25&&Vertical>.25&&Vertical<=1.&&!bAim&&bWeaponAllowed;
+    if(Hooks.LedgeIntent&&P->IsLocallyControlled())Hooks.LedgeIntent(*P,Up);
+    return true;
+}
 bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual) {
     using namespace pwg::traversal;
     Visual={};

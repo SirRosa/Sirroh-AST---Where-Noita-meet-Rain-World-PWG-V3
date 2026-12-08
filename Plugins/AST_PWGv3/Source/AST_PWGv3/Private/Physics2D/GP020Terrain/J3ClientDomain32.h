@@ -218,6 +218,7 @@ struct TerrainActionDependency {
     std::array<std::optional<tr::TerrainTargetDescriptor>,tr::RoleCount> targets{};
     // Only the captured initial chooser result, not a second action owner.
     std::optional<TerrainStartClip> initial;
+    uint64_t predecessor=0; // authenticated exact prior action for vertical Hop
 };
 inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActionDependency& received,
         const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
@@ -226,12 +227,12 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
     if(!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
        received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
        received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
-       received.start<id.activationTick||
+       received.start<id.activationTick||bool(received.predecessor)!=tr::nativeBracedHopAsset(received.asset)||
        (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length)))return {};
     wire::ActionDependency out;
     out.definition=trusted;auto& p=out.plan;
     p.scope=received.scope;p.sequence=received.sequence;p.startTick=received.start;p.expiresTick=received.expires;
-    p.profile=received.profile;p.required=required;p.grips=grips;
+    p.profile=received.profile;p.required=required;p.grips=grips;p.predecessor=received.predecessor;
     uint8_t all=0;for(auto mask:required)all|=mask;
     for(unsigned i=0;i<tr::RoleCount;++i){
         if(bool(received.targets[i])!=bool(all&(1u<<i)))return {};

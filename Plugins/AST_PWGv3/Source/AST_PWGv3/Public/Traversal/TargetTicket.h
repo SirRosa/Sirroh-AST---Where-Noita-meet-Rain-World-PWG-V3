@@ -10,6 +10,7 @@ enum class Role:uint8_t {Front,Back,Landing,Support};
 enum class Phase:uint8_t {Approach,Attached,Transfer,Recovery};
 enum class Source:uint8_t {Terrain,Body,POI};
 constexpr uint8_t bit(Role r){return uint8_t(1u<<unsigned(r));}
+inline constexpr bool nativeBracedHopAsset(uint64_t asset){return asset==36||asset==38;}
 struct Scope {
     uint64_t world=0,domainEpoch=0,pawn=0,pawnEpoch=0;
     friend bool operator==(const Scope& a,const Scope& b){
@@ -54,8 +55,11 @@ struct Plan {
     uint64_t sequence=0,startTick=0,expiresTick=0,profile=0;
     std::array<Ref,RoleCount> targets{};
     std::array<uint8_t,PhaseCount> required{},grips{};
+    // Authenticated exact predecessor for the scoped Hop continuation.
+    // Zero for ordinary starts and existing HangUp; never inferred from sequence gaps.
+    uint64_t predecessor=0;
     bool valid()const{
-        if(!scope.valid()||!sequence||!profile||expiresTick<=startTick)return false;
+        if(!scope.valid()||!sequence||!profile||expiresTick<=startTick||predecessor>=sequence)return false;
         uint8_t all=0;
         for(unsigned i=0;i<PhaseCount;++i){
             if((required[i]&0xf0)||(grips[i]&uint8_t(~required[i])))return false;

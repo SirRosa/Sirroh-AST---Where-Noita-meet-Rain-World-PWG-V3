@@ -50,8 +50,8 @@ inline bool sameLimits(const tr::DriveLimits& a,const tr::DriveLimits& b){
 inline bool sameVec(tr::Vec2 a,tr::Vec2 b){return a.x==b.x&&a.z==b.z;}
 inline bool sameAction(const tr::ActionState& a,const tr::ActionState& b){
     const auto& p=a.ticket.plan;const auto& q=b.ticket.plan;
-    if(!(p.scope==q.scope)||std::tie(p.sequence,p.startTick,p.expiresTick,p.profile,p.required,p.grips)!=
-       std::tie(q.sequence,q.startTick,q.expiresTick,q.profile,q.required,q.grips)||
+    if(!(p.scope==q.scope)||std::tie(p.sequence,p.startTick,p.expiresTick,p.profile,p.required,p.grips,p.predecessor)!=
+       std::tie(q.sequence,q.startTick,q.expiresTick,q.profile,q.required,q.grips,q.predecessor)||
        std::tie(a.ticket.phase,a.ticket.lastTick,a.ticket.held,a.ticket.active,a.suspended)!=
        std::tie(b.ticket.phase,b.ticket.lastTick,b.ticket.held,b.ticket.active,b.suspended))return false;
     for(unsigned i=0;i<tr::RoleCount;++i)if(!sameRef(p.targets[i],q.targets[i]))return false;
@@ -79,7 +79,7 @@ struct AcceptedTraversalFrame {
 };
 inline bool validActionState(const tr::ActionState& a,Key pawn,uint64_t tick){
     const auto& t=a.ticket;const auto& p=t.plan;
-    if(!tick||!p.valid()||p.scope.domainEpoch!=pawn.epoch||p.startTick>tick||t.lastTick!=tick||
+    if(!tick||!p.valid()||bool(p.predecessor)!=tr::nativeBracedHopAsset(a.definition.asset)||p.scope.domainEpoch!=pawn.epoch||p.startTick>tick||t.lastTick!=tick||
        unsigned(t.phase)>=tr::PhaseCount||!tr::matchingClip(a.definition,p,a.clip,{p.scope,tick,p.profile,1,true}))return false;
     if(t.active){
         if(tick>=p.expiresTick)return false;
@@ -127,7 +127,7 @@ inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,
        prior.modes[unsigned(t.phase)]!=tr::DriveMode::Grip||
        prior.supportRoles[unsigned(t.phase)]!=tr::Role::Front||
        t.lastTick==UINT64_MAX||tick!=t.lastTick+1||tick>=a.expiresTick||
-       !p.valid()||!def.valid()||p.scope!=a.scope||p.sequence<=a.sequence||p.startTick!=tick||p.profile!=def.profile||
+       !p.valid()||!def.valid()||p.predecessor||p.scope!=a.scope||p.sequence<=a.sequence||p.startTick!=tick||p.profile!=def.profile||
        a.targets[0].source!=tr::Source::Terrain||!sameRef(p.targets[0],a.targets[0]))return false;
     for(unsigned i=0;i<tr::PhaseCount;++i)
         if(p.required[i]!=front||p.grips[i]!=0||def.modes[i]!=tr::DriveMode::Supported||
@@ -135,13 +135,41 @@ inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,
     for(unsigned i=1;i<tr::RoleCount;++i)if(p.targets[i].valid())return false;
     return true;
 }
+// Distinct vertical braced Hop successor. Geometry and actual source/target
+// support/clearance are independently authenticated by the existing owner.
+// The exact predecessor is explicit, so a denied offer never forces sequence reuse.
+inline bool permitsBracedHopSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
+    const auto& t=old.ticket;const auto& a=t.plan;const auto& prior=old.definition;
+    constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+    const auto asset=prior.asset;
+    const auto& oldFront=a.targets[unsigned(tr::Role::Front)];
+    const auto& newFront=p.targets[unsigned(tr::Role::Front)];
+    const auto& newSource=p.targets[unsigned(tr::Role::Support)];
+    if(!(asset==1||asset==2||asset==94||tr::nativeBracedHopAsset(asset))||
+       !tr::nativeBracedHopAsset(def.asset)||!a.valid()||!prior.valid()||!p.valid()||!def.valid()||
+       prior.id/2!=asset||def.id/2!=def.asset||prior.id%2!=def.id%2||
+       !t.active||old.suspended||t.phase!=tr::Phase::Attached||t.held!=front||
+       prior.modes[unsigned(t.phase)]!=tr::DriveMode::Grip||
+       prior.supportRoles[unsigned(t.phase)]!=tr::Role::Front||
+       t.lastTick==UINT64_MAX||tick!=t.lastTick+1||tick>=a.expiresTick||
+       p.scope!=a.scope||p.predecessor!=a.sequence||p.sequence<=a.sequence||
+       p.startTick!=tick||p.profile!=def.profile||
+       oldFront.source!=tr::Source::Terrain||newFront.source!=tr::Source::Terrain||
+       !sameRef(newSource,oldFront)||sameRef(newFront,oldFront)||newFront.bundle!=oldFront.bundle)return false;
+    if(p.targets[unsigned(tr::Role::Back)].valid()||p.targets[unsigned(tr::Role::Landing)].valid())return false;
+    return p.required==std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}&&
+        p.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
+        def.modes==std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}&&
+        def.supportRoles[0]==tr::Role::Front&&def.supportRoles[1]==tr::Role::Front;
+}
 inline bool continuesTraversal(const tr::ActionState& old,const tr::ActionState& next){
     if(!old.ticket.active)return !next.ticket.active||
-        ((next.definition.asset!=25&&next.definition.asset!=26)&&next.ticket.plan.sequence>old.ticket.plan.sequence);
+        ((next.definition.asset!=25&&next.definition.asset!=26&&!tr::nativeBracedHopAsset(next.definition.asset))&&next.ticket.plan.sequence>old.ticket.plan.sequence);
     if(next.ticket.plan.sequence!=old.ticket.plan.sequence)
         return next.ticket.active&&!next.suspended&&next.ticket.phase==tr::Phase::Approach&&!next.ticket.held&&
             next.clip.phase==tr::ClipPhase::Playing&&next.ticket.lastTick==next.ticket.plan.startTick&&
-            permitsHangUpSuccessor(old,next.ticket.plan,next.definition,next.ticket.lastTick);
+            (permitsHangUpSuccessor(old,next.ticket.plan,next.definition,next.ticket.lastTick)||
+             permitsBracedHopSuccessor(old,next.ticket.plan,next.definition,next.ticket.lastTick));
     if(old.ticket.lastTick==UINT64_MAX||next.ticket.lastTick!=old.ticket.lastTick+1||
        unsigned(next.ticket.phase)<unsigned(old.ticket.phase)||
        unsigned(next.ticket.phase)>unsigned(old.ticket.phase)+1||
@@ -355,7 +383,7 @@ class World{
             if(!validAcceptedTraversal(f,c.key,c.domainTick))return false;
             const auto* previous=intentForConst(c.key);
             if(!previous)return false;
-            if(!previous->action&&c.action->ticket.active&&(c.action->definition.asset==25||c.action->definition.asset==26))return false;
+            if(!previous->action&&c.action->ticket.active&&(c.action->definition.asset==25||c.action->definition.asset==26||T::nativeBracedHopAsset(c.action->definition.asset)))return false;
             if(previous->action&&!continuesTraversal(*previous->action,*c.action))return false;
             if((!previous->action||!previous->action->ticket.active)&&c.action->ticket.active&&
                c.action->ticket.plan.startTick!=c.domainTick)return false;

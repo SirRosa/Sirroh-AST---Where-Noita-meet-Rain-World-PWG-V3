@@ -7,11 +7,11 @@
 
 namespace d32::terrain::j3::traversalwire {
 inline constexpr uint32_t Magic=0x31445450u; // PTD1
-inline constexpr uint8_t Version=1,VersionWithStart=2;
-inline constexpr size_t StartBytes=24;
+inline constexpr uint8_t Version=1,VersionWithStart=2,VersionWithHop=3;
+inline constexpr size_t StartBytes=24,HopBytes=8;
 inline constexpr size_t HeaderBytes=5+12*8+148+1;
 inline constexpr size_t RoleBytes=8+16+9*32+8+1+8+4*8+1+8;
-inline constexpr size_t MaxBytes=HeaderBytes+StartBytes+tr::RoleCount*RoleBytes;
+inline constexpr size_t MaxBytes=HeaderBytes+StartBytes+HopBytes+tr::RoleCount*RoleBytes;
 static_assert(MaxBytes<2048);
 
 inline bool validActivation(const j::ActivationId& a,const tr::Scope& scope){
@@ -45,6 +45,8 @@ inline constexpr uint32_t CutoverValueMagic=0x31435450u; // PTC1, never ordinary
 inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover){
     if(!d.scope.valid()||!d.sequence||!d.start||d.expires<=d.start||
        !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile||(d.initial&&!d.initial->valid()))return {};
+    const bool hop=tr::nativeBracedHopAsset(d.asset);
+    if(hop?(!d.initial||!d.predecessor||d.predecessor>=d.sequence||cutover):bool(d.predecessor))return {};
     const j::ActivationId* activation=nullptr;uint8_t mask=0;
     for(unsigned i=0;i<tr::RoleCount;++i)if(d.targets[i]){
         if(!activation)activation=&d.targets[i]->activation;
@@ -57,7 +59,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     auto i64=[&](int64_t n){w.u(std::bit_cast<uint64_t>(n),8);};
     auto key=[&](f::Key k){i64(k.x);i64(k.z);};
     auto point=[&](f::Point p){i32(p.x);i32(p.z);};
-    w.u(cutover?CutoverValueMagic:Magic,4);w.u(d.initial?VersionWithStart:Version,1);
+    w.u(cutover?CutoverValueMagic:Magic,4);w.u(hop?VersionWithHop:d.initial?VersionWithStart:Version,1);
     for(auto n:{d.scope.world,d.scope.domainEpoch,d.scope.pawn,d.scope.pawnEpoch,
         d.sequence,d.start,d.expires,d.definition,d.definitionRevision,d.asset,d.assetRevision,d.profile})w.u(n,8);
     const auto& a=*activation;const auto& c=a.content;
@@ -71,6 +73,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
         w.u(d.initial->section,8);w.u(std::bit_cast<uint64_t>(d.initial->position),8);
         w.u(std::bit_cast<uint64_t>(d.initial->rate),8);
     }
+    if(hop)w.u(d.predecessor,8);
     for(const auto& item:d.targets)if(item){
         const auto& t=*item;const auto& k=t.feature;
         w.u(k.fieldEpoch,8);key(k.owner);
@@ -79,14 +82,16 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
         point(t.run.ghostBefore);point(t.run.a);point(t.run.b);point(t.run.ghostAfter);
         w.u(t.run.direction,1);w.u(t.parameter,8);
     }
-    if(w.b.size()!=HeaderBytes+(d.initial?StartBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
+    if(w.b.size()!=HeaderBytes+(d.initial?StartBytes:0)+(hop?HopBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
     return std::move(w.b);
 }
 inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_t> bytes,bool cutover){
     if(bytes.size()<HeaderBytes+RoleBytes||bytes.size()>MaxBytes)return {};
     wire::Reader r(bytes);
     if(r.u(4)!=(cutover?CutoverValueMagic:Magic))return {};
-    const auto version=r.u(1);if(version!=Version&&version!=VersionWithStart)return {};
+    const auto version=r.u(1);if(version!=Version&&version!=VersionWithStart&&version!=VersionWithHop)return {};
+    const bool hop=version==VersionWithHop;
+    if(hop&&cutover)return {};
     auto i32=[&](){return std::bit_cast<int32_t>(uint32_t(r.u(4)));};
     auto i64=[&](){return std::bit_cast<int64_t>(r.u(8));};
     auto key=[&](){return f::Key{i64(),i64()};};
@@ -101,11 +106,13 @@ inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_
     for(auto& n:c.digest)n=uint8_t(r.u(1));
     a.completedDomainTick=r.u(8);a.activationTick=r.u(8);a.nativeOutputFrame=i64();
     const auto mask=uint8_t(r.u(1));
-    if(!r.ok()||!mask||(mask&0xf0)||bytes.size()!=HeaderBytes+(version==VersionWithStart?StartBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
-    if(version==VersionWithStart){
+    if(!r.ok()||!mask||(mask&0xf0)||bytes.size()!=HeaderBytes+(version!=Version?StartBytes:0)+(hop?HopBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
+    if(version!=Version){
         d.initial=TerrainStartClip{r.u(8),std::bit_cast<double>(r.u(8)),std::bit_cast<double>(r.u(8))};
         if(!d.initial->valid())return {};
     }
+    if(hop)d.predecessor=r.u(8);
+    if(hop!=tr::nativeBracedHopAsset(d.asset))return {};
     for(unsigned i=0;i<tr::RoleCount;++i)if(mask&(1u<<i)){
         tr::TerrainTargetDescriptor t;t.activation=a;auto& k=t.feature;
         k.fieldEpoch=r.u(8);k.owner=key();
@@ -230,6 +237,14 @@ public:
             a.definition=e.bound.definition;b.definition=bound->definition;
             return sameAction(a,b)?Admission::Duplicate:Admission::Rejected;
         }
+        if(d->predecessor){
+            // Bind to a real already authenticated predecessor on this exact closure.
+            const auto prior=std::find_if(entries_.begin(),entries_.end(),[&](const auto& e){
+                return e.geometry==closure.stamp()&&e.capsule==m->capsule&&e.bound.plan.scope==d->scope&&
+                    e.bound.plan.sequence==d->predecessor&&e.bound.plan.startTick<d->start&&e.bound.plan.expiresTick>d->start;
+            });
+            if(prior==entries_.end()||!sameRef(prior->bound.plan.targets[0],bound->plan.targets[unsigned(tr::Role::Support)]))return Admission::Rejected;
+        }
         auto& w=high_[size_t(m-roster.begin())];
         if((w.sequence&&!(w.scope==d->scope))||d->sequence<=w.sequence)return Admission::Rejected;
         if(entries_.size()>=MaxEntries)return Admission::Full;
@@ -271,7 +286,7 @@ public:
             const auto& p=e.bound.plan;
             if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
                p.scope.pawnEpoch!=m.generation||p.startTick!=tick||!e.initial||
-               e.bound.definition.asset==25||e.bound.definition.asset==26||
+               e.bound.definition.asset==25||e.bound.definition.asset==26||tr::nativeBracedHopAsset(e.bound.definition.asset)||
                (m.action&&p.sequence<=m.action->ticket.plan.sequence))continue;
             if(found)return {};
             found=&e;
@@ -295,6 +310,29 @@ public:
             found=&e;
         }
         return found?decode(found->canonical):std::nullopt;
+    }
+    // Separate Hop admission: no inactive start, no latest geometry, no
+    // implicit predecessor and no ambiguous two offers for this tick.
+    std::optional<TerrainActionDependency> canonicalHopStart(const wire::GeometryStamp& g,
+             const topology::Member& m,uint64_t tick)const{
+        if(tick<floor_||!m.action||!m.action->ticket.active||!tick||
+           !matching(g,m,tick-1,wire::actionStamp(*m.action)))return {};
+        const Entry* found=nullptr;
+        for(const auto& e:entries_){
+            const auto& p=e.bound.plan;
+            if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
+               p.scope.pawnEpoch!=m.generation||!e.initial||
+               !permitsBracedHopSuccessor(*m.action,p,e.bound.definition,tick))continue;
+            if(found)return {};
+            found=&e;
+        }
+        return found?decode(found->canonical):std::nullopt;
+    }
+    std::optional<TerrainActionDependency> canonicalSuccessorStart(const wire::GeometryStamp& g,
+             const topology::Member& m,uint64_t tick)const{
+        auto h=canonicalHangUpStart(g,m,tick), p=canonicalHopStart(g,m,tick);
+        if(h&&p)return {};
+        return h?h:p;
     }
     // A pending dependency is not a motor permit. It only identifies an
     // admitted inactive member's unique scheduled offer within its exact

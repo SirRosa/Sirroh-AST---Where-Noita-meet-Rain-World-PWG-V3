@@ -103,6 +103,13 @@ AST_PWGV3_API bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandid
     FNativeAstCatchDefinition&);
 inline constexpr bool NativeAstGroundCatchAsset(uint64 Asset){return Asset>=1&&Asset<=4;}
 inline constexpr bool NativeAstHangUpAsset(uint64 Asset){return Asset==25||Asset==26;}
+inline constexpr bool NativeAstHopAsset(uint64 Asset){return nativeBracedHopAsset(Asset);}
+// Scoped original vertical Braced->Braced definition; never an inactive Catch.
+AST_PWGV3_API bool BuildNativeAstHopDefinition(const FNativeAstAirCandidate&,
+    const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
+    FNativeAstCatchDefinition&);
+AST_PWGV3_API EAstAirCapture CaptureNativeAstHopSelection(APawn&,const FNativeAstHopChooserInput&,
+    const FVector& FrontLedgeLocation,const FVector& FrontLedgeNormal,FNativeAstAirSelection&);
 // Terminal locomotion definition using original FrontLedge warp and
 // montage tail. Same catalogue, not a second solver or action owner.
 AST_PWGV3_API bool BuildNativeAstHangUpDefinition(const FNativeAstAirCandidate&,

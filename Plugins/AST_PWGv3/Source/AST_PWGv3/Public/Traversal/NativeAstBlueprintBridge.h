@@ -9,7 +9,7 @@ class UAnimInstance;
 
 UENUM(BlueprintType)
 enum class EPWGv3AstInput : uint8 {
-    CheckParkour, CheckParkourDrop, AirParkourCheck
+    CheckParkour, CheckParkourDrop, AirParkourCheck, LedgeMovement
 };
 
 // Final, local presentation values only. Enum values must come from the
@@ -44,6 +44,7 @@ struct FNativeAstBlueprintHooks {
     // Partial input migration must not enable unrelated gameplay/IK guards.
     // Optional, exact per-intent ingress ownership independent of Owns.
     bool (*InputOwns)(const APawn&,EPWGv3AstInput)=nullptr;
+    void (*LedgeIntent)(APawn&,bool)=nullptr; // original axis sample; not an action
 };
 AST_PWGV3_API bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks&);
 AST_PWGV3_API bool RemoveAstBlueprintHooks(const void* Owner);
@@ -79,6 +80,11 @@ public:
     // FALSE -> unchanged legacy path (including explicitly retained POI).
     UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
     static bool RouteNativeAstInput(UActorComponent* Parkour,EPWGv3AstInput Intent,bool& bParkourSuccess);
+    // Wire at the original LedgeMovement entry before legacy spline/RPC writes.
+    // Values come from the original Get Movement Y/X, Aim and weapon enum comparison.
+    // TRUE -> return the original zero movement vector; unsupported native directions fail closed.
+    UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
+    static bool RouteNativeAstLedgeMovement(UActorComponent* Parkour,double Horizontal,double Vertical,bool bAim,bool bWeaponAllowed);
 
     // Query only: used in guarded legacy side-effect paths, not to route input.
     UFUNCTION(BlueprintPure,Category="PWGv3|AST")
