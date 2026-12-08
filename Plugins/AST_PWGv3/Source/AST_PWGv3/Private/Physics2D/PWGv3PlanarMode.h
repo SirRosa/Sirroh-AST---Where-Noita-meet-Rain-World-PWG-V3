@@ -68,6 +68,24 @@ struct FPWGv3AstHopCheckCmd : public FMoverDataStructBase
 };
 template<> struct TStructOpsTypeTraits<FPWGv3AstHopCheckCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstHopCheckCmd>{enum{WithNetSerializer=true,WithCopy=true};};
 
+// Separate original down edge; retain the existing up/air/drop wire layouts.
+USTRUCT()
+struct FPWGv3AstHopDownCheckCmd : public FMoverDataStructBase
+{
+    GENERATED_BODY()
+    UPROPERTY() uint8 HopDown=0;
+    virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
+    virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstHopDownCheckCmd(*this);}
+    virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
+    virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
+        return HopDown!=static_cast<const FPWGv3AstHopDownCheckCmd&>(AuthorityState).HopDown;
+    }
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{HopDown=0;}
+    virtual void Merge(const FMoverDataStructBase&)override{}
+    virtual void Decay(float)override{HopDown=0;}
+};
+template<> struct TStructOpsTypeTraits<FPWGv3AstHopDownCheckCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstHopDownCheckCmd>{enum{WithNetSerializer=true,WithCopy=true};};
+
 // BackHop has its own command: 0 neutral, 1 new original BPC edge, 2 held.
 // Do not change the existing Air/Ground/vertical Hop wire layouts.
 USTRUCT()
@@ -201,7 +219,7 @@ public:
     // on every ProduceInput, possession/epoch mismatch or reset; never read by sim.
     bool bAstAirCheck=false,bAstRouteReported=false,bAstProduceReported=false;
     bool bAstDropCheck=false,bAstGroundCheck=false;
-    bool bAstHopCheck=false,bAstHopHeld=false;
+    int8 AstHopCheck=0,AstHopHeld=0; // signed original direction, one request per edge
     bool bAstBackHopCheck=false,bAstBackHopHeld=false;
     uint64 AstLastBackHopSampleFrame=MAX_uint64;
     TWeakObjectPtr<AController> AstHopController;
