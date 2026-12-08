@@ -364,7 +364,7 @@ struct ObjectAdmission {
             const auto& o=x.owner;const auto& b=x.body;
             if(o.key.epoch!=domainEpoch||o.key.id<=previous||!o.shapeRevision||
                b.key!=o.key||b.shape!=o.shape||!wire::eq(b.half,o.half)||
-               !topology::motion(b.pose)||!topology::finite(b.half)||b.half.x<1||b.half.z<1||
+               !topology::motion(b.pose)||!d32::finite(b.half)||b.half.x<1||b.half.z<1||
                b.half.x>1000||b.half.z>1000||b.noContacts||
                !std::isfinite(b.mass)||b.mass<0||b.mass>500||
                !std::isfinite(b.friction)||b.friction<0||b.friction>2)return false;
@@ -541,7 +541,7 @@ public:
         traversal_(traversal),resolve_(std::move(resolve)),gate_(profile_,tp,traversal_,resolve_),recipient_(recipient){
         if(!wire::compatibleProfile(selected,peer)||!wire::validTraversalReceipt(traversal_)||traversal_!=peerTraversal||
            (wire::hasActions(traversal_)&&!resolve_)||bool(attached_)!=(selected==wire::Profile::Attached)||
-           bool(objects_)!=(traversal_==wire::TraversalReceipt::Version2Owners)||(objects_&&(attached_||!wire::profileCap(selected,tp,traversal_))))
+           bool(objects_)!=(traversal_==wire::TraversalReceipt::Version2Owners)||(objects_&&(!objects_->valid()||attached_||!wire::profileCap(selected,tp,traversal_))))
             throw std::invalid_argument("topology profile negotiation");
     }
     wire::Profile profile()const noexcept{return profile_;}
