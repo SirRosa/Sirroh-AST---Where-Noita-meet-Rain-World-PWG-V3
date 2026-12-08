@@ -62,6 +62,7 @@ class FAuthorityPeer final {
     uint8 ExpectedTraversalProtocol()const noexcept{
         return d32::wire::hasActions(Traversal)?d32::terrain::j3::npProtocol(Profile,TransportProfile(),Traversal):0;
     }
+    const std::shared_ptr<const d32::terrain::j3::ObjectAdmission> ObjectContract;
     const std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
     TWeakObjectPtr<APWGv3SandboxController> Owner;
     const std::optional<FNativeObjects> NativeOwner;
@@ -201,13 +202,14 @@ public:
            !Transfer->attachedSnapshot()->matchesOffer(Transfer->id(),*Projection))return {};
         return FPreparedAttachedDormant{*HP,*RP,*H,*R,std::move(*Transfer)};
     }
-    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy(),d32::wire::TraversalReceipt SelectedTraversal=d32::wire::TraversalReceipt::Disabled):
-        Admission(std::move(A)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
+    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy(),d32::wire::TraversalReceipt SelectedTraversal=d32::wire::TraversalReceipt::Disabled,
+        std::shared_ptr<const d32::terrain::j3::ObjectAdmission> Objects={}):
+        Admission(std::move(A)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),ObjectContract(Objects?std::make_shared<const d32::terrain::j3::ObjectAdmission>(*Objects):nullptr),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
         if(!Admission.Valid()||!Owns(PC)||!d32::wire::validTraversalReceipt(Traversal)||
            (d32::wire::hasActions(Traversal)&&(Active.isLegacy()||Selected!=d32::wire::Profile::Legacy||!ExpectedTraversalProtocol()))||
-           // Until the independent authored object contract is supplied by the actual owner,
-           // NP10 must not construct an authority channel (including through a direct call).
-           Traversal==d32::wire::TraversalReceipt::Version2Owners||
+           bool(ObjectContract)!=(Traversal==d32::wire::TraversalReceipt::Version2Owners)||
+           (ObjectContract&&(!ObjectContract->valid()||ObjectContract->world!=uint64_t(Admission.World)||
+               ObjectContract->fieldEpoch!=uint64_t(Admission.Epoch)||ObjectContract->domainEpoch!=uint64_t(Admission.Epoch)))||
            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
     }
     // Logout occurs after native unpossession. Match the immutable admitted
@@ -425,6 +427,12 @@ public:
                 if(!receipt||receipt->geometry.transaction!=id.nextTx||receipt->geometry.digest!=id.digest||
                    receipt->geometry.world!=id.request.world||receipt->seed.epoch!=id.request.domainEpoch||
                    receipt->seed.ownPlayer!=uint64_t(Admission.Recipient))return false;
+                if(ObjectContract){
+                    const d32::terrain::j3::Roster Expected{{
+                        {uint64_t(Admission.First.Player),uint64_t(Admission.First.Generation),{uint64_t(Admission.Epoch),uint64_t(Admission.First.Capsule)},Admission.First.Radius,Admission.First.Half,Admission.First.Mass},
+                        {uint64_t(Admission.Second.Player),uint64_t(Admission.Second.Generation),{uint64_t(Admission.Epoch),uint64_t(Admission.Second.Capsule)},Admission.Second.Radius,Admission.Second.Half,Admission.Second.Mass}}};
+                    if(!ObjectContract->descriptor(*receipt,Expected,uint64_t(Admission.Recipient)))return false;
+                }
                 auto topology=d32::wire::encode(*receipt,Profile,TransportProfile(),Traversal);
                 if(!topology||topology->size()>pwg::j3transport::cutover(TransportProfile()))return false;
                 Cutover=std::move(*topology);ReceiptFrame=receipt->seed.frame;
