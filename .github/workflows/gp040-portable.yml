@@ -1,0 +1,21 @@
+name: GP-040 portable ledge styles
+on:
+  push:
+    branches: [work/gp-040-a]
+    paths:
+      - 'Tools/GP-040/CMakeLists.txt'
+      - 'Tools/GP-040/LowerDropStyleTests.cpp'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Traversal/BoundFieldTraversal.h'
+      - '.github/workflows/gp040-portable.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ledge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-040 -B gp040-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build gp040-build --parallel 2
+      - run: ctest --test-dir gp040-build --output-on-failure -V
