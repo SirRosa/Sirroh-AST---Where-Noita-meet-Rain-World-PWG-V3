@@ -1,0 +1,21 @@
+{
+  "state": "PREPARED_NOT_RUN",
+  "stage_files": 2444,
+  "neo_controls": {
+    "NeoFixture.uproject": "ce29f6e0e4c9ecdcfaa6a62fa6ab7bcf7bd31ef4db4e8fbbac353dfece7592b3",
+    "Config/DefaultEngine.ini": "e8b3aae5866d20e5a083bc055b6e503d2e73250128f5d48ea57f4e4fe509f2ef",
+    "Config/DefaultNeoStackAI.ini": "cec4e6671d59a0a980fba1a150c0f2ec9704d8f3087f6d6f1425804c7d897534"
+  },
+  "oracle_sources": {
+    "CP06OracleEditor.Target.cs": "7a2e98f6e962fef67bf88f3a2ee1ada5db232e19ea5a4667169eefc46a12800c",
+    "CP06Oracle/CP06Oracle.Build.cs": "20a5523d52e8827faf9dfe39174301b49c3de54ae7e6a1cf1481fccb26ddfab9",
+    "CP06Oracle/Private/CP06Oracle.cpp": "41ede287cd811795cdc0553ceb3fa2e6cd634978fecf5da9c97f3f020d48525e"
+  },
+  "oracle_descriptor": "98c934b38599d9e0ca2128a18544c28be42cd393f8247a33c20d5c6356c9a20e",
+  "scripts": {
+    "01_fixture.lua": "d95d4b4ca445de985df7a6291e06154179ad390d01adcc083d2d0cd4449658b4",
+    "02_retarget.lua": "7fdb01b259b03a2bf1719448afd35a54e122b56486c19da7b27fdefb1488c1bf",
+    "03_readback.lua": "459a91b33662512851eba23944bba25d51e1cf5c6c97c2fd24fd43c7bc07f897"
+  },
+  "free_gib": 233.99502182006836
+}
