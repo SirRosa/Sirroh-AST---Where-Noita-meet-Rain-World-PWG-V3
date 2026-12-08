@@ -28,21 +28,23 @@ inline std::optional<T::VerticalWallProbe> probe(const F::FieldFrame& current,
     if(current.capsuleCenter.x!=center.x||current.capsuleCenter.z!=center.z)return {};
     const double reach=75.+225.*std::clamp(-side*double(pose.v.x)/375.,0.,1.);
     auto wall=T::probeVerticalWall(*current.field,capsule,center,side,reach,1);
-    if(wall.status!=T::LedgeStatus::Ready||!wall.wall)return {};
+    if(wall.status!=T::LedgeStatus::Ready||!wall.wall){
+        UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_PROBE_REFUSE stage=%hs status=%d visited=%llu"),wall.reason,int32(wall.status),(unsigned long long)wall.visited);return {};
+    }
     const T::Vec2 traceStart{center.x,center.z+50.},traceEnd{center.x-side*wall.travelCm,center.z+50.};
     const T::CapsuleProfile trace{capsule.revision,25.,90.,.01};
-    if(inventory.sweepFrozenCapsulePair(trace,traceStart,traceEnd)!=T::Availability::Valid)return {};
+    if(inventory.sweepFrozenCapsulePair(trace,traceStart,traceEnd)!=T::Availability::Valid){UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_PROBE_REFUSE stage=trace_inventory"));return {};}
     const T::Vec2 groundStart{wall.facePoint.x+side*60.,wall.facePoint.z};
     const T::Vec2 groundEnd{groundStart.x,center.z-capsule.halfHeightCm-20.};
-    if(groundStart.z<=groundEnd.z)return {};
+    if(groundStart.z<=groundEnd.z){UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_PROBE_REFUSE stage=ground_interval"));return {};}
     const auto floor=T::sweepGroundSphere(*current.field,groundStart,groundEnd,25.);
     if(floor.status!=T::Availability::Valid||!floor.hit||
        current.field->geometry().interior({floor.impact.x,floor.impact.z+.1},current.field->view())!=T::Interior::Air||
-       current.field->geometry().interior({floor.impact.x,floor.impact.z-.1},current.field->view())!=T::Interior::Solid)return {};
+       current.field->geometry().interior({floor.impact.x,floor.impact.z-.1},current.field->view())!=T::Interior::Solid){UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_PROBE_REFUSE stage=ground_witness status=%d hit=%d"),int32(floor.status),int32(floor.hit));return {};}
     const T::CapsuleProfile sphere{capsule.revision,25.,25.,.01};
     if(inventory.sweepFrozenCapsulePair(sphere,groundStart,groundEnd)!=T::Availability::Valid||
        inventory.sweepFrozenCapsulePair(capsule,center,center)!=T::Availability::Valid||
-       T::sweepCapsulePath(current.field->view(),capsule,{{center,0}},current.field->geometry(),1).evidence.status!=T::Availability::Valid)return {};
+       T::sweepCapsulePath(current.field->view(),capsule,{{center,0}},current.field->geometry(),1).evidence.status!=T::Availability::Valid){UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_PROBE_REFUSE stage=final_clearance"));return {};}
     return wall;
 }
 inline bool sameStart(const F::FieldFrame& current,const Offer& offer,const T::VerticalWallProbe& wall){
