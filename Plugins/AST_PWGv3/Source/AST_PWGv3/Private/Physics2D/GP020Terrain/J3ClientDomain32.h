@@ -230,8 +230,10 @@ inline constexpr uint8_t Vault11RoleMask=tr::bit(tr::Role::Front)|tr::bit(tr::Ro
 // full independently recomputed owner proof, not an arbitrary interval.
 inline constexpr double Vault11ObservedStart=double(2.f/60.f);
 inline bool vault11StartPosition(double p){return p==0.||p==Vault11ObservedStart;}
+template<unsigned Type=11>
 inline bool vault11DependencyShape(const TerrainActionDependency& d){
-    if(d.asset!=11||!d.initial||d.initial->section!=1||!vault11StartPosition(d.initial->position)||
+    static_assert(Type==11||Type==6);
+    if(d.asset!=Type||!d.initial||d.initial->section!=1||!vault11StartPosition(d.initial->position)||
        d.initial->rate!=1.||d.predecessor||!d.targets[0]||!d.targets[1]||!d.targets[2]||d.targets[3]||
        d.expires<=d.start||d.expires-d.start<180||d.expires-d.start>300)return false;
     auto side=[](const tr::TerrainTargetDescriptor& t){
@@ -243,7 +245,7 @@ inline bool vault11DependencyShape(const TerrainActionDependency& d){
     };
     const int outward=side(*d.targets[0]);
     const auto& floor=*d.targets[2];
-    return outward&&side(*d.targets[1])==-outward&&d.definition==22+uint64_t(outward>0)&&
+    return outward&&side(*d.targets[1])==-outward&&d.definition==2*Type+uint64_t(outward>0)&&
         d.targets[0]->feature==d.targets[1]->feature&&tr::equalRun(d.targets[0]->run,d.targets[1]->run)&&
         floor.run.direction==2&&floor.run.a.z==floor.run.b.z&&floor.run.a.x>floor.run.b.x&&
         floor.parameter>0&&floor.parameter<tr::ParameterOne&&floor.feature!=d.targets[0]->feature;
@@ -265,8 +267,8 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
            trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
            trusted.supportRoles[0]!=tr::Role::Front||trusted.supportRoles[1]!=tr::Role::Front)return {};
     }
-    if(received.asset==11){
-        if(!vault11DependencyShape(received)||trusted.velocitySpace!=tr::RootVelocitySpace::World)return {};
+    if(received.asset==11||received.asset==6){
+        if(!(received.asset==6?vault11DependencyShape<6>(received):vault11DependencyShape(received))||trusted.velocitySpace!=tr::RootVelocitySpace::World)return {};
         for(unsigned i=0;i<tr::PhaseCount;++i)
             if(required[i]!=Vault11RoleMask||grips[i]||trusted.modes[i]!=tr::DriveMode::Supported||
                trusted.supportRoles[i]!=tr::Role::Landing||trusted.limits[i].maxSpeedCmS!=600.||

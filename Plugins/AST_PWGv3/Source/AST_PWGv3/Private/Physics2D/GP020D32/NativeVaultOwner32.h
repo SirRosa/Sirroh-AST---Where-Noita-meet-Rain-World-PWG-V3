@@ -20,23 +20,25 @@ struct Definition11 {
     int side=0;
     double warpTravel=0,terminalTravel=0;
 };
+template<unsigned Type=11>
 inline std::optional<Definition11> Capture11(const T::FNativeAstAirCandidate& candidate,
         USkeletalMeshComponent* mesh,int side,double radius,double half,double mass){
     Definition11 out;out.candidate=candidate;out.side=side;
-    if(!T::vault11::capture(candidate.Montage.Get(),mesh,out.warp)||
-       !T::vault11::buildDefinition(candidate,out.warp,side,radius,half,mass,out.trusted.action))return {};
+    if(!(Type==6?T::vault11::capture6(candidate.Montage.Get(),mesh,out.warp):T::vault11::capture(candidate.Montage.Get(),mesh,out.warp))||
+       !T::vault11::buildDefinition<Type>(candidate,out.warp,side,radius,half,mass,out.trusted.action))return {};
     out.trusted.required.fill(V11::Roles);
     out.warpTravel=T::vault11::landingTravel(out.warp);
-    if(!T::vault11::terminalTravel(out.warp,side,out.terminalTravel))return {};
+    if(!(Type==6?T::vault11::terminalTravel6(out.warp,side,out.terminalTravel):T::vault11::terminalTravel(out.warp,side,out.terminalTravel)))return {};
     return out;
 }
 // Authority only passes a real result from the original selector. The
 // AP can reconstruct the immutable result from an authenticated offer,
 // not rerun PoseSearch on its current animation during replay.
+template<unsigned Type=11>
 inline bool Selection11(const Definition11& def,const T::FNativeAstAirSelection& selection){
     auto* asset=def.warp.asset.Get();
     return IsValid(asset)&&selection.Montage.Get()==asset&&def.candidate.Montage.Get()==asset&&
-        selection.ParkourType==11&&selection.InState==def.candidate.InState&&
+        selection.ParkourType==Type&&def.candidate.ParkourType==Type&&selection.InState==def.candidate.InState&&
         selection.OutState==def.candidate.OutState&&selection.ClimbStyle==def.candidate.ClimbStyle&&
         selection.Section==1&&J::vault11StartPosition(selection.StartTime)&&selection.Rate==1.&&
         selection.StartTime<def.warp.windows[0].begin&&asset->GetSectionIndexFromPosition(float(selection.StartTime))==0;
@@ -57,14 +59,14 @@ struct Exact11 {
 };
 // Resolve all targets against the same current or historical lease. In
 // particular never supply the front ledge as the native supported drive.
-template<class Binding>
+template<unsigned Type=11,class Binding>
 std::optional<Exact11> Resolve11(const Definition11& def,const J::TerrainActionDependency& offer,
         const T::BoundFieldTraversal& frame,const topology::Seed& seed,const T::CapsuleProfile& cap,Binding&& binding){
     const auto& a=def.trusted.action;
-    if(!J::vault11DependencyShape(offer)||!V11::definition(def.trusted,def.side,cap)||
+    if(!J::vault11DependencyShape<Type>(offer)||!V11::definition<Type>(def.trusted,def.side,cap)||
        offer.scope!=frame.view().scope||offer.profile!=frame.view().profile||
        offer.definition!=a.id||offer.definitionRevision!=a.revision||offer.assetRevision!=a.assetRevision||
-       !Selection11(def,ReceivedSelection11(def,offer)))return {};
+       !Selection11<Type>(def,ReceivedSelection11(def,offer)))return {};
     Exact11 out;out.geometry.side=def.side;
     std::array<T::Anchor,3> anchors;std::array<Key,3> supports;
     for(unsigned i=0;i<3;++i){
@@ -78,7 +80,7 @@ std::optional<Exact11> Resolve11(const Definition11& def,const J::TerrainActionD
     }
     const auto& front=anchors[0];const auto& back=anchors[1];const auto& floor=anchors[2];
     if(supports[0]!=supports[1]||supports[0]==supports[2]||
-       front.z!=back.z||front.z-floor.z!=90.||def.side*(front.x-back.x)!=50.||
+       front.z!=back.z||front.z-floor.z!=90.||def.side*(front.x-back.x)!=(Type==6?20.:50.)||
        !std::isfinite(def.terminalTravel)||def.terminalTravel<=def.warpTravel||
        std::abs(floor.x-(back.x-def.side*def.terminalTravel))>1.e-5)return {};
     out.geometry.front={front.x,front.z};out.geometry.back={back.x,back.z};
@@ -116,6 +118,7 @@ struct GroundProbe11 {
     T::VaultLandingMeasure measured;
     uint8_t style=0;
 };
+template<unsigned Type=11>
 inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,const Frame11& inv,
         const T::CapsuleProfile& cap,int side){
     const T::Vec2 center{inv.pose.p.x,inv.pose.p.z};
@@ -175,7 +178,7 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
     }
     if(!wall||!top)return {};
     auto m=T::measureNativeVaultLanding(frame,*front,center,cap);
-    if(m.status!=T::Availability::Valid||std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=50.||m.vaultHeightCm!=90.)return {};
+    if(m.status!=T::Availability::Valid||std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=(Type==6?20.:50.)||m.vaultHeightCm!=90.)return {};
     const T::Vec2 groundFrom{point.x+side*60.,point.z},groundTo{groundFrom.x,center.z-cap.halfHeightCm-20.};
     const T::Vec2 pathFrom{center.x+side*60.,center.z+50.};
     const auto ground=T::sweepGroundSphere(frame,groundFrom,groundTo,25.);
@@ -213,7 +216,7 @@ struct Proof11 {
 // Shared admission/ACK and actual start (tick=start-1) proof. Validate
 // real source contact against the exact admitted segment inventory,
 // reconstruct canonical bytes, then run bounded frozen geometry witness.
-template<class Binding>
+template<unsigned Type=11,class Binding>
 std::optional<Proof11> Prove11(const Definition11& def,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
         const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
@@ -226,31 +229,31 @@ std::optional<Proof11> Prove11(const Definition11& def,const J::TerrainActionDep
        support->a.x<=support->b.x||std::abs(contact.point.z-support->a.z)>.05||
        contact.point.x<std::min(support->a.x,support->b.x)-.05||
        contact.point.x>std::max(support->a.x,support->b.x)+.05)return {};
-    const auto probe=Probe11(*field.field,*frame,cap,def.side);
+    const auto probe=Probe11<Type>(*field.field,*frame,cap,def.side);
     if(!probe||probe->style!=def.candidate.ClimbStyle||!offer.targets[0]||
        !V11::sameTarget(probe->front,*offer.targets[0]))return {};
-    const auto bound=(V11::verify)(offer,closure,*field.field,field.capsuleCenter,cap,
+    const auto bound=(V11::verify<Type>)(offer,closure,*field.field,field.capsuleCenter,cap,
         def.warpTravel,def.terminalTravel,def.trusted);
-    const auto exact=Resolve11(def,offer,*field.field,seed,cap,binding);
+    const auto exact=Resolve11<Type>(def,offer,*field.field,seed,cap,binding);
     if(!bound||!exact)return {};
     Proof11 proof{*bound,*exact};
     for(unsigned i=0;i<3;++i)if(!sameRef(proof.bound.plan.targets[i],proof.exact.refs[i]))return {};
     auto clear=[&](T::Vec2 from,T::Vec2 to,const T::View& v){return Clear11(*frame,cap,from,to,v);};
-    if(!vaultmotor::RootWitness11(def.warp,proof.exact.geometry,frame->pose,contact,contact.support,
+    if(!vaultmotor::RootWitness11<Type>(def.warp,proof.exact.geometry,frame->pose,contact,contact.support,
         offer.initial->position,field.field->view(),field.field->geometry(),cap,clear,proof.intervals,proof.holds))return {};
     return proof;
 }
 // Build only an offered value. A real request must independently pass
 // all original CheckParkour trace/selection checks before this seam.
-template<class Binding>
+template<unsigned Type=11,class Binding>
 std::optional<J::TerrainActionDependency> Offer11(const Definition11& def,const T::FNativeAstAirSelection& selected,
         const T::TerrainTargetDescriptor& front,uint64_t sequence,uint64_t start,uint64_t expires,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
         const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
-    if(!field.field||!Selection11(def,selected))return {};
-    auto offer=V11::dependency(*field.field,front,field.capsuleCenter,cap,
+    if(!field.field||!Selection11<Type>(def,selected))return {};
+    auto offer=V11::dependency<Type>(*field.field,front,field.capsuleCenter,cap,
         def.warpTravel,def.terminalTravel,def.trusted,sequence,start,expires,selected.StartTime);
-    return offer&&Prove11(def,*offer,closure,field,seed,pawn,contact,cap,coverage,binding)?offer:std::nullopt;
+    return offer&&Prove11<Type>(def,*offer,closure,field,seed,pawn,contact,cap,coverage,binding)?offer:std::nullopt;
 }
 struct PreparedStep11 {
     T::ActionStep step;
@@ -260,7 +263,7 @@ struct PreparedStep11 {
 // Both forward authority and historical AP call with exact restored
 // seed and native contact. The returned command is consumed only by
 // the pre-existing action transaction, never written here.
-template<class Binding>
+template<unsigned Type=11,class Binding>
 std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& current,const topology::Seed& seed,Key pawn,
         const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,
@@ -269,7 +272,7 @@ std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainAct
     const auto& now=current.field->view();
     if(now.tick==UINT64_MAX||now.tick+1<offer.start||now.tick+1>=offer.expires)return {};
     const auto frame=Inventory11(current,seed,pawn,contact,coverage,binding);
-    const auto exact=Resolve11(def,offer,*current.field,seed,cap,binding);
+    const auto exact=Resolve11<Type>(def,offer,*current.field,seed,cap,binding);
     if(!frame||!exact)return {};
     const auto next=current.field->nextSameLease(current.field->lease(),closure.bound(),now.tick+1);
     if(!next)return {};
@@ -286,7 +289,7 @@ std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainAct
     if(v.tick==offer.start){
         // No preexisting active action may be silently overwritten.
         if(old&&old->ticket.active)return {};
-        const auto proof=Prove11(def,offer,closure,current,seed,pawn,contact,cap,coverage,binding);
+        const auto proof=Prove11<Type>(def,offer,closure,current,seed,pawn,contact,cap,coverage,binding);
         if(!proof)return {};
         const auto s=ReceivedSelection11(def,offer);
         T::ClipSample clip;
@@ -302,7 +305,7 @@ std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainAct
            old->ticket.plan.grips!=def.trusted.grips||old->ticket.plan.predecessor||
            old->ticket.plan.targets[3].valid())return {};
         for(unsigned i=0;i<3;++i)if(!sameRef(old->ticket.plan.targets[i],exact->refs[i]))return {};
-        step=vaultmotor::Continue11(*old,def.warp,exact->geometry,frame->pose,contact,exact->floor,
+        step=vaultmotor::Continue11<Type>(*old,def.warp,exact->geometry,frame->pose,contact,exact->floor,
             v,provider,next->geometry(),cap,clear);
     }
     if(step.status==T::ActionStatus::Ended&&step.decision.outcome==T::Outcome::Complete)

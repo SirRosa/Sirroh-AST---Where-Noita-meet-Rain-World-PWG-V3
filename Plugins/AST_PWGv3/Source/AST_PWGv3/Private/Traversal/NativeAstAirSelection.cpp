@@ -3604,5 +3604,145 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
 #undef VAULT_OWNER_CHECK
     return true;
 }
+// CP168: exact terrain and owner seam for the distinct Vault6 row.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault6OwnerSeam,"PWGv3.GP040.Vault6OwnerSeam",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault6OwnerSeam::RunTest(const FString&){
+    using namespace vault_owner_test;
+    namespace O=d32::vaultowner;
+#define VAULT_OWNER_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    VAULT_OWNER_CHECK(Table&&Library&&GIClass);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);VAULT_OWNER_CHECK(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=20;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=0;
+    TArray<FNativeAstAirCandidate> Candidates;
+    VAULT_OWNER_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,0,&G,Candidates)==EAstAirCapture::Captured);
+    const auto* Candidate=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==6;});
+    VAULT_OWNER_CHECK(Candidate&&Candidate->InState==1&&Candidate->OutState==0);
+    auto* Asset=Candidate->Montage.Get();VAULT_OWNER_CHECK(Asset);
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    VAULT_OWNER_CHECK(MeshAsset);
+    auto* Actor=Scene->SpawnActor<ACharacter>();VAULT_OWNER_CHECK(Actor);
+    auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)}){
+    constexpr int variant=0;
+    F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+    auto active=A::scaledfixture::SelectFixture(cfg,resolution);VAULT_OWNER_CHECK(active);
+    auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+    VAULT_OWNER_CHECK(reg);
+    const auto factor=uint16_t(10/cfg.cellCmNumerator);
+    auto chunks=F::visual::showcase::chunks(cfg,*reg,1,*active,uint16_t(2*factor),factor,uint16_t(12*factor));VAULT_OWNER_CHECK(chunks.size()==16);
+    const int width=variant==1?80:20,top=variant==2?90:120;
+    for(int kx:{-1,0}){
+       F::Key key{kx,0};auto it=chunks.find(key);VAULT_OWNER_CHECK(it!=chunks.end()&&it->second);
+       const auto& old=*it->second;
+       std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
+       const int left=kx<0?-210-width:210,right=left+width,cm=cfg.cellCmNumerator;
+       const int ceilLeft=kx<0?-330:300,ceilRight=ceilLeft+30;
+       for(uint16_t z=0;z<cfg.side;++z)for(uint16_t x=0;x<cfg.side;++x){
+          const int wx=kx*1280+x*cm,wz=z*cm;
+          auto m=old.at(x,z);
+          if((wx>=left&&wx<right&&wz>=30&&wz<top)||
+             (variant==2&&wx>=ceilLeft&&wx<ceilRight&&wz>=140&&wz<160)){
+              VAULT_OWNER_CHECK(m==0);m=7;
+          }
+          cells[size_t(z)*cfg.side+x]=m;
+       }
+       auto next=F::Chunk::create(old.stamp(),cfg.side,std::move(cells),*reg);VAULT_OWNER_CHECK(next);
+       it->second=std::move(next);
+    }
+    std::thread task;
+    auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+    VAULT_OWNER_CHECK(owner);auto initial=owner->diagnosticRoot();
+    D::World world(9);D::Key p1{9,1},p2{9,2};
+    VAULT_OWNER_CHECK(world.capsule(p1,{-158,163},30,86,80)&&world.capsule(p2,{158,163},30,86,80));
+    VAULT_OWNER_CHECK(world.setPawn(p1)&&world.setPawn(p2));
+    D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+    auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+    D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+        [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+        A::scaledfixture::FixtureLimits(*active),*active);
+    const J::Origin origin{{0,0},1,2};
+    VAULT_OWNER_CHECK(runtime.begin(9,1,origin));task.join();VAULT_OWNER_CHECK(runtime.pump()==J::Code::Ok);
+    VAULT_OWNER_CHECK(runtime.initialReady());VAULT_OWNER_CHECK(runtime.attach(clock));
+    std::vector<D::Event> events;
+    auto step=runtime.step(clock.nextNative(),events);
+    VAULT_OWNER_CHECK(step.stepped&&step.committed&&runtime.healthy());VAULT_OWNER_CHECK(runtime.pump()==J::Code::Ok);
+    auto bundle=runtime.bundle();VAULT_OWNER_CHECK(bundle&&runtime.interactive());const auto b=bundle->bound;
+    VAULT_OWNER_CHECK(b&&b->finalRoot->tick()==world.tick());
+    const auto closure=C::GeometryClosure::deriveVerified(b,*active);VAULT_OWNER_CHECK(closure);
+    // Actual admitted native capsules start above the near floor.
+    // Let the same coordinator/owner settle them, without new commands.
+    if(variant==0)for(int i=0;i<60;++i){
+        auto next=runtime.step(clock.nextNative(),events);
+        VAULT_OWNER_CHECK(next.stepped&&runtime.healthy());const auto poll=runtime.pump();
+        VAULT_OWNER_CHECK(poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady);
+        VAULT_OWNER_CHECK(runtime.interactive());
+    }
+    VAULT_OWNER_CHECK(runtime.bundle()->bound==b);
+
+    const FeatureCoverage coverage{{-600,-300},{600,650}};
+    auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
+    for(int side:{-1,1}){
+        const auto def=O::Capture11<6>(*Candidate,Mesh,side,30,86,80);VAULT_OWNER_CHECK(def);
+        const auto pawn=side>0?p1:p2;const uint64_t player=side>0?1:2;
+        const Scope scope{17,9,player,1};
+        const CapsuleProfile cap{def->trusted.action.profile,30,86,.01};
+        auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},
+            runtime,pawn,scope,cap,coverage,materials);};
+        auto receipt=[&](){D::topology::Registry registry;registry.bodies={p1,p2};
+            registry.members={{1,1,p1,0,D::Input{p1,0,0,false},0},{2,1,p2,0,D::Input{p2,0,0,false},0}};
+            return runtime.capture(std::move(registry),player,W::TraversalReceipt::Version1);};
+        auto binding=[&](D::Key k){return world.bindingValid(k);};
+        auto current=field();VAULT_OWNER_CHECK(current.field);
+        auto packet=receipt();VAULT_OWNER_CHECK(packet);
+        auto front=exactFront(*current.field,{side>0?-210.:210.,120.},side);VAULT_OWNER_CHECK(front);
+        const auto inv=O::Inventory11(current,packet->seed,pawn,world.ground(pawn),coverage,binding);VAULT_OWNER_CHECK(inv);
+        const auto probe=O::Probe11<6>(*current.field,*inv,cap,side);VAULT_OWNER_CHECK(probe&&probe->style==0);
+        VAULT_OWNER_CHECK(F::traversal32::vault11::sameTarget(probe->front,*front));
+        VAULT_OWNER_CHECK(!O::Probe11<6>(*current.field,*inv,cap,-side));
+        FNativeAstAirSelection chosen;chosen.Montage=Asset;chosen.ParkourType=6;
+        chosen.InState=Candidate->InState;chosen.OutState=Candidate->OutState;chosen.ClimbStyle=Candidate->ClimbStyle;
+        chosen.Section=1;chosen.StartTime=C::Vault11ObservedStart;chosen.Rate=1.;
+        // Fixture selected clip, NOT proof of live PoseSearch. Ensure the
+        // new boundary refuses uncertified start instead of coercing zero.
+        auto wrong=chosen;wrong.StartTime=.066667;VAULT_OWNER_CHECK(!O::Selection11<6>(*def,wrong));
+        const auto before=world.stateHash();
+        const auto start=world.tick()+30;
+        const auto offer=O::Offer11<6>(*def,chosen,*front,1,start,start+240,*closure,current,packet->seed,
+            pawn,world.ground(pawn),cap,coverage,binding);
+        VAULT_OWNER_CHECK(offer&&offer->initial&&offer->initial->position==chosen.StartTime&&world.stateHash()==before);
+        VAULT_OWNER_CHECK(!C::vault11DependencyShape(*offer)&&C::vault11DependencyShape<6>(*offer));
+        const auto encoded=TW::encode(*offer);VAULT_OWNER_CHECK(encoded);
+        auto invalid=*offer;invalid.definition=22+uint64_t(side>0);VAULT_OWNER_CHECK(!TW::encode(invalid));
+        invalid=*offer;invalid.initial.reset();VAULT_OWNER_CHECK(!TW::encode(invalid));
+        const auto proof=O::Prove11<6>(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,binding);
+        VAULT_OWNER_CHECK(proof&&proof->intervals>0&&world.stateHash()==before);
+        auto damaged=*offer;damaged.targets[2]=damaged.targets[0];
+        VAULT_OWNER_CHECK(!O::Prove11<6>(*def,damaged,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,binding));
+        VAULT_OWNER_CHECK(!O::Step11<6>(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,nullptr,binding));
+        while(world.tick()+1<start){
+            auto next=runtime.step(clock.nextNative(),events);VAULT_OWNER_CHECK(next.stepped&&runtime.healthy());
+            const auto poll=runtime.pump();VAULT_OWNER_CHECK(poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady);
+        }
+        current=field();packet=receipt();VAULT_OWNER_CHECK(current.field&&packet);
+        const auto beforeStart=world.stateHash();
+        const auto prepared=O::Step11<6>(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,nullptr,binding);
+        VAULT_OWNER_CHECK(prepared&&prepared->step.status==ActionStatus::Ready&&prepared->step.drive.status==DriveStatus::Ready);
+        VAULT_OWNER_CHECK(prepared->step.next.clip.position==chosen.StartTime);
+        VAULT_OWNER_CHECK(prepared->step.drive.command.supportRole==Role::Landing&&prepared->floor==proof->exact.floor);
+        VAULT_OWNER_CHECK(world.stateHash()==beforeStart);
+        AddInfo(FString::Printf(TEXT("VAULT6_OWNER_SEAM profile=%u side=%d intervals=%u holds=%u support=%llu PASS"),
+            unsigned(resolution),side,proof->intervals,proof->holds,(unsigned long long)prepared->floor.id));
+    }
+    }
+#undef VAULT_OWNER_CHECK
+    return true;
+}
 }
 #endif

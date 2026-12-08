@@ -15,12 +15,13 @@ struct Geometry {
     T::VaultLandingMeasure measured;
     T::VaultWarpFloor warp,terminal;
 };
+template<unsigned Type=11>
 inline std::optional<Geometry> measure(const T::BoundFieldTraversal& frame,
         const T::TerrainTargetDescriptor& front,T::Vec2 center,const T::CapsuleProfile& cap,
         double warpTravel,double terminalTravel){
     auto m=T::measureNativeVaultLanding(frame,front,center,cap);
     if(m.status!=T::Availability::Valid||!m.front||!m.back||!m.landing||
-       std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=50.||m.vaultHeightCm!=90.||
+       std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=(Type==6?20.:50.)||m.vaultHeightCm!=90.||
        !std::isfinite(warpTravel)||!std::isfinite(terminalTravel)||terminalTravel<=warpTravel)return {};
     const double reach=m.side*(center.x-m.frontPoint.x);
     if(reach<49.99||reach>75.01||std::abs(center.z-m.floorPoint.z-cap.halfHeightCm)>0.05)return {};
@@ -31,9 +32,10 @@ inline std::optional<Geometry> measure(const T::BoundFieldTraversal& frame,
        !T::equalRun(warp.descriptor->run,terminal.descriptor->run))return {};
     return Geometry{std::move(m),warp,terminal};
 }
+template<unsigned Type=11>
 inline bool definition(const W::Definition& def,int side,const T::CapsuleProfile& cap){
     const auto& a=def.action;
-    if((side!=-1&&side!=1)||!cap.valid()||!a.valid()||a.asset!=11||a.id!=22+uint64_t(side>0)||
+    if((side!=-1&&side!=1)||!cap.valid()||!a.valid()||a.asset!=Type||a.id!=2*Type+uint64_t(side>0)||
        a.profile!=cap.revision||a.velocitySpace!=T::RootVelocitySpace::World)return false;
     for(unsigned i=0;i<T::PhaseCount;++i)
         if(def.required[i]!=Roles||def.grips[i]||a.modes[i]!=T::DriveMode::Supported||
@@ -46,12 +48,13 @@ inline bool sameTarget(const T::TerrainTargetDescriptor& a,const T::TerrainTarge
 }
 // The caller must separately authenticate the actual request, validate
 // ground contact, pose, full physical path and inventory before scheduling.
+template<unsigned Type=11>
 inline std::optional<J::TerrainActionDependency> dependency(const T::BoundFieldTraversal& frame,
         const T::TerrainTargetDescriptor& front,T::Vec2 center,const T::CapsuleProfile& cap,
         double warpTravel,double terminalTravel,const W::Definition& def,
         uint64_t sequence,uint64_t start,uint64_t expires,double initialPosition=0.){
-    const auto g=measure(frame,front,center,cap,warpTravel,terminalTravel);
-    if(!g||!definition(def,g->measured.side,cap)||!sequence||start<=frame.view().tick||
+    const auto g=measure<Type>(frame,front,center,cap,warpTravel,terminalTravel);
+    if(!g||!definition<Type>(def,g->measured.side,cap)||!sequence||start<=frame.view().tick||
        expires<=start||expires-start>300||expires-start<180)return {};
     const auto& a=def.action;J::TerrainActionDependency out;
     out.scope=frame.view().scope;out.sequence=sequence;out.start=start;out.expires=expires;
@@ -63,6 +66,7 @@ inline std::optional<J::TerrainActionDependency> dependency(const T::BoundFieldT
 // Reconstruct from exactly the received front, historical local field,
 // local actual asset profile and actual source pose. Never trust a merely
 // syntactically valid triple of existing target refs.
+template<unsigned Type=11>
 inline std::optional<d32::wire::ActionDependency> (verify)(const J::TerrainActionDependency& incoming,
         const J::GeometryClosure& closure,const T::BoundFieldTraversal& frame,T::Vec2 center,
         const T::CapsuleProfile& cap,double warpTravel,double terminalTravel,const W::Definition& def){
@@ -70,7 +74,7 @@ inline std::optional<d32::wire::ActionDependency> (verify)(const J::TerrainActio
        !incoming.targets[0]||!incoming.targets[1]||!incoming.targets[2]||incoming.targets[3]||
        incoming.predecessor||!incoming.initial||incoming.initial->section!=1||
        !J::vault11StartPosition(incoming.initial->position)||incoming.initial->rate!=1.)return {};
-    const auto expected=dependency(frame,*incoming.targets[0],center,cap,warpTravel,terminalTravel,def,
+    const auto expected=dependency<Type>(frame,*incoming.targets[0],center,cap,warpTravel,terminalTravel,def,
         incoming.sequence,incoming.start,incoming.expires,incoming.initial->position);
     if(!expected)return {};
     const auto a=W::encode(*expected),b=W::encode(incoming);
