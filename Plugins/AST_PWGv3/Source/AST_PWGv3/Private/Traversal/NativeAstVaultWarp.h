@@ -10,6 +10,10 @@
 #include "MotionWarpingComponent.h"
 #include "RootMotionModifier_SkewWarp.h"
 #include "UObject/UnrealType.h"
+#include "UObject/Package.h"
+#include "IO/IoHash.h"
+#include "WorldField/Field.h"
+#include "Traversal/NativeAstAirSelection.h"
 
 // CP117: read-only actual Hurdle11 profile and deterministic raw root
 // evaluator. No action owner, no live pose write, no new Mover layer.
@@ -27,6 +31,7 @@ struct Window {
 };
 struct Profile {
     TWeakObjectPtr<UAnimMontage> asset;
+    TWeakObjectPtr<USkeletalMesh> meshAsset;
     FTransform visual=FTransform::Identity;
     TArray<Window> windows;
     double length=0,backDistance=0,floorDistance=0;
@@ -52,7 +57,7 @@ inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){
     if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=AssetPath||
        !IsValid(mesh)||!mesh->GetSkeletalMeshAsset()||m->SlotAnimTracks.Num()!=1||
        m->CompositeSections.Num()!=1||m->RateScale!=1.)return false;
-    Profile p;p.asset=m;p.length=m->GetPlayLength();
+    Profile p;p.asset=m;p.meshAsset=mesh->GetSkeletalMeshAsset();p.length=m->GetPlayLength();
     p.visual=FTransform(mesh->GetRelativeRotation().Quaternion(),mesh->GetRelativeLocation());
     if(!rigid(p.visual)||!FMath::IsFinite(p.length)||p.length<=0)return false;
     TArray<FMotionWarpingWindowData> windows;
@@ -100,6 +105,66 @@ inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){
     out=MoveTemp(p);return true;
 }
 inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-p.backDistance);}
+// CP127: independently captured editor asset/mesh content revision and
+// full three-window profile. This is a trusted local definition, not an
+// identity inferred from a wire packet. No new catalogue registration.
+inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profile& p,int side,
+    double radius,double half,double mass,ActionDefinition& out){
+    out={};
+#if !WITH_EDITOR
+    return false;
+#else
+    auto* m=p.asset.Get();auto* mesh=p.meshAsset.Get();
+    if(!IsInGameThread()||!IsValid(m)||!IsValid(mesh)||candidate.Montage.Get()!=m||
+       m->GetPathName()!=AssetPath||candidate.ParkourType!=11||candidate.InState!=1||candidate.OutState!=0||
+       (side!=-1&&side!=1)||radius!=30.||half!=86.||mass!=80.||
+       !rigid(p.visual)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
+    uint64 assetRevision=14695981039346656037ULL;
+    auto hashText=[&](const FString& s){
+        FTCHARToUTF8 utf8(*s);pwg::field::hashWord(assetRevision,uint64(utf8.Length()));
+        for(int32 i=0;i<utf8.Length();++i){assetRevision^=uint8(utf8.Get()[i]);assetRevision*=1099511628211ULL;}
+    };
+    auto hashAsset=[&](const UObject* a){
+        if(!IsValid(a)||a->GetPackage()->GetSavedHash()==FIoHash::Zero)return false;
+        hashText(a->GetPathName());hashText(LexToString(a->GetPackage()->GetSavedHash()));return true;
+    };
+    if(!hashAsset(m)||!hashAsset(m->GetSkeleton())||!hashAsset(mesh)||m->SlotAnimTracks.Num()!=1)return false;
+    for(const auto& segment:m->SlotAnimTracks[0].AnimTrack.AnimSegments)if(!hashAsset(segment.GetAnimReference()))return false;
+    ActionDefinition def;def.id=22+uint64(side>0);def.asset=11;def.assetRevision=assetRevision;
+    uint64 revision=14695981039346656037ULL;
+    for(auto n:{uint64(127),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    auto hashNumber=[&](double v){
+        if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
+        pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
+    };
+    auto hashQuat=[&](FQuat q){
+        if(!q.IsNormalized())return false;
+        if(q.W<0.)q=FQuat(-q.X,-q.Y,-q.Z,-q.W);
+        return hashNumber(q.X)&&hashNumber(q.Y)&&hashNumber(q.Z)&&hashNumber(q.W);
+    };
+    auto hashTransform=[&](const FTransform& t){
+        const auto v=t.GetLocation();
+        return rigid(t)&&hashNumber(v.X)&&hashNumber(v.Y)&&hashNumber(v.Z)&&hashQuat(t.GetRotation());
+    };
+    if(!hashNumber(radius)||!hashNumber(half)||!hashNumber(mass)||!hashNumber(p.length)||
+       !hashNumber(p.backDistance)||!hashNumber(p.floorDistance)||!hashTransform(p.visual))return false;
+    const FName names[]{TEXT("FrontLedge"),TEXT("BackLedge"),TEXT("BackFloor")};
+    for(int32 i=0;i<3;++i){
+        const auto& w=p.windows[i];
+        if(w.target!=names[i]||w.rotation!=(i==0)||!(w.end>w.begin&&w.end<=p.length)||
+           (i>0&&w.begin<p.windows[i-1].end)||
+           !hashNumber(w.begin)||!hashNumber(w.end)||!hashNumber(w.rotationMultiplier)||
+           !hashTransform(w.rootRelative)||!hashQuat(w.additional))return false;
+        pwg::field::hashWord(revision,uint64(w.rotation));
+    }
+    def.revision=revision;def.profile=revision;def.length=p.length;
+    def.velocitySpace=RootVelocitySpace::World;
+    def.modes.fill(DriveMode::Supported);def.supportRoles.fill(Role::Landing);
+    def.limits.fill({600.,mass*981.*3.,20.,12.});
+    if(!def.valid())return false;out=def;return true;
+#endif
+}
+
 struct Targets {FTransform feet[3];};
 inline bool targets(const Profile& p,const FVector& front,const FVector& back,double floorZ,int side,Targets& out){
     out={};

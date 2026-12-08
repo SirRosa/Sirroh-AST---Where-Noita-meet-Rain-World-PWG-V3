@@ -1502,16 +1502,13 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
     auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
     Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
     vault11::Profile P;if(!vault11::capture(Asset,Mesh,P))return false;
-    uint64 Revision=14695981039346656037ULL;
-    auto HashAsset=[&](const UObject* A){
-        if(!IsValid(A)||A->GetPackage()->GetSavedHash()==FIoHash::Zero)return false;
-        const FString S=A->GetPathName()+LexToString(A->GetPackage()->GetSavedHash());
-        FTCHARToUTF8 Utf8(*S);pwg::field::hashWord(Revision,uint64(Utf8.Length()));
-        for(int32 I=0;I<Utf8.Length();++I){Revision^=uint8(Utf8.Get()[I]);Revision*=1099511628211ULL;}
-        return true;
-    };
-    if(!HashAsset(Asset)||!HashAsset(Asset->GetSkeleton()))return false;
-    for(const auto& Segment:Asset->SlotAnimTracks[0].AnimTrack.AnimSegments)if(!HashAsset(Segment.GetAnimReference()))return false;
+    vault11::Profile SecondProfile;if(!vault11::capture(Asset,Mesh,SecondProfile))return false;
+    for(double H:{89.993134,90.006866}){
+        auto Input=G;Input.WallHeight=H;TArray<FNativeAstAirCandidate> Local;
+        const auto Status=ReadAstCandidatesInWorld(World,Table,Library,1,&Input,Local);
+        TestTrue(TEXT("actual chooser row remains valid at native floor contact tolerance"),
+            Status==EAstAirCapture::Captured&&Local.ContainsByPredicate([&](const auto& Row){return Row.ParkourType==11&&Row.Montage==C->Montage;}));
+    }
     int32 Cases=0,Passed=0;
     for(int Side:{-1,1})for(double StartX:{50.,75.}){
         ++Cases;
@@ -1540,19 +1537,25 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         F.Obstacle={{Side>0?-50.:0.,0},{Side>0?0.:50.,90}};
         const auto Lo=F.Obstacle.min.x,Hi=F.Obstacle.max.x;
         F.E={{{500,0},{Hi,0}},{{Hi,0},{Hi,90}},{{Hi,90},{Lo,90}},{{Lo,90},{Lo,0}},{{Lo,0},{-500,0}}};
-        ActionDefinition Def;
-        Def.id=22+uint64(Side>0);Def.asset=11;Def.assetRevision=Revision;Def.revision=Revision;
-        for(auto Word:{Def.id,uint64(30),uint64(86),uint64(80),uint64(122)})pwg::field::hashWord(Def.revision,Word);
-        Def.profile=Def.revision;Def.length=P.length;Def.velocitySpace=RootVelocitySpace::World;
-        Def.modes.fill(DriveMode::Supported);Def.supportRoles.fill(Role::Landing);
-        Def.limits.fill({600.,80.*981.*3.,20.,12.});
+        ActionDefinition Def,Second;
+        if(!TestTrue(TEXT("actual trusted static Vault definition"),vault11::buildDefinition(*C,P,Side,30,86,80,Def)))continue;
+        if(!TestTrue(TEXT("independent local recapture same revision"),vault11::buildDefinition(*C,SecondProfile,Side,30,86,80,Second)&&Def.revision==Second.revision&&Def.assetRevision==Second.assetRevision))continue;
+        auto WrongCandidate=*C;WrongCandidate.ParkourType=10;
+        TestFalse(TEXT("unverified asset type rejected"),vault11::buildDefinition(WrongCandidate,P,Side,30,86,80,Second));
+        TestFalse(TEXT("unverified capsule rejected"),vault11::buildDefinition(*C,P,Side,31,86,80,Second));
+        auto Shift=P;Shift.floorDistance+=1.;
+        TestTrue(TEXT("changed authored profile cannot alias accepted definition"),vault11::buildDefinition(*C,Shift,Side,30,86,80,Second)&&Def.revision!=Second.revision);
+        AddInfo(FString::Printf(TEXT("VAULT11_DEFINITION side=%d asset=%llu revision=%llu"),Side,(unsigned long long)Def.assetRevision,(unsigned long long)Def.revision));
         F.Cap={Def.profile,30,86,.01};
         F.Center={Initial.p.x,Initial.p.z};
         Plan Ticket;Ticket.scope=S;Ticket.sequence=1;Ticket.startTick=101+Warm;Ticket.expiresTick=401+Warm;Ticket.profile=Def.profile;
         std::copy(F.Refs.begin(),F.Refs.end(),Ticket.targets.begin());
         Ticket.required.fill(bit(Role::Front)|bit(Role::Back)|bit(Role::Landing));
         const View First{S,Ticket.startTick,Def.profile,77,true};
-        ClipSample Clip;Clip.scope=S;Clip.action=1;Clip.asset=11;Clip.assetRevision=Revision;Clip.section=1;Clip.simTick=First.tick;Clip.length=P.length;
+        FNativeAstAirSelection Selection;
+        Selection.Montage=Asset;Selection.ParkourType=C->ParkourType;Selection.InState=C->InState;Selection.OutState=C->OutState;
+        Selection.ClimbStyle=C->ClimbStyle;Selection.Section=1;Selection.StartTime=0.;Selection.Rate=1.;
+        ClipSample Clip;if(!MakeAcceptedAstAirClip(Selection,Def,Asset,Ticket,First,Clip))return false;
         const auto Start=beginAction(Ticket,Def,Clip,First,F);
         auto Apply=[&](const ActionStep& Step,uint64 Frame){
             const auto Pose=Physics.pose(Key);
