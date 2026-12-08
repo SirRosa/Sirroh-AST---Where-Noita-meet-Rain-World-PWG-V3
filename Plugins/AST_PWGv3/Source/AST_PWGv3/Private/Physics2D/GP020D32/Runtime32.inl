@@ -57,16 +57,21 @@
 #include "UObject/StructOnScope.h"
 #include "Components/PrimitiveComponent.h"
 namespace {
-// Exact obstacle inventory for the existing terrain-only, two-capsule
-// Catch pilot. No admitted moving support exists in this scoped topology;
-// do NOT infer an empty authored target catalogue for any broader mode.
-// Validate the actual owner receipt, not a caller-supplied complete flag.
+// Same exact obstacle inventory for authority and restored AP. The caller
+// supplies immutable owner records independent of the seed being checked.
+// An empty ledger is legal only for the existing two-capsule terrain scope.
 template<class Binding>
-std::optional<pwg::field::traversal32::NativeMovingFrame> TerrainCatchObstacles32(
+std::optional<pwg::field::traversal32::NativeMovingFrame> NativeCatchObstacles32(
     const pwg::field::traversal32::FieldFrame& Field,const d32::topology::Seed& Seed,
-    d32::Key Pawn,pwg::traversal::FeatureCoverage Coverage,Binding&& IsBound){
+    d32::Key Pawn,pwg::traversal::FeatureCoverage Coverage,
+    const std::vector<d32::topology::NativeObjectOwnerRecord>& Records,Binding&& IsBound){
     namespace F=pwg::field::traversal32;
-    if(Seed.bodies.size()!=2||Seed.members.size()!=2||!Seed.joints.empty()||!Seed.groups.empty())return {};
+    if(Seed.members.size()!=2||!Seed.joints.empty()||!Seed.groups.empty()||Seed.objectOwners!=Records)return {};
+    if(!Records.empty()){
+        const auto Inventory=F::nativeObjectInventory(Seed,Records);
+        return Inventory?F::movingFrame(Field,Seed,Pawn,Coverage,*Inventory,true,std::forward<Binding>(IsBound)):std::nullopt;
+    }
+    if(Seed.bodies.size()!=2)return {};
     for(const auto& Body:Seed.bodies){
         if(Body.shape!=d32::topology::Shape::Capsule||Body.noContacts||
            std::count_if(Seed.members.begin(),Seed.members.end(),[&](const auto& M){
@@ -2747,8 +2752,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         Objects.Add(std::move(O));return true;
     }
     // Authority uses the actual spawn ledger, never a capability inferred
-    // from a receipt's shape or an incomplete catalogue. AP remains on the
-    // existing terrain-only path until exact owner transfer is integrated.
+    // from a receipt's shape or an incomplete catalogue.
     template<class Binding>
     std::optional<pwg::field::traversal32::NativeMovingFrame> AuthorityCatchObstacles32(
         const pwg::field::traversal32::FieldFrame& Field,const d32::topology::Seed& Seed,
@@ -2761,10 +2765,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             Records.push_back(*O.Owner);
         }
         std::sort(Records.begin(),Records.end(),[](const auto& A,const auto& B){return A.key.id<B.key.id;});
-        if(Seed.objectOwners!=Records)return {};
-        const auto Inventory=F::nativeObjectInventory(Seed,Records);
-        if(!Inventory)return {};
-        return F::movingFrame(Field,Seed,Pawn,Coverage,*Inventory,true,std::forward<Binding>(IsBound));
+        return NativeCatchObstacles32(Field,Seed,Pawn,Coverage,Records,std::forward<Binding>(IsBound));
     }
     bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,uint64_t LedgeCapabilities,bool Lock=true){
         auto K=NewKey();if(!Solver->box(K,{X,Z},{HX,HZ},Mass,Lock,.25f))return false;
@@ -6641,10 +6642,18 @@ struct FPWGv3J3Client {
         };
         const double FieldStart=(FieldPerf||VaultDetail)?FPlatformTime::Seconds():0.;
         const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
+        // The restored seed is local solver history after the existing NP align.
+        // Never reconstruct the admitted contract from the seed's own suffix.
+        std::vector<d32::topology::NativeObjectOwnerRecord> Records;
+        if(const auto& Admitted=Replica->ProfileContract().objects()){
+            Records.reserve(Admitted->objects.size());
+            for(const auto& Entry:Admitted->objects)Records.push_back(Entry.owner);
+        }
+        if(Records!=Restored->objectOwners)return false;
         if(Def->VerticalStart||Def->VerticalSuccess){
             if((Def->VerticalStart&&Successor)||!Current.field||(Def->VerticalSuccess&&!Old))return false;
             const auto Ground=Replica->Ground(In.pawn,Roster);
-            const auto Inventory=TerrainCatchObstacles32(Current,*Restored,In.pawn,Coverage,Binding);
+            const auto Inventory=NativeCatchObstacles32(Current,*Restored,In.pawn,Coverage,Records,Binding);
             auto* Scratch=M.GetSimBlackboard_Mutable();
             if(!Inventory||!Scratch)return false;
             const auto P=Def->VerticalSuccess?d32::verticalowner::prepareSuccess(*Def,*Offer,Current,*Inventory,*Restored,In.pawn,Ground,Capsule,
@@ -6721,7 +6730,7 @@ struct FPWGv3J3Client {
         if(HangUp&&!Landing)return false;
         if(Start){
             const double InventoryStart=FPlatformTime::Seconds();
-            const auto Obstacles=TerrainCatchObstacles32(Current,*Restored,In.pawn,Coverage,Binding);
+            const auto Obstacles=NativeCatchObstacles32(Current,*Restored,In.pawn,Coverage,Records,Binding);
             if(!Params.TimeStep.bIsResimulating)
                 UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_OBSTACLE_FRAME player=%llu tick=%llu role=autonomous valid=%d bodies=%d ms=%.3f"),
                     (unsigned long long)Member->player,(unsigned long long)Tick,int32(bool(Obstacles)),
