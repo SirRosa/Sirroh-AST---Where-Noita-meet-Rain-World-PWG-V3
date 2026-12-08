@@ -432,13 +432,15 @@ public:
     // matching local presentation. Allocation and native binding validation
     // finish before the field owner commits.
     std::unique_ptr<ClientDomain> prepareCutover(std::span<const uint8_t> data,const Roster& roster,
-            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind){
+            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind,wire::ActionResolver candidateResolve={}){
         blocked_=true;
         try{
             if(membershipClosed_||!target)return {};
             const auto* old=gate_.receipt();
             if(old&&!descriptor(*old,roster)){membershipClosed_=true;return {};}
-            auto p=decodeReceipt(data);
+            const auto& resolver=candidateResolve?candidateResolve:resolve_;
+            auto stagedGate=gate_.withResolver(resolver);
+            auto p=wire::decode(data,profile_,transport_,traversal_,resolver);
             if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target)||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return {};
             if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
@@ -450,14 +452,14 @@ public:
             if(gap&&kind!=FieldInstall::Snapshot)return {};
             if(old&&kind==FieldInstall::Delta&&target->bound()->id.content.baseTx!=old->geometry.transaction)return {};
             if(!remember(*p))return {};
-            auto admission=gate_.inspect(data,*p);
+            auto admission=stagedGate.inspect(data,*p);
             if(admission==wire::Admission::Rejected||admission==wire::Admission::Duplicate)return {};
             auto replacement=topology::FrozenDomain::fromAuthority(p->seed);
             if(!replacement)return {};
             for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
-            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolve_);
-            out->gate_=gate_;
+            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolver);
+            out->gate_=std::move(stagedGate);
             if(!out->gate_.commit(data,*p,admission))return {};
             out->geometry_=target;out->world_=std::move(replacement);
             out->pending_=pending_;out->blocked_=true;

@@ -3,6 +3,7 @@
 #pragma once
 #include "J3ClientDomain32.h"
 #include "J3FieldFraming32.h"
+#include "J3GripCutover32.h"
 namespace d32::terrain::j3 {
 inline constexpr size_t CutoverReceiptMax=8192;
 static_assert(wire::HeaderBytes+128*wire::SegmentBytes+2*wire::BodyBytes+2*wire::MemberBytes<=CutoverReceiptMax);
@@ -27,7 +28,17 @@ public:
         if(h.index)return receipt.empty()&&id_&&*id_==h.id;
         if(receipt.size()<wire::HeaderBytes||receipt.size()>transport::cutover(transport_))return false;
         try{
-            auto p=wire::decode(receipt,profile_,transport_,traversal_);
+            std::optional<wire::Packet> p;
+            if(gripcutover::isEnvelope(receipt)){
+                // Syntactic admission only; stage() must independently bind
+                // dependencies to verified old/new closure before hydration.
+                if(attached_)return false;
+                const auto e=gripcutover::decode(receipt,profile_,transport_,traversal_);
+                if(!e)return false;
+                auto parsed=wire::detail::parseEnvelope(e->topology,profile_,transport_,traversal_);
+                if(!parsed)return false;
+                p=std::move(parsed->topology);
+            }else p=wire::decode(receipt,profile_,transport_,traversal_);
             if(!p||p->geometry.world!=h.id.world||p->geometry.fieldEpoch!=h.id.fieldEpoch||
                p->geometry.transaction!=h.id.transaction||p->seed.epoch!=h.id.domainEpoch||
                !(attached_?attached_->descriptor(*p,roster,h.id.player):matchesRoster(p->seed,roster,h.id.player))||

@@ -314,6 +314,7 @@ public:
     explicit Gate(Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
                   TraversalReceipt traversal=TraversalReceipt::Disabled,ActionResolver resolve={}):
         profile_(profile),transport_(tp),traversal_(traversal),resolve_(std::move(resolve)){}
+    Gate withResolver(ActionResolver resolver)const{auto out=*this;out.resolve_=std::move(resolver);return out;}
     // Non-mutating classification. Reseed must be explicitly installed only
     // AFTER the caller has built and validated its replacement local world.
     Admission inspect(std::span<const uint8_t> data,const Packet& trusted)const{

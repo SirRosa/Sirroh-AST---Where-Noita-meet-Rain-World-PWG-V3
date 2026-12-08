@@ -30,10 +30,14 @@ class ReplicaDomain final {
     // PREPARED. The field-only world and display remain untouched.
     std::unique_ptr<ClientDomain> preparedPair_;
     NPResumeBarrier resume_;
+    const std::shared_ptr<gripcutover::IndexOwner> gripIndex_;
+    const gripcutover::ProfileLookup gripProfile_;
+    std::shared_ptr<traversalwire::Dependencies> stagedGripIndex_;
+
     void discard()noexcept{
         if(token_)renderer_->discard(*token_);
         token_.reset();if(field_)field_->discard();
-        prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
+        prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();stagedGripIndex_.reset();
         fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
         fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();
     }
@@ -57,8 +61,9 @@ public:
     ReplicaDomain(uint64_t recipient,std::unique_ptr<ReplicaRenderer> renderer,bool portableMock=false,bool requireNP=false,
                   std::shared_ptr<const AttachedAdmission> attached={},wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,f::a2::ActiveSet active=f::a2::ActiveSet::legacy(),
                   wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
-                  wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={}):
-        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve))),allowMock_(portableMock),requireNP_(requireNP){
+                  wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={},
+                  std::shared_ptr<gripcutover::IndexOwner> gripIndex={},gripcutover::ProfileLookup gripProfile={}):
+        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
         if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
     }
     ~ReplicaDomain(){discard();}
@@ -197,11 +202,25 @@ public:
         }
         suspend();
         try{
-            if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
+            if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>transport::cutover(transportProfile()))return j::Code::Invalid;
             const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
             auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
             if(!next)return j::Code::Invalid;
-            auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind);
+            std::optional<gripcutover::Envelope> envelope;
+            std::shared_ptr<traversalwire::Dependencies> gripCandidate;
+            wire::ActionResolver candidateResolve;
+            if(gripcutover::isEnvelope(topologyBytes)){
+                if(!gripIndex_||!gripIndex_->current||!gripProfile_||!closure_||!active_->authority()||
+                   active_->traversalReceipt()!=wire::TraversalReceipt::Version1)return j::Code::Stale;
+                envelope=gripcutover::decode(topologyBytes,active_->profile(),transportProfile(),active_->traversalReceipt());
+                if(!envelope)return j::Code::Invalid;
+                gripCandidate=gripcutover::stage(*envelope,*gripIndex_->current,*closure_,*next,*active_->authority(),roster,recipient_,gripProfile_);
+                if(!gripCandidate)return j::Code::Stale;
+                candidateResolve=[candidate=gripCandidate](const auto& g,const auto& m,uint64_t tick,const auto& a){return candidate->resolve(g,m,tick,a);};
+                topologyBytes=envelope->topology;
+            }
+            if(topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
+            auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind,std::move(candidateResolve));
             if(!replacement)return j::Code::Stale;
             if(!field_){
                 if(kind!=FieldInstall::Snapshot)return j::Code::Stale;
@@ -217,6 +236,7 @@ public:
                 return render.code==j::Code::Ok?j::Code::Invalid:render.code;
             }
             token_=std::move(render.token);prepared_=std::move(replacement);stagedClosure_=std::move(next);
+            stagedGripIndex_=std::move(gripCandidate);
             verified_=std::move(v);receipt_.assign(topologyBytes.begin(),topologyBytes.end());
             deadline_=Clock::now()+std::chrono::seconds(10);
             return j::Code::Pending;
@@ -300,6 +320,8 @@ public:
             if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);if(!field_->healthy()){close();return j::Code::Poisoned;}return reject(c);}
             // CAS succeeded. Only no-fail pointer moves and sealed renderer
             // publication remain. Never rollback canonical field after CAS.
+            if(stagedGripIndex_)gripIndex_->current.swap(stagedGripIndex_);
+            stagedGripIndex_.reset();
             active_.swap(prepared_);closure_.swap(stagedClosure_);display_.reset();
             const bool published=renderer_->publishCommitted(*token_,b);
             j::CoordinatorAccess::close(permit);

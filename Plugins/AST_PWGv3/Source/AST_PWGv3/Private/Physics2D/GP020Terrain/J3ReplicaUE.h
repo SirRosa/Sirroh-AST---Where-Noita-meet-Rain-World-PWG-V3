@@ -58,7 +58,8 @@ public:
              d32::wire::Profile Peer=d32::wire::Profile::Legacy,
              std::optional<C::RecoveredInitialPin> RecoveredPin={},
              d32::wire::TraversalReceipt Traversal=d32::wire::TraversalReceipt::Disabled,
-             d32::wire::ActionResolver Resolve={}):
+             d32::wire::ActionResolver Resolve={},
+             std::shared_ptr<C::gripcutover::IndexOwner> GripIndex={},C::gripcutover::ProfileLookup GripProfile={}):
         Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,Traversal,Resolve),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
         Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal),
         ScaledProgress(Recovered?pwg::j3pace::ProgressWindow::Start::RecoveredTX2:pwg::j3pace::ProgressWindow::Start::Fresh),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
@@ -77,7 +78,7 @@ public:
         if(!Probe::PrepareScene(Owner))throw std::runtime_error("J3 replica scene admission");
         auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner,Identity.active);
         if(!Renderer)throw std::runtime_error("J3 replica renderer");
-        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active,Traversal,Traversal,std::move(Resolve));
+        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active,Traversal,Traversal,std::move(Resolve),std::move(GripIndex),std::move(GripProfile));
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
     // Trusted receiver owner supplies exact independent reservation pins;

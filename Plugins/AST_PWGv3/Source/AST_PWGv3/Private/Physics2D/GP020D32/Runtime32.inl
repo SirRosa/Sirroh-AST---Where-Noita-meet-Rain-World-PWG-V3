@@ -4972,7 +4972,7 @@ struct FPWGv3J3Client {
     struct FObservedRoster { Roster Members{};NativeRoster Native{}; };
     const FPWGv3J3Admission Admission;
     const uint8 TraversalProtocol;
-    d32::terrain::j3::traversalwire::Dependencies TraversalDependencies;
+    std::shared_ptr<d32::terrain::j3::gripcutover::IndexOwner> TraversalDependencies=std::make_shared<d32::terrain::j3::gripcutover::IndexOwner>();
     // Only the actual local AST catalogue builder may populate these trusted
     // definitions. No network payload provides a physical profile or masks.
     struct FCatchCatalogueMember {
@@ -5032,7 +5032,7 @@ struct FPWGv3J3Client {
                 auto Packet=d32::wire::decode(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
                     d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,d32::wire::TraversalReceipt::Version1,
                     [this,&ResolveCalls,&ResolveOK](const d32::wire::GeometryStamp& G,const d32::topology::Member& Member,uint64_t Tick,const d32::wire::ActionStamp& A){
-                        ++ResolveCalls;auto D=TraversalDependencies.resolve(G,Member,Tick,A);if(D)++ResolveOK;return D;
+                        ++ResolveCalls;auto D=TraversalDependencies->current->resolve(G,Member,Tick,A);if(D)++ResolveOK;return D;
                     });
                 if(Packet)PacketOwner=Packet->seed.ownPlayer;
                 Gate=!Packet?9:!Closure->matches(*Packet)?10:!d32::terrain::j3::matchesRoster(Packet->seed,*R,Entry.Player)?11:
@@ -5045,7 +5045,7 @@ struct FPWGv3J3Client {
                     else {
                         Action=Member->action;Gate=Action?16:17;
                         if(Action&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"))){
-                            VisualOffer=TraversalDependencies.canonicalTerrain(Packet->geometry,*Member,Packet->seed.frame,d32::wire::actionStamp(*Action));
+                            VisualOffer=TraversalDependencies->current->canonicalTerrain(Packet->geometry,*Member,Packet->seed.frame,d32::wire::actionStamp(*Action));
                             const auto Body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& X){return X.key==Member->capsule;});
                             if(Body==Packet->seed.bodies.end())VisualOffer.reset();else VisualCenter=Body->pose.p;
                         }
@@ -5058,7 +5058,7 @@ struct FPWGv3J3Client {
                 Entry.LastVisualGate=Gate;Entry.LastVisualLogFrame=Frame;Entry.LastVisualBytes=Bytes;
                 UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CLIENT_GATE player=%llu role=%d frame=%d gate=%d bytes=%d packet_owner=%llu resolve_calls=%d resolve_ok=%d deps=%d"),
                     (unsigned long long)Entry.Player,Pawn?int32(Pawn->GetLocalRole()):INDEX_NONE,Frame,Gate,Bytes,
-                    (unsigned long long)PacketOwner,ResolveCalls,ResolveOK,int32(TraversalDependencies.size()));
+                    (unsigned long long)PacketOwner,ResolveCalls,ResolveOK,int32(TraversalDependencies->current->size()));
             }
             if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
             if(!Action&&!Entry.CatchVisual)continue;
@@ -5245,7 +5245,20 @@ struct FPWGv3J3Client {
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin,
             TraversalProtocol?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled,
             [this](const d32::wire::GeometryStamp& G,const d32::topology::Member& M,uint64_t Tick,const d32::wire::ActionStamp& A){
-                return TraversalDependencies.resolve(G,M,Tick,A);
+                return TraversalDependencies->current->resolve(G,M,Tick,A);
+            },TraversalDependencies,[this](const C::TerrainActionDependency& D,const C::Participant& M)->std::optional<pwg::traversal::LedgeProfile>{
+                namespace T=pwg::traversal;
+                const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
+                    return X.Attempted&&X.Player==M.player&&X.Generation==M.generation;});
+                if(Member==TraversalCatalogue.end())return {};
+                const auto* Def=Member->Entries.FindByPredicate([&](const auto& X){
+                    const auto& A=X.Definition;return A.id==D.definition&&A.revision==D.definitionRevision&&
+                        A.asset==D.asset&&A.assetRevision==D.assetRevision&&A.profile==D.profile;});
+                T::FNativeAstAirSelection Checked;
+                if(!Def||!CatchStartSelection32(D,*Def,Checked))return {};
+                const T::CapsuleProfile Cap{Def->Definition.profile,M.radius,M.half,.01};
+                const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
+                return T::LedgeProfile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
             });
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
@@ -5299,8 +5312,8 @@ struct FPWGv3J3Client {
         // Native history keeps at most 121 frames. A confirmed floor can
         // retire old expired values, never a speculative future frame.
         const auto Frame=Replica->ConfirmedFrame();
-        if(Frame>121&&!TraversalDependencies.retireBefore(Frame-121))return false;
-        const auto Accepted=TraversalDependencies.admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips});
+        if(Frame>121&&!TraversalDependencies->current->retireBefore(Frame-121))return false;
+        const auto Accepted=TraversalDependencies->current->admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips});
         if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
         const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
         // Fault injection is fenced to an explicitly opted-in test-only
@@ -5645,7 +5658,7 @@ struct FPWGv3J3Client {
         if(Member==Restored->members.end())return false;
         const bool Active=Member->action&&Member->action->ticket.active;
         const auto Successor=Active&&Prior.PendingAstTransition!=S::AstRelease?
-            TraversalDependencies.canonicalHangUpStart(Packet.geometry,*Member,uint64(Prior.Frame)+1):std::nullopt;
+            TraversalDependencies->current->canonicalHangUpStart(Packet.geometry,*Member,uint64(Prior.Frame)+1):std::nullopt;
         const bool Start=bool(Successor)||(!Active&&Prior.PendingAstTransition==S::AstStart);
         if(!Active&&!Start){
             if(Prior.PendingAstTransition!=S::AstNone)return false;
@@ -5654,7 +5667,7 @@ struct FPWGv3J3Client {
             // speculative input must not reintroduce it. Never suppress
             // an unoffered jump, start/deny frame, or an airborne command.
             if(In.jump>0&&Replica->Ground(In.pawn,Roster).support.id){
-                const auto Pending=TraversalDependencies.canonicalPending(Packet.geometry,*Member,uint64(Prior.Frame)+1,
+                const auto Pending=TraversalDependencies->current->canonicalPending(Packet.geometry,*Member,uint64(Prior.Frame)+1,
                     T::NativeAstGroundOfferLeadTicks,T::NativeAstGroundCatchAsset);
                 if(Pending&&CatchDefinition(*Member,&*Pending)){
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%llu frame=%d sequence=%llu jump=%.3f resim=%d"),
@@ -5672,8 +5685,8 @@ struct FPWGv3J3Client {
         const auto Closure=Replica->TraversalClosure();
         const auto Bound=Replica->Bound();
         if(!Closure||!Bound||Closure->bound()!=Bound||Closure->stamp()!=Packet.geometry||!Closure->matches(Packet))return false;
-        const auto Offer=Successor?Successor:Start?TraversalDependencies.canonicalStart(Packet.geometry,*Member,Next):
-            TraversalDependencies.canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(*Old));
+        const auto Offer=Successor?Successor:Start?TraversalDependencies->current->canonicalStart(Packet.geometry,*Member,Next):
+            TraversalDependencies->current->canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(*Old));
         const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
         if(!Offer||!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id||!Def||
            (Old&&(Offer->scope!=Old->ticket.plan.scope||(!Successor&&Offer->sequence!=Old->ticket.plan.sequence))))return false;
@@ -5904,13 +5917,13 @@ struct FPWGv3J3Client {
                     Next->frame+1>=Member->action->ticket.plan.expiresTick?
                     FPWGv3D32SyncState::AstRelease:FPWGv3D32SyncState::AstContinue;
                 if(Seed.PendingAstTransition==FPWGv3D32SyncState::AstContinue&&
-                   TraversalDependencies.canonicalHangUpStart(Packet->geometry,*Member,Next->frame+1))
+                   TraversalDependencies->current->canonicalHangUpStart(Packet->geometry,*Member,Next->frame+1))
                     Seed.PendingAstTransition=FPWGv3D32SyncState::AstStart;
                 if(Seed.PendingAstTransition==FPWGv3D32SyncState::AstRelease)
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_RELEASE_INTENT player=%d frame=%d dir=%.4f resim=%d"),
                         Admission.Recipient,int32(Next->frame),Params.ProposedMove.DirectionIntent.X,int32(Params.TimeStep.bIsResimulating));
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
-            }else if(const auto StartOffer=TraversalDependencies.canonicalStart(Packet->geometry,*Member,Next->frame+1);
+            }else if(const auto StartOffer=TraversalDependencies->current->canonicalStart(Packet->geometry,*Member,Next->frame+1);
                      StartOffer&&bool(G.support.id)==pwg::traversal::NativeAstGroundCatchAsset(StartOffer->asset)){
                 // Local speculation only from an already authenticated
                 // scheduled selection. Authority can still deny clearance,
@@ -5919,7 +5932,7 @@ struct FPWGv3J3Client {
                 Seed.PendingAstTransition=FPWGv3D32SyncState::AstStart;
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
             }else if(Seed.PendingJump>0&&G.support.id){
-                const auto Pending=TraversalDependencies.canonicalPending(Packet->geometry,*Member,Next->frame+1,
+                const auto Pending=TraversalDependencies->current->canonicalPending(Packet->geometry,*Member,Next->frame+1,
                     pwg::traversal::NativeAstGroundOfferLeadTicks,pwg::traversal::NativeAstGroundCatchAsset);
                 if(Pending&&CatchDefinition(*Member,&*Pending)){
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%d frame=%d sequence=%llu jump=%.3f resim=%d"),
