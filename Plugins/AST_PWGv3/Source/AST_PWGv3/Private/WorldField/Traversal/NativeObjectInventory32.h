@@ -4,16 +4,13 @@ namespace pwg::field::traversal32 {
 // Immutable native spawn-owner record. The key is minted by the existing
 // domain, not the query. A shape change must get a new revision. Capability
 // must be explicitly supplied by the existing owner; solidity is not permission.
-struct NativeObjectOwnerRecord {
-    d::Key key;
-    d::topology::Shape shape=d::topology::Shape::Box;
-    d::XZ half{};
-    uint64_t shapeRevision=0,ledgeCapabilities=0;
-};
+using NativeObjectOwnerRecord=d::topology::NativeObjectOwnerRecord;
 inline std::optional<std::vector<MovingTargetBinding>> nativeObjectInventory(
         const d::topology::Seed& seed,const std::vector<NativeObjectOwnerRecord>& owner){
     using Shape=d::topology::Shape;
     if(!d::topology::valid(seed)||owner.size()>64||!seed.groups.empty()||!seed.joints.empty())return {};
+    // If the authority receipt has owner metadata, it must agree exactly with the owner ledger.
+    if(!seed.objectOwners.empty()&&seed.objectOwners!=owner)return {};
     std::vector<MovingTargetBinding> out;
     for(const auto& record:owner){
         if(!record.key.id||record.key.epoch!=seed.epoch||!record.shapeRevision||
