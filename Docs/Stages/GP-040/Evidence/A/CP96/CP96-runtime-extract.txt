@@ -1,0 +1,8 @@
+SHA256 291A84F11A0D18ADD339FF0E6835C798E23DD680D206E5DB844A126335429038
+[2026.12.08-05.15.16:640][ 58]LogAutomationController: Display: Test Completed. Result={Success} Name={LowerDropCatalogue} Path={PWGv3.GP040.LowerDropCatalogue}
+[2026.12.08-05.15.16:640][ 58]LogAutomationController: LOWER_DROP_ASSET style=0 type=78 asset=/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/BracedDropDownToIdle_Montage.BracedDropDownToIdle_Montage len=1.100000 rate=1.000000 in=4 out=3 windows=1 sections=1
+[2026.12.08-05.15.16:640][ 58]LogAutomationController: LOWER_DROP_WINDOW style=0 type=78 from=0.401050 to=0.761272 target=FrontLedge bone=attach feet=1 provider=2 translation=1 rotation=1 ignore_z=0 subtract=0
+[2026.12.08-05.15.16:640][ 58]LogAutomationController: LOWER_DROP_ASSET style=1 type=79 asset=/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/FreehangDropDownToIdle_Montage.FreehangDropDownToIdle_Montage len=1.066667 rate=1.000000 in=4 out=3 windows=1 sections=1
+[2026.12.08-05.15.16:640][ 58]LogAutomationController: LOWER_DROP_WINDOW style=1 type=79 from=0.404972 to=0.765194 target=FrontLedge bone=attach feet=1 provider=2 translation=1 rotation=1 ignore_z=0 subtract=0
+[2026.12.08-05.15.16:640][ 58]LogAutomationController: LOWER_DROP summary styles=2 assets=2 windows=2
+[2026.12.08-05.15.16:641][ 58]LogAutomationCommandLine: Display: ...Automation Test Queue Empty 1 tests performed.
