@@ -49,7 +49,8 @@ def guard():
  assert {x.relative_to(p).as_posix():sha(x) for k in ('Saved/SaveGames','Saved/PWGv3Persistence') for x in (p/k).rglob('*') if x.is_file()}==candidate['protectedSaveFingerprint'],'protected saves changed'
 for x in (p,base,r):safe(x)
 assert readjson(p/'Binaries/Win64/UnrealEditor.modules')['BuildId']==readjson(p/'Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules')['BuildId']
-assert 'Result: Succeeded' in (package/'cp138-build.log').read_text(encoding='utf-16-le')
+buildLog=package/'cp138-build.log'
+assert sha(buildLog)=='b328e3f17d3af1920ce29d0afcb2a2e086930512310ef097dc4cadf3977343a4' and b'Result: Succeeded' in buildLog.read_bytes()
 guard();assert census()==0,'UE/BUILD slot not free'
 run='20261208-GP040-CP139-VAULT11-MP-'+str(side)+'-R01';out=package/('CP139-VAULT11-MP-'+str(side)+'-R01');out.mkdir(exist_ok=False)
 (out/'physical-inputs.json').write_text(json.dumps(currentPins,indent=2))
