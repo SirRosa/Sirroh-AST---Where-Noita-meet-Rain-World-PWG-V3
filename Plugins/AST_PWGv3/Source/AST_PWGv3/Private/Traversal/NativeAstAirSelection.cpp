@@ -529,15 +529,16 @@ bool NativeAstVerticalLedgeCheckCrossed(const FNativeAstVerticalRunProfile& P,do
 }
 
 static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
-    int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out,bool HangUp=false,bool Hop=false,bool LowerDrop=false,bool VerticalStart=false){
+    int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out,bool HangUp=false,bool Hop=false,bool LowerDrop=false,bool VerticalStart=false,bool VerticalSuccess=false){
     Out={};
     const bool BackHop=Hop&&NativeAstBackHopAsset(C.ParkourType);
-    if(unsigned(Grounded)+unsigned(HangUp)+unsigned(Hop)+unsigned(LowerDrop)+unsigned(VerticalStart)>1||
+    if(unsigned(Grounded)+unsigned(HangUp)+unsigned(Hop)+unsigned(LowerDrop)+unsigned(VerticalStart)+unsigned(VerticalSuccess)>1||
        P.bPlanarLowerDrop||P.bPlanarBackHop||P.bPlanarVerticalRun)return false;
     FNativeAstVerticalRunProfile Vertical;
-    if(VerticalStart&&(!nativeVerticalStartAsset(C.ParkourType)||!BuildVerticalRunProfile(C,P,Vertical)))return false;
+    if((VerticalStart||VerticalSuccess)&&(!BuildVerticalRunProfile(C,P,Vertical)||
+       (VerticalStart?!nativeVerticalStartAsset(C.ParkourType):(C.ParkourType!=86&&C.ParkourType!=87))))return false;
     auto* M=C.Montage.Get();
-    const bool CorrectType=VerticalStart?nativeVerticalStartAsset(C.ParkourType):LowerDrop?((C.ParkourType==78||C.ParkourType==79)&&C.ClimbStyle==uint8(C.ParkourType==79)&&!P.bPlanarHangUp&&P.RateScale==1.):Hop?(BackHop?(NativeAstBackHopMontage(M,C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=82)):(NativeAstHopAsset(C.ParkourType)&&C.ClimbStyle==0)):HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
+    const bool CorrectType=VerticalSuccess?(C.ParkourType==86||C.ParkourType==87)&&C.ClimbStyle==uint8(C.ParkourType==87):VerticalStart?nativeVerticalStartAsset(C.ParkourType):LowerDrop?((C.ParkourType==78||C.ParkourType==79)&&C.ClimbStyle==uint8(C.ParkourType==79)&&!P.bPlanarHangUp&&P.RateScale==1.):Hop?(BackHop?(NativeAstBackHopMontage(M,C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=82)):(NativeAstHopAsset(C.ParkourType)&&C.ClimbStyle==0)):HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
         Grounded?(NativeAstGroundCatchAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=3)):
         ((C.ParkourType==94&&C.ClimbStyle==0)||(C.ParkourType==95&&C.ClimbStyle==1));
     if(!IsInGameThread()||!IsValid(M)||!CorrectType||
@@ -617,8 +618,8 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     if(HangUp)for(auto N:{uint64(2),uint64(Q(Actor.GetLocation().X)),uint64(Q(Actor.GetLocation().Z))})pwg::field::hashWord(Revision,N);
     if(LowerDrop)pwg::field::hashWord(Revision,uint64(78)); // distinct Ground action contract
     if(BackHop)pwg::field::hashWord(Revision,uint64(80)); // distinct turning successor
-    if(VerticalStart){
-        for(auto N:{uint64(84),uint64(Q(Vertical.CheckLedgeTime*1000.)),uint64(Q(Vertical.BlendStart*1000.)),
+    if(VerticalStart||VerticalSuccess){
+        for(auto N:{uint64(VerticalSuccess?86:84),uint64(Q(Vertical.CheckLedgeTime*1000.)),uint64(Q(Vertical.BlendStart*1000.)),
                     uint64(Q(Actor.GetLocation().X)),uint64(Q(Actor.GetLocation().Z))})pwg::field::hashWord(Revision,N);
     }
     D.revision=Revision;D.profile=Revision;D.length=P.Length;D.velocitySpace=RootVelocitySpace::World;
@@ -645,9 +646,10 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     Out.RadiusCm=Canon(Radius);Out.HalfHeightCm=Canon(Half);
     Out.Required=(HangUp||VerticalStart)?std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),bit(Role::Front),bit(Role::Front)}:
         std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),0,0};
-    if(Hop)Out.Required[0]|=bit(Role::Support);
+    if(Hop||VerticalSuccess)Out.Required[0]|=bit(Role::Support);
     Out.Grips=(HangUp||VerticalStart)?std::array<uint8_t,PhaseCount>{0,0,0,0}:std::array<uint8_t,PhaseCount>{0,bit(Role::Front),0,0};
     if(VerticalStart){Out.Warp=Vertical.Warp;Out.VerticalStart=std::make_shared<const FNativeAstVerticalRunProfile>(MoveTemp(Vertical));}
+    if(VerticalSuccess){Out.Warp=Vertical.Warp;Out.VerticalSuccess=std::make_shared<const FNativeAstVerticalRunProfile>(MoveTemp(Vertical));}
     return true;
 #endif
 }
@@ -655,6 +657,12 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
 bool BuildNativeAstVerticalStartDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
     int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
     return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out,false,false,false,true);
+}
+bool BuildNativeAstVerticalSuccessDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    // Same bounded Catch acquisition and final Front grip, plus the exact
+    // predecessor Support during Approach. Not admitted as a fresh action.
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out,false,false,false,false,true);
 }
 bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
     int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
@@ -1173,6 +1181,23 @@ EAstAirCapture CaptureNativeAstLowerDropSelection(APawn& Pawn,const FVector& Loc
 EAstAirCapture CaptureNativeAstVerticalStartSelection(APawn& Pawn,const FNativeAstVerticalChooserInput& Vertical,
     const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
     return CaptureNativeAstGroundStateSelection(Pawn,Location,Normal,0,Out,&Vertical);
+}
+EAstAirCapture CaptureNativeAstVerticalSuccessSelection(APawn& Pawn,const FVector& Location,const FVector& Normal,
+    uint8 Style,FNativeAstAirSelection& Out){
+    Out={};
+    if(!IsInGameThread()||!Pawn.HasAuthority()||Style>1)return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    FNativeAstVerticalChooserInput V;V.bSuccess=true;V.DestinationStyle=Style;
+    const auto Status=CaptureAstVerticalSelection(Anim,FindObject<UChooserTable>(nullptr,VerticalSuccessChooser),
+        FindObject<UClass>(nullptr,LibraryClass),V,Location,Normal,Previous,Out);
+    if(Status==EAstAirCapture::Captured&&(Out.ParkourType!=86+Style||Out.ClimbStyle!=Style||Out.InState!=4||Out.OutState!=3||
+       !NativeAstVerticalRunMontage(Out.Montage.Get(),Out.ParkourType))){Out={};return EAstAirCapture::SchemaChanged;}
+    return Status;
 }
 EAstAirCapture CaptureNativeAstHangUpSelection(APawn& Pawn,FNativeAstGroundChooserInput& G,
     const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
