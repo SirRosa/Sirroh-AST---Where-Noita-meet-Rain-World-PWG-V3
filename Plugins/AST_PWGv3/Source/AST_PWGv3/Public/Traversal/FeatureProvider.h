@@ -4,6 +4,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <bit>
+#include <limits>
 #include <tuple>
 #include <vector>
 
@@ -34,7 +36,7 @@ struct FeatureCandidate {Ref ref;Anchor anchor;double distanceSquared=0;};
 struct FeatureQuery {
     QueryStatus status=QueryStatus::Invalid;
     std::vector<FeatureCandidate> candidates;
-    size_t visited=0;
+    size_t visited=0,indexVisited=0;
 };
 // Every record belongs to EXACTLY view.tick/receipt/origin. The adapter retains
 // full canonical identities in Lease; tokens alone never authorize a request.
@@ -44,6 +46,22 @@ class FeatureSnapshot {
     std::shared_ptr<const void> lease_;
     std::vector<FeatureSegment> records_;
     std::vector<size_t> byMinX_;
+    // Immutable balanced AABB index over valid records, in deterministic
+    // min-X order. Invalid padding leaves have empty bounds. The index is
+    // bounded by twice the next power of two of the admitted record count.
+    struct SpatialBounds {
+        double minX=std::numeric_limits<double>::infinity(),maxX=-std::numeric_limits<double>::infinity();
+        double minZ=std::numeric_limits<double>::infinity(),maxZ=-std::numeric_limits<double>::infinity();
+        bool overlaps(double x0,double x1,double z0,double z1)const{
+            return minX<=x1&&maxX>=x0&&minZ<=z1&&maxZ>=z0;
+        }
+        void include(const SpatialBounds& b){
+            minX=std::min(minX,b.minX);maxX=std::max(maxX,b.maxX);
+            minZ=std::min(minZ,b.minZ);maxZ=std::max(maxZ,b.maxZ);
+        }
+    };
+    size_t leafBase_=0;
+    std::shared_ptr<const std::vector<SpatialBounds>> spatial_;
     bool complete_=false;
     FeatureCoverage coverage_;
     std::vector<FeatureOwner> owners_;
@@ -96,6 +114,22 @@ public:
             const double ax=std::min(x.a.x,x.b.x),bx=std::min(y.a.x,y.b.x);
             return ax!=bx?ax<bx:featureKey(x.ref)<featureKey(y.ref);
         });
+        if(!out->byMinX_.empty()){
+            out->leafBase_=1;
+            while(out->leafBase_<out->byMinX_.size())out->leafBase_*=2;
+            auto spatial=std::make_shared<std::vector<SpatialBounds>>(2*out->leafBase_);
+            for(size_t pos=0;pos<out->byMinX_.size();++pos){
+                const auto& r=out->records_[out->byMinX_[pos]];
+                (*spatial)[out->leafBase_+pos]={
+                    std::min(r.a.x,r.b.x),std::max(r.a.x,r.b.x),
+                    std::min(r.a.z,r.b.z),std::max(r.a.z,r.b.z)};
+            }
+            for(size_t i=out->leafBase_;i-->1;){
+                (*spatial)[i].include((*spatial)[2*i]);
+                (*spatial)[i].include((*spatial)[2*i+1]);
+            }
+            out->spatial_=std::move(spatial);
+        }
         return out;
     }
     const View& view()const{return view_;}
@@ -144,12 +178,28 @@ public:
            point.z-p.reachCm<coverage_.min.z||point.z+p.reachCm>coverage_.max.z){out.status=QueryStatus::Unavailable;return out;}
         const double reach2=p.reachCm*p.reachCm;
         if(!std::isfinite(reach2)||!std::isfinite(point.x+p.reachCm)||!std::isfinite(point.x-p.reachCm))return out;
-        for(size_t index:byMinX_){
-            const auto& r=records_[index];
-            if(std::min(r.a.x,r.b.x)>point.x+p.reachCm)break;
+        // Only intersecting leaves consume the record budget. Index work is
+        // separately bounded by the requested leaf budget and tree depth
+        // (at most 17). Adversarial broad aggregate boxes fail Incomplete,
+        // never turn a truncated search into an authoritative empty result.
+        const double x0=point.x-p.reachCm,x1=point.x+p.reachCm;
+        const double z0=point.z-p.reachCm,z1=point.z+p.reachCm;
+        std::array<size_t,32> stack{};size_t pending=0;
+        if(leafBase_)stack[pending++]=1;
+        const size_t indexBudget=leafBase_?std::min(spatial_->size()-1,
+            2*(std::min(maxVisited,byMinX_.size())+1)*size_t(std::bit_width(leafBase_))):0;
+        while(pending){
+            if(out.indexVisited==indexBudget){out.candidates.clear();out.status=QueryStatus::Incomplete;return out;}
+            const size_t node=stack[--pending];++out.indexVisited;
+            if(!(*spatial_)[node].overlaps(x0,x1,z0,z1))continue;
+            if(node<leafBase_){
+                stack[pending++]=2*node+1;stack[pending++]=2*node;
+                continue;
+            }
             if(out.visited==maxVisited){out.candidates.clear();out.status=QueryStatus::Incomplete;return out;}
             ++out.visited;
-            if(std::max(r.a.x,r.b.x)<point.x-p.reachCm||(r.capabilities&p.capability)!=p.capability||
+            const auto& r=records_[byMinX_[node-leafBase_]];
+            if((r.capabilities&p.capability)!=p.capability||
                r.a.nx*p.desiredNormal.x+r.a.nz*p.desiredNormal.z<p.minNormalDot)continue;
             const Vec2 a{r.a.x,r.a.z},delta{r.b.x-r.a.x,r.b.z-r.a.z};
             const double length=std::hypot(delta.x,delta.z);

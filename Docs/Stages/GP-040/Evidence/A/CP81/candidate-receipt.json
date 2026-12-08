@@ -1,0 +1,13 @@
+{
+  "pid": 32724,
+  "status": "exited (code 0)",
+  "runtimeMs": 4485,
+  "lines": 6,
+  "exited": true,
+  "exitCode": 0,
+  "signal": null,
+  "range": "1-6 of 6",
+  "output": "FeatureSpatialBudgetTests.cpp\r\nprofile=6 totalRecords=243 localVisited=2 indexVisited=31 localCandidates=2\r\nprofile=7 totalRecords=243 localVisited=2 indexVisited=31 localCandidates=2\r\nCHECKS 34 FAILURES 0\r\nFeatureProviderTests.cpp\r\nCHECKS 42 FAILURES 0\r",
+  "explicitOffset": true,
+  "hasMore": false
+}
