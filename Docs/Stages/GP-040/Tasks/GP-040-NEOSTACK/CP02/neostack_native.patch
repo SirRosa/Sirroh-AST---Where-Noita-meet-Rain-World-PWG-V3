@@ -1,0 +1,23 @@
+--- a/neostack_native.py
++++ b/neostack_native.py
+@@ -124,12 +124,19 @@
+     a=parser.parse_args()
+     if a.op=="test":test();return
+     req(256<=a.max_output<=65536,"output limit 256..65536")
++    if a.op=="call":
++        # Validate the local request identifier before any MCP connection.
++        # Preserve ATI's exact allow-list; never strip paths/extensions.
++        try:
++            request_name=ati.named(a.request)
++        except RuntimeError as e:
++            raise RuntimeError("invalid --request name; expected bare identifier (1..48 ASCII letters/digits, underscore or hyphen; starts alphanumeric; no .json or path)") from e
+     with ati.lock():
+         r,tools=connect(a.pid)
+         s=run_dir()
+         if a.op=="list":result=tools;failed=False
+         else:
+-            f=ati.relfile(REPORT,"Requests/"+ati.named(a.request)+".json")
++            f=ati.relfile(REPORT,"Requests/"+request_name+".json")
+             req(f.is_file() and f.stat().st_size<=65536,"request absent/large")
+             item=ati.readjson(f)
+             ati.writejson(s/"request.json",item)
