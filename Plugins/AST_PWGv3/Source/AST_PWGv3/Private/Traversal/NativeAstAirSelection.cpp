@@ -287,12 +287,13 @@ EAstAirCapture ReadAstHopCandidates(UAnimInstance* Anim,UChooserTable* Chooser,U
 
 static EAstAirCapture CaptureAstSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
     const FVector& Location,const FVector& Normal,uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,
-    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out,const FNativeAstHopChooserInput* Hop=nullptr) {
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out,const FNativeAstHopChooserInput* Hop=nullptr,bool LowerDrop=false) {
     Out={};
-    if((Ground&&Hop)||Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
+    if((Ground&&Hop)||(LowerDrop&&(Ground||Hop))||Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
        !TransformValid(PreviousInteraction))return EAstAirCapture::Invalid;
     TArray<FNativeAstAirCandidate> Candidates;
-    const auto Status=Hop?ReadAstHopCandidates(Anim,Chooser,ASTLibrary,*Hop,Candidates):
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    const auto Status=LowerDrop?ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,ClimbStyle,nullptr,Candidates,nullptr,true):Hop?ReadAstHopCandidates(Anim,Chooser,ASTLibrary,*Hop,Candidates):
         (Ground?ReadAstGroundCandidates(Anim,Chooser,ASTLibrary,*Ground,Candidates):
          ReadAstAirCandidates(Anim,Chooser,ASTLibrary,ClimbStyle,Candidates));
     if(Status!=EAstAirCapture::Captured)return Status;
@@ -550,17 +551,19 @@ bool NativeAstLowerDropPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile
 }
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
-    if(Entries.Num()<4||Entries.Num()>20||Entries.Num()%4)return false;
+    if(Entries.Num()<4||Entries.Num()>24||Entries.Num()%4)return false;
     const bool Hop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
     const bool Hang=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"));
     const bool Ground=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"));
+    const bool Drop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"));
     uint32 Mask=0;
     for(const auto& X:Entries){
         const auto Type=X.Candidate.ParkourType;
-        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:-1;
+        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:-1;
         if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
            X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
-           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26))return false;
+           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79))return false;
+        if(NativeAstLowerDropAsset(Type)!=X.Warp.bPlanarLowerDrop)return false;
         const uint32 Bit=1u<<(Base+(X.OutwardSide>0?1:0));
         if(Mask&Bit)return false;
         Mask|=Bit;
@@ -572,6 +575,7 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     if((Mask&0x000f)!=0x000f)return false;
     if((Mask&0xf000)!=(Hang?0xf000:0))return false;
     if((Mask&0xf0000)!=(Hop?0xf0000:0))return false;
+    if((Mask&0xf00000)!=(Drop?0xf00000:0))return false;
     const auto GroundMask=Mask&0x0ff0;
     return Ground? (GroundMask==0||GroundMask==0x00f0||GroundMask==0x0f00||GroundMask==0x0ff0):GroundMask==0;
 }
@@ -682,6 +686,21 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
             }
         }
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"))){
+        auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+        for(uint8 Style:{uint8(0),uint8(1)}){
+            TArray<FNativeAstAirCandidate> Candidates;
+            const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,Style,nullptr,Candidates,nullptr,true);
+            if(Status!=EAstAirCapture::Captured||Candidates.Num()!=1||Candidates[0].ParkourType!=78+Style)return EAstAirCapture::SchemaChanged;
+            FNativeAstAirWarpProfile P;
+            if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P))return EAstAirCapture::SchemaChanged;
+            for(int Side:{-1,1}){
+                FNativeAstCatchDefinition Def;
+                if(!BuildNativeAstLowerDropDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def))return EAstAirCapture::SchemaChanged;
+                Complete.Add(MoveTemp(Def));
+            }
+        }
+    }
     if(!NativeAstCatchCatalogueValid(Complete))return EAstAirCapture::SchemaChanged;
     Out=MoveTemp(Complete);return EAstAirCapture::Captured;
 }
@@ -783,6 +802,63 @@ EAstAirCapture CaptureNativeAstGroundSelection(APawn& Pawn,FNativeAstGroundChoos
     const auto Status=CaptureAstGroundSelection(Anim,Chooser,Library,G,Location,Normal,Previous,Out);
     if(Status==EAstAirCapture::SchemaChanged)return Refuse(TEXT("chooser_or_pose_schema"));
     return Status;
+}
+
+// The same read-only original Ground state guard used by GroundCatch.
+// The physical owner separately proves actual grounded contact.
+EAstAirCapture CaptureNativeAstLowerDropSelection(APawn& Pawn,const FVector& Location,const FVector& Normal,
+    uint8 Style,FNativeAstAirSelection& Out){
+    Out={};
+    if(!IsInGameThread()||!Pawn.HasAuthority()||Style>1)return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    UActorComponent* BPC=nullptr;UActorComponent* State=nullptr;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    for(auto* Component:Components)if(IsValid(Component)){
+        for(const UClass* Class=Component->GetClass();Class;Class=Class->GetSuperClass()){
+            const auto Path=Class->GetPathName();
+            if(Path==TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C")){
+                if(BPC)return EAstAirCapture::SchemaChanged;BPC=Component;break;}
+            if(Path==TEXT("/AST_StateManager/Blueprints/ActorComponent/StateActorComponent.StateActorComponent_C")){
+                if(State)return EAstAirCapture::SchemaChanged;State=Component;break;}
+        }
+    }
+    if(!BPC||!State)return EAstAirCapture::SchemaChanged;
+    const auto* Doing=CastField<FBoolProperty>(Field(BPC->GetClass(),TEXT("DoingTraversalAction")));
+    uint8 BPCState=255;
+    if(!Doing||!ReadByte(BPC->GetClass(),reinterpret_cast<const uint8*>(BPC),TEXT("Parkour State"),BPCState))
+        return EAstAirCapture::SchemaChanged;
+    if(Doing->GetPropertyValue_InContainer(BPC)||BPCState!=0)return EAstAirCapture::Invalid;
+    auto* Getter=State->FindFunction(TEXT("Get Parkour State"));
+    if(!Getter||Getter->NumParms!=1||Getter->HasAnyFunctionFlags(FUNC_Net))return EAstAirCapture::SchemaChanged;
+    FProperty* Ret=nullptr;
+    for(TFieldIterator<FProperty> It(Getter);It;++It){
+        auto* P=*It;if(!P->HasAnyPropertyFlags(CPF_Parm))continue;
+        if(Ret||!P->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return EAstAirCapture::SchemaChanged;
+        Ret=P;
+    }
+    const UEnum* Enum=nullptr;
+    if(auto* E=CastField<FEnumProperty>(Ret))Enum=E->GetEnum();
+    else if(auto* B=CastField<FByteProperty>(Ret))Enum=B->Enum;
+    if(!Enum||Enum->GetPathName()!=TEXT("/AST_StateManager/Blueprints/Enums/E_ParkourState.E_ParkourState"))
+        return EAstAirCapture::SchemaChanged;
+    FStructOnScope Params(Getter);
+    State->ProcessEvent(Getter,Params.GetStructMemory());
+    uint8 Current=255;
+    if(!ReadByte(Getter,Params.GetStructMemory(),*Ret->GetName(),Current))return EAstAirCapture::SchemaChanged;
+    if(Current!=BPCState)return EAstAirCapture::Invalid;
+    FTransform Previous;
+    if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    const auto Result=CaptureAstSelection(Anim,FindObject<UChooserTable>(nullptr,LowerDropChooser),
+        FindObject<UClass>(nullptr,LibraryClass),Location,Normal,Style,nullptr,Previous,Out,nullptr,true);
+    if(Result==EAstAirCapture::Captured&&
+       (Out.ParkourType!=78+Style||Out.InState!=4||Out.OutState!=3)){
+        Out={};return EAstAirCapture::SchemaChanged;
+    }
+    return Result;
 }
 
 EAstAirCapture CaptureNativeAstHangUpSelection(APawn& Pawn,FNativeAstGroundChooserInput& G,
@@ -1538,6 +1614,110 @@ bool FGP040HopRootTest::RunTest(const FString&){
     TestEqual(TEXT("both original variants compatible with strict existing evaluator"),Passed,4);
     return true;
 }
+#if PWGV3_WITH_BOX2D32
+// CP104: pre-start root and geometry witness for immutable selected ranges.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropStartWitnessTest,"PWGv3.GP040.LowerDropStartWitness",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LowerDropStartWitnessTest::RunTest(const FString&){
+    struct FFixture final:Provider,ClearanceGeometry{
+        Ref Target;Anchor A;Vec2 Center;CapsuleProfile Capsule;Bounds2 Box;
+        std::vector<CollisionEdge> Edges;
+        void Set(Bounds2 B){Box=B;const Vec2 P=B.min,Q=B.max,D{P.x,Q.z},E{Q.x,P.z};Edges={{P,E},{E,Q},{Q,D},{D,P}};}
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-500&&B.max.x<=500&&B.min.z>=-500&&B.max.z<=500?Availability::Valid:Availability::Unavailable;}
+        Interior interior(Vec2 P,const View&)const override{
+            return P.x>Box.min.x&&P.x<Box.max.x&&P.z>Box.min.z&&P.z<Box.max.z?Interior::Solid:Interior::Air;}
+        const std::vector<CollisionEdge>& edges()const override{return Edges;}
+        Evidence resolve(const Ref& R,const View& V)const override{
+            return d32::sameRef(R,Target)?Evidence{Availability::Valid,V.tick,V.receipt,A}:Evidence{Availability::Invalid,V.tick,V.receipt,{}};}
+        Clearance clearance(const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& V)const override{
+            return sweepCapsulePath(V,Capsule,{{Center,0},{Center,0}},*this,1).evidence;}
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    int32 Cases=0,Passed=0,Denied=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Targets;
+        if(!TestTrue(TEXT("actual row"),ReadAstCandidatesInWorld(World,Table,Library,Style,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&Targets.Num()==1))return false;
+        const auto& C=Targets[0];auto* Asset=C.Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile;if(!CaptureWarpProfile(Asset,Mesh,nullptr,Profile))return false;
+        for(int Side:{-1,1}){
+            ++Cases;
+            FNativeAstCatchDefinition Def;
+            if(!TestTrue(TEXT("trusted Ground Lower Drop definition"),BuildNativeAstLowerDropDefinition(C,Profile,Side,30,86,80,Def)))continue;
+            FTransform Authored;if(!NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,0.,Authored))return false;
+            const Vec2 Initial{Authored.GetLocation().X,Authored.GetLocation().Z},Hang=Def.Definition.gripOffsets[1];
+            d32::World Physics(9);const d32::Key Ground{9,1},Key{9,2};const Scope ScopeId{17,9,1,1};
+            const double Depth=Style==0?160.:20.;
+            if(!Physics.box(Ground,{float(-Side*100),float(-Depth*.5)},{100,float(Depth*.5)},0)||
+               !Physics.capsule(Key,{float(Initial.x),float(Initial.z)},30,86,80)||!Physics.setPawn(Key)||!Physics.capture())return false;
+            FFixture P;P.Target={Source::Terrain,1,1,1,77};P.A={0,0,0,1,0,0};P.Center=Initial;
+            P.Capsule={Def.Definition.profile,30,86,.01};P.Set({{Side>0?-200.:0.,-Depth},{Side>0?0.:200.,0.}});
+            Plan Plan;Plan.scope=ScopeId;Plan.sequence=1;Plan.startTick=101;Plan.expiresTick=401;
+            Plan.profile=Def.Definition.profile;Plan.targets[0]=P.Target;Plan.required=Def.Required;Plan.grips=Def.Grips;
+            FNativeAstAirSelection Selection;if(!d32::catchmotor::ResolveCatchStart32(1,0.,1.,Def,Selection))return false;
+            ClipSample Clip;const View First{ScopeId,101,Plan.profile,77,true};
+            if(!MakeAcceptedAstAirClip(Selection,Def.Definition,Asset,Plan,First,Clip))return false;
+            const auto Start=beginAction(Plan,Def.Definition,Clip,First,P);
+            auto* BB=NewObject<UMoverBlackboard>();
+            FSimulationTickParams Params;Params.TimeStep.ServerFrame=150;Params.TimeStep.BaseSimTimeMs=1600;Params.TimeStep.StepMs=16;
+            const auto Hash=Physics.stateHash();const auto Pose=Physics.pose(Key);
+            auto Clear=[&](Vec2 From,Vec2 To){
+                return sweepCapsulePath(First,P.Capsule,{{From,0},{To,0}},P,1).evidence.status==Availability::Valid;
+            };
+            const auto Witness=[&](const ActionStep& Step,const d32::Pose& Actual,auto&& Cb){
+                return d32::catchmotor::LowerDropRootWitness32(Step,Def,Actual,First,Params,Asset,*BB,{0,0},P,Cb);
+            };
+            const bool Good=Witness(Start,Pose,Clear);
+            TestTrue(TEXT("original zero start with actual grounded capsule"),Good);
+            TestFalse(TEXT("complete obstacle inventory can deny"),Witness(Start,Pose,[](Vec2,Vec2){return false;}));
+            auto Wrong=Pose;Wrong.p.x+=float(Side*150.);
+            TestFalse(TEXT("source on wrong side denies"),Witness(Start,Wrong,Clear));
+            Wrong=Pose;Wrong.p.z+=20.;
+            TestFalse(TEXT("source not grounded at target top denies"),Witness(Start,Wrong,Clear));
+            Wrong=Pose;Wrong.p.x-=float(Side*40.);
+            TestFalse(TEXT("unrelated source pose denies"),Witness(Start,Wrong,Clear));
+            FNativeAstAirSelection Check;
+            const auto SectionAt=[&](double Pos){return uint64(Asset->GetSectionIndexFromPosition(float(Pos)))+1;};
+            using d32::catchmotor::ResolveCatchStart32;
+            TestFalse(TEXT("at warp end denied before ACK"),ResolveCatchStart32(SectionAt(Profile.WindowEnd),Profile.WindowEnd,1.,Def,Check));
+            TestFalse(TEXT("wrong rate denied"),ResolveCatchStart32(1,0.,2.,Def,Check));
+            TestFalse(TEXT("wrong section denied"),ResolveCatchStart32(999,0.,1.,Def,Check));
+            TestFalse(TEXT("nonfinite start denied"),ResolveCatchStart32(1,std::numeric_limits<double>::quiet_NaN(),1.,Def,Check));
+            int32 Early=0;
+            for(double Time:{.02,.04,.06,.08,.10,.15,.25,.35,.45}){
+                if(Time>=Profile.WindowEnd)continue;
+                if(!ResolveCatchStart32(SectionAt(Time),Time,1.,Def,Check))return false;
+                ClipSample Selected;
+                if(!MakeAcceptedAstAirClip(Check,Def.Definition,Asset,Plan,First,Selected))return false;
+                const auto Trial=beginAction(Plan,Def.Definition,Selected,First,P);
+                const bool Allowed=Witness(Trial,Pose,Clear);
+                Early+=int32(Allowed);Denied+=int32(!Allowed);
+                AddInfo(FString::Printf(TEXT("LOWER_DROP_START_RANGE type=%u side=%d start=%.6f allowed=%d"),
+                    unsigned(C.ParkourType),Side,Time,int32(Allowed)));
+            }
+            TestTrue(TEXT("nonzero selected range remains supported"),Early>0);
+            TestTrue(TEXT("witness cannot mutate native owner"),Physics.stateHash()==Hash&&!Physics.traversalAction(Key));
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_START_WITNESS type=%u side=%d zero=%d early=%d"),unsigned(C.ParkourType),Side,int32(Good),Early));
+            Passed+=int32(Good);
+        }
+        Pawn->Destroy();
+    }
+    TestEqual(TEXT("both assets and sides"),Cases,4);TestEqual(TEXT("all zero starts admitted"),Passed,4);
+    AddInfo(FString::Printf(TEXT("LOWER_DROP_START_SUMMARY cases=%d passed=%d denied=%d"),Cases,Passed,Denied));
+    return true;
+}
+#endif
 #if PWGV3_WITH_BOX2D32
 // CP102: real fixed-step Box2D owner with native motor, original assets,
 // unchanged impulse limits and exact native state/action replay.

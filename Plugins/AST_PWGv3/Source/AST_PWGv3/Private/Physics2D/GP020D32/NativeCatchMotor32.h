@@ -19,7 +19,7 @@ inline bool ResolveCatchStart32(uint64 Section,double Position,double Rate,
        Position>Def.Definition.length)return false;
     auto* Asset=Def.Candidate.Montage.Get();
     if(!Asset||Position>Asset->GetPlayLength())return false;
-    if(T::NativeAstHopAsset(Def.Definition.asset)&&
+    if((T::NativeAstHopAsset(Def.Definition.asset)||T::NativeAstLowerDropAsset(Def.Definition.asset))&&
        (!std::isfinite(Def.Warp.WindowStart)||!std::isfinite(Def.Warp.WindowEnd)||
         Def.Warp.WindowStart<0||Def.Warp.WindowEnd<=Def.Warp.WindowStart||
         Def.Warp.WindowEnd>Def.Definition.length||Def.Warp.RateScale!=1.||
@@ -157,6 +157,58 @@ inline pwg::traversal::Vec2 CatchStepDestination32(const pwg::traversal::DriveCo
     const double WantedSpeed=std::hypot(Wanted.x,Wanted.z);
     const auto VIntent=Wanted*(WantedSpeed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/WantedSpeed:1.);
     return Center+VIntent*(1./60);
+}
+// CP104: witness a selected remaining clip from the actual grounded
+// capsule, not a synthetic authored initial transform. Frozen target and
+// complete obstacle callback; no new solver state or published transform.
+template<class ClearSegment>
+bool LowerDropRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::traversal::FNativeAstCatchDefinition& Def,
+    const d32::Pose& Pose,const pwg::traversal::View& View,const FSimulationTickParams& Params,
+    UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Front,
+    const pwg::traversal::ClearanceGeometry& Geometry,ClearSegment&& Clear){
+    namespace T=pwg::traversal;
+    if(Start.status!=T::ActionStatus::Ready||!T::NativeAstLowerDropAsset(Def.Definition.asset)||
+       !Def.Warp.bPlanarLowerDrop||!Asset||Asset!=Def.Candidate.Montage.Get()||
+       Start.next.ticket.plan.predecessor||Start.next.clip.position>=Def.Warp.WindowEnd||
+       Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return false;
+    const auto Side=Def.OutwardSide;
+    const T::Vec2 Center{Pose.p.x,Pose.p.z},Hang=Front+Def.Definition.gripOffsets[1];
+    if(!Center.finite()||!Front.finite()||Side*(Front.x-Center.x)<=0||
+       std::abs(Center.z-Def.HalfHeightCm-Front.z)>5.)return false;
+    FTransform Initial;
+    if(!T::NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,Start.next.clip.position,Initial))return false;
+    // Pilot admits only a source close to the captured authored start.
+    // These are conservative PWG admission bounds, not authored AST limits.
+    if(std::hypot(Center.x-Front.x-Initial.GetLocation().X,Center.z-Front.z-Initial.GetLocation().Z)>15.)return false;
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def.Warp.FrontWarpOffset}};
+    const T::CapsuleProfile Capsule{View.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+    T::Vec2 Pos=Center;unsigned Intervals=0;
+    for(float From=float(Start.next.clip.position);From<float(Start.next.clip.length);){
+        const float To=FMath::Min(float(Start.next.clip.length),From+1.f/60.f);
+        if(To<=From||++Intervals>120)return false;
+        FTransform Authored;
+        if(!T::NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,From,Authored))return false;
+        FMoverTickStartData Input=Params.StartState;
+        auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        Sync.SetTransforms_WorldSpace(FVector(Pos.x,0,Pos.z),Authored.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+        const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
+            FVector::ZeroVector,Def.Warp,Bindings,Scratch);
+        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!Root.Velocity.finite())return false;
+        auto Delta=Root.Velocity*(1./60.);
+        const auto Error=std::hypot(Pos.x-Hang.x,Pos.z-Hang.z);
+        const auto MaxStep=std::min(Def.Definition.limits[1].maxSpeedCmS,std::sqrt(2.*981.*Error))/60.;
+        const auto Speed=std::hypot(Delta.x,Delta.z);
+        if(Speed>MaxStep&&Speed>0)Delta=Delta*(MaxStep/Speed);
+        const auto C=T::constrainLowerDrop(View,Capsule,Geometry,Pos,Delta,Front,Side);
+        if(C.status!=T::Availability::Valid||!Clear(Pos,Pos+C.delta))return false;
+        Pos=Pos+C.delta;From=To;
+    }
+    // Same physical acquisition envelope as the actual motor. The
+    // terminal correction is also an exact full-capsule sweep.
+    return Intervals&&std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)<5.&&Clear(Pos,Hang);
 }
 // Geometric witness over the selected original montage's full remaining
 // range, using the exact accepted static target and a frozen view. These

@@ -166,6 +166,30 @@ bool VerticalHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     return Witness;
 }
 using d32::catchmotor::HopRootWitness32;
+// Lower Drop is a fresh Ground action, never a held successor.
+// Scoped stationary terrain pilot: exact same top support, authored
+// Mantle-depth classification and destination style.
+bool LowerDropTarget32(const pwg::traversal::BoundFieldTraversal& Field,
+    const pwg::traversal::TerrainTargetDescriptor& Target,const pwg::traversal::CapsuleProfile& Capsule,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
+    const d32::ContactView& Ground,d32::Key Support){
+    namespace T=pwg::traversal;
+    const T::Vec2 Center{Pose.p.x,Pose.p.z};
+    if(!T::NativeAstLowerDropAsset(Def.Definition.asset)||!Ground.support.id||Ground.support!=Support||
+       Ground.nz<.9f||std::hypot(Pose.v.x,Pose.v.z)>20.||!Center.finite())return false;
+    const auto A=Field.resolve(Target);
+    if(A.status!=T::Availability::Valid||std::abs(Ground.point.z-A.anchor.z)>3.)return false;
+    const auto Measure=T::measureGroundObstacle(Field,Target,Center,Capsule);
+    if(Measure.status!=T::Availability::Valid||Measure.depthCm<=60.)return false;
+    const auto Interior=Field.geometry().interior({A.anchor.x-Def.OutwardSide,A.anchor.z-Capsule.halfHeightCm},Field.view());
+    if(Interior==T::Interior::Unknown||Def.Candidate.ClimbStyle!=uint8(Interior==T::Interior::Air))return false;
+    const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
+        std::abs(Def.Definition.gripOffsets[1].x),-Def.Definition.gripOffsets[1].z,Def.OutwardSide};
+    const auto Q=Field.lowerDropLedges(Ledge,Center,75.);
+    const auto Ref=Field.localRef(Target);
+    return Ref&&Q.status==T::LedgeStatus::Ready&&!Q.targets.empty()&&d32::sameRef(Q.targets.front().ref,*Ref);
+}
+
 // Exact canonical top corridor and capsule-sized landing. A valid
 // terminal target does not authorize a diagonal sweep through the wall.
 std::optional<pwg::traversal::Vec2> HangUpLanding32(const pwg::traversal::BoundFieldTraversal& Field,
@@ -1379,6 +1403,92 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         // No offer or motor is emitted while grounded selection is incomplete.
         const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
         const auto* AirCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        if(Ground.support.id&&AirCmd&&AirCmd->DropCheck==1&&!AirCmd->AirCheck&&
+           (!GroundCmd||!GroundCmd->GroundCheck)&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))&&
+           !Params.TimeStep.bIsResimulating){
+            // Deliberately stationary first pilot. Do not invent a
+            // facing when Mover's admitted orientation is not planar.
+            const auto Pose=Solver->pose(V.Key);
+            const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            if(!Sync||In.active||In.jump>0||std::hypot(Pose.v.x,Pose.v.z)>20.||V.CatchSequence==MAX_uint64)return;
+            const auto Facing=Sync->GetOrientation_WorldSpace().Vector();
+            if(!FMath::IsFinite(Facing.X)||FMath::Abs(Facing.X)<.99)return;
+            const int Side=Facing.X>0?1:-1;
+            const T::Vec2 Center{Pose.p.x,Pose.p.z};
+            const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==78;});
+            if(!Profile)return;
+            const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+            const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+            const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+            const auto Materials=[](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;};
+            const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,Materials);
+            if(!Field.field)return;
+            const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
+                std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+            const auto Q=Field.field->lowerDropLedges(Ledge,Center,75.);
+            if(Q.status!=T::LedgeStatus::Ready||Q.targets.empty())return;
+            const auto& Target=Q.targets.front();
+            const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-V.HZ},Field.field->view());
+            if(Interior==T::Interior::Unknown)return;
+            const uint8 Style=uint8(Interior==T::Interior::Air);
+            auto* Pawn=V.Pawn.Get();
+            if(!Pawn)return;
+            T::FNativeAstAirSelection Selection;
+            const auto Status=T::CaptureNativeAstLowerDropSelection(*Pawn,FVector(Target.anchor.x,0,Target.anchor.z),FVector(Side,0,0),Style,Selection);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_SELECT player=%d tick=%llu status=%d type=%u start=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(Selection.ParkourType),Selection.StartTime);
+            if(Status!=T::EAstAirCapture::Captured)return;
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                return X.OutwardSide==Side&&X.Candidate.ParkourType==78+Style&&X.Candidate.Montage==Selection.Montage;
+            });
+            if(!Def||Def->Candidate.InState!=Selection.InState||Def->Candidate.OutState!=Selection.OutState)return;
+            const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
+            const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,SelectedCapsule,Coverage,Materials);
+            const auto Support=Selected.field?F::hostFieldSupport(*Selected.field,Target.descriptor,*Joint):std::nullopt;
+            if(!Support||!LowerDropTarget32(*Selected.field,Target.descriptor,SelectedCapsule,*Def,Pose,Ground,*Support))return;
+            const auto Ref=Selected.field->localRef(Target.descriptor);
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+            const auto Obstacles=Receipt?TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
+                [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+            auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+            auto* Scratch=Mover?Mover->GetSimBlackboard_Mutable():nullptr;
+            if(!Ref||!Obstacles||!Scratch)return;
+            D Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
+            Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+            Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+            Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=Target.descriptor;
+            Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+            T::FNativeAstAirSelection Checked;
+            if(!CatchStartSelection32(Offer,*Def,Checked))return;
+            // Prove the current exact pose, NOT a fabricated future view;
+            // scheduled start repeats the witness against actual restored geometry.
+            const auto& View=Selected.field->view();
+            auto Clear=[&](T::Vec2 From,T::Vec2 To){
+                return Obstacles->sweep(SelectedCapsule,From,To,{},0.,true)==T::Availability::Valid;
+            };
+            T::IndexedProvider Provider(Selected.field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+                    const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+                return T::Clearance{Clear(Center,Center)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+            });
+            T::Plan Plan;Plan.scope=Scope;Plan.sequence=Offer.sequence;Plan.startTick=Tick;Plan.expiresTick=Offer.expires;
+            Plan.profile=Offer.profile;Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
+            T::ClipSample Clip;auto* Asset=Def->Candidate.Montage.Get();
+            if(!T::MakeAcceptedAstAirClip(Checked,Def->Definition,Asset,Plan,View,Clip))return;
+            const auto Start=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+            if(!d32::catchmotor::LowerDropRootWitness32(Start,*Def,Pose,View,Params,Asset,*Scratch,
+                {Target.anchor.x,Target.anchor.z},Selected.field->geometry(),Clear)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_INGRESS_DENY player=%d tick=%llu reason=full_root"),V.PlayerId,(unsigned long long)Tick);return;
+            }
+            if(Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+            V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};V.CatchLastRequest=Tick;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_INGRESS player=%d sequence=%llu tick=%llu start=%llu type=%u"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Offer.asset));
+            return;
+        }
         if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&AirCmd&&!AirCmd->AirCheck&&!AirCmd->DropCheck&&
            !Params.TimeStep.bIsResimulating&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
             const auto Pose=Solver->pose(V.Key);
@@ -1717,7 +1827,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto B=Joint->bundle();
         if(!B||Offer.targets[0]->activation!=B->bound->id||
            (Starting&&(!J3Peer->TraversalReady(Offer,B->bound,Tick)||
-               (bool(Ground.support.id)!=T::NativeAstGroundCatchAsset(Offer.asset))))){
+               (bool(Ground.support.id)!=T::NativeAstGroundStartAsset(Offer.asset))))){
             Refuse(TEXT("ack_or_ground_or_geometry"));return;
         }
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
@@ -1764,6 +1874,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto& A=Evidence.anchor;
         const bool HangUp=T::NativeAstHangUpAsset(Offer.asset);
         const bool Hop=T::NativeAstHopAsset(Offer.asset);
+        const bool Drop=T::NativeAstLowerDropAsset(Offer.asset);
+        if(Drop&&Starting&&!LowerDropTarget32(*Current.field,*Offer.targets[0],Capsule,*Def,Pose,Ground,*Support)){
+            Refuse(TEXT("lower_drop_ground_or_target"));return;
+        }
         const auto SourceRole=unsigned(T::Role::Support);
         const auto SourceRef=Hop&&Offer.targets[SourceRole]?Field->localRef(*Offer.targets[SourceRole]):std::nullopt;
         if(Hop&&(!SourceRef||!Offer.targets[SourceRole]||Offer.targets[SourceRole]->activation!=B->bound->id||
@@ -1805,11 +1919,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         // motor step, not a continuous root-transform teleport.
         T::IndexedProvider Provider(Field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
                 const std::array<T::Anchor,T::RoleCount>&,const T::View&){
-            return T::Clearance{Clear((HangUp||Hop)?Center:Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+            return T::Clearance{Clear((HangUp||Hop||Drop)?Center:Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
         });
         T::ActionStep Step;
         if(Starting){
-            if(!HangUp&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120){Refuse(TEXT("start_range"));return;}
+            if(!HangUp&&!Drop&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120){Refuse(TEXT("start_range"));return;}
             T::Plan Plan;Plan.scope=Offer.scope;Plan.sequence=Offer.sequence;Plan.startTick=Offer.start;
             Plan.expiresTick=Offer.expires;Plan.profile=Offer.profile;
             Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
@@ -1823,6 +1937,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween)){
                 Refuse(TEXT("hop_full_root_clearance"));return;
             }
+            if(Drop&&!d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{A.x,A.z},Field->geometry(),ClearBetween)){
+                Refuse(TEXT("lower_drop_full_root_clearance"));return;
+            }
         }else{
             // Move away to release; normal jump/drop routing will be
             // integrated through the original AST input hook.
@@ -1835,6 +1952,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 Refuse(TEXT("release_direction"));return;
             }
             Step=HangUp?ContinueHangUp32(*Prior,*Def,Pose,View,Provider,Params,Asset,*Blackboard,{A.x,A.z},*Landing,Ground,*Support):
+                Drop?d32::catchmotor::ContinueLowerDrop32(*Prior,*Def,Pose,{A.x,A.z},View,Provider,Field->geometry(),Params,Asset,*Blackboard):
                 ContinueCatch32(*Prior,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
         }
         if(HangUp&&Step.status==T::ActionStatus::Ended&&Step.decision.outcome==T::Outcome::Complete){
@@ -5861,7 +5979,7 @@ struct FPWGv3J3Client {
         const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
         if(!Offer||!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id||!Def||
            (Old&&(Offer->scope!=Old->ticket.plan.scope||(!Successor&&Offer->sequence!=Old->ticket.plan.sequence))))return false;
-        if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=T::NativeAstGroundCatchAsset(Offer->asset)))return false;
+        if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=T::NativeAstGroundStartAsset(Offer->asset)))return false;
         // A terminal command is explicit, never inferred from ordinary
         // motion fields or a future Blueprint state. Local release is
         // speculative only; authoritative state still owns acceptance.
@@ -5900,6 +6018,8 @@ struct FPWGv3J3Client {
         const auto& Anchor=Evidence.anchor;
         const bool HangUp=T::NativeAstHangUpAsset(Offer->asset);
         const bool Hop=T::NativeAstHopAsset(Offer->asset);
+        const bool Drop=T::NativeAstLowerDropAsset(Offer->asset);
+        if(Drop&&Start&&!LowerDropTarget32(*Current.field,*Offer->targets[0],Capsule,*Def,Pose,Replica->Ground(In.pawn,Roster),*Support))return false;
         const auto SourceRole=unsigned(T::Role::Support);
         const auto SourceRef=Hop&&Offer->targets[SourceRole]?Field->localRef(*Offer->targets[SourceRole]):std::nullopt;
         if(Hop&&(!SourceRef||!Offer->targets[SourceRole]||Offer->targets[SourceRole]->activation!=Bound->id||
@@ -5929,13 +6049,13 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         auto Clear=[&](T::Vec2 Destination){return ClearBetween(Center,Destination);};
         T::IndexedProvider Provider(Field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
                 const std::array<T::Anchor,T::RoleCount>&,const T::View&){
-            return T::Clearance{Clear((HangUp||Hop)?Center:Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+            return T::Clearance{Clear((HangUp||Hop||Drop)?Center:Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
         });
         auto* Asset=Def->Candidate.Montage.Get();auto* Blackboard=M.GetSimBlackboard_Mutable();
         if(!Asset||!Blackboard)return false;
         T::ActionStep Step;
         if(Start){
-            if(!HangUp&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120)return false;
+            if(!HangUp&&!Drop&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120)return false;
             T::Plan Plan;Plan.scope=Offer->scope;Plan.sequence=Offer->sequence;Plan.startTick=Offer->start;
             Plan.expiresTick=Offer->expires;Plan.profile=Offer->profile;
             Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
@@ -5946,8 +6066,9 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
             if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween))return false;
+            if(Drop&&!d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},Field->geometry(),ClearBetween))return false;
         }else Step=HangUp?ContinueHangUp32(*Old,*Def,Pose,View,Provider,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},*Landing,
-            Replica->Ground(In.pawn,Roster),*Support):ContinueCatch32(*Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
+            Replica->Ground(In.pawn,Roster),*Support):Drop?d32::catchmotor::ContinueLowerDrop32(*Old,*Def,Pose,{Anchor.x,Anchor.z},View,Provider,Field->geometry(),Params,Asset,*Blackboard):ContinueCatch32(*Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
         if(HangUp&&Step.status==T::ActionStatus::Ended&&Step.decision.outcome==T::Outcome::Complete){
             d32::AcceptedTraversalFrame Frame{Step.next,{}};
             if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
@@ -6106,7 +6227,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                         Admission.Recipient,int32(Next->frame),Params.ProposedMove.DirectionIntent.X,int32(Params.TimeStep.bIsResimulating));
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
             }else if(const auto StartOffer=TraversalDependencies->current->canonicalStart(Packet->geometry,*Member,Next->frame+1);
-                     StartOffer&&bool(G.support.id)==pwg::traversal::NativeAstGroundCatchAsset(StartOffer->asset)){
+                     StartOffer&&bool(G.support.id)==pwg::traversal::NativeAstGroundStartAsset(StartOffer->asset)){
                 // Local speculation only from an already authenticated
                 // scheduled selection. Authority can still deny clearance,
                 // ACK or ground at its actual start. Its next correction

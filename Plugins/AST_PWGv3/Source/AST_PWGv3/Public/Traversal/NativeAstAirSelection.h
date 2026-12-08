@@ -106,12 +106,15 @@ AST_PWGV3_API bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandid
 inline constexpr bool NativeAstGroundCatchAsset(uint64 Asset){return Asset>=1&&Asset<=4;}
 inline constexpr bool NativeAstHangUpAsset(uint64 Asset){return Asset==25||Asset==26;}
 inline constexpr bool NativeAstHopAsset(uint64 Asset){return nativeBracedHopAsset(Asset);}
-inline constexpr bool NativeAstLowerDropAsset(uint64 Asset){return Asset==78||Asset==79;}
+inline constexpr bool NativeAstLowerDropAsset(uint64 Asset){return nativeLowerDropAsset(Asset);}
+inline constexpr bool NativeAstGroundStartAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstLowerDropAsset(Asset);}
 // Ground-to-hanging only, distinct from an attached release. Not in live catalogue yet.
 AST_PWGV3_API bool BuildNativeAstLowerDropDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
     FNativeAstCatchDefinition&);
 AST_PWGV3_API bool NativeAstLowerDropPoseAt(UAnimMontage*,const FNativeAstAirWarpProfile&,int Side,double Position,FTransform&);
+AST_PWGV3_API EAstAirCapture CaptureNativeAstLowerDropSelection(APawn&,const FVector&,const FVector&,
+    uint8 DestinationStyle,FNativeAstAirSelection&);
 // Scoped original vertical Braced->Braced definition; never an inactive Catch.
 AST_PWGV3_API bool BuildNativeAstHopDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,

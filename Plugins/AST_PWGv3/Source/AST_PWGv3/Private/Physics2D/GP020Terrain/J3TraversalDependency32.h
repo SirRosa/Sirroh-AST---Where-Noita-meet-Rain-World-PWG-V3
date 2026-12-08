@@ -46,6 +46,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     if(!d.scope.valid()||!d.sequence||!d.start||d.expires<=d.start||
        !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile||(d.initial&&!d.initial->valid()))return {};
     const bool hop=tr::nativeBracedHopAsset(d.asset);
+    if(tr::nativeLowerDropAsset(d.asset)&&(!d.initial||cutover))return {};
     if(hop?(!d.initial||!d.predecessor||d.predecessor>=d.sequence||cutover):bool(d.predecessor))return {};
     const j::ActivationId* activation=nullptr;uint8_t mask=0;
     for(unsigned i=0;i<tr::RoleCount;++i)if(d.targets[i]){
@@ -53,6 +54,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
         if(!validTarget(*d.targets[i],*activation))return {};
         mask|=uint8_t(1u<<i);
     }
+    if(tr::nativeLowerDropAsset(d.asset)&&mask!=tr::bit(tr::Role::Front))return {};
     if(!activation||!validActivation(*activation,d.scope)||(!cutover&&d.start<activation->activationTick))return {};
     wire::Writer w(MaxBytes);
     auto i32=[&](int32_t n){w.u(std::bit_cast<uint32_t>(n),4);};

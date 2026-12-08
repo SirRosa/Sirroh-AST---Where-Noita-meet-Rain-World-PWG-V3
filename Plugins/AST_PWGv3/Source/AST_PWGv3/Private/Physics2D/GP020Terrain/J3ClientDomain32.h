@@ -229,7 +229,14 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
        received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
        received.start<id.activationTick||bool(received.predecessor)!=tr::nativeBracedHopAsset(received.asset)||
        (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length))||
-       (tr::nativeBracedHopAsset(received.asset)&&(!received.initial||received.initial->position>=trusted.length)))return {};
+       ((tr::nativeBracedHopAsset(received.asset)||tr::nativeLowerDropAsset(received.asset))&&(!received.initial||received.initial->position>=trusted.length)))return {};
+    if(tr::nativeLowerDropAsset(received.asset)){
+        constexpr auto front=tr::bit(tr::Role::Front);
+        if(required!=std::array<uint8_t,tr::PhaseCount>{front,front,0,0}||
+           grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
+           trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
+           trusted.supportRoles[0]!=tr::Role::Front||trusted.supportRoles[1]!=tr::Role::Front)return {};
+    }
     wire::ActionDependency out;
     out.definition=trusted;auto& p=out.plan;
     p.scope=received.scope;p.sequence=received.sequence;p.startTick=received.start;p.expiresTick=received.expires;
