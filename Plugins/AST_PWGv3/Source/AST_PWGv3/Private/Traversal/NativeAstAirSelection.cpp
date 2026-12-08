@@ -557,10 +557,11 @@ bool NativeAstLowerDropPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile
 }
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
-    if(Entries.Num()<4||Entries.Num()>28||Entries.Num()%2)return false;
+    if(Entries.Num()<4||Entries.Num()>32||Entries.Num()%2)return false;
     const bool Vault=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
     const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
-    if(Vault&&Vault6)return false;
+    const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
+    if(int(Vault)+int(Vault6)+int(VaultRun)>1)return false;
     const bool Hop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
     const bool Hang=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"));
     const bool Ground=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"));
@@ -568,11 +569,11 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     uint32 Mask=0;
     for(const auto& X:Entries){
         const auto Type=X.Candidate.ParkourType;
-        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:Type==6?26:-1;
+        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:Type==6?26:Type==14?28:Type==15?30:-1;
         if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
            X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
-           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79))return false;
-        if(bool(X.Vault11)!=NativeAstVaultAsset(Type))return false;
+           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79||NativeAstVaultRunAsset(Type)))return false;
+        if(bool(X.Vault11)!=NativeAstStationaryVaultAsset(Type)||bool(X.VaultRun)!=NativeAstVaultRunAsset(Type))return false;
         if(NativeAstLowerDropAsset(Type)!=X.Warp.bPlanarLowerDrop)return false;
         const uint32 Bit=1u<<(Base+(X.OutwardSide>0?1:0));
         if(Mask&Bit)return false;
@@ -590,6 +591,7 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     if(Vault?(VaultMask!=0&&VaultMask!=0x03000000):VaultMask!=0)return false;
     const auto Vault6Mask=Mask&0x0c000000;
     if(Vault6?(Vault6Mask!=0&&Vault6Mask!=0x0c000000):Vault6Mask!=0)return false;
+    if((Mask&0xf0000000u)!=(VaultRun?0xf0000000u:0u))return false;
     const auto GroundMask=Mask&0x0ff0;
     return Ground? (GroundMask==0||GroundMask==0x00f0||GroundMask==0x0f00||GroundMask==0x0ff0):GroundMask==0;
 }
@@ -742,6 +744,40 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
         }
         UE_LOG(LogTemp,Display,TEXT("GP040_VAULT11_CATALOGUE pawn=%s status=%d count=%d type=%u"),*GetNameSafe(&Pawn),int32(Status),Both.Num(),unsigned(VaultType));
         if(Both.Num()==2)Complete.Append(MoveTemp(Both));
+    }
+    // CP196: enumerate both original moving rows at both authored speeds.
+    // These are catalogue inputs only; live selection still uses PoseSearch.
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))){
+        auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+        TArray<FNativeAstAirCandidate> Rows;
+        for(double Speed:{150.,300.}){
+            FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
+            TArray<FNativeAstAirCandidate> Candidates;
+            if(ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return EAstAirCapture::SchemaChanged;
+            for(uint8 Type:{uint8(14),uint8(15)}){
+                const auto* Row=Candidates.FindByPredicate([Type](const auto& X){return X.ParkourType==Type;});
+                if(!Row||Candidates.FilterByPredicate([Type](const auto& X){return X.ParkourType==Type;}).Num()!=1||
+                   Row->InState!=1||Row->OutState!=0||Row->ClimbStyle!=1)return EAstAirCapture::SchemaChanged;
+                if(Speed==150.)Rows.Add(*Row);
+                else {
+                    const auto* Prior=Rows.FindByPredicate([Type](const auto& X){return X.ParkourType==Type;});
+                    if(!Prior||Prior->Montage.Get()!=Row->Montage.Get()||Prior->InState!=Row->InState||Prior->OutState!=Row->OutState||Prior->ClimbStyle!=Row->ClimbStyle)return EAstAirCapture::SchemaChanged;
+                }
+            }
+        }
+        for(const auto& Row:Rows)for(int Side:{-1,1}){
+            auto Run=Row.ParkourType==14?d32::vaultowner::CaptureRun<14>(Row,Mesh,Side,Radius,Half,Mass):d32::vaultowner::CaptureRun<15>(Row,Mesh,Side,Radius,Half,Mass);
+            if(!Run)return EAstAirCapture::SchemaChanged;
+            const auto& Captured=Run->captured;
+            if(Adapter&&(!Captured.warp.visual.GetLocation().Equals(Adapter->GetBaseVisualTranslationOffset(),1.e-5)||
+               !Captured.warp.visual.GetRotation().Equals(Adapter->GetBaseVisualRotationOffset(),1.e-5)))return EAstAirCapture::SchemaChanged;
+            FNativeAstCatchDefinition D;D.Candidate=Row;D.Definition=Captured.trusted.action;
+            D.Required=Captured.trusted.required;D.Grips=Captured.trusted.grips;D.OutwardSide=Side;
+            D.RadiusCm=Radius;D.HalfHeightCm=Half;
+            D.VaultRun=std::make_shared<const d32::vaultowner::DefinitionRun>(std::move(*Run));
+            Complete.Add(MoveTemp(D));
+        }
+        UE_LOG(LogTemp,Display,TEXT("GP040_VAULTRUN_CATALOGUE pawn=%s count=%d"),*GetNameSafe(&Pawn),Rows.Num()*2);
     }
 #endif
     if(!NativeAstCatchCatalogueValid(Complete))return EAstAirCapture::SchemaChanged;
