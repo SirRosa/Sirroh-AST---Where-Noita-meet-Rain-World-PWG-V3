@@ -197,6 +197,36 @@ int main(){
     CHECK(graphFree->witness(0,graphFreeOffer,*closure,*admission,movedGraphPacket,roster,1,graphFreeField,coverage,graphFreeBinding));
     CHECK(!graphFree->witness(0,offer,*closure,*admission,movedGraphPacket,roster,1,graphFreeField,coverage,graphFreeBinding));
     CHECK(graphFree->freshness(0,*closure,*admission,movedGraphPacket,roster,1,graphField)==GraphFreshness::Unavailable);
+    // Consume each actual graph edge through the existing canonical
+    // dependency index, same motor provider and native Box2D step.
+    auto consumeGraph=[&](const TW::NativeCatchGraph& g,const C::TerrainActionDependency& offerValue,const TW::Definition& rowValue,
+            const W::Packet& packetValue,const N::FieldFrame& fieldValue,const std::function<bool(D::Key)>& bindValue,D::topology::FrozenDomain& domain){
+        const auto w=g.witness(0,offerValue,*closure,*admission,packetValue,roster,1,fieldValue,coverage,bindValue);CHECK(w);
+        const auto encoded=TW::encode(offerValue,Mode);CHECK(encoded);
+        TW::Dependencies graphIndex(Mode);
+        CHECK(graphIndex.admit(*encoded,roster,*closure,rowValue,&*w)==TW::Admission::Accepted);
+        const auto preparedGraph=TW::NativeFrontStep::prepare(offerValue,rowValue,*closure,*admission,packetValue,roster,1,p1,fieldValue,coverage,nullptr,bindValue);
+        CHECK(preparedGraph);
+        const ClipSample clip{scope,offerValue.sequence,offerValue.asset,offerValue.assetRevision,1,0,offerValue.start,0.,1.,1.,0.,ClipPhase::Playing};
+        const auto acceptedGraph=preparedGraph->accept(beginAction(preparedGraph->plan(),preparedGraph->definition(),clip,preparedGraph->view(),*preparedGraph));
+        CHECK(acceptedGraph);
+        const auto decoded=W::hydrateAction(packetValue.geometry,packetValue.seed.members.front(),offerValue.start,
+            W::actionStamp(acceptedGraph->state),[&](const W::GeometryStamp& geometry,const D::topology::Member& member,uint64_t tick,const W::ActionStamp& action){
+                return graphIndex.resolve(geometry,member,tick,action);
+            });
+        CHECK(decoded&&D::sameAction(*decoded,acceptedGraph->state));
+        CHECK(domain.step(offerValue.start,{{p1,0,0,false,*acceptedGraph},{p2,0,0,false}}));
+        CHECK(domain.receipt().members.front().action&&domain.receipt().members.front().action->ticket.active);
+        const CapsuleProfile capsule{offerValue.profile,30,86,.01};
+        const W::Packet current{packetValue.geometry,domain.receipt(),{}};
+        const auto currentField=N::seedField({b,N::stampOf(b),current.seed.frame},b,current.seed,p1,scope,capsule,coverage,
+            [](const F::Material& x){return uint64_t(x.traversal);},bindValue);
+        CHECK(g.freshness(0,*closure,*admission,current,roster,1,currentField)==GraphFreshness::NeedsRecheck);
+        CHECK(!g.witness(0,offerValue,*closure,*admission,current,roster,1,currentField,coverage,bindValue));
+    };
+    consumeGraph(*graph,offer,def,graphPacket,graphField,graphBinding,*graphDomain);
+    consumeGraph(*graphFree,graphFreeOffer,graphFreeDef,movedGraphPacket,graphFreeField,graphFreeBinding,*graphFreeDomain);
+
     const auto bytes=TW::encode(offer,Mode);CHECK(bytes);
     TW::Dependencies legacy;
     TW::Dependencies index(Mode);
