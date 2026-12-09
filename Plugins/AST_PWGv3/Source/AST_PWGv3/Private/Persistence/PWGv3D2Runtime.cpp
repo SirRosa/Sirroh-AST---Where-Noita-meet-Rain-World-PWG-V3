@@ -465,7 +465,7 @@ void FPWGv3D2Runtime::ProcessCommand()
                 else S=P::Status::BadData;
             } else S=P::Status::BadData;
 #if !UE_BUILD_SHIPPING
-        } else if(Op==TEXT("gp040_np10_activate")) {
+        } else if(Op==TEXT("gp040_np10_activate")||Op==TEXT("gp040_np10_remove")) {
             // Non-UI integration probe: same private local supervisor, existing
             // writer receipt and real authority activation; no simulated input,
             // no extra RPC, no change to the production F9 path.
@@ -482,9 +482,14 @@ void FPWGv3D2Runtime::ProcessCommand()
                GS->PlayerArray.Num()==2&&GM&&GM->IsGateOpen()&&
                APWGv3DynamicPlayground::J3Requested()&&
                APWGv3DynamicPlayground::TraversalNPProtocolRequested()==10&&
-               Playground&&!Playground->IsReference()&&!Playground->IsActive()){
-                S=Playground->Activate()?P::Status::Ok:P::Status::NotReady;
-                UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP10_NATIVE_TEST_ACTIVATE accepted=%d"),int32(S==P::Status::Ok));
+               Playground&&!Playground->IsReference()){
+                if(Op==TEXT("gp040_np10_activate")&&!Playground->IsActive()){
+                    S=Playground->Activate()?P::Status::Ok:P::Status::NotReady;
+                    UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP10_NATIVE_TEST_ACTIVATE accepted=%d"),int32(S==P::Status::Ok));
+                }else if(Op==TEXT("gp040_np10_remove")&&Playground->IsActive()){
+                    S=Operator->RequestLocalJ3Removal()?P::Status::Ok:P::Status::NotReady;
+                    UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP10_NATIVE_TEST_REMOVE accepted=%d"),int32(S==P::Status::Ok));
+                }
             }
 #endif
         } else if(Op==TEXT("save")||Op==TEXT("load")||Op==TEXT("peer_save")) {
