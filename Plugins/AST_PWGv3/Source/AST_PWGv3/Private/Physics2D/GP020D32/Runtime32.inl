@@ -6622,10 +6622,12 @@ struct FPWGv3J3Client {
             const auto Field=F::seedField({Bound,F::stampOf(Bound),Seed->frame},Bound,*Seed,MemberSeed->capsule,D->scope,Cap,Coverage,
                 [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},Binding);
             const auto Ground=Replica->Ground(MemberSeed->capsule,*R);
-            const bool Proven=Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding)):
+            const TCHAR* Why=TEXT("stationary");
+            const bool Proven=Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding,&Why,true)):
                 bool(d32::vaultowner::ProveVault(*Def->Vault11,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding));
             if(!Proven){
-                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_ACK_DENY player=%llu frame=%llu"),(unsigned long long)D->scope.pawn,(unsigned long long)Seed->frame);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_ACK_DENY player=%llu frame=%llu start=%llu reason=%s x=%.6f z=%.6f vx=%.6f vz=%.6f"),
+                    (unsigned long long)D->scope.pawn,(unsigned long long)Seed->frame,(unsigned long long)D->start,Why,Center.x,Center.z,Body->pose.v.x,Body->pose.v.z);
                 return false;
             }
         }

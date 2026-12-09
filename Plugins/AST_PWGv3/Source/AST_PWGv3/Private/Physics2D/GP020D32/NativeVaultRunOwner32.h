@@ -124,13 +124,15 @@ struct ProofRun {
 template<class Binding>
 std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
-        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,const TCHAR** why=nullptr){
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,const TCHAR** why=nullptr,bool ConfirmedAckHistory=false){
     auto deny=[&](const TCHAR* reason)->std::optional<ProofRun>{if(why)*why=reason;return {};};
     const auto& d=run.captured;
     if(!field.field||closure.bound()!=field.field->lease()||!J::vaultRunDependencyShape(offer)||
        !contact.support.id||contact.support.epoch!=pawn.epoch||!binding(contact.support)||
        contact.pointVelocity.x!=0.||contact.pointVelocity.z!=0.||contact.nz<.9f)return deny(TEXT("identity_contact"));
-    const auto& view=field.field->view();if(view.tick>=offer.start||offer.start-view.tick>30)return deny(TEXT("time"));
+    const auto& view=field.field->view();
+    const uint64_t maxLead=ConfirmedAckHistory?31:30;
+    if(view.tick>=offer.start||offer.start-view.tick>maxLead)return deny(TEXT("time"));
     const auto speed=J::vaultRunStartSpeed(offer.initial->position,offer.asset);if(!speed)return deny(TEXT("speed"));
     const auto inv=Inventory11(field,seed,pawn,contact,coverage,binding);if(!inv)return deny(TEXT("inventory"));
     const auto source=std::find_if(seed.segments.begin(),seed.segments.end(),[&](const auto& s){return s.key==contact.support;});

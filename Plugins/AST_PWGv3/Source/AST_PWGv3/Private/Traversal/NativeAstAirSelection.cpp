@@ -4725,6 +4725,13 @@ bool FGP040VerticalSuccessOwner::RunTest(const FString&){return RunVerticalStart
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalFreeSuccessOwner,"PWGv3.GP040.VerticalFreeSuccessOwner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040VerticalFreeSuccessOwner::RunTest(const FString&){return RunVerticalStartOwner(*this,false,1);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalFarSuccessOwner,"PWGv3.GP040.VerticalFarSuccessOwner",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VerticalFarSuccessOwner::RunTest(const FString&){
+    const bool Braced=RunVerticalStartOwner(*this,true,0);
+    const bool Free=RunVerticalStartOwner(*this,true,1);
+    return Braced&&Free;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040DropGraphOwnerSeam,"PWGv3.GP040.DropGraphOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
@@ -5463,9 +5470,17 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     wrong=*offer;++wrong.start;++wrong.expires;
     if(Speed!=375.f)RUN_OWNER_CHECK(deny(wrong));
     else{
-        // A one-tick later start is allowed only if its independently
-        // recomputed bounded corridor still passes. Explicitly prove a
-        // much earlier/later unsafe lead and an unobserved asset/sample.
+        // An ACK on one older real completed seed can have a 31-tick
+        // horizon. Verify it against independently restored native state;
+        // the authority/motor must still reject this horizon.
+        RUN_OWNER_CHECK(deny(wrong));
+        auto ackBinding=[&](D::Key k){return ap->binding(k);};
+        const auto ackView=F::traversal32::seedField({b,F::traversal32::stampOf(b),ap->receipt().frame},b,ap->receipt(),p1,scope,cap,coverage,materials,ackBinding);
+        const auto ackHash=ap->hash();
+        const auto oldAck=O::ProveRun(*run,wrong,*closure,ackView,ap->receipt(),p1,ap->ground(p1),cap,coverage,ackBinding,nullptr,true);
+        RUN_OWNER_CHECK(oldAck&&ap->hash()==ackHash&&world.stateHash()==before);
+        ++wrong.start;++wrong.expires;
+        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,nullptr,true));
         wrong=*offer;wrong.start+=20;wrong.expires+=20;RUN_OWNER_CHECK(deny(wrong));
         wrong=*offer;wrong.asset=15;RUN_OWNER_CHECK(!TW::encode(wrong));
         wrong=*offer;wrong.initial->position=.4;RUN_OWNER_CHECK(!TW::encode(wrong));
