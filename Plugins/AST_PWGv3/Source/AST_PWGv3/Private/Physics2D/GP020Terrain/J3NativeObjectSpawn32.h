@@ -16,7 +16,8 @@ inline constexpr std::array<AuthoredNativeBox32,2> AuthoredNativeBoxes32{{
     {4,{700,150},{45,100},160,1}
 }};
 inline std::optional<ObjectAdmission> authoredNativeBodyAdmission32(
-        uint64_t world,uint64_t epoch,const Roster& roster,bool vaultRunFixture=false){
+        uint64_t world,uint64_t epoch,const Roster& roster,bool vaultRunFixture=false,bool extendedRunFixture=false){
+    if(vaultRunFixture&&extendedRunFixture)return {};
     if(!world||!epoch||roster[0].capsule!=Key{epoch,1}||
        roster[1].capsule!=Key{epoch,2}||!roster[0].player||!roster[1].player||
        roster[0].player==roster[1].player||!roster[0].generation||!roster[1].generation)return {};
@@ -29,7 +30,8 @@ inline std::optional<ObjectAdmission> authoredNativeBodyAdmission32(
         // Explicit harness layout only: leave the original +/-700 cm
         // dynamic bodies untouched for the normal C13/Catch fixture.
         // Vault12's authored run-out extends beyond 700 cm.
-        const XZ center=vaultRunFixture?XZ{spec.center.x<0?-1120.f:1120.f,spec.center.z}:spec.center;
+        const XZ center=extendedRunFixture?XZ{spec.center.x<0?-1500.f:1500.f,spec.center.z}:
+            vaultRunFixture?XZ{spec.center.x<0?-1120.f:1120.f,spec.center.z}:spec.center;
         body.pose.p=cm(meters(center));
         out.objects.push_back({{key,body.shape,half,1,spec.capabilities},body});
     }
