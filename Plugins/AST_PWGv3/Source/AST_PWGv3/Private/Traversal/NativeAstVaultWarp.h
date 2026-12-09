@@ -130,20 +130,35 @@ inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-
 // CP127: independently captured editor asset/mesh content revision and
 // full three-window profile. This is a trusted local definition, not an
 // identity inferred from a wire packet. No new catalogue registration.
+inline const TCHAR* legacyHurdlePath(unsigned type);
+// The two-window assets carry the original front-to-floor curve, but no
+// BackLedge window. PWG adapts it to the measured 20 cm wall instead of
+// importing a previous action's mutable curve. This is a separate policy.
+inline bool thinDirectTravel(const Profile& p,unsigned type,double width,double& out){
+    out=0.;const auto* path=legacyHurdlePath(type);
+    if(!IsInGameThread()||(type!=7&&type!=9&&type!=10)||!path||!p.asset.IsValid()||p.asset->GetPathName()!=path||
+       p.windows.Num()!=2||p.windows[0].target!=TEXT("FrontLedge")||p.windows[1].target!=TEXT("BackFloor")||
+       !p.windows[1].rootRelative.Equals(FTransform::Identity,1.e-8)||width!=20.)return false;
+    double floor=0.;if(!distanceCurve(p.asset.Get(),p.windows[1].end,floor)||floor!=p.floorDistance)return false;
+    const double travel=floor-width;
+    if(!FMath::IsFinite(travel)||travel<=42.||travel>300.)return false;
+    out=travel;return true;
+}
 inline constexpr TCHAR AssetPath8[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot");
 template<unsigned Type=11>
 inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profile& p,int side,
     double radius,double half,double mass,ActionDefinition& out){
-    static_assert(Type==11||Type==6||Type==8||Type==14||Type==15||Type==12||Type==13);
+    static_assert(Type==11||Type==6||Type==7||Type==8||Type==14||Type==15||Type==12||Type==13);
     out={};
 #if !WITH_EDITOR
     return false;
 #else
     auto* m=p.asset.Get();auto* mesh=p.meshAsset.Get();
     if(!IsInGameThread()||!IsValid(m)||!IsValid(mesh)||candidate.Montage.Get()!=m||
-       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==13?AssetPath13:Type==8?AssetPath8:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
+       m->GetPathName()!=(Type==7?legacyHurdlePath(7):Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==13?AssetPath13:Type==8?AssetPath8:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
        (side!=-1&&side!=1)||radius!=30.||half!=86.||mass!=80.||
-       !rigid(p.visual)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
+       !rigid(p.visual)||p.windows.Num()!=(Type==7?2:3)||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
+    if constexpr(Type==7){double travel=0.;if(!thinDirectTravel(p,7,20.,travel))return false;}
     if constexpr(Type==8){if(!p.windows[1].rootRelative.Equals(FTransform::Identity,1.e-8)||!p.windows[2].rootRelative.Equals(FTransform::Identity,1.e-8))return false;}
     uint64 assetRevision=14695981039346656037ULL;
     auto hashText=[&](const FString& s){
@@ -160,7 +175,7 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     uint64 revision=14695981039346656037ULL;
     // Motion policy is part of the trusted definition identity. Old peers must not
     // accept a new retimed trajectory under the former revision.
-    for(auto n:{uint64(Type==8?634:Type==13?630:Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(Type==7?637:Type==8?634:Type==13?630:Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
@@ -174,12 +189,14 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
         const auto v=t.GetLocation();
         return rigid(t)&&hashNumber(v.X)&&hashNumber(v.Y)&&hashNumber(v.Z)&&hashQuat(t.GetRotation());
     };
-    if(!hashNumber(radius)||!hashNumber(half)||!hashNumber(mass)||!hashNumber(p.length)||
-       !hashNumber(p.backDistance)||!hashNumber(p.floorDistance)||!hashTransform(p.visual))return false;
+    if(!hashNumber(radius)||!hashNumber(half)||!hashNumber(mass)||!hashNumber(p.length))return false;
+    if constexpr(Type==7){double travel=0.;if(!thinDirectTravel(p,7,20.,travel)||!hashNumber(travel))return false;}
+    else if(!hashNumber(p.backDistance))return false;
+    if(!hashNumber(p.floorDistance)||!hashTransform(p.visual))return false;
     const FName names[]{TEXT("FrontLedge"),TEXT("BackLedge"),TEXT("BackFloor")};
-    for(int32 i=0;i<3;++i){
+    for(int32 i=0;i<p.windows.Num();++i){
         const auto& w=p.windows[i];
-        if(w.target!=names[i]||w.rotation!=(i==0)||!(w.end>w.begin&&w.end<=p.length)||
+        if(w.target!=names[Type==7&&i==1?2:i]||w.rotation!=(i==0)||!(w.end>w.begin&&w.end<=p.length)||
            (i>0&&w.begin<p.windows[i-1].end&&!(Type==13&&i==2&&
                 w.begin>p.windows[i-1].begin&&w.end>p.windows[i-1].end))||
            !hashNumber(w.begin)||!hashNumber(w.end)||!hashNumber(w.rotationMultiplier)||
@@ -389,6 +406,18 @@ inline bool legacyHurdleTargets(const LegacyHurdleProfile& legacy,const FVector&
     // interaction-bone offset without silently mirroring it.
     out.feet[last]=p.windows[last].rootRelative*FTransform(FVector(back.X-side*travel,back.Y,floorZ));
     return rigid(out.feet[0])&&rigid(out.feet[last]);
+}
+// Native thin policy uses only actual windows: feet[1] is the BackFloor
+// target and feet[2] is unused. It never synthesizes a BackLedge modifier.
+inline bool thinDirectTargets(const Profile& p,unsigned type,const FVector& front,const FVector& back,
+        double floorZ,int side,Targets& out){
+    out={};double travel=0.;
+    if((side!=-1&&side!=1)||front.ContainsNaN()||back.ContainsNaN()||front.Y!=back.Y||front.Z!=back.Z||
+       !FMath::IsFinite(floorZ)||floorZ>=back.Z||!thinDirectTravel(p,type,side*(front.X-back.X),travel))return false;
+    const auto facing=FRotationMatrix::MakeFromX(FVector(-side,0,0)).ToQuat();
+    out.feet[0]=p.windows[0].rootRelative*FTransform(facing,front+FVector(0,0,.5));
+    out.feet[1]=p.windows[1].rootRelative*FTransform(FVector(back.X-side*travel,back.Y,floorZ));
+    return rigid(out.feet[0])&&rigid(out.feet[1]);
 }
 inline bool stepLegacyHurdle(const LegacyHurdleProfile& p,const Targets& t,float from,float to,FTransform& actor){
     const auto* path=legacyHurdlePath(p.type);
