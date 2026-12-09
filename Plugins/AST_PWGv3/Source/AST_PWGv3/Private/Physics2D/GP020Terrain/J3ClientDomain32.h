@@ -258,6 +258,9 @@ inline bool vaultRunAsset(uint64_t a){return a==14||a==15;}
 // ACK lead and actual start/sweep proof remain independent gates.
 inline constexpr double VaultRunObserved375=double(.4f);
 inline constexpr double VaultRunObserved375Early=double(1.f/3.f);
+// CP508 original host selector type15, free style, speed374.655518.
+// This exact float sample only; unknown type15 samples remain denied.
+inline constexpr double VaultRunObserved375Type15=double(.36666667f);
 inline bool vaultRunObservedPose375(double p){
     return p>=double(.30f)&&p<=double(.42f)&&double(float(p))==p;
 }
@@ -265,6 +268,7 @@ inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     if(p==0.)return 150.;
     if(p==.45)return 300.;
     if(asset==14&&vaultRunObservedPose375(p))return 375.;
+    if(asset==15&&p==VaultRunObserved375Type15)return 375.;
     return {};
 }
 template<unsigned Type=11>
