@@ -43,6 +43,26 @@ inline TOptional<uint8> EnumByte(const UObject& Object,const TCHAR* Name,const T
     if(!Enum||Enum->GetName()!=EnumName||Value<0||Value>255||!Enum->IsValidEnumValue(Value))return {};
     return uint8(Value);
 }
+// A two-knot cubic Hermite can be exactly straight even when authored
+// as Curve. Admit only if both Bezier controls lie on the chord in
+// monotone order. The convex-hull/derivative proof covers the complete
+// interval, not a few samples or a guessed line approximation.
+inline bool StraightSplineChord(const FVector& A,const FVector& B,const FVector& Leave,
+        const FVector& Arrive,double KeySpan,ESplinePointType::Type Type){
+    const FVector D=B-A;const double L2=D.SizeSquared();
+    if(A.ContainsNaN()||B.ContainsNaN()||!FMath::IsFinite(L2)||L2<1.||
+       !FMath::IsFinite(KeySpan)||KeySpan<=0.)return false;
+    if(Type==ESplinePointType::Linear)return true;
+    if(Type!=ESplinePointType::Curve&&Type!=ESplinePointType::CurveClamped&&
+       Type!=ESplinePointType::CurveCustomTangent)return false;
+    if(Leave.ContainsNaN()||Arrive.ContainsNaN())return false;
+    const FVector C1=Leave*(KeySpan/3.),C2=D-Arrive*(KeySpan/3.);
+    const double U=FVector::DotProduct(C1,D)/L2,V=FVector::DotProduct(C2,D)/L2;
+    constexpr double RoundoffCm=1.e-7;
+    return FMath::IsFinite(U)&&FMath::IsFinite(V)&&U>=0.&&U<=V&&V<=1.&&
+        (C1-D*U).SizeSquared()<=RoundoffCm*RoundoffCm&&
+        (C2-D*V).SizeSquared()<=RoundoffCm*RoundoffCm;
+}
 inline TOptional<FEdge> ReadEdge(const AActor& Object,const UChildActorComponent& C){
     auto Deny=[&](const TCHAR* Gate)->TOptional<FEdge>{UE_LOG(LogTemp,Display,TEXT("GP040_POI_EDGE_DENY component=%s gate=%s"),*C.GetName(),Gate);return {};};
     static const FString ParkourClass=TEXT("/AST_ParkourSystem/Blueprints/Actor/ParkourActor.ParkourActor_C");
@@ -62,11 +82,19 @@ inline TOptional<FEdge> ReadEdge(const AActor& Object,const UChildActorComponent
     if(Splines.Num()!=1||!Splines[0]||Splines[0]->GetNumberOfSplinePoints()!=2||
        Splines[0]->IsClosedLoop())return Deny(TEXT("spline_count"));
     const auto* S=Splines[0];
-    // Require a direct child or spline root and reject non-linear
-    // authored curves instead of reducing a curve to its endpoint chord.
+    // Require a direct child or spline root. Prove the entire authored
+    // segment is straight; its interpolation mode alone is not geometry.
     if(S!=Edge->GetRootComponent()&&S->GetAttachParent()!=Edge->GetRootComponent())return Deny(TEXT("spline_parent"));
-    if(S->GetSplinePointType(0)!=ESplinePointType::Linear||
-       S->GetSplinePointType(1)!=ESplinePointType::Linear)return Deny(TEXT("spline_curve"));
+    const auto P0=S->GetSplinePointAt(0,ESplineCoordinateSpace::Local);
+    const auto P1=S->GetSplinePointAt(1,ESplineCoordinateSpace::Local);
+    // Unit knot span avoids different legacy/tangent-spline derivative
+    // conventions. Preserve unsupported non-unit spans fail-closed.
+    if(P0.InputKey!=0.f||P1.InputKey!=1.f||
+       !StraightSplineChord(P0.Position,P1.Position,P0.LeaveTangent,P1.ArriveTangent,1.,P0.Type)){
+        UE_LOG(LogTemp,Display,TEXT("GP040_POI_SPLINE type=%d key=(%.6f,%.6f) a=%s b=%s leave=%s arrive=%s"),
+            int32(P0.Type),P0.InputKey,P1.InputKey,*P0.Position.ToString(),*P1.Position.ToString(),*P0.LeaveTangent.ToString(),*P1.ArriveTangent.ToString());
+        return Deny(TEXT("spline_curve"));
+    }
     auto Local=[&](int32 I){
         const auto P=S->GetLocationAtSplinePoint(I,ESplineCoordinateSpace::Local);
         return C.GetRelativeTransform().TransformPosition(S==Edge->GetRootComponent()?P:S->GetRelativeTransform().TransformPosition(P));
