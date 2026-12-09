@@ -3003,22 +3003,38 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             auto Contract=AuthoredPOI?
                 pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
                 C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster());
-            if(!Contract)return false;
+            if(!Contract){UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY contract"));return false;}
             // Validate every independent descriptor before allocating any
             // native object. Keep the existing sole spawn/registry owner.
             for(const auto& Entry:Contract->objects){
                 const auto& Body=Entry.body;
-                if(Body.shape!=d32::topology::Shape::Box||Body.lock||Body.friction!=.25f)return false;
+                if(Body.shape!=d32::topology::Shape::Box||Body.lock||Body.friction!=.25f){
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY descriptor key=%llu"),(unsigned long long)Body.key.id);return false;
+                }
                 for(const auto& V:Pawns){const auto Pos=Solver->pose(V.Key).p;
                     if(std::abs(Pos.x-Body.pose.p.x)<V.HX+Body.half.x&&
-                       std::abs(Pos.z-Body.pose.p.z)<V.HZ+Body.half.z)return false;
+                       std::abs(Pos.z-Body.pose.p.z)<V.HZ+Body.half.z){
+                        UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY overlap key=%llu pawn=%llu pos=(%.6f,%.6f)"),
+                            (unsigned long long)Body.key.id,(unsigned long long)V.Key.id,Pos.x,Pos.z);return false;
+                    }
                 }
             }
             for(const auto& Entry:Contract->objects){
                 const auto& Body=Entry.body;
-                if(NewKey()!=Entry.owner.key||
-                   !SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,false)||
-                   !Objects.Last().Owner||!(*Objects.Last().Owner==Entry.owner))return false;
+                const auto Next=NewKey();
+                if(Next!=Entry.owner.key){
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY key expected=%llu actual=%llu"),(unsigned long long)Entry.owner.key.id,(unsigned long long)Next.id);return false;
+                }
+                if(!SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,false)){
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY spawn key=%llu"),(unsigned long long)Next.id);return false;
+                }
+                if(!Objects.Last().Owner||!(*Objects.Last().Owner==Entry.owner)){
+                    const auto Actual=Objects.Last().Owner;
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY binding key=%llu expected=(%.9f,%.9f) actual=(%.9f,%.9f)"),
+                        (unsigned long long)Next.id,Entry.owner.half.x,Entry.owner.half.z,Actual?Actual->half.x:0.,Actual?Actual->half.z:0.);return false;
+                }
+                if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_POI_INIT_BODY key=%llu half=(%.9f,%.9f) mass=%.6f"),
+                    (unsigned long long)Next.id,Body.half.x,Body.half.z,Body.mass);
             }
             if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_AUTHORED_POI role=authority body=5 points=%d"),
                 int32(Contract->poiFeatures.size()));
