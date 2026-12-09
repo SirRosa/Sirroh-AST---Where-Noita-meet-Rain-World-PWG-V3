@@ -826,6 +826,22 @@ bool APWGv3SandboxController::PermitInitialRoleBootstrapHit(FName Box)
     }
     return false;
 }
+bool APWGv3SandboxController::RequestLocalJ3Removal()
+{
+    // One ordinary owner operation, shared by F10 and the opt-in native test.
+    // The existing controller owns nonce and stamp; callers supply neither.
+    if(!IsInGameThread()||!IsLocalController()||IsLegacyDiagnostic()||!CanRunController(GetWorld())||
+       bPanelOpen||!APWGv3DynamicPlayground::J3Requested())return false;
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    int64 Tx=0,Tick=0;
+    if(!J3LocalWriterReady()||!P||P->J3ResetBlocked()||J3Nonce==MAX_int64||!P->J3RemovalStamp(Tx,Tick)){
+        UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOVAL_NOT_READY"));return false;
+    }
+    ++J3Nonce;
+    if(HasAuthority())return P->J3Removal(*this,Tx,Tick,J3Nonce);
+    if(GetNetMode()!=NM_Client)return false;
+    ServerJ3Removal(Tx,Tick,J3Nonce);return true;
+}
 bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     const bool bH03Trace=IsLocalController()&&GetNetMode()==NM_Client&&APWGv3DynamicPlayground::J3Requested()&&
@@ -883,13 +899,7 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
                 if(APWGv3DynamicPlayground::J3Requested()){
-                    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
-                    int64 Tx=0,Tick=0;
-                    if(J3LocalWriterReady()&&P&&J3Nonce<MAX_int64&&P->J3RemovalStamp(Tx,Tick)){
-                        ++J3Nonce;
-                        if(HasAuthority())P->J3Removal(*this,Tx,Tick,J3Nonce);
-                        else if(GetNetMode()==NM_Client)ServerJ3Removal(Tx,Tick,J3Nonce);
-                    }else UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOVAL_NOT_READY"));
+                    RequestLocalJ3Removal();
                     return true;
                 }
                 if(APWGv3DynamicPlayground::J1Requested()){
