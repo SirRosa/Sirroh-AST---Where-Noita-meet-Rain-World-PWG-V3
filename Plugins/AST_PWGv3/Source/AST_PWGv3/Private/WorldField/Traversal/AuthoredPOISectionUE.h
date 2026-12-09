@@ -211,7 +211,10 @@ inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredCrateContract(
     const FString Instance=FString::Printf(TEXT("GP040/Showcase/%llu/%llu/Crate02"),
         (unsigned long long)WorldId,(unsigned long long)Epoch);
     // Independent showcase placement. Source actor is at (-180,0,100).
-    const FTransform Placement(FQuat::Identity,FVector(180,0,50));
+    // Put the actual crate partly over the removable seam while leaving
+    // room for the authenticated host at x=80 and remote pawn at x=280.
+    // This is a fixed test layout, not a change to the published asset.
+    const FTransform Placement(FQuat::Identity,FVector(70,0,50));
     const auto Source=DescribeSectionObject(*Table,TEXT("L_Pushable_U_247625_Pushable_U_02_Background_Layer1"),
         Instance,TEXT("BP_Pushable_U_Crate_C_0"),Placement);
     if(!Source)return Deny(TEXT("source"));
@@ -221,14 +224,15 @@ inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredCrateContract(
         *Source->PlacedTransform.GetRotation().ToString(),Source->Edges.Num());
     if(Source->Section.GetLongPackageName()!=TEXT("/Game/POIKit/Published/L_Pushable_U_247625_Pushable_U_02_Background_e32138287ef6"))
         return Deny(TEXT("package"));
-    if(!Source->PlacedTransform.GetLocation().Equals(FVector(0,0,150),1.e-6))return Deny(TEXT("location"));
+    if(!Source->PlacedTransform.GetLocation().Equals(FVector(-110,0,150),1.e-6))return Deny(TEXT("location"));
     if(!Source->PlacedTransform.GetRotation().IsIdentity(1.e-6))return Deny(TEXT("rotation"));
     const auto& P=Source->CrateCollision->Projection;
     const auto Half=d32::cm(d32::meters({float(P.half.x),float(P.half.z)}));
     const d32::Key BodyKey{Epoch,5};
     d32::topology::Body Body;Body.key=BodyKey;Body.shape=d32::topology::Shape::Box;
     Body.half=Half;Body.mass=float(P.authoredMass);Body.friction=.25f;Body.lock=false;
-    Body.pose.p=d32::cm(d32::meters({0,150}));
+    const auto Center=Source->PlacedTransform.GetLocation();
+    Body.pose.p=d32::cm(d32::meters({float(Center.X),float(Center.Z)}));
     // Do not grant the crate a generic Body Catch capability.
     Out->objects.push_back({{BodyKey,Body.shape,Half,1,0},Body});
     for(const auto& E:Source->Edges){
