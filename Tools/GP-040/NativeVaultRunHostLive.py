@@ -70,7 +70,7 @@ for rel,digest in candidate['protectedSaveFingerprint'].items():
   shutil.copy2(p/rel,target)
  assert sha(target)==digest,rel
 print('PROTECTED SAVE BACKUP VERIFIED',flush=True)
-run='20261209-GP040-CP485-NP9-VAULTRUN-'+str(side)+'-R02';out=package/run.split('20261209-GP040-',1)[1];out.mkdir(exist_ok=False)
+run='20261209-GP040-CP486-NP9-VAULTRUN-'+str(side)+'-R03';out=package/run.split('20261209-GP040-',1)[1];out.mkdir(exist_ok=False)
 (out/'physical-inputs.json').write_text(json.dumps(currentPins,indent=2))
 assert shutil.disk_usage(p).free>=23*1024**3
 root=p/'Saved/ChatGPT/PWGv3/GP-010'/run;safe(root);assert not root.exists()
@@ -232,7 +232,7 @@ def check_fault():
    verdict['fault']={'role':q['role'],'line':bad[-1]}
    raise RuntimeError(bad[-1])
 
-# No physical/synthetic UI input. WM_CLOSE below only closes the two owned test windows.
+# Bounded HWND/PID-targeted key messages only; no global or physical input. WM_CLOSE closes owned windows.
 status='NOT_RUN';reason=None;verdict={}
 def faults():
  for q in roles:
@@ -250,7 +250,7 @@ try:
  c=launch('client')
  phase(lambda:(s if any(x.get('player_id')==c['initial']['player_id'] for x in s['state'].get('peers',[])) else None) if (s:=state(h)) else None,45,'peer connected')
  # Host within the existing authenticated seam-removal gate, client outside the gap; bodies +/-700.
- cmd(h,'reset',seed=847,x=900,z=126,scenario='GP010A_Control')
+ cmd(h,'reset',seed=847,x=700,z=126,scenario='GP010A_Control')
  hs=writer(h);cs=writer(c)
  assert hs['player_id']!=cs['player_id'] and hs['ready_epoch']==cs['ready_epoch']
  assert not hs['state']['persistence_enabled'] and not cs['state']['persistence_enabled']
@@ -261,7 +261,7 @@ try:
  def stationary_spawn(q,x):
   a=sample(q)
   return a if a and not a['active'] and abs(a['pos']['x']-x)<1 and abs(a['pos']['y'])<1 and abs(a['pos']['z']-126)<1 and all(abs(a['vel'][k])<1 for k in ('x','y','z')) and abs(a['half']-86)<.1 else None
- verdict['preactivation']=phase(lambda:dict(host=a,client=b) if (a:=stationary_spawn(h,900)) and (b:=stationary_spawn(c,1100)) else None,15,'both inactive stationary at reset spawn')
+ verdict['preactivation']=phase(lambda:dict(host=a,client=b) if (a:=stationary_spawn(h,700)) and (b:=stationary_spawn(c,900)) else None,15,'both inactive stationary at reset spawn')
  log('NP10_PREACTIVATION_STATIONARY',**verdict['preactivation'])
  cmd(h,'gp040_np9_activate')
  verdict['activation']=phase(lambda:next(iter(rows(h,'GP040_NP9_NATIVE_TEST_ACTIVATE ')),None),25,'native host activation')
@@ -300,7 +300,7 @@ try:
   if down:keys.add(vk)
   else:keys.discard(vk)
   log('KEY',role=q['role'],pid=owner.value,hwnd=int(hwnd),key=vk,down=down)
- before=sample(h);assert before and before['grounded'] and abs(before['pos']['x']-900)<1.
+ before=sample(h);assert before and before['grounded'] and abs(before['pos']['x']-700)<1.
  # Actual live motor attempt. Lead the delayed AP bridge sample by
  # approximately 25cm (CP474), using a 33cm sampling window.
  # Native authority still independently validates the exact lead corridor.
@@ -313,7 +313,7 @@ try:
   # At the measured seven-frame delay, 320..332 maps to 276..288cm.
   # Independently validate the original authority proof; no state injection.
   end=time.monotonic()+4.
-  pid=writer(h)['player_id']
+  pid=hs['player_id']
   pattern=re.compile(r'GP020D32_COMMIT player_id='+str(pid)+r' role=3 [^\r\n]*resim=0 [^\r\n]*')
   lastFrame=-1
   while time.monotonic()<end:
