@@ -122,4 +122,90 @@ bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
     }
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamJumpLanding,
+    "PWGv3.GP040.C10.AuthoredBeamJumpLanding",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FPWGv3AuthoredBeamJumpLanding::RunTest(const FString&){
+    using namespace pwg::field::traversal32::authored;
+#define BEAM_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserShaftModules.DT_UserShaftModules"));
+    BEAM_CHECK(Table);
+    // Exact same authored source and explicit section placement as CP509
+    // real MP owner contract; no replacement collider or changed asset.
+    const auto Beam=DescribeSectionBeam(*Table,FName(TEXT("L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_Layer0")),
+        FString(TEXT("GP040/C10/BeamJumpLanding")),FName(TEXT("BeamActor_C_2")),
+        FTransform(FQuat::Identity,FVector(0,20,-160)),0.);
+    BEAM_CHECK(Beam);
+    const auto Section=Beam->ExactStaticSection();BEAM_CHECK(Section);
+    BEAM_CHECK(Section->MinX==300.&&Section->MaxX==400.&&Section->BottomZ==120.&&Section->TopZ==125.);
+    constexpr float Radius=30.,HalfHeight=86.,Mass=80.;
+    // Measured existing AST proposed jump speed in CP109 host trace,
+    // also reproduces CP511 measured apex foot148.507. Not a new profile.
+    constexpr float Jump=484.320f,Gait=165.f;
+    const float Left=float(Section->MinX),Right=float(Section->MaxX),Top=float(Section->TopZ),Bottom=float(Section->BottomZ);
+    const float Mid=(Left+Right)*.5f;
+    unsigned Passed=0;
+    for(int Direction:{-1,1}){
+        d32::World World(1);const d32::Key Pawn{1,1},Floor{1,2},Support{1,3};
+        BEAM_CHECK(World.capsule(Pawn,{Direction>0?Left-Radius:Right+Radius,117},Radius,HalfHeight,Mass));
+        // The isolated native seam's existing ordinary floor is at z30.
+        BEAM_CHECK(World.box(Floor,{Mid,-20},{1280,50},0,true,.7f));
+        BEAM_CHECK(World.box(Support,{Mid,(Top+Bottom)*.5f},{(Right-Left)*.5f,(Top-Bottom)*.5f},0,true,.7f));
+        BEAM_CHECK(World.setPawn(Pawn)&&World.capture());
+        auto Step=[&](float Speed,float Up){
+            d32::Command Drive;Drive.type=d32::Command::Drive;Drive.key=Pawn;Drive.value=Speed;Drive.active=Speed!=0;
+            d32::Command Impulse;Impulse.type=d32::Command::Jump;Impulse.key=Pawn;Impulse.value=Up;
+            return World.step(World.tick()+1,{Drive,Impulse})&&World.capture();
+        };
+        for(int I=0;I<30;++I)BEAM_CHECK(Step(0,0));
+        BEAM_CHECK(World.ground(Pawn).support==Floor);
+        const uint64 Before=World.tick();
+        struct Row{float Speed,Up;uint64 Hash;};
+        std::vector<Row> Rows;
+        auto Advance=[&](float Speed,float Up){
+            if(!Step(Speed,Up))return false;
+            Rows.push_back({Speed,Up,World.stateHash()});return true;
+        };
+        bool Airborne=false,Cleared=false,Landed=false;
+        float Peak=-1000.;int JumpTicks=0;
+        for(;JumpTicks<100&&!Landed;++JumpTicks){
+            const auto P=World.pose(Pawn);
+            const float Speed=Direction*(Direction*(P.p.x-Mid)<-4?Gait:0.f);
+            BEAM_CHECK(Advance(Speed,JumpTicks==0?Jump:0.f));
+            const auto Now=World.pose(Pawn);const auto G=World.ground(Pawn);
+            Airborne|=!G.support.id;Cleared|=Now.p.z-HalfHeight>Top;
+            Peak=FMath::Max(Peak,Now.p.z-HalfHeight);
+            Landed=Airborne&&Cleared&&G.support==Support&&G.nz>.9f;
+        }
+        BEAM_CHECK(Landed);
+        const auto Entry=World.pose(Pawn);
+        int WalkTicks=0;
+        for(;WalkTicks<90&&Direction*(World.pose(Pawn).p.x-Mid)<-20;++WalkTicks){
+            const auto P=World.pose(Pawn);
+            const FVector Position(P.p.x,0,P.p.z);
+            const auto Move=Beam->WalkInput(Position,Direction);
+            const auto Probe=Beam->DesiredProbe(Position,Direction);
+            BEAM_CHECK(Move&&Probe&&!Move->bEndOfBeam&&Move->AxisX==Direction&&
+                Beam->HasAuthoredSupport(*Probe)&&World.ground(Pawn).support==Support);
+            // Existing CP507 isolated beam-walk motor speed, not an
+            // assertion of original gameplay gait or BPC activation.
+            BEAM_CHECK(Advance(float(Move->AxisX*60.),0));
+        }
+        for(int I=0;I<20;++I){
+            const auto P=World.pose(Pawn);const auto Stop=Beam->WalkInput(FVector(P.p.x,0,P.p.z),0);
+            BEAM_CHECK(Stop&&Stop->AxisX==0.&&!Stop->bEndOfBeam&&World.ground(Pawn).support==Support);
+            BEAM_CHECK(Advance(0,0));
+        }
+        const auto End=World.pose(Pawn);
+        BEAM_CHECK(Direction*(End.p.x-Mid)>=-25&&std::abs(End.v.x)<1.&&World.ground(Pawn).support==Support);
+        BEAM_CHECK(World.restore(Before));
+        for(const auto& R:Rows)BEAM_CHECK(Step(R.Speed,R.Up)&&World.stateHash()==R.Hash);
+        AddInfo(FString::Printf(TEXT("GP040_BEAM_JUMP_LANDING side=%d peak_foot=%.6f landing_x=%.6f stop_x=%.6f jump_ticks=%d walk_ticks=%d replay=%d actual_support=%llu"),
+            Direction,Peak,Entry.p.x,End.p.x,JumpTicks,WalkTicks,int32(Rows.size()),(unsigned long long)Support.id));
+        ++Passed;
+    }
+#undef BEAM_CHECK
+    TestEqual(TEXT("both directions actual authored jump/landing/walk/replay"),Passed,2u);
+    return true;
+}
 #endif
