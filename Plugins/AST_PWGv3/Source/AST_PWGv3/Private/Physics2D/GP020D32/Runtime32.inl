@@ -42,6 +42,7 @@
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #include "WorldField/Traversal/AuthoredPOISectionUE.h"
+#include "WorldField/Traversal/AuthoredBeamLaneUE.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "WorldField/Persistence/F5NativeAdapterUE.h"
@@ -3211,15 +3212,21 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                J1FloorBottom!=2*J1Scale||J1FloorThickness!=J1Scale||J1RemovalHalf!=12*J1Scale||
                !Objects.IsEmpty())return false;
             const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
-            auto Contract=AuthoredPOI?
-                pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
+            const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
+            if(AuthoredPOI&&AuthoredBeam)return false;
+            auto Contract=AuthoredBeam?
+                pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster()):
+                AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
                 C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster());
             if(!Contract){UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY contract"));return false;}
             // Validate every independent descriptor before allocating any
             // native object. Keep the existing sole spawn/registry owner.
             for(const auto& Entry:Contract->objects){
                 const auto& Body=Entry.body;
-                if(Body.shape!=d32::topology::Shape::Box||Body.lock||Body.friction!=.25f){
+                const bool ExactShape=AuthoredBeam?
+                    (Body.shape==d32::topology::Shape::StaticBox&&Body.lock&&Body.mass==0&&Entry.owner.ledgeCapabilities==0):
+                    (Body.shape==d32::topology::Shape::Box&&!Body.lock&&Body.mass>0);
+                if(!ExactShape||Body.friction!=.25f){
                     UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY descriptor key=%llu"),(unsigned long long)Body.key.id);return false;
                 }
                 for(const auto& V:Pawns){const auto Pos=Solver->pose(V.Key).p;
@@ -3236,7 +3243,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(Next!=Entry.owner.key){
                     UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY key expected=%llu actual=%llu"),(unsigned long long)Entry.owner.key.id,(unsigned long long)Next.id);return false;
                 }
-                if(!SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,false)){
+                if(!SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,Body.lock)){
                     UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY spawn key=%llu"),(unsigned long long)Next.id);return false;
                 }
                 if(!Objects.Last().Owner||!(*Objects.Last().Owner==Entry.owner)){
@@ -6548,8 +6555,11 @@ struct FPWGv3J3Client {
                Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
                 throw std::invalid_argument("J3 NP10 authored native object scope");
             const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
-            auto Contract=AuthoredPOI?
-                pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
+            const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
+            if(AuthoredPOI&&AuthoredBeam)throw std::invalid_argument("J3 mutually exclusive authored source");
+            auto Contract=AuthoredBeam?
+                pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
+                AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
                 C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members);
             if(!Contract)throw std::invalid_argument("J3 NP10 authored native object roster");
             if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_AUTHORED_POI role=autonomous body=5 points=%d"),
