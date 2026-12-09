@@ -112,17 +112,30 @@ int main(){
     const auto begin=beginAction(prepared->plan(),prepared->definition(),hydrated->clip,prepared->view(),*prepared);
     const auto accepted=prepared->accept(begin);CHECK(accepted);
     auto motor=*accepted;
-    auto ap=D::topology::FrozenDomain::fromAuthority(p->seed);CHECK(ap);
-    const auto apBinding=[&](D::Key k){return ap->binding(k);};
-    const auto apField=N::seedField({b,N::stampOf(b),p->seed.frame},b,ap->receipt(),p1,scope,cap,coverage,
-        [](const F::Material& x){return uint64_t(x.traversal);},apBinding);
-    const W::Packet apPacket{p->geometry,ap->receipt(),{}};
-    const auto apFrame=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,apPacket,roster,1,p1,apField,coverage,nullptr,apBinding);
-    CHECK(apFrame);
+    const auto tp=W::transport::Profile::Scaled;
+    const auto resolver=[&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return index.resolve(g,m,tick,action);};
+    C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
+    const auto contract=std::make_shared<const C::ObjectAdmission>(*admission);
+    C::ClientDomain ap(1,{},W::Profile::Legacy,W::Profile::Legacy,tp,Mode,Mode,resolver,contract);
+    C::ClientDomain peer(2,{},W::Profile::Legacy,W::Profile::Legacy,tp,Mode,Mode,resolver,contract);
+    const auto initialBytes=W::encode(*p,W::Profile::Legacy,tp,Mode);CHECK(initialBytes);
+    CHECK(ap.receive(*initialBytes,roster,installed)==C::Receive::Reseeded);
+    const auto peerInitial=runtime.capture(ledger,2,Mode);CHECK(peerInitial);
+    const auto peerBytes=W::encode(*peerInitial,W::Profile::Legacy,tp,Mode);CHECK(peerBytes);
+    CHECK(peer.receive(*peerBytes,roster,installed)==C::Receive::Reseeded);
+    const auto apBinding=[&](D::Key k){return ap.supportBinding(k,roster,installed);};
+    auto prepareAP=[&](const ActionState* old){
+        const auto* seed=ap.gameplay(roster,installed);
+        if(!seed)return std::optional<TW::NativeFrontStep>{};
+        const auto field=N::seedField({b,N::stampOf(b),seed->frame},b,*seed,p1,scope,cap,coverage,
+            [](const F::Material& x){return uint64_t(x.traversal);},apBinding);
+        return TW::NativeFrontStep::prepare(offer,def,*closure,*admission,{p->geometry,*seed,{}},roster,1,p1,field,coverage,old,apBinding);
+    };
+    const auto apFrame=prepareAP(nullptr);CHECK(apFrame);
     const auto apMotor=apFrame->accept(beginAction(apFrame->plan(),apFrame->definition(),hydrated->clip,apFrame->view(),*apFrame));
     CHECK(apMotor&&*apMotor==motor);
-    CHECK(ap->step(offer.start,{{p1,0,0,false,*apMotor},{p2,0,0,false}}));
-    CHECK(ap->receipt().members.front().action&&ap->receipt().members.front().action->ticket.active);
+    CHECK(ap.advance({p1,0,0,false,*apMotor},roster,installed));
+    CHECK(ap.receipt()&&ap.receipt()->members.front().action&&ap.receipt()->members.front().action->ticket.active);
 
     CHECK(D::validAcceptedTraversal(motor,p1,offer.start));
     auto badDrive=begin;badDrive.drive.command.anchor.x+=1.;
@@ -135,10 +148,10 @@ int main(){
     auto started=runtime.step(clock.nextNative(),events);
     CHECK(started.stepped&&!started.committed&&world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active);
     const auto old=*world.traversalAction(p1);
-    CHECK(D::sameAction(old,*ap->receipt().members.front().action));
+    CHECK(D::sameAction(old,*ap.receipt()->members.front().action));
     for(auto k:{p1,t.body}){
-        const auto predicted=std::find_if(ap->receipt().bodies.begin(),ap->receipt().bodies.end(),[&](const auto& x){return x.key==k;});
-        CHECK(predicted!=ap->receipt().bodies.end());
+        const auto predicted=std::find_if(ap.receipt()->bodies.begin(),ap.receipt()->bodies.end(),[&](const auto& x){return x.key==k;});
+        CHECK(predicted!=ap.receipt()->bodies.end());
         const auto actual=world.pose(k);
         CHECK(std::hypot(actual.p.x-predicted->pose.p.x,actual.p.z-predicted->pose.p.z)<.1);
     }
@@ -152,6 +165,34 @@ int main(){
         return runtime.capture(ledger,1,Mode);
     };
     const auto visualPacket=captureVisual();CHECK(visualPacket);
+    const auto peerActive=runtime.capture(ledger,2,Mode);CHECK(peerActive);
+    const auto peerActiveBytes=W::encode(*peerActive,W::Profile::Legacy,tp,Mode);CHECK(peerActiveBytes);
+    CHECK(peer.receive(*peerActiveBytes,roster,installed)==C::Receive::Reseeded);
+    CHECK(!peer.advance({p2,0,0,false},roster,installed));
+    CHECK(peer.ready()&&peer.receipt()->frame==offer.start);
+    // Speculate a continuation from exact local history; a missing active
+    // motor must never be treated as ordinary locomotion.
+    CHECK(!ap.advance({p1,0,0,false},roster,installed));
+    auto speculate=[&](){
+        const auto old=*ap.receipt()->members.front().action;
+        const auto step=prepareAP(&old);
+        if(!step)return false;
+        auto clip=old.clip;++clip.simTick;clip.position+=1./60.;
+        const auto frame=step->accept(advanceAction(old,step->view(),Phase::Approach,false,clip,*step,
+            [](const ClipSample&,const ClipSample&,const Decision&,Vec2& velocity){velocity={0,0};return true;}));
+        return frame&&ap.advance({p1,0,0,false,*frame},roster,installed);
+    };
+    CHECK(speculate());
+    const auto predicted=W::encode({p->geometry,*ap.receipt(),{}},W::Profile::Legacy,tp,Mode);CHECK(predicted);
+    CHECK(ap.restoreLocal(offer.start,p->geometry,roster,installed));
+    CHECK(speculate());
+    const auto replay=W::encode({p->geometry,*ap.receipt(),{}},W::Profile::Legacy,tp,Mode);CHECK(replay&&*replay==*predicted);
+    const auto initialAuthority=W::encode(*visualPacket,W::Profile::Legacy,tp,Mode);CHECK(initialAuthority);
+    const auto correction=ap.receive(*initialAuthority,roster,installed);
+    CHECK(correction==C::Receive::Restored||correction==C::Receive::Reseeded);
+    CHECK(ap.receipt()->frame==offer.start);
+    CHECK(D::sameAction(*ap.receipt()->members.front().action,old));
+
     const auto activeField=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
     const auto continuation=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*visualPacket,roster,1,p1,activeField,coverage,&old,binding);
     CHECK(continuation);
@@ -187,6 +228,35 @@ int main(){
     CHECK(correctedAnchor&&std::hypot(correctedAnchor->x-anchor->x,correctedAnchor->z-anchor->z)>.1);
     CHECK(correctedAnchor->nz!=anchor->nz);
 
+    // Real authority input differs from speculation. Correct from the
+    // actual solver receipt, then continue from its exact hydrated history.
+    CHECK(speculate());
+    auto actualClip=old.clip;++actualClip.simTick;actualClip.position+=1./60.;
+    const auto changedInput=continuation->accept(advanceAction(old,continuation->view(),Phase::Approach,false,actualClip,*continuation,
+        [](const ClipSample&,const ClipSample&,const Decision&,Vec2& velocity){velocity={180,0};return true;}));
+    CHECK(changedInput&&clock.submit(clock.nextNative(),{p1,0,0,false,*changedInput})==D::SubmitResult::Accepted);
+    CHECK(clock.submit(clock.nextNative(),{p2,0,0,false})==D::SubmitResult::Accepted);
+    auto authoritativeStep=runtime.step(clock.nextNative(),events);
+    CHECK(authoritativeStep.stepped&&!authoritativeStep.committed);
+    const auto authorityPacket=captureVisual();CHECK(authorityPacket);
+    const auto authorityBytes=W::encode(*authorityPacket,W::Profile::Legacy,tp,Mode);CHECK(authorityBytes);
+    CHECK(*authorityBytes!=*predicted);
+    CHECK(ap.receive(*authorityBytes,roster,installed)==C::Receive::Reseeded);
+    CHECK(ap.receipt()->frame==authorityPacket->seed.frame);
+    CHECK(ap.receipt()->members.front().action&&ap.receipt()->members.front().action->ticket.active);
+    const auto exactCorrection=W::encode({p->geometry,*ap.receipt(),{}},W::Profile::Legacy,tp,Mode);
+    CHECK(exactCorrection&&*exactCorrection==*authorityBytes);
+    const auto actualOld=*world.traversalAction(p1);
+    const auto field2=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+    const auto authorityFrame=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*authorityPacket,roster,1,p1,field2,coverage,&actualOld,binding);
+    const auto clientFrame=prepareAP(&*ap.receipt()->members.front().action);
+    CHECK(authorityFrame&&clientFrame);
+    auto afterClip=actualOld.clip;++afterClip.simTick;afterClip.position+=1./60.;
+    auto zeroRoot=[](const ClipSample&,const ClipSample&,const Decision&,Vec2& velocity){velocity={0,0};return true;};
+    const auto authorityNext=authorityFrame->accept(advanceAction(actualOld,authorityFrame->view(),Phase::Approach,false,afterClip,*authorityFrame,zeroRoot));
+    const auto clientNext=clientFrame->accept(advanceAction(actualOld,clientFrame->view(),Phase::Approach,false,afterClip,*clientFrame,zeroRoot));
+    CHECK(authorityNext&&clientNext&&*authorityNext==*clientNext);
+    CHECK(ap.advance({p1,0,0,false,*clientNext},roster,installed));
     // Exact removal of an actual floor cell, away from both capsules and boxes.
     const auto address=A::addressFromLocalCm(b->finalRoot->config(),b->id.content.origin,5.,25.);
     CHECK(address);const auto chunk=b->finalRoot->chunks().find(address->chunk);CHECK(chunk!=b->finalRoot->chunks().end());
@@ -198,7 +268,7 @@ int main(){
     CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
     // Queue the old activation's accepted active motor at cutover and the
     // old activation's fresh pending start for the other member one tick later.
-    auto next=*nextAccepted;
+    auto next=*authorityNext;
     CHECK(D::validAcceptedTraversal(next,p1,clock.tick()+1));
     CHECK(clock.submit(clock.nextNative(),{p1,0,0,false,next})==D::SubmitResult::Accepted);
     auto pendingMotor=motor;
@@ -219,6 +289,19 @@ int main(){
     CHECK(following.stepped&&runtime.healthy()&&!world.traversalAction(p2));
     CHECK(std::none_of(clock.lastUsed().begin(),clock.lastUsed().end(),[](const auto& u){return bool(u.input.traversal);}));
     CHECK(!index.canonicalStart(N::stampOf(runtime.bundle()->bound),member,offer.start));
+    const auto nextBound=runtime.bundle()->bound;
+    const auto nextClosure=C::GeometryClosure::deriveVerified(nextBound,*active);CHECK(nextClosure);
+    ledger.terrain=*runtime.nativeCommittedKeys();
+    const auto nextPacket=captureVisual();CHECK(nextPacket);
+    const auto newBytes=W::encode(*nextPacket,W::Profile::Legacy,tp,Mode);CHECK(newBytes);
+    const auto waiting=ap.receive(*newBytes,roster,installed);
+    CHECK(waiting==C::Receive::WaitingGeometry&&!ap.ready());
+    C::InstalledField installed2{nextClosure,nextBound->finalRoot,nextBound,C::FieldInstall::Delta};
+    CHECK(ap.receive(*newBytes,roster,installed2)==C::Receive::Reseeded);
+    CHECK(ap.ready()&&ap.receipt()->frame==nextPacket->seed.frame&&!ap.receipt()->members.front().action);
+    CHECK(!ap.restoreLocal(offer.start,p->geometry,roster,installed2));
+    CHECK(ap.advance({p1,0,0,false},roster,installed2));
+
     std::cout<<"NP10 native active and queued dependency retired on actual tx2 profile="<<side<<" PASS\n";
  }
  std::cout<<"PASS "<<checks<<" focused cutover checks\n";
