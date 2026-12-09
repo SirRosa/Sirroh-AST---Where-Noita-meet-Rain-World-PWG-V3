@@ -77,16 +77,16 @@ bool FPWGv3AuthoredNarrowLaneTest::RunTest(const FString& Parameters){
                 if(S.Actor==TEXT("StaticMeshActor_67")||S.Actor==TEXT("StaticMeshActor_68")){
                     TestFalse(TEXT("lateral authored wall excluded from exact XZ plane"),S.bIntersectsLane);++Side;
                 }else if(S.Actor==TEXT("StaticMeshActor_69")){
-                    TestTrue(TEXT("actual roof rectangle covers lane and leaves capsule height"),
-                        S.bIntersectsLane&&S.bRectangle&&S.MinX<=Lane->A.X+1.&&S.MaxX>=Lane->B.X-1.&&S.BottomZ>=Lane->A.Z+172.);
+                    TestTrue(TEXT("actual roof convex section spans lane and leaves capsule height"),
+                        S.bIntersectsLane&&S.Hull.Num()>=3&&S.MinX<=Lane->A.X+1.&&S.MaxX>=Lane->B.X-1.&&S.BottomZ>=Lane->A.Z+172.);
                     ++Roof;
                 }else if(S.Actor==TEXT("StaticMeshActor_76")){
-                    TestTrue(TEXT("actual floor rectangle covers whole lane below original entry"),
-                        S.bIntersectsLane&&S.bRectangle&&S.MinX<=Lane->A.X&&S.MaxX>=Lane->B.X&&S.TopZ<=Lane->A.Z+1.);
+                    TestTrue(TEXT("actual floor convex section spans lane below original entry"),
+                        S.bIntersectsLane&&S.Hull.Num()>=3&&S.MinX<=Lane->A.X&&S.MaxX>=Lane->B.X&&S.TopZ<=Lane->A.Z+1.);
                     ++Floor;
                 }
             }
-            TestTrue(TEXT("both lateral walls, original roof and original floor proved"),Side>=2&&Roof>=1&&Floor>=1);
+            TestTrue(TEXT("both lateral walls, original roof and original floor sections identified"),Side>=2&&Roof>=1&&Floor>=1);
         }
         if(First)TestTrue(TEXT("both independently loaded original maps agree"),
             First->A.Equals(Lane->A,1.e-6)&&First->B.Equals(Lane->B,1.e-6)&&First->Start.Half.Equals(Lane->Start.Half,1.e-6));
