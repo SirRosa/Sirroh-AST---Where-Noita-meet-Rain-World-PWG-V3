@@ -109,12 +109,12 @@ bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
         bool Exited=false;
         for(int I=0;I<160;++I){
             const auto Pose=World.pose(Pawn);const FVector P(Pose.p.x,0,Pose.p.z);
-            const auto Probe=Beam->DesiredProbe(P,Direction);const auto Move=Beam->WalkInput(P,Direction);
-            if(!Probe||!Move)return false;
-            if(Move->bEndOfBeam||!Beam->HasAuthoredSupport(*Probe)){
+            const auto Probe=Beam->DesiredProbe(P,Direction);const auto ExitIntent=Beam->WalkInput(P,Direction);
+            if(!Probe||!ExitIntent)return false;
+            if(ExitIntent->bEndOfBeam||!Beam->HasAuthoredSupport(*Probe)){
                 Exited=true;break;
             }
-            if(World.ground(Pawn).support!=Support||!Step(float(Move->AxisX*60.)))return false;
+            if(World.ground(Pawn).support!=Support||!Step(float(ExitIntent->AxisX*60.)))return false;
         }
         if(!TestTrue(TEXT("original forward probe releases beam intent at endpoint"),Exited))return false;
         AddInfo(FString::Printf(TEXT("GP040_BEAM_NATIVE direction=%d source=%llu entry=%.6f end=%.6f exit=%.6f replay=%d"),
