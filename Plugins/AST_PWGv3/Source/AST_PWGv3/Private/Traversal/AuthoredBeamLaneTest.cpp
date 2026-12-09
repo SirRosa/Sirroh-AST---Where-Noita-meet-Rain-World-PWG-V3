@@ -33,6 +33,18 @@ bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
     TestTrue(TEXT("original directional probe positions"),Ahead&&Behind&&
         Ahead->Equals(Mid+FVector(5,0,0),1.e-6)&&Behind->Equals(Mid-FVector(5,0,0),1.e-6));
     TestFalse(TEXT("off-lane actor cannot be silently centered"),bool(Beam->DesiredProbe(Mid+FVector(0,1,86),1)));
+    const auto Move=Beam->WalkInput(Mid+FVector(0,0,86),1);
+    const auto BackMove=Beam->WalkInput(Mid+FVector(0,0,86),-1);
+    const auto Stop=Beam->WalkInput(Mid+FVector(0,0,86),0);
+    const auto ExitLeft=Beam->WalkInput(Beam->A+FVector(0,0,86),-1);
+    const auto ExitRight=Beam->WalkInput(Beam->B+FVector(0,0,86),1);
+    const auto ReachEnd=Beam->WalkInput(Beam->B+FVector(-1,0,86),1);
+    TestTrue(TEXT("native planar command preserves original normalized movement and strict endpoint exit"),
+        Move&&BackMove&&Stop&&ExitLeft&&ExitRight&&ReachEnd&&
+        Move->AxisX==1.&&!Move->bEndOfBeam&&BackMove->AxisX==-1.&&!BackMove->bEndOfBeam&&
+        Stop->AxisX==0.&&!Stop->bEndOfBeam&&ExitLeft->AxisX==0.&&ExitLeft->bEndOfBeam&&
+        ExitRight->AxisX==0.&&ExitRight->bEndOfBeam&&ReachEnd->AxisX==1.&&!ReachEnd->bEndOfBeam);
+    TestFalse(TEXT("beam movement rejects lateral displacement"),bool(Beam->WalkInput(Mid+FVector(0,1,86),1)));
     return true;
 }
 #endif
