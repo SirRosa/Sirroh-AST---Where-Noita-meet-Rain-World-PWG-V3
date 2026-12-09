@@ -17,37 +17,6 @@ struct Participant {
     uint64_t player=0,generation=0;Key capsule{};float radius=0,half=0,mass=0;
 };
 using Roster=std::array<Participant,2>;
-// Independently admitted, immutable static source segments. They are
-// not terrain feature IDs and cannot be inferred from an incoming seed.
-inline bool sameAuthoredSegment(const topology::Segment& a,const topology::Segment& b){
-    return a.key==b.key&&a.oneSided&&b.oneSided&&a.friction==b.friction&&
-        wire::eq(a.a,b.a)&&wire::eq(a.b,b.b)&&wire::eq(a.ghostBefore,b.ghostBefore)&&wire::eq(a.ghostAfter,b.ghostAfter);
-}
-inline bool validAuthoredSegments(std::span<const topology::Segment> segments,uint64_t epoch){
-    if(segments.empty())return true;
-    if(!epoch||segments.size()>32)return false;
-    auto exact=[](XZ v){return topology::bounded(v)&&wire::eq(v,cm(meters(v)));};
-    auto length=[](XZ a,XZ b){return std::hypot(a.x-b.x,a.z-b.z)>=1.;};
-    for(size_t i=0;i<segments.size();++i){
-        const auto& s=segments[i];
-        if(s.key!=Key{epoch,3+i}||!s.oneSided||s.friction!=.7f||
-           !exact(s.a)||!exact(s.b)||!exact(s.ghostBefore)||!exact(s.ghostAfter)||
-           !length(s.a,s.b)||!length(s.ghostBefore,s.a)||!length(s.b,s.ghostAfter))return false;
-        for(size_t j=0;j<i;++j){
-            const auto& q=segments[j];
-            if(wire::eq(s.a,q.a)&&wire::eq(s.b,q.b))return false;
-        }
-    }
-    return true;
-}
-inline bool matchesAuthoredSegments(std::span<const topology::Segment> actual,
-                                    std::span<const topology::Segment> expected){
-    for(const auto& e:expected){
-        const auto it=std::find_if(actual.begin(),actual.end(),[&](const auto& s){return s.key==e.key;});
-        if(it==actual.end()||!sameAuthoredSegment(*it,e))return false;
-    }
-    return true;
-}
 // Construct from independently reconstructed local canonical field, NOT from
 // topology packet. Owner supplies a local immutable bound lease; verify
 // canonical bytes, complete derived owners/halo and regenerate one-sided runs.
@@ -55,7 +24,7 @@ class GeometryClosure final {
     j::BoundLease bound_;
     f::a2::ActiveSet active_=f::a2::ActiveSet::legacy();
     wire::GeometryStamp stamp_{};
-    std::vector<topology::Segment> runs_,authored_;
+    std::vector<topology::Segment> runs_;
     std::vector<j::FeatureKey> features_;
     std::vector<f::Run> descriptors_;
     GeometryClosure()=default;
@@ -65,8 +34,7 @@ class GeometryClosure final {
             wire::eq(a.ghostBefore,b.ghostBefore)&&wire::eq(a.ghostAfter,b.ghostAfter);
     }
 public:
-    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy(),
-            std::span<const topology::Segment> authored={}){
+    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy()){
         try{
             if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview)return {};
             const auto& c=*b->source;const auto& id=b->id.content;
@@ -111,13 +79,6 @@ public:
             }
             if(owner!=c.owners.size()||cells!=c.totalCells||out->runs_.size()!=c.totalRuns||
                !digest::validateContent(c,active))return {};
-            if(!authored.empty()){
-                if(active.isLegacy()||!validAuthoredSegments(authored,id.request.domainEpoch)||
-                   out->runs_.size()+authored.size()>512)return {};
-                for(const auto& s:authored)
-                    if(std::any_of(out->runs_.begin(),out->runs_.end(),[&](const auto& r){return sameShape(s,r);}))return {};
-                out->authored_.assign(authored.begin(),authored.end());
-            }
             out->active_=active;out->bound_=b;
             out->stamp_={id.request.world,id.request.fieldEpoch,id.nextTx,id.job,b->id.activationTick,
                 id.origin.chunk.x,id.origin.chunk.z,id.digest};
@@ -130,7 +91,7 @@ public:
     std::unique_ptr<World> prepareTerrainOnly()const{
         if(!bound_||!bound_->source)return {};
         const auto& c=bound_->id.content;
-        if(c.baseTx||c.nextTx!=1||c.request.id||!bound_->source->invalidated.empty()||runs_.empty()||!authored_.empty())return {};
+        if(c.baseTx||c.nextTx!=1||c.request.id||!bound_->source->invalidated.empty()||runs_.empty())return {};
         auto world=std::make_unique<World>(c.request.domainEpoch);
         for(size_t i=0;i<runs_.size();++i){
             const auto& s=runs_[i];
@@ -140,7 +101,7 @@ public:
     }
     template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
     proveTerrainOnly(const World& world,Resolve&& resolve)const{
-        if(!bound_||!bound_->source||!authored_.empty())return {};
+        if(!bound_||!bound_->source)return {};
         auto proof=topology::AuthorityReceipt::captureTerrainOnly(world,transportProfile());
         if(!proof||proof->epoch!=bound_->id.content.request.domainEpoch||
            proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size()||
@@ -224,13 +185,11 @@ public:
         if(p.geometry!=stamp_||p.seed.epoch!=id.content.request.domainEpoch||
            p.seed.geometryRevision!=id.content.geometryRevision||p.seed.originId!=id.content.origin.revision||
            uint64_t(p.seed.nativeOrigin)+id.activationTick-1!=uint64_t(id.nativeOutputFrame)||
-           p.seed.segments.size()!=runs_.size()+authored_.size()||
-           !matchesAuthoredSegments(p.seed.segments,authored_))return false;
+           p.seed.segments.size()!=runs_.size())return false;
         // Exact geometry bijection independent of received app IDs. Stable ID
         // transitions are separately checked by existing wire::Gate.
         std::array<bool,512> seen{};
         for(const auto& s:p.seed.segments){
-            if(std::any_of(authored_.begin(),authored_.end(),[&](const auto& a){return a.key==s.key;}))continue;
             size_t found=runs_.size();
             for(size_t i=0;i<runs_.size();++i)if(!seen[i]&&sameShape(s,runs_[i])){
                 if(found!=runs_.size())return false;
@@ -239,7 +198,7 @@ public:
             if(found==runs_.size())return false;
             seen[found]=true;
         }
-        return std::all_of(seen.begin(),seen.begin()+runs_.size(),[](bool x){return x;});
+        return true;
     }
 };
 // Full dependency sent once on the existing authenticated owner channel

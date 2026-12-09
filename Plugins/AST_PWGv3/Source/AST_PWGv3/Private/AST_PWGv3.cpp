@@ -48,8 +48,7 @@ struct FCombatWarmScan {
     }
 };
 class FPWGv3Module final:public FDefaultModuleImpl {
-    FDelegateHandle Boot,NarrowBoot;
-    TStrongObjectPtr<UObject> NarrowSource;
+    FDelegateHandle Boot;
     FDelegateHandle StartupNetPre,StartupNetPost;
     TWeakObjectPtr<UNetConnection> StartupPeer;
     double StartupOwnedAt=-1.;
@@ -91,15 +90,6 @@ class FPWGv3Module final:public FDefaultModuleImpl {
     }
     void StartupNetBefore(UWorld* W,ELevelTick,float Delta){CaptureStartupNet(W,Delta,false);}
     void StartupNetAfter(UWorld* W,ELevelTick,float Delta){CaptureStartupNet(W,Delta,true);}
-    void WarmNarrowBeforeNetwork(){
-        FCoreDelegates::GetOnPostEngineInit().Remove(NarrowBoot);NarrowBoot.Reset();
-        if(!IsInGameThread()||!IsRunningGame())return;
-        const double Start=FPlatformTime::Seconds();
-        auto* Source=LoadObject<UWorld>(nullptr,TEXT("/Game/POIKit/L_AST_Showcase_PWG.L_AST_Showcase_PWG"));
-        if(Source&&Source->PersistentLevel)NarrowSource.Reset(Source);
-        UE_LOG(LogTemp,Display,TEXT("GP040_NARROW_PREWARM pre_network=1 ready=%d ms=%.3f"),
-            int32(NarrowSource.IsValid()),(FPlatformTime::Seconds()-Start)*1000.);
-    }
     void WarmBeforeNetwork(){
         FCoreDelegates::GetOnPostEngineInit().Remove(Boot);Boot.Reset();
         if(!IsInGameThread()||!IsRunningGame())return;
@@ -139,10 +129,6 @@ public:
         }
         FString Role;
         if(FParse::Param(Cmd,TEXT("PWGv3Harness"))&&FParse::Param(Cmd,TEXT("PWGv3Sandbox"))&&
-           FParse::Param(Cmd,TEXT("PWGv3GP040AuthoredNarrow"))&&
-           FParse::Value(Cmd,TEXT("PWGv3Role="),Role)&&(Role==TEXT("host")||Role==TEXT("client")))
-            NarrowBoot=FCoreDelegates::GetOnPostEngineInit().AddRaw(this,&FPWGv3Module::WarmNarrowBeforeNetwork);
-        if(FParse::Param(Cmd,TEXT("PWGv3Harness"))&&FParse::Param(Cmd,TEXT("PWGv3Sandbox"))&&
            FParse::Param(Cmd,TEXT("PWGv3GP040StartupNetWitness"))&&
            FParse::Value(Cmd,TEXT("PWGv3Role="),Role)&&Role==TEXT("host")){
             StartupNetPre=FWorldDelegates::OnWorldPostActorTick.AddRaw(this,&FPWGv3Module::StartupNetBefore);
@@ -155,8 +141,6 @@ public:
     }
     void ShutdownModule()override{
         if(Boot.IsValid())FCoreDelegates::GetOnPostEngineInit().Remove(Boot);
-        if(NarrowBoot.IsValid())FCoreDelegates::GetOnPostEngineInit().Remove(NarrowBoot);
-        NarrowSource.Reset();
         if(StartupNetPre.IsValid())FWorldDelegates::OnWorldPostActorTick.Remove(StartupNetPre);
         if(StartupNetPost.IsValid())FWorldDelegates::OnWorldTickEnd.Remove(StartupNetPost);
         if(bAstHooks)PWGv3PhysicsRuntime::RemoveAstInputHooks(this);

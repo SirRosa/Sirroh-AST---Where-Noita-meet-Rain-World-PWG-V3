@@ -11,7 +11,6 @@ class ReplicaDomain final {
     using Clock=std::chrono::steady_clock;
     const uint64_t recipient_;
     const f::a2::ActiveSet activeSet_;
-    const std::vector<topology::Segment> authoredSegments_;
     wire::transport::Profile transportProfile()const{return activeSet_.isLegacy()?wire::transport::Profile::Legacy:wire::transport::Profile::Scaled;}
     std::unique_ptr<ReplicaOwner> field_;
     std::unique_ptr<ReplicaRenderer> renderer_;
@@ -64,12 +63,9 @@ public:
                   wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
                   wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={},
                   std::shared_ptr<gripcutover::IndexOwner> gripIndex={},gripcutover::ProfileLookup gripProfile={},
-                   std::shared_ptr<const ObjectAdmission> objects={},std::vector<topology::Segment> authoredSegments={}):
-        recipient_(recipient),activeSet_(std::move(active)),authoredSegments_(std::move(authoredSegments)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve),std::move(objects))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
+                   std::shared_ptr<const ObjectAdmission> objects={}):
+        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve),std::move(objects))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
         if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
-        if(!authoredSegments_.empty()&&(activeSet_.isLegacy()||selected!=wire::Profile::Legacy||
-           traversal!=wire::TraversalReceipt::Version1||!validAuthoredSegments(authoredSegments_,authoredSegments_.front().key.epoch)))
-            throw std::invalid_argument("authored static replica scope");
     }
     ~ReplicaDomain(){discard();}
     bool healthy()const noexcept{return !closed_&&(!field_||field_->healthy());}
@@ -209,7 +205,7 @@ public:
         try{
             if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>transport::cutover(transportProfile()))return j::Code::Invalid;
             const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
-            auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_,authoredSegments_);
+            auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
             if(!next)return j::Code::Invalid;
             std::optional<gripcutover::Envelope> envelope;
             std::shared_ptr<traversalwire::Dependencies> gripCandidate;
@@ -315,16 +311,10 @@ public:
             auto seal=renderer_->seal(*token_,permit,b);
             if(seal.code!=j::Code::Ok){j::CoordinatorAccess::close(permit);return reject(seal.code);}
             const auto& seed=packet->seed;
-            // admits() above proves the exact field/authored geometry bijection.
-            // FieldOwner counts only canonical field runs, not authored static edges.
-            const size_t fieldRuns=b->source->totalRuns;
-            if(seed.segments.size()!=fieldRuns+authoredSegments_.size()){
-                j::CoordinatorAccess::close(permit);return reject(j::Code::Stale);
-            }
             auto receipts=j::CoordinatorAccess::ready(b,seal.receipt,
-                {b,serial_,seed.epoch,seed.revision,seed.high,fieldRuns,
+                {b,serial_,seed.epoch,seed.revision,seed.high,seed.segments.size(),
                     seed.segments.size()+seed.bodies.size()+seed.joints.size()},
-                {b,serial_,fieldRuns,b->source->invalidated.size()});
+                {b,serial_,seed.segments.size(),b->source->invalidated.size()});
             auto c=field_->seal(permit,receipts);
             if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);return reject(c);}
             c=field_->commit(permit);
