@@ -1845,38 +1845,47 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
         const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
-        if(!B||!Sync||Sync->GetOrientation_WorldSpace().Vector().X*(-Side)<.99)return;
+        auto Deny=[&](const TCHAR* Gate){
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_INGRESS_DENY player=%d tick=%llu gate=%s x=%.5f z=%.5f vx=%.5f facing_x=%.6f side=%d"),
+                V.PlayerId,(unsigned long long)Tick,Gate,Center.x,Center.z,double(Pose.v.x),
+                Sync?Sync->GetOrientation_WorldSpace().Vector().X:0.,Side);
+        };
+        if(!B||!Sync||Sync->GetOrientation_WorldSpace().Vector().X*(-Side)<.99){Deny(TEXT("facing_or_bundle"));return;}
         const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
         const T::FeatureCoverage Coverage{{Center.x-400,Center.z-400},{Center.x+400,Center.z+400}};
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
-        if(!Receipt)return;
+        if(!Receipt){Deny(TEXT("receipt"));return;}
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
         const T::FNativeAstCatchDefinition* Def=nullptr;
         std::optional<T::VerticalWallProbe> Wall;
         for(uint64 Type:{uint64(85),uint64(84)}){
             const auto* Candidate=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.VerticalStart&&X.OutwardSide==Side&&X.Definition.asset==Type;});
-            if(!Candidate)return;
+            if(!Candidate){Deny(TEXT("catalogue"));return;}
             const T::CapsuleProfile Cap{Candidate->Definition.profile,V.HX,V.HZ,.01};
             const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,Materials);
             const auto Inventory=AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
-            if(!Inventory)return;
+            if(!Inventory){Deny(TEXT("inventory"));return;}
             auto Probe=d32::verticalowner::probe(Field,*Inventory,Receipt->seed,V.Key,Ground,Pose,Cap,Side);
-            if(!Probe||!Probe->wall)return;
+            if(!Probe||!Probe->wall){Deny(TEXT("wall_probe"));return;}
             if(Type!=(Probe->far?84:85))continue;
-            if(!F::hostFieldSupport(*Field.field,*Probe->wall,*Joint))return;
+            if(!F::hostFieldSupport(*Field.field,*Probe->wall,*Joint)){Deny(TEXT("support"));return;}
             Wall=std::move(Probe);Def=Candidate;break;
         }
-        if(!Def||!Wall)return;
-        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        if(!Def||!Wall){Deny(TEXT("definition"));return;}
+        auto* Pawn=V.Pawn.Get();if(!Pawn){Deny(TEXT("pawn"));return;}
         T::FNativeAstVerticalChooserInput Input;Input.bFar=Wall->far;
         T::FNativeAstAirSelection Selection;
         const auto Status=T::CaptureNativeAstVerticalStartSelection(*Pawn,Input,
             FVector(Wall->frontLocation.x,0,Wall->frontLocation.z),FVector(Side,0,0),Selection);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_SELECT player=%d tick=%llu status=%d type=%u expected=%llu far=%d start=%.9f branch=(%.9f,%.9f) warp_end=%.9f"),
+            V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(Selection.ParkourType),
+            (unsigned long long)Def->Definition.asset,int32(Wall->far),Selection.StartTime,
+            Def->VerticalStart->BranchStart,Def->VerticalStart->BranchEnd,Def->Warp.WindowEnd);
         if(Status!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
            Selection.ParkourType!=Def->Definition.asset||Selection.StartTime<Def->VerticalStart->BranchStart||
-           Selection.StartTime>Def->VerticalStart->BranchEnd||Selection.StartTime>=Def->Warp.WindowEnd)return;
+           Selection.StartTime>Def->VerticalStart->BranchEnd||Selection.StartTime>=Def->Warp.WindowEnd){Deny(TEXT("selection"));return;}
         d32::verticalowner::Offer Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
         Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
         Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
@@ -1884,7 +1893,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
         T::FNativeAstAirSelection Checked;
         if(!CatchStartSelection32(Offer,*Def,Checked)||Joint->bundle()!=B||Clock->tick()!=Tick||
-           !J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+           !J3Peer->QueueTraversal(Offer,B->bound,Tick)){Deny(TEXT("clip_or_queue"));return;}
         V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection,In.jump};V.CatchLastRequest=Tick;
         In.jump=0;
         UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_INGRESS player=%d sequence=%llu tick=%llu type=%llu start=%llu"),
