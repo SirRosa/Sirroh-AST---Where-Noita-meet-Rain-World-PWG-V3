@@ -8,6 +8,7 @@
 #include "../GP020Wire/TopologyWire32.h"
 #include <memory>
 #include <optional>
+#include <string>
 #include "Traversal/BoundFieldTraversal.h"
 namespace d32::terrain::j3 {
 namespace j=pwg::j1;namespace f=pwg::field;
@@ -373,6 +374,25 @@ struct ObjectAdmission {
     uint64_t world=0,fieldEpoch=0,domainEpoch=0;
     struct Entry {topology::NativeObjectOwnerRecord owner;topology::Body body;};
     std::vector<Entry> objects;
+    // Explicit, independently authored generator namespace. The POI owner
+    // mints a numeric Ref and binds it to its full placement/local identity
+    // and shape-local authored feature. Neither a packet nor a Body feature
+    // may manufacture this record. Empty means no admitted POI features.
+    struct POIFeature {
+        std::string instanceId,localId;
+        tr::Ref ref;
+        Key body;
+        uint64_t shapeRevision=0,capabilities=0;
+        tr::Vec2 a,b,normal;
+    };
+    std::vector<POIFeature> poiFeatures;
+    const POIFeature* poiFeature(const tr::Ref& ref)const noexcept{
+        if(ref.source!=tr::Source::POI||!ref.valid())return nullptr;
+        const auto i=std::find_if(poiFeatures.begin(),poiFeatures.end(),[&](const auto& p){
+            return p.ref.source==ref.source&&p.ref.owner==ref.owner&&p.ref.generation==ref.generation&&
+                   p.ref.feature==ref.feature&&p.ref.bundle==ref.bundle;});
+        return i==poiFeatures.end()?nullptr:&*i;
+    }
     // Validate the immutable independent contract before accepting any wire data.
     bool valid()const noexcept{
         if(!world||!fieldEpoch||!domainEpoch||objects.empty()||objects.size()>62)return false;
@@ -391,6 +411,36 @@ struct ObjectAdmission {
             else if(b.shape==S::Circle){if(b.mass<=0||b.half.x!=b.half.z||b.lock||b.friction!=0||o.ledgeCapabilities)return false;}
             else return false;
             previous=o.key.id;
+        }
+        if(poiFeatures.size()>256)return false;
+        for(size_t i=0;i<poiFeatures.size();++i){
+            const auto& p=poiFeatures[i];const auto& r=p.ref;
+            if(p.instanceId.empty()||p.localId.empty()||p.instanceId.size()>128||p.localId.size()>128||
+               p.instanceId.find('\0')!=std::string::npos||p.localId.find('\0')!=std::string::npos||
+               r.source!=tr::Source::POI||!r.valid()||r.parameter!=0||!p.capabilities||
+               !p.shapeRevision||!p.a.finite()||!p.b.finite()||!p.normal.finite()||
+               std::hypot(p.b.x-p.a.x,p.b.z-p.a.z)<1.)return false;
+            const auto body=std::find_if(objects.begin(),objects.end(),[&](const auto& x){return x.owner.key==p.body;});
+            if(body==objects.end()||p.shapeRevision!=body->owner.shapeRevision||
+               (body->owner.shape!=topology::Shape::Box&&body->owner.shape!=topology::Shape::StaticBox))return false;
+            const double hx=body->owner.half.x,hz=body->owner.half.z;
+            auto surface=[&](tr::Vec2 v){
+                if(std::abs(v.x)>hx+.001||std::abs(v.z)>hz+.001)return false;
+                const auto n=p.normal;
+                return (n.x==1&&n.z==0&&std::abs(v.x-hx)<.001)||
+                       (n.x==-1&&n.z==0&&std::abs(v.x+hx)<.001)||
+                       (n.x==0&&n.z==1&&std::abs(v.z-hz)<.001)||
+                       (n.x==0&&n.z==-1&&std::abs(v.z+hz)<.001);
+            };
+            if(!surface(p.a)||!surface(p.b))return false;
+            for(size_t j=0;j<i;++j){
+                const auto& q=poiFeatures[j];
+                const bool names=p.instanceId==q.instanceId&&p.localId==q.localId;
+                const bool owner=r.owner==q.ref.owner;
+                if(names!=owner||(p.body==q.body)!=owner)return false;
+                if(owner&&(p.body!=q.body||r.generation!=q.ref.generation||r.bundle!=q.ref.bundle||
+                           r.feature==q.ref.feature))return false;
+            }
         }
         return true;
     }
