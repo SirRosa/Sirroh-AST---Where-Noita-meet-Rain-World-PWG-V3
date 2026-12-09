@@ -385,6 +385,10 @@ public:
         if(!interactive()||busy()||!healthy())return {};
         return active_->terrainPairBindings(seed,stamp,roster,installed());
     }
+    std::optional<std::vector<Key>> nativeObjectBindings(const topology::Seed& seed,const wire::GeometryStamp& stamp,const Roster& roster){
+        if(!interactive()||busy()||!healthy())return {};
+        return active_->nativeObjectBindings(seed,stamp,roster,installed());
+    }
     bool supportBinding(Key key,const Roster& roster){
         return interactive()&&!busy()&&healthy()&&active_->supportBinding(key,roster,installed());
     }

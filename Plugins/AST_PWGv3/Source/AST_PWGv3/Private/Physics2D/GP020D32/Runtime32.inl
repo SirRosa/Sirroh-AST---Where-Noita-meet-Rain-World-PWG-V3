@@ -6969,9 +6969,13 @@ struct FPWGv3J3Client {
         // CP158: the admitted restored seed is immutable during this synchronous
         // preparation. Validate native identity for each key once, never across ticks.
         const double VaultBatchBegin=VaultDetail?FPlatformTime::Seconds():0.;
-        const auto VaultKeys=(Def->Vault11||Def->VaultRun)?Replica->TerrainPairBindings(*Restored,Packet.geometry,Roster):std::nullopt;
+        const bool NativeDetail=Offer->nativeFront&&FieldPerf;
+        const double NativeBegin=NativeDetail?FPlatformTime::Seconds():0.;
+        const auto VaultKeys=Offer->nativeFront?Replica->NativeObjectBindings(*Restored,Packet.geometry,Roster):
+            (Def->Vault11||Def->VaultRun)?Replica->TerrainPairBindings(*Restored,Packet.geometry,Roster):std::nullopt;
+        const double NativeBatchMs=NativeDetail?(FPlatformTime::Seconds()-NativeBegin)*1000.:0.;
         const double VaultBatchMs=VaultDetail?(FPlatformTime::Seconds()-VaultBatchBegin)*1000.:0.;
-        if((Def->Vault11||Def->VaultRun)&&!VaultKeys)return false;
+        if((Offer->nativeFront||Def->Vault11||Def->VaultRun)&&!VaultKeys)return false;
         uint32 VaultBindings=0;double VaultBindingMs=0.;
         auto Binding=[&](d32::Key K){
             const double Begin=VaultDetail?FPlatformTime::Seconds():0.;
@@ -6994,6 +6998,9 @@ struct FPWGv3J3Client {
             if(!Contract||!Scratch||Successor)return false;
             const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
             const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding);
+            if(NativeDetail)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_AP_PREPARE player=%llu tick=%llu keys=%u batch_ms=%.3f total_ms=%.3f accepted=%d replay=%d"),
+                (unsigned long long)Member->player,(unsigned long long)Next,unsigned(VaultKeys->size()),NativeBatchMs,
+                (FPlatformTime::Seconds()-NativeBegin)*1000.,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating));
             if(!Frame)return false;
             In={In.pawn,0,0,false,*Frame};return true;
         }

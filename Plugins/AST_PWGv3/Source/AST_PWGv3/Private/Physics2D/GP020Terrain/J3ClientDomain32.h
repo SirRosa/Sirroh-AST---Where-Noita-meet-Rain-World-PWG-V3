@@ -881,6 +881,27 @@ public:
         for(const auto& s:expected.segments)if(!add(s.key))return {};
         return keys;
     }
+    // NP10 native objects: batch the same exact local roster/geometry gate
+    // once, then verify every actual native key. The returned list is a
+    // synchronous frame-local proof, never retained or reused after a step.
+    std::optional<std::vector<Key>> nativeObjectBindings(const topology::Seed& expected,
+            const wire::GeometryStamp& stamp,const Roster& roster,const InstalledField& installed){
+        if(!objects_||traversal_!=wire::TraversalReceipt::Version2Owners||
+           !checkLocal(roster,installed)||geometry_->stamp()!=stamp||
+           &world_->receipt()!=&expected||expected.bodies.size()>64||
+           expected.segments.empty()||expected.segments.size()>512||
+           !expected.joints.empty()||!expected.groups.empty())return {};
+        const wire::Packet p{stamp,expected,{}};
+        if(!objects_->descriptor(p,roster,recipient_)||!geometry_->matches(p))return {};
+        std::vector<Key> keys;keys.reserve(expected.bodies.size()+expected.segments.size());
+        auto add=[&](Key key){
+            if(!world_->binding(key)||std::find(keys.begin(),keys.end(),key)!=keys.end())return false;
+            keys.push_back(key);return true;
+        };
+        for(const auto& b:expected.bodies)if(!add(b.key))return {};
+        for(const auto& s:expected.segments)if(!add(s.key))return {};
+        return keys;
+    }
     // Existing local solver binding, available only behind the exact local field/roster gate.
     bool supportBinding(Key k,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->binding(k);
