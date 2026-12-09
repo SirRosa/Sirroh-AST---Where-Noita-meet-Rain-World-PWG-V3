@@ -637,7 +637,13 @@ class World{
         const auto point=cm(b2Body_GetWorldPoint(body,meters(n.localAnchor)));
         const auto p=pose(in.pawn).p;const tr::Vec2 center{p.x,p.z};
         auto target=d.relativeVelocity;
-        if(d.mode==tr::DriveMode::Grip)target=target+(tr::Vec2{point.x,point.z}+d.gripOffset-center)*d.limits.gripGainPerS;
+        if(d.mode==tr::DriveMode::Grip){
+            const auto q=b2Body_GetRotation(body);
+            auto top=d.anchor;top.nx=-q.s;top.nz=q.c;
+            if(top.nz<=0.)return false;
+            const auto relative=tr::nativeRelativeOffset(top,d.gripOffset);
+            target=target+(tr::Vec2{point.x,point.z}+relative-center)*d.limits.gripGainPerS;
+        }
         const double speed=std::hypot(target.x,target.z);if(!std::isfinite(speed))return false;
         if(speed>d.limits.maxSpeedCmS)target=target*(d.limits.maxSpeedCmS/speed);
         // Compare an intended support-relative segment in the frozen frame;
@@ -669,6 +675,13 @@ class World{
             point=b2Body_GetWorldPoint(support,meters(n.localAnchor));
             const auto anchor=cm(point),v=cm(b2Body_GetWorldPointVelocity(support,point));
             d.anchor.x=anchor.x;d.anchor.z=anchor.z;d.anchor.vx=v.x;d.anchor.vz=v.z;
+            if(nativeFront(i)){
+                const auto q=b2Body_GetRotation(support);
+                d.anchor.nx=-q.s;d.anchor.nz=q.c;
+                // Same current body-frame offset as pre-impulse clearance.
+                // The immutable accepted command and wire definition are unchanged.
+                d.gripOffset=T::nativeRelativeOffset(d.anchor,d.gripOffset);
+            }
             state.relativePointVelocity.x-=v.x;state.relativePointVelocity.z-=v.z;
             if(b2Body_GetType(support)==b2_dynamicBody){
                 const double inv=1.0/b2Body_GetMass(support);

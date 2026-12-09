@@ -34,6 +34,13 @@ inline std::shared_ptr<const FeatureSnapshot> movingFeatureView(View view,
     for(const auto& f:features){auto r=movingSegment(f);if(!r)return {};records.push_back(*r);}
     return FeatureSnapshot::build(view,std::move(admittedLease),std::move(records),complete,coverage,std::move(owners),budget);
 }
+// Only native Front targets use the authored offset in the actual body
+// frame. The capsule stays upright; every actual pose still needs clearance.
+// The canonical ActionDefinition/DriveCommand retains the unrotated asset
+// offset. Derive this at the local exact frame and every native microstep.
+inline Vec2 nativeRelativeOffset(const Anchor& top,Vec2 authored){
+    return {top.nz*authored.x+top.nx*authored.z,-top.nx*authored.x+top.nz*authored.z};
+}
 // Conservative clearance against an obstacle whose entire shape is enclosed by
 // radius about its moving center (e.g. actual box half-diagonal). Works for any
 // rotation; no assertion of clear if the enclosing disk intersects. Translation

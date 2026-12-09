@@ -53,7 +53,8 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
     }
     const auto offset=trusted.action.gripOffsets[unsigned(tr::Phase::Attached)];
     if(!cap.valid()||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
-    const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
+    const auto relative=tr::nativeRelativeOffset(evidence->anchor,offset);
+    const tr::Vec2 hang{evidence->anchor.x+relative.x,evidence->anchor.z+relative.z};
     if(std::hypot(hang.x-field.capsuleCenter.x,hang.z-field.capsuleCenter.z)>120.||
        moving->sweepAtFrame(cap,field.capsuleCenter,hang)!=tr::Availability::Valid||
        tr::sweepCapsulePath(view,cap,{{field.capsuleCenter,0},{hang,0}},
@@ -211,11 +212,15 @@ public:
             }
         }
         stage("hang_clearance");
-        const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
+        const auto relative=tr::nativeRelativeOffset(evidence->anchor,offset);
+        const tr::Vec2 hang{evidence->anchor.x+relative.x,evidence->anchor.z+relative.z};
         if(!old&&std::hypot(hang.x-center.x,hang.z-center.z)>120.)return {};
         const tr::View view{offer.scope,tick+1,offer.profile,fv.receipt,true};
         NativeFrontStep out(*action,field,std::move(*moving),target,pawn,body->pose,cap,*evidence,view,center,hang);
-        if(!out.clear(hang))return {};
+        stage("hang_moving_sweep");
+        if(out.moving_.sweepAtFrame(cap,center,hang)!=tr::Availability::Valid)return {};
+        stage("hang_terrain_sweep");
+        if(tr::sweepCapsulePath(field.field->view(),cap,{{center,0},{hang,0}},field.field->geometry(),1).evidence.status!=tr::Availability::Valid)return {};
         stage("ready");
         return out;
     }

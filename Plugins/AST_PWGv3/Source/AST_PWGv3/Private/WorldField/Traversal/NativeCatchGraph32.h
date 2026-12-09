@@ -116,7 +116,8 @@ public:
                 const double dx=a.x-std::clamp(a.x,std::min(center.x,end),std::max(center.x,end));
                 const double dz=a.z-std::clamp(a.z,center.z-35.,center.z+135.);
                 if(std::hypot(dx,dz)>35.)continue;
-                const tr::Vec2 hang{a.x+offset.x,a.z+offset.z};
+                const auto relative=tr::nativeRelativeOffset(a,offset);
+                const tr::Vec2 hang{a.x+relative.x,a.z+relative.z};
                 if(std::hypot(hang.x-center.x,hang.z-center.z)>120.||
                    moving->sweepAtFrame(cap,center,hang)!=tr::Availability::Valid||
                    tr::sweepCapsulePath(v,cap,{{center,0},{hang,0}},field.field->geometry(),1).evidence.status!=tr::Availability::Valid)continue;
@@ -139,7 +140,8 @@ public:
                side*(center.x-e->anchor.x)<=0)continue;
             const auto style=N::nativeCatchStyle(field,*moving,target,cap.halfHeightCm,side);
             if(!style||row.action.asset!=uint64_t(94+*style))continue;
-            const tr::Vec2 hang{e->anchor.x+offset.x,e->anchor.z+offset.z};
+            const auto relative=tr::nativeRelativeOffset(e->anchor,offset);
+            const tr::Vec2 hang{e->anchor.x+relative.x,e->anchor.z+relative.z};
             if(std::hypot(hang.x-center.x,hang.z-center.z)>120.||
                moving->sweepAtFrame(cap,center,hang)!=tr::Availability::Valid||
                tr::sweepCapsulePath(v,cap,{{center,0},{hang,0}},field.field->geometry(),1).evidence.status!=tr::Availability::Valid)continue;
