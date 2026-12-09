@@ -1863,18 +1863,26 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
     // existing authority/native pose. No RPC from a client supplies a target,
     // revision, clip or physical force. The next step will consume the
     // accepted offer in Session, not in this diagnostic ingress.
-    void CaptureNativeFrontIngress32(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
+    void CaptureNativeFrontIngress32(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,const d32::ContactView& Ground){
         namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace C=d32::terrain::j3;namespace W=C::traversalwire;
-        if(!NativeObjectContract||V.CatchOffer||Ground.support.id||Params.TimeStep.bIsResimulating||
+        if(V.CatchOffer){
+            if(T::NativeAstDeferredGroundAsset(V.CatchOffer->Dependency.asset))In.jump=0;
+            return;
+        }
+        if(!NativeObjectContract||Params.TimeStep.bIsResimulating||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
            !Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Params.ProposedMove.DirectionIntent.X)||
            FMath::Abs(Params.ProposedMove.DirectionIntent.X)<.01||V.CatchSequence==MAX_uint64)return;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick||(V.CatchLastRequest&&Tick-V.CatchLastRequest<6))return;
-        if(PWGv3PhysicsRuntime::NativeAstInputRequested()){
-            const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
-            if(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck)return;
-        }
+        const bool Grounded=bool(Ground.support.id);
+        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        if(Grounded){
+            const auto* G=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
+            if(!G||G->GroundCheck!=1||!Cmd||Cmd->AirCheck||Cmd->DropCheck||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return;
+        }else if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck))return;
         V.CatchLastRequest=Tick;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
         const int Side=Params.ProposedMove.DirectionIntent.X>0?-1:1;
@@ -1885,6 +1893,58 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
         const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        if(Grounded){
+            const auto Inventory=F::nativeObjectInventory(Receipt->seed,*NativeObjectContract);
+            if(!Inventory)return;
+            for(const auto& Row:V.CatchCatalogue){
+                if(Row.OutwardSide!=Side||(Row.Definition.asset!=1&&Row.Definition.asset!=2)||
+                   Row.Candidate.ClimbStyle!=0||!FMath::IsNearlyEqual(Row.HalfHeightCm,V.HZ,.01)||
+                   !FMath::IsNearlyEqual(Row.RadiusCm,V.HX,.01))continue;
+                const T::CapsuleProfile Cap{Row.Definition.profile,V.HX,V.HZ,.01};
+                const auto Coverage=CatchCoverage32(Row,Center);
+                const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
+                    [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                const auto Moving=F::movingFrame(Field,Receipt->seed,V.Key,Coverage,*Inventory,true,Binding);
+                if(!Moving)continue;
+                for(const auto& P:NativeObjectContract->poiFeatures){
+                    C::NativeActionTarget32 Target{B->bound->id,P.ref,P.body,P.shapeRevision,P.capabilities,P.a};
+                    if(Ground.support==P.body)continue;
+                    const auto Measure=F::nativeMantleMeasure(Target,*NativeObjectContract,*Receipt,*Moving,Scope,
+                        Row.Definition.profile,Center,V.HZ,Side);
+                    if(!Measure)continue;
+                    const auto& A=Measure->front;
+                    const double Reach=75.+225.*FMath::Clamp(FMath::Abs(double(Pose.v.x))/375.,0.,1.);
+                    const double EndX=Center.x-Side*Reach;
+                    const double DX=A.x-std::clamp(A.x,std::min(Center.x,EndX),std::max(Center.x,EndX));
+                    const double DZ=A.z-std::clamp(A.z,Center.z-35.,Center.z+135.);
+                    if(std::hypot(DX,DZ)>35.)continue;
+                    T::FNativeAstGroundChooserInput G;
+                    G.WallHeight=Measure->heightCm;G.WallDepth=Measure->depthCm;G.LedgeType=2;
+                    G.CharacterMovementSpeed=FMath::Abs(double(Pose.v.x));G.NextClimbStyle=0;
+                    T::FNativeAstAirSelection Selection;
+                    const auto Selected=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(A.x,0,A.z),
+                        FVector(Side,0,0),Selection,true);
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_MANTLE_SELECT player=%d body=%llu status=%d type=%u height=%.3f depth=%.3f"),
+                        V.PlayerId,(unsigned long long)P.body.id,int32(Selected),unsigned(Selection.ParkourType),G.WallHeight,G.WallDepth);
+                    if(Selected!=T::EAstAirCapture::Captured||Selection.Montage!=Row.Candidate.Montage||
+                       Selection.ParkourType!=Row.Candidate.ParkourType||Selection.StartTime>=Row.Warp.WindowEnd)continue;
+                    C::TerrainActionDependency Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
+                    Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+                    Offer.definition=Row.Definition.id;Offer.definitionRevision=Row.Definition.revision;
+                    Offer.asset=Row.Definition.asset;Offer.assetRevision=Row.Definition.assetRevision;Offer.profile=Row.Definition.profile;
+                    Offer.nativeFront=Target;Offer.initial=C::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+                    T::FNativeAstAirSelection Checked;
+                    if(!CatchStartSelection32(Offer,Row,Checked))continue;
+                    const auto Witness=W::NativeFrontWitness::prove(Offer,{Row.Definition,Row.Required,Row.Grips},*Closure,
+                        *NativeObjectContract,*Receipt,Roster,uint64(V.PlayerId),Field,Coverage,Binding);
+                    if(!Witness||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick,&*Witness))continue;
+                    V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection,In.jump};In.jump=0;
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_MANTLE_OFFER player=%d sequence=%llu body=%llu start=%llu"),
+                        V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)P.body.id,(unsigned long long)Offer.start);return;
+                }
+            }
+            return;
+        }
         // Candidate graph is built only for the existing live AST profile,
         // never from a guessed style/width or the terrain cell resolution.
         // Each candidate is directed Air -> Hang; no reverse edge exists.
@@ -1933,7 +1993,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
            !JointInteractive()||!Joint||Joint->busy()||!J3Peer||!Solver||!Clock||
            Pawns.Num()!=2||!T::NativeAstCatchCatalogueValid(V.CatchCatalogue)||!J3NativeMatches(V))return;
-        if(SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners){CaptureNativeFrontIngress32(V,Params,Ground);return;}
+        if(SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners){CaptureNativeFrontIngress32(V,Params,In,Ground);return;}
         if(Objects.Num()!=0)return;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
@@ -2403,7 +2463,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(Successor||!NativeObjectContract||!B||!JointInteractive()||Joint->busy()||!J3Peer||!J3NativeMatches(V)||
                Params.TimeStep.bIsResimulating||int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
                Offer.nativeFront->activation!=B->bound->id||
-               (Starting&&(Ground.support.id||!J3Peer->TraversalReady(Offer,B->bound,Tick)))){Refuse(TEXT("native_gate"));return;}
+               (Starting&&(bool(Ground.support.id)!=T::NativeAstGroundStartAsset(Offer.asset)||
+                   !J3Peer->TraversalReady(Offer,B->bound,Tick)))){Refuse(TEXT("native_gate"));return;}
             const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
             auto* Scratch=M.GetSimBlackboard_Mutable();
             if(!Def||!Scratch||(Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params)))){Refuse(TEXT("native_release_or_definition"));return;}

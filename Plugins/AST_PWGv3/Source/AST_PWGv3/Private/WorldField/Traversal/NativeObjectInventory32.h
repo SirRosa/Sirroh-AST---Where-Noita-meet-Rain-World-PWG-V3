@@ -87,6 +87,55 @@ inline std::optional<T::Evidence> historicalNativeTarget(
     if(evidence.status!=T::Availability::Valid)return {};
     return evidence;
 }
+// The authored POI contract, not the physical box silhouette, identifies Mantle.
+inline const d::terrain::j3::ObjectAdmission::POIFeature* nativeMantleFeature(
+        const d::terrain::j3::ObjectAdmission& contract,
+        const d::terrain::j3::NativeActionTarget32& target,int side){
+    if((side!=-1&&side!=1)||target.ref.source!=T::Source::POI||
+       target.ref.parameter!=0.||target.capabilities!=4)return nullptr;
+    const auto* p=contract.poiFeature(target.ref);
+    if(!p||!p->lane||p->lane->kind!=2||p->lane->style!=0||p->capabilities!=4||
+       p->body!=target.body||p->shapeRevision!=target.shapeRevision||
+       p->a.x!=target.localAnchor.x||p->a.z!=target.localAnchor.z||
+       p->a.x!=p->b.x||p->a.z!=p->b.z||side*p->a.x<=0.)return nullptr;
+    return p;
+}
+struct NativeMantleMeasure {
+    T::Anchor front,back;
+    double heightCm=0.,depthCm=0.;
+};
+// For an independently authored wide Mantle use the actual opposite
+// authored point, rather than a terrain-cell width or the legacy trace's
+// no-hit zero vector. This is a POI adapter, not a generic Body capability.
+inline std::optional<NativeMantleMeasure> nativeMantleMeasure(
+        const d::terrain::j3::NativeActionTarget32& target,
+        const d::terrain::j3::ObjectAdmission& contract,const d::wire::Packet& packet,
+        const NativeMovingFrame& frame,const T::Scope& scope,uint64_t profile,
+        T::Vec2 center,double halfHeight,int side){
+    const auto* p=nativeMantleFeature(contract,target,side);
+    if(!p||!center.finite()||!std::isfinite(halfHeight)||halfHeight<=0.)return {};
+    const auto front=historicalNativeTarget(target,contract,packet,frame,scope,profile);
+    if(!front||front->anchor.nz<=0.||side*(center.x-front->anchor.x)<=0.)return {};
+    const d::terrain::j3::ObjectAdmission::POIFeature* opposite=nullptr;
+    for(const auto& q:contract.poiFeatures){
+        if(q.body!=p->body||q.instanceId!=p->instanceId||q.localId!=p->localId||
+           q.ref.owner!=p->ref.owner||q.ref.generation!=p->ref.generation||
+           q.ref.bundle!=p->ref.bundle||q.ref.feature==p->ref.feature)continue;
+        d::terrain::j3::NativeActionTarget32 other{target.activation,q.ref,q.body,q.shapeRevision,q.capabilities,q.a};
+        if(!nativeMantleFeature(contract,other,-side))continue;
+        if(opposite)return {};
+        opposite=&q;
+    }
+    if(!opposite)return {};
+    d::terrain::j3::NativeActionTarget32 other{target.activation,opposite->ref,opposite->body,
+        opposite->shapeRevision,opposite->capabilities,opposite->a};
+    const auto back=historicalNativeTarget(other,contract,packet,frame,scope,profile);
+    if(!back||back->anchor.nz<=0.)return {};
+    const double depth=side*(front->anchor.x-back->anchor.x);
+    const double height=front->anchor.z-(center.z-halfHeight);
+    if(!std::isfinite(depth)||depth<=60.||depth>2000.||!std::isfinite(height)||height<=0.)return {};
+    return NativeMantleMeasure{front->anchor,back->anchor,height,depth};
+}
 // Project the existing AST Catch foot probe into the actual support
 // body. An upright pawn tests a world-down point, even when the box
 // is rotated. Do not equate box height with Braced or infer Free from

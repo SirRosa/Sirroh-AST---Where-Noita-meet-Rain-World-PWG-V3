@@ -271,7 +271,7 @@ struct Definition {
 inline bool nativeFrontDefinition(const Definition& trusted){
     constexpr auto front=tr::bit(tr::Role::Front);
     const auto& a=trusted.action;
-    return (a.asset==94||a.asset==95)&&a.id/2==a.asset&&a.valid()&&
+    return (a.asset==94||a.asset==95||a.asset==1||a.asset==2)&&a.id/2==a.asset&&a.valid()&&
         a.velocitySpace==tr::RootVelocitySpace::World&&
         trusted.required==std::array<uint8_t,tr::PhaseCount>{front,front,0,0}&&
         trusted.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
@@ -289,6 +289,9 @@ inline std::optional<wire::ActionDependency> bindNativeFront(const TerrainAction
        d.definition!=a.id||d.definitionRevision!=a.revision||d.asset!=a.asset||
        d.assetRevision!=a.assetRevision||d.profile!=a.profile||!d.initial||d.initial->position>=a.length||
        d.expires-d.start>300)return {};
+    const auto source=d.nativeFront->ref.source;
+    if((a.asset==1||a.asset==2)?(source!=tr::Source::POI||d.nativeFront->capabilities!=4):
+       (source!=tr::Source::Body||!(d.nativeFront->capabilities&uint64_t(1))))return {};
     wire::ActionDependency out;out.definition=a;
     auto& p=out.plan;p.scope=d.scope;p.sequence=d.sequence;p.startTick=d.start;p.expiresTick=d.expires;
     p.profile=d.profile;p.required=trusted.required;p.grips=trusted.grips;p.targets[0]=d.nativeFront->ref;

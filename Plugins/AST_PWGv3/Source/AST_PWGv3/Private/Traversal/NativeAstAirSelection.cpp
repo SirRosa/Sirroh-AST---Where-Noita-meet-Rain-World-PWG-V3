@@ -1088,9 +1088,11 @@ EAstAirCapture CaptureNativeAstCatchSelection(APawn& Pawn,const FVector& Locatio
 }
 
 EAstAirCapture CaptureNativeAstGroundSelection(APawn& Pawn,FNativeAstGroundChooserInput& G,
-    const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
+    const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out,bool bAuthoredMantle){
     Out={};
-    if(G.bFromHang||!IsInGameThread()||!Pawn.HasAuthority()||!FMath::IsFinite(G.WallDepth)||G.WallDepth<=0||G.WallDepth>150||
+    if(G.bFromHang||!IsInGameThread()||!Pawn.HasAuthority()||!FMath::IsFinite(G.WallDepth)||G.WallDepth<=0||
+       G.WallDepth>(bAuthoredMantle?2000.:150.)||
+       (bAuthoredMantle&&(G.LedgeType!=2||G.NextClimbStyle!=0||G.WallDepth<=60.))||
        G.LedgeType!=(G.WallDepth>60?2:1)||!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return EAstAirCapture::Invalid;
     auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
     auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;

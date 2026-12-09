@@ -224,7 +224,7 @@ AST_PWGV3_API EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,
 AST_PWGV3_API EAstAirCapture CaptureNativeAstCatchSelection(APawn&,const FVector&,const FVector&,uint8,FNativeAstAirSelection&);
 // Original wide-ledge branch: read original current state and local result default.
 AST_PWGV3_API EAstAirCapture CaptureNativeAstGroundSelection(APawn&,FNativeAstGroundChooserInput&,
-    const FVector&,const FVector&,FNativeAstAirSelection&);
+    const FVector&,const FVector&,FNativeAstAirSelection&,bool bAuthoredMantle=false);
 
 // Invoke the original AnimBP interface, never the traversal component.
 AST_PWGV3_API bool SetAstInteractionTransform(UAnimInstance*,const FTransform&);

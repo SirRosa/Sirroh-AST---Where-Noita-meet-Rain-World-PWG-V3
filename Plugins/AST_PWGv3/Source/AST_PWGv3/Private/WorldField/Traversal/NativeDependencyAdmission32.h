@@ -42,12 +42,15 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
     // POI requires its own independent authored binding, not body aliasing.
     const auto& target=*d.nativeFront;
     const int side=d.definition%2?1:-1;
-    if(target.ref.source!=tr::Source::Body||target.ref.feature!=1||
-       !(target.capabilities&uint64_t(1))||target.ref.parameter!=(side>0?1.:0.)||
-       evidence->anchor.nz<=0.)return {};
+    if(evidence->anchor.nz<=0.)return {};
     const tr::CapsuleProfile cap{d.profile,m->radius,m->half,.01};
-    const auto style=N::nativeCatchStyle(field,*moving,target,cap.halfHeightCm,side);
-    if(!style||d.asset!=uint64_t(94+*style))return {};
+    if(target.ref.source==tr::Source::POI){
+        if((d.asset!=1&&d.asset!=2)||!N::nativeMantleMeasure(target,contract,historical,*moving,
+            d.scope,d.profile,field.capsuleCenter,cap.halfHeightCm,side))return {};
+    }else{
+        const auto style=N::nativeCatchStyle(field,*moving,target,cap.halfHeightCm,side);
+        if(!style||d.asset!=uint64_t(94+*style))return {};
+    }
     const auto offset=trusted.action.gripOffsets[unsigned(tr::Phase::Attached)];
     if(!cap.valid()||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
     const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
@@ -186,12 +189,19 @@ public:
         const int side=offer.definition%2?1:-1;
         const tr::CapsuleProfile cap{offer.profile,body->half.x,body->half.z,.01};
         const auto offset=trusted.action.gripOffsets[unsigned(tr::Phase::Attached)];
-        if(!evidence||!cap.valid()||target.ref.source!=tr::Source::Body||target.ref.feature!=1||
-           !(target.capabilities&uint64_t(1))||target.ref.parameter!=(side>0?1.:0.)||
-           evidence->anchor.nz<=0.||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
-        if(!old){
-            const auto style=N::nativeCatchStyle(field,*moving,target,cap.halfHeightCm,side);
-            if(!style||offer.asset!=uint64_t(94+*style))return {};
+        if(!evidence||!cap.valid()||evidence->anchor.nz<=0.||
+           side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
+        if(target.ref.source==tr::Source::POI){
+            if((offer.asset!=1&&offer.asset!=2)||!N::nativeMantleFeature(contract,target,side))return {};
+            if(!old&&!N::nativeMantleMeasure(target,contract,packet,*moving,
+                offer.scope,offer.profile,center,cap.halfHeightCm,side))return {};
+        }else{
+            if(target.ref.source!=tr::Source::Body||target.ref.feature!=1||
+               !(target.capabilities&uint64_t(1))||target.ref.parameter!=(side>0?1.:0.))return {};
+            if(!old){
+                const auto style=N::nativeCatchStyle(field,*moving,target,cap.halfHeightCm,side);
+                if(!style||offer.asset!=uint64_t(94+*style))return {};
+            }
         }
         const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
         if(!old&&std::hypot(hang.x-center.x,hang.z-center.z)>120.)return {};
