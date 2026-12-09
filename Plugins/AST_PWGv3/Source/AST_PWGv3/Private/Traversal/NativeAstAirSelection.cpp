@@ -5871,6 +5871,20 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     if(!Test.TestTrue(TEXT("exact canonical run-out corridor"),bool(exact))){
         Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=resolve type=%u speed=%.0f profile=%u side=%d"),unsigned(Type),Speed,unsigned(resolution),side));continue;}
     const auto offer=O::OfferRun(*run,selected,*front,1,start,start+300,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,admission);
+    if(!Walk&&AuthoredLayout==3){
+        const auto topCovers=[&](double x,double half){
+            return std::any_of(packet->seed.segments.begin(),packet->seed.segments.end(),[&](const auto& seg){
+                return seg.oneSided&&seg.a.z==30.f&&seg.b.z==30.f&&seg.a.x>seg.b.x&&seg.b.x<=x-half&&seg.a.x>=x+half;
+            });
+        };
+        for(const auto& item:contract.objects){
+            const auto pose=world.pose(item.owner.key);
+            const bool floor=topCovers(pose.p.x,item.body.half.x);
+            const bool oldFloor=topCovers(pose.p.x<0?-1500.:1500.,item.body.half.x);
+            Test.AddInfo(FString::Printf(TEXT("VAULT_RUN_FIXTURE_FLOOR body=%llu pos=(%.3f,%.3f) vz=%.3f floor=%d old_1500_floor=%d"),(unsigned long long)item.owner.key.id,pose.p.x,pose.p.z,pose.v.z,int32(floor),int32(oldFloor)));
+            RUN_OWNER_CHECK(floor&&std::abs(pose.p.z-130.)<.1&&std::abs(pose.v.z)<1.);
+        }
+    }
     if(!Walk&&AuthoredLayout==1){
         // Diagnostic negative fixture from CP625. Measure every original
         // physical interval separately without changing the owner policy.
@@ -6016,12 +6030,12 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
         ++wrong.start;++wrong.expires;
         RUN_OWNER_CHECK(wrong.start-ackSeed.frame==31);
         const TCHAR* ackWhy=TEXT("unclassified");
-        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
-        const auto oldAck=O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true);
+        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,false,admission)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
+        const auto oldAck=O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true,admission);
         Test.AddInfo(FString::Printf(TEXT("VAULTRUN_ACK_HISTORY type=%u speed=%.0f profile=%u side=%d horizon=31 reason=%s ground=%llu proof=%d"),unsigned(Type),Speed,unsigned(resolution),side,ackWhy,(unsigned long long)ackAP->ground(p1).support.id,int32(bool(oldAck))));
         RUN_OWNER_CHECK(oldAck&&ackAP->hash()==ackHash&&world.stateHash()==before);
         ++wrong.start;++wrong.expires;
-        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
+        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true,admission)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
         wrong=*offer;wrong.start+=20;wrong.expires+=20;RUN_OWNER_CHECK(deny(wrong));
         wrong=*offer;wrong.asset=Type==14?15:14;
         // Wire binds definition ID to asset and outward side; a swapped
@@ -6108,7 +6122,12 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
             tailError=std::abs(now.p.x-exact->grid.endX);
         ended=step->step.status==ActionStatus::Ended&&!actual->ticket.active;
         current=field();packet=receipt();
-        if(!current.field||!packet){Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=receipt tick=%u field=%d packet=%d"),i,int32(bool(current.field)),int32(bool(packet))));good=false;break;}
+        if(!current.field||!packet){
+            Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=receipt tick=%u field=%d packet=%d"),i,int32(bool(current.field)),int32(bool(packet))));
+            for(const auto& obj:contract.objects){const auto q=world.pose(obj.owner.key);
+                Test.AddInfo(FString::Printf(TEXT("VAULTRUN_RECEIPT_BODY key=%llu x=%.6f z=%.6f vx=%.6f vz=%.6f angle=%.9f omega=%.6f"),(unsigned long long)obj.owner.key.id,q.p.x,q.p.z,q.v.x,q.v.z,q.angle,q.omega));}
+            good=false;break;
+        }
     }
     const auto end=world.pose(p1);
     good=good&&ended&&holds<=12&&landingError<5.&&tailError<5.&&

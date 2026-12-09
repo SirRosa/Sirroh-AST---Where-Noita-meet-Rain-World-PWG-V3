@@ -30,7 +30,7 @@ inline std::optional<ObjectAdmission> authoredNativeBodyAdmission32(
         // Explicit harness layout only: leave the original +/-700 cm
         // dynamic bodies untouched for the normal C13/Catch fixture.
         // Vault12's authored run-out extends beyond 700 cm.
-        const XZ center=extendedRunFixture?XZ{spec.center.x<0?-1500.f:1500.f,spec.center.z}:
+        const XZ center=extendedRunFixture?XZ{spec.center.x<0?-1210.f:1210.f,spec.center.z}:
             vaultRunFixture?XZ{spec.center.x<0?-1120.f:1120.f,spec.center.z}:spec.center;
         body.pose.p=cm(meters(center));
         out.objects.push_back({{key,body.shape,half,1,spec.capabilities},body});
