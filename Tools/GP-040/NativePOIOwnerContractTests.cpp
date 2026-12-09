@@ -116,6 +116,32 @@ int main(){
     auto wrongPacket=*p;wrongPacket.seed.objectOwners[0].ledgeCapabilities=2;
     CHECK(!N::nativeObjectInventory(wrongPacket.seed,authored));
     CHECK(!N::historicalNativeTarget(t,authored,wrongPacket,*typed,scope,6));
+    // A transverse authored source spline crosses XZ at a POINT, never
+    // an artificial segment. Check the exact contract, canonical ref and
+    // historical support, with no new Body permission or motor activation.
+    auto pointContract=*admission;
+    auto point=feature;point.ref.feature=9;point.a=point.b={20,hz};
+    pointContract.poiFeatures={point};CHECK(pointContract.valid());
+    const auto pointInventory=N::nativeObjectInventory(p->seed,pointContract);CHECK(pointInventory&&pointInventory->size()==3);
+    const auto pointFrame=N::movingFrame(frame,p->seed,p1,coverage,*pointInventory,true,[&](D::Key k){return world.bindingValid(k);});CHECK(pointFrame);
+    auto pointTarget=t;pointTarget.ref=point.ref;pointTarget.localAnchor=point.a;
+    CHECK(N::historicalNativeTarget(pointTarget,pointContract,*p,*pointFrame,scope,6));
+    CHECK(pointFrame->support(point.ref,pointFrame->view));
+    CHECK(pointFrame->targets->capabilities(point.ref,pointFrame->view)==point.capabilities);
+    auto alias=pointTarget;alias.ref.parameter=.5;
+    CHECK(pointFrame->targets->resolve(alias.ref,pointFrame->view).status==Availability::Invalid);
+    CHECK(!pointFrame->targets->capabilities(alias.ref,pointFrame->view));
+    CHECK(!pointFrame->support(alias.ref,pointFrame->view));
+    CHECK(!N::historicalNativeTarget(alias,pointContract,*p,*pointFrame,scope,6));
+    auto tiny=pointContract;tiny.poiFeatures[0].b.x+=.1;CHECK(!tiny.valid());
+    auto floating=pointContract;floating.poiFeatures[0].a.z-=1;floating.poiFeatures[0].b.z-=1;CHECK(!floating.valid());
+    auto falseBinding=*pointInventory;falseBinding.back().a.x+=1;falseBinding.back().b.x+=1;
+    const auto otherPoint=N::movingFrame(frame,p->seed,p1,coverage,falseBinding,true,[&](D::Key k){return world.bindingValid(k);});CHECK(otherPoint);
+    auto spoof=pointTarget;spoof.localAnchor.x+=1;
+    CHECK(!N::historicalNativeTarget(spoof,pointContract,*p,*otherPoint,scope,6));
+    auto bodyPoint=*inventory;bodyPoint.front().b=bodyPoint.front().a;
+    CHECK(!N::movingFrame(frame,p->seed,p1,coverage,bodyPoint,true,[&](D::Key k){return world.bindingValid(k);}));
+    CHECK(!N::nativeCatchStyle(frame,*pointFrame,pointTarget,86,-1));
     // POI motor/chooser remains intentionally closed pending the actual
     // generator and world binding; never alias this fixture as a Body Catch.
     CHECK(!N::nativeCatchStyle(frame,*typed,t,86,-1));
