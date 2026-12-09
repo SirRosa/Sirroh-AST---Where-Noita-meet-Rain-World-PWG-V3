@@ -266,23 +266,29 @@ struct Definition {
     tr::ActionDefinition action;
     std::array<uint8_t,tr::PhaseCount> required{},grips{};
 };
+// Shared immutable catalogue gate used by local graph and dependency binding.
+// No manufactured capability from body shape or resolution.
+inline bool nativeFrontDefinition(const Definition& trusted){
+    constexpr auto front=tr::bit(tr::Role::Front);
+    const auto& a=trusted.action;
+    return (a.asset==94||a.asset==95)&&a.id/2==a.asset&&a.valid()&&
+        a.velocitySpace==tr::RootVelocitySpace::World&&
+        trusted.required==std::array<uint8_t,tr::PhaseCount>{front,front,0,0}&&
+        trusted.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
+        a.modes==std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}&&
+        a.supportRoles[0]==tr::Role::Front&&a.supportRoles[1]==tr::Role::Front;
+}
 // Single-front, fresh airborne Catch only. The plan is reconstructed from
 // the independently trusted catalogue and verified native binding, not
 // supplied by the packet. No new action type or successor is enabled.
 inline std::optional<wire::ActionDependency> bindNativeFront(const TerrainActionDependency& d,
         const Definition& trusted,const GeometryClosure& closure){
-    constexpr auto front=tr::bit(tr::Role::Front);
     const auto& a=trusted.action;
-    if(!d.nativeFront||!d.nativeFront->valid()||d.nativeFront->activation!=closure.bound()->id||
+    if(!nativeFrontDefinition(trusted)||!d.nativeFront||!d.nativeFront->valid()||d.nativeFront->activation!=closure.bound()->id||
        !encode(d,wire::TraversalReceipt::Version2Owners)||
-       (d.asset!=94&&d.asset!=95)||d.definition/2!=d.asset||!a.valid()||
        d.definition!=a.id||d.definitionRevision!=a.revision||d.asset!=a.asset||
        d.assetRevision!=a.assetRevision||d.profile!=a.profile||!d.initial||d.initial->position>=a.length||
-       d.expires-d.start>300||a.velocitySpace!=tr::RootVelocitySpace::World||
-       trusted.required!=std::array<uint8_t,tr::PhaseCount>{front,front,0,0}||
-       trusted.grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
-       a.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
-       a.supportRoles[0]!=tr::Role::Front||a.supportRoles[1]!=tr::Role::Front)return {};
+       d.expires-d.start>300)return {};
     wire::ActionDependency out;out.definition=a;
     auto& p=out.plan;p.scope=d.scope;p.sequence=d.sequence;p.startTick=d.start;p.expiresTick=d.expires;
     p.profile=d.profile;p.required=trusted.required;p.grips=trusted.grips;p.targets[0]=d.nativeFront->ref;

@@ -1,5 +1,5 @@
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
-#include "WorldField/Traversal/NativeDependencyAdmission32.h"
+#include "WorldField/Traversal/NativeCatchGraph32.h"
 #include "Traversal/MovingFeatureView.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
@@ -152,6 +152,51 @@ int main(){
     CHECK(rotatedAP.confirmExact(*expectedRotated,roster,rotatedInstalled));
 
     CHECK(angledDomain->receipt().members.front().action&&angledDomain->receipt().members.front().action->ticket.active);
+    // The historical ACK fixture at z=160 is outside the actual ingress
+    // probe. It may not be promoted to a local graph route candidate.
+    const auto tooFar=TW::NativeCatchGraph::build(def,*closure,*admission,*p,roster,1,frame,coverage,[&](D::Key k){return world.bindingValid(k);});
+    CHECK(tooFar&&tooFar->nodes().size()==1&&tooFar->edges().empty());
+    // Actual independently reconstructed native bodies, airborne sample
+    // inside the original query envelope. Two distinct capability rows
+    // (fixture AST metadata, not resolution or a claimed live capture).
+    auto graphPacket=*p;
+    auto graphPawn=std::find_if(graphPacket.seed.bodies.begin(),graphPacket.seed.bodies.end(),[&](const auto& x){return x.key==p1;});
+    CHECK(graphPawn!=graphPacket.seed.bodies.end());graphPawn->pose.p.z=190.f;
+    auto graphDomain=D::topology::FrozenDomain::fromAuthority(graphPacket.seed);CHECK(graphDomain);
+    graphPacket.seed=graphDomain->receipt();
+    const auto graphBinding=[&](D::Key k){return graphDomain->binding(k);};
+    const auto graphField=N::seedField({b,N::stampOf(b),graphPacket.seed.frame},b,graphPacket.seed,p1,scope,cap,coverage,
+        [](const F::Material& x){return uint64_t(x.traversal);},graphBinding);
+    const auto graph=TW::NativeCatchGraph::build(def,*closure,*admission,graphPacket,roster,1,graphField,coverage,graphBinding);
+    CHECK(graph&&graph->profile()==6&&graph->nodes().size()==2&&graph->edges().size()==1);
+    CHECK(graph->nodes()[0].kind==TW::NativeCatchGraph::Kind::Air&&graph->nodes()[1].kind==TW::NativeCatchGraph::Kind::Hang);
+    CHECK(graph->edges()[0].from==0&&graph->edges()[0].to==1&&!graph->edges()[0].dependencies.empty());
+    CHECK(graph->freshness(0,*closure,*admission,graphPacket,roster,1,graphField)==GraphFreshness::Current);
+    CHECK(graph->witness(0,offer,*closure,*admission,graphPacket,roster,1,graphField,coverage,graphBinding));
+    CHECK(!graph->witness(1,offer,*closure,*admission,graphPacket,roster,1,graphField,coverage,graphBinding));
+    auto forged=offer;forged.nativeFront->localAnchor.x+=1.;
+    CHECK(!graph->witness(0,forged,*closure,*admission,graphPacket,roster,1,graphField,coverage,graphBinding));
+    CHECK(!graph->witness(0,offer,*closure,*admission,graphPacket,roster,1,graphField,coverage,
+        [&](D::Key k){return k!=t.body&&graphBinding(k);}));
+    auto movedGraphPacket=graphPacket;
+    auto movedGraphBody=std::find_if(movedGraphPacket.seed.bodies.begin(),movedGraphPacket.seed.bodies.end(),[&](const auto& x){return x.key==t.body;});
+    CHECK(movedGraphBody!=movedGraphPacket.seed.bodies.end());movedGraphBody->pose.angle=-.08f;
+    const auto graphFreeDomain=D::topology::FrozenDomain::fromAuthority(movedGraphPacket.seed);CHECK(graphFreeDomain);
+    movedGraphPacket.seed=graphFreeDomain->receipt();
+    const auto graphFreeBinding=[&](D::Key k){return graphFreeDomain->binding(k);};
+    CHECK(graph->freshness(0,*closure,*admission,movedGraphPacket,roster,1,graphField)==GraphFreshness::NeedsRecheck);
+    CHECK(!graph->witness(0,offer,*closure,*admission,movedGraphPacket,roster,1,graphField,coverage,graphFreeBinding));
+    auto graphFreeDef=freeDef;graphFreeDef.action.profile=7;
+    auto graphFreeOffer=freeOffer;graphFreeOffer.profile=7;
+    const CapsuleProfile capFree{7,30,86,.01};
+    const auto graphFreeField=N::seedField({b,N::stampOf(b),movedGraphPacket.seed.frame},b,movedGraphPacket.seed,p1,scope,capFree,coverage,
+        [](const F::Material& x){return uint64_t(x.traversal);},graphFreeBinding);
+    const auto graphFree=TW::NativeCatchGraph::build(graphFreeDef,*closure,*admission,movedGraphPacket,roster,1,graphFreeField,coverage,graphFreeBinding);
+    CHECK(graphFree&&graphFree->profile()==7&&graphFree->nodes().size()==2&&graphFree->edges().size()==1);
+    CHECK(!TW::NativeCatchGraph::build(def,*closure,*admission,movedGraphPacket,roster,1,graphFreeField,coverage,graphFreeBinding));
+    CHECK(graphFree->witness(0,graphFreeOffer,*closure,*admission,movedGraphPacket,roster,1,graphFreeField,coverage,graphFreeBinding));
+    CHECK(!graphFree->witness(0,offer,*closure,*admission,movedGraphPacket,roster,1,graphFreeField,coverage,graphFreeBinding));
+    CHECK(graphFree->freshness(0,*closure,*admission,movedGraphPacket,roster,1,graphField)==GraphFreshness::Unavailable);
     const auto bytes=TW::encode(offer,Mode);CHECK(bytes);
     TW::Dependencies legacy;
     TW::Dependencies index(Mode);
@@ -384,6 +429,12 @@ int main(){
     C::InstalledField installed2{nextClosure,nextBound->finalRoot,nextBound,C::FieldInstall::Delta};
     CHECK(ap.receive(*newBytes,roster,installed2)==C::Receive::Reseeded);
     CHECK(ap.ready()&&ap.receipt()->frame==nextPacket->seed.frame&&!ap.receipt()->members.front().action);
+    const auto nextField=N::hostField({nextBound,N::stampOf(nextBound),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+    CHECK(nextField.field);
+    const auto graphFreshness=graph->freshness(0,*nextClosure,*admission,*nextPacket,roster,1,nextField);
+    CHECK(graphFreshness==GraphFreshness::Dirty);
+    CHECK(!graph->witness(0,offer,*nextClosure,*admission,*nextPacket,roster,1,nextField,coverage,binding));
+    std::cout<<"NP10_GRAPH profile="<<side<<" dense="<<dense<<" directed Braced/Free, corrected pose, tx2 dirty PASS\n";
     std::cout<<"NP10_HISTORY profile="<<side<<" dense="<<dense<<" after_cutover_frames="<<ap.frames()<<" bytes="<<ap.historyBytes()<<"\n";
     CHECK(!ap.restoreLocal(offer.start,p->geometry,roster,installed2));
     CHECK(ap.advance({p1,0,0,false},roster,installed2));
