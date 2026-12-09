@@ -32,9 +32,7 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
     // Reconstruct from the actual independent ledger and native binding.
     // In particular no caller can hand us an obstacle list with an omitted
     // body, stale pose or invented target capability.
-    std::vector<N::NativeObjectOwnerRecord> records;records.reserve(contract.objects.size());
-    for(const auto& item:contract.objects)records.push_back(item.owner);
-    const auto inventory=N::nativeObjectInventory(historical.seed,records);
+    const auto inventory=N::nativeObjectInventory(historical.seed,contract);
     const auto moving=inventory?N::movingFrame(field,historical.seed,m->capsule,coverage,*inventory,true,binding):std::nullopt;
     if(!moving)return {};
     const auto evidence=N::historicalNativeTarget(*d.nativeFront,contract,historical,*moving,d.scope,d.profile);
@@ -93,9 +91,7 @@ inline std::optional<tr::Anchor> nativeFrontVisualAnchor(
     const auto b=closure.bound();
     const auto field=N::seedField({b,closure.stamp(),packet.seed.frame},b,packet.seed,m->capsule,
         offer.scope,cap,coverage,[](const pwg::field::Material& x){return x.solid?uint64_t(x.traversal):0;},binding);
-    std::vector<N::NativeObjectOwnerRecord> records;records.reserve(contract.objects.size());
-    for(const auto& item:contract.objects)records.push_back(item.owner);
-    const auto inventory=N::nativeObjectInventory(packet.seed,records);
+    const auto inventory=N::nativeObjectInventory(packet.seed,contract);
     const auto moving=inventory?N::movingFrame(field,packet.seed,m->capsule,coverage,*inventory,true,binding):std::nullopt;
     const auto evidence=moving?N::historicalNativeTarget(*offer.nativeFront,contract,packet,*moving,
         offer.scope,offer.profile):std::nullopt;
@@ -182,9 +178,7 @@ public:
         if(fv.scope!=offer.scope||fv.tick!=tick||fv.profile!=offer.profile||
            fv.receipt!=closure.bound()->id.content.job||!fv.coherent||
            field.capsuleCenter.x!=center.x||field.capsuleCenter.z!=center.z)return {};
-        std::vector<N::NativeObjectOwnerRecord> records;records.reserve(contract.objects.size());
-        for(const auto& item:contract.objects)records.push_back(item.owner);
-        const auto inventory=N::nativeObjectInventory(packet.seed,records);
+        const auto inventory=N::nativeObjectInventory(packet.seed,contract);
         auto moving=inventory?N::movingFrame(field,packet.seed,pawn,coverage,*inventory,true,binding):std::nullopt;
         if(!moving)return {};
         const auto evidence=N::historicalNativeTarget(*offer.nativeFront,contract,packet,*moving,offer.scope,offer.profile);
