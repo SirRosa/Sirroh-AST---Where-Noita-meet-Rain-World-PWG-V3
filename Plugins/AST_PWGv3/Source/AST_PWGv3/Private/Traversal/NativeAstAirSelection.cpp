@@ -1502,6 +1502,168 @@ bool FGP040NarrowMontageAudit::RunTest(const FString&){
     TestEqual(TEXT("six original entry/turn/exit montage assets"),Seen.Num(),6);
     return true;
 }
+// C08: read-only audit of the actual original corner chooser, catalogue and
+// lateral locomotion. No pose publication, input, new action ID or motor.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040CornerPlaneAudit,"PWGv3.GP040.C08.CornerPlaneAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040CornerPlaneAudit::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourCornerMontages.CHT_ParkourCornerMontages"));
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    if(!Table||!Library||!GIClass||!PawnClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);if(!GI)return false;
+    World->SetGameInstance(GI);
+    // BP SCS components are not guaranteed on the CDO. Instantiate only
+    // inside this isolated non-playing world, with no controller or input.
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=World->SpawnActor<APawn>(PawnClass,FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    if(!TestTrue(TEXT("actual isolated BP pawn without BeginPlay"),Pawn&&!Pawn->HasActorBegunPlay()))return false;
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    auto* Mesh=Mover?Mover->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr;
+    if(!Mesh||!Mesh->GetSkeletalMeshAsset()||Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE){
+        TInlineComponentArray<USkeletalMeshComponent*> Candidates(Pawn);
+        Mesh=nullptr;
+        for(auto* Candidate:Candidates){
+            if(!IsValid(Candidate)||!Candidate->GetSkeletalMeshAsset()||Candidate->GetBoneIndex(TEXT("attach"))==INDEX_NONE)continue;
+            if(Mesh){Mesh=nullptr;break;}Mesh=Candidate;
+        }
+    }
+    const bool ActualBasis=IsValid(Mesh)&&Mesh->GetOwner()==Pawn&&Mesh->GetSkeletalMeshAsset();
+    // If the original BP defers visual ownership until gameplay, preserve
+    // the asset/chooser audit without pretending to have the live basis.
+    const FTransform Visual=ActualBasis?Mesh->GetComponentTransform().GetRelativeTransform(Pawn->GetActorTransform()):
+        FTransform(FRotator(0,-90,0),FVector(0,0,-88));
+    if(!TransformValid(Visual))return false;
+    AddInfo(FString::Printf(TEXT("GP040_CORNER_VISUAL actual=%d mesh=%s relative=%s"),int32(ActualBasis),*GetPathNameSafe(Mesh),*Visual.ToString()));
+    TArray<UAnimMontage*> Catalogue;
+    if(!OriginalCatalogue(Library,World,Catalogue))return false;
+    const auto Data=Table->GetContextData();const UScriptStruct* In=nullptr;const UScriptStruct* Out=nullptr;
+    for(const auto& Entry:Data){
+        const auto* C=Entry.GetPtr<FContextObjectTypeStruct>();if(!C||!C->Struct)return false;
+        if(C->Direction==EContextObjectDirection::Read&&!In&&C->Struct->GetPathName()==TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourCornerChooserInput.S_ParkourCornerChooserInput"))In=C->Struct;
+        else if(C->Direction!=EContextObjectDirection::Read&&!Out&&C->Struct->GetPathName()==OutputStruct)Out=C->Struct;
+        else return false;
+    }
+    if(!In||!Out||Data.Num()!=2)return false;
+    // Enumerate only actual finite authored enum/boolean input domains.
+    // Unknown numeric input refuses the audit rather than inventing a range.
+    struct FDomain{FProperty* Property=nullptr;TArray<uint8> Values;};
+    TArray<FDomain> Domains;int32 Combinations=1;
+    for(TFieldIterator<FProperty> It(In);It;++It){
+        auto* P=*It;FDomain D;D.Property=P;
+        const UEnum* E=nullptr;
+        if(const auto* Enum=CastField<FEnumProperty>(P))E=Enum->GetEnum();
+        else if(const auto* Byte=CastField<FByteProperty>(P))E=Byte->Enum;
+        if(E){
+            for(int32 I=0;I<E->NumEnums();++I){
+                const int64 V=E->GetValueByIndex(I);
+                const FString N=E->GetNameStringByIndex(I);
+                if(V<0||V>MAX_uint8||N.EndsWith(TEXT("_MAX"))||E->HasMetaData(TEXT("Hidden"),I))continue;
+                D.Values.AddUnique(uint8(V));
+                AddInfo(FString::Printf(TEXT("GP040_CORNER_ENUM field=%s value=%lld name=%s display=%s"),
+                    *P->GetAuthoredName(),(long long)V,*N,*E->GetDisplayNameTextByIndex(I).ToString()));
+            }
+        }else if(CastField<FBoolProperty>(P))D.Values={0,1};
+        AddInfo(FString::Printf(TEXT("GP040_CORNER_INPUT name=%s type=%s count=%d"),
+            *P->GetAuthoredName(),*P->GetCPPType(),D.Values.Num()));
+        if(D.Values.IsEmpty()||D.Values.Num()>16||Combinations>128/D.Values.Num())return false;
+        Combinations*=D.Values.Num();Domains.Add(MoveTemp(D));
+    }
+    if(Domains.IsEmpty())return false;
+    TSet<uint8> Chosen;
+    for(int32 Case=0;Case<Combinations;++Case){
+        FStructOnScope Input(In),Output(Out);int32 Index=Case;FString Labels;
+        for(const auto& D:Domains){
+            const auto Value=D.Values[Index%D.Values.Num()];Index/=D.Values.Num();
+            if(auto* B=CastField<FBoolProperty>(D.Property))B->SetPropertyValue_InContainer(Input.GetStructMemory(),Value!=0);
+            else if(auto* E=CastField<FEnumProperty>(D.Property))E->GetUnderlyingProperty()->SetIntPropertyValue(E->ContainerPtrToValuePtr<void>(Input.GetStructMemory()),uint64(Value));
+            else if(auto* Byte=CastField<FByteProperty>(D.Property))Byte->SetPropertyValue_InContainer(Input.GetStructMemory(),Value);
+            else return false;
+            Labels+=FString::Printf(TEXT("%s=%u "),*D.Property->GetAuthoredName(),unsigned(Value));
+        }
+        FChooserEvaluationContext Ctx;
+        for(const auto& Entry:Data){
+            const auto* C=Entry.GetPtr<FContextObjectTypeStruct>();
+            if(C->Struct==In)Ctx.AddStructViewParam(FStructView(In,Input.GetStructMemory()));
+            else{
+                Ctx.OutputArrays.Add(FChooserEvaluationOutputArray(uint32(Ctx.Params.Num())));
+                Ctx.AddStructViewParam(FStructView(Out,Output.GetStructMemory()));
+            }
+        }
+        const auto Selector=UChooserFunctionLibrary::MakeEvaluateChooser(Table);
+        UChooserFunctionLibrary::EvaluateObjectChooserBaseMulti(Ctx,Selector,UObject::StaticClass(),false);
+        if(Ctx.OutputArrays.Num()!=1)return false;
+        const auto& Rows=Ctx.OutputArrays[0].OutputValues;
+        AddInfo(FString::Printf(TEXT("GP040_CORNER_CASE %s rows=%d"),*Labels,Rows.Num()));
+        if(Rows.Num()>MaxRows)return false;
+        for(const auto& Row:Rows){
+            uint8 Type=0,InState=0,OutState=0;
+            if(Row.GetScriptStruct()!=Out||!ReadByte(Out,Row.GetMemory(),TEXT("ParkourTypeNumber"),Type)||
+                !ReadByte(Out,Row.GetMemory(),TEXT("InState"),InState)||!ReadByte(Out,Row.GetMemory(),TEXT("OutState"),OutState)||
+                !Type||!Catalogue.IsValidIndex(int32(Type)-1)||!IsValid(Catalogue[int32(Type)-1]))return false;
+            auto* M=Catalogue[int32(Type)-1];
+            if(!TestTrue(TEXT("chooser returns original Corner montage"),M->GetPathName().Contains(TEXT("/ClimbAnimations/Corner/"))))return false;
+            AddInfo(FString::Printf(TEXT("GP040_CORNER_ROW type=%u in=%u out=%u asset=%s"),unsigned(Type),unsigned(InState),unsigned(OutState),*M->GetPathName()));
+            Chosen.Add(Type);
+        }
+    }
+    if(!TestEqual(TEXT("eight actual Corner catalogue rows"),Chosen.Num(),8))return false;
+    // Original mesh basis, initial actor facing +X or -X. Integrate the
+    // unwarped authored root in fixed orientation frames, not a new
+    // collision path or a claim that the warped target must be identical.
+    auto Measure=[&](UAnimSequenceBase* A,const TCHAR* Kind)->bool{
+        if(!IsValid(A)||!A->GetSkeleton()||A->GetPlayLength()<=0)return false;
+        const auto Full=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(A,0.f,A->GetPlayLength());
+        if(!TestTrue(FString(TEXT("finite full root "))+A->GetName(),TransformValid(Full)))return false;
+        for(int Facing:{-1,1}){
+            const FTransform Initial(FRotator(0,Facing>0?0:180,0),FVector::ZeroVector);
+            FTransform Actor=Initial;
+            double PeakY=0.,AbsY=0.,PeakFacingY=0.;
+            for(int32 I=0;I<120;++I){
+                const float T=I==119?A->GetPlayLength():A->GetPlayLength()*(float(I+1)/120.f);
+                // Cumulative root in the original start basis avoids
+                // repeated quaternion composition drift in this audit.
+                const auto Delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(A,0.f,T);
+                if(!TestTrue(FString::Printf(TEXT("finite cumulative root %s sample=%d"),*A->GetName(),I),TransformValid(Delta)))return false;
+                const auto M=Visual*Initial;
+                const auto Next=Initial.GetRelativeTransform(M)*(Delta*M);
+                if(!TestTrue(FString::Printf(TEXT("finite actor root %s sample=%d"),*A->GetName(),I),TransformValid(Next)))return false;
+                AbsY+=FMath::Abs(Next.GetLocation().Y-Actor.GetLocation().Y);
+                PeakY=FMath::Max(PeakY,FMath::Abs(Next.GetLocation().Y));
+                PeakFacingY=FMath::Max(PeakFacingY,FMath::Abs(Next.GetRotation().GetForwardVector().Y));
+                Actor=Next;
+            }
+            AddInfo(FString::Printf(TEXT("GP040_CORNER_ROOT kind=%s facing=%d asset=%s length=%.6f root=%s end=%s yaw=%.6f peak_y=%.6f abs_y=%.6f peak_forward_y=%.6f"),
+                Kind,Facing,*A->GetName(),A->GetPlayLength(),*Full.ToString(),*Actor.GetLocation().ToString(),
+                Actor.Rotator().Yaw,PeakY,AbsY,PeakFacingY));
+        }
+        return true;
+    };
+    for(uint8 Type:Chosen){
+        auto* M=Catalogue[int32(Type)-1];if(!Measure(M,TEXT("corner")))return false;
+        TArray<FMotionWarpingWindowData> Windows;
+        UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+        AddInfo(FString::Printf(TEXT("GP040_CORNER_MONTAGE type=%u windows=%d sections=%d slots=%d"),
+            unsigned(Type),Windows.Num(),M->CompositeSections.Num(),M->SlotAnimTracks.Num()));
+        for(const auto& W:Windows){
+            const auto* Mod=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+            if(!TestTrue(TEXT("valid original warp interval"),W.StartTime>=0&&W.EndTime>W.StartTime&&W.EndTime<=M->GetPlayLength()))return false;
+            AddInfo(FString::Printf(TEXT("GP040_CORNER_WINDOW type=%u start=%.6f end=%.6f target=%s bone=%s rotation=%d translation=%d"),
+                unsigned(Type),W.StartTime,W.EndTime,Mod?*Mod->WarpTargetName.ToString():TEXT("unsupported"),
+                Mod?*Mod->WarpPointAnimBoneName.ToString():TEXT("none"),int32(Mod&&Mod->bWarpRotation),int32(Mod&&Mod->bWarpTranslation)));
+        }
+        for(const auto& N:M->Notifies)AddInfo(FString::Printf(TEXT("GP040_CORNER_NOTIFY type=%u name=%s at=%.6f"),
+            unsigned(Type),*N.NotifyName.ToString(),N.GetTriggerTime()));
+    }
+    for(const TCHAR* Name:{TEXT("Braced_MoveLeft"),TEXT("Braced_MoveRight"),TEXT("FreeHang_Moveleft"),TEXT("FreeHang_MoveRight")}){
+        const auto Path=FString::Printf(TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Locomotion/%s.%s"),Name,Name);
+        if(!Measure(LoadObject<UAnimSequenceBase>(nullptr,*Path),TEXT("locomotion")))return false;
+    }
+    return true;
+}
 // CP442: exercise the original Ground chooser with the actual independently
 // measured CP441 authored 60kg crate width/height. Selection-only: no input
 // injection, no gameplay or PoseSearch/physics acceptance claim.
