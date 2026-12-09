@@ -1,4 +1,4 @@
-// UNCOMPILED, REVIEW ONLY. No UFUNCTION hook or shared mutation.
+// Read-only authored collision descriptor. No UFUNCTION hook or shared mutation.
 // This describes the actual authored simple geometry and mass override only.
 // Activation still requires live reference mass/COM/inertia and child closure.
 #pragma once
@@ -15,7 +15,7 @@ struct FAuthoredCrate {
     d32::native::Projection Projection;
     float LinearDamping=0,AngularDamping=0;
 };
-inline TOptional<FAuthoredCrate> DescribeAuthoredCrate(AActor& Payload)
+inline TOptional<FAuthoredCrate> DescribeAuthoredCrate(const AActor& Payload)
 {
     auto* Root=Cast<UStaticMeshComponent>(Payload.GetRootComponent());
     if(!Root||Root->GetFName()!=TEXT("PullPushObject")||!Root->GetStaticMesh()||
