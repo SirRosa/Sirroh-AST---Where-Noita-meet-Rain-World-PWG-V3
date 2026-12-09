@@ -1894,8 +1894,6 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
         if(Grounded){
-            const auto Inventory=F::nativeObjectInventory(Receipt->seed,*NativeObjectContract);
-            if(!Inventory)return;
             for(const auto& Row:V.CatchCatalogue){
                 if(Row.OutwardSide!=Side||(Row.Definition.asset!=1&&Row.Definition.asset!=2)||
                    Row.Candidate.ClimbStyle!=0||!FMath::IsNearlyEqual(Row.HalfHeightCm,V.HZ,.01)||
@@ -1904,20 +1902,15 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const auto Coverage=CatchCoverage32(Row,Center);
                 const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
                     [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
-                const auto Moving=F::movingFrame(Field,Receipt->seed,V.Key,Coverage,*Inventory,true,Binding);
-                if(!Moving)continue;
-                for(const auto& P:NativeObjectContract->poiFeatures){
-                    C::NativeActionTarget32 Target{B->bound->id,P.ref,P.body,P.shapeRevision,P.capabilities,P.a};
-                    if(Ground.support==P.body)continue;
-                    const auto Measure=F::nativeMantleMeasure(Target,*NativeObjectContract,*Receipt,*Moving,Scope,
-                        Row.Definition.profile,Center,V.HZ,Side);
-                    if(!Measure)continue;
+                const auto Graph=W::NativeCatchGraph::build({Row.Definition,Row.Required,Row.Grips},*Closure,
+                    *NativeObjectContract,*Receipt,Roster,uint64(V.PlayerId),Field,Coverage,Binding,Ground.support);
+                if(!Graph)continue;
+                for(size_t I=0;I<Graph->edges().size();++I){
+                    const auto& Node=Graph->nodes()[Graph->edges()[I].to];
+                    if(!Node.target||!Node.mantle)continue;
+                    const auto& Target=*Node.target;
+                    const auto& Measure=Node.mantle;
                     const auto& A=Measure->front;
-                    const double Reach=75.+225.*FMath::Clamp(FMath::Abs(double(Pose.v.x))/375.,0.,1.);
-                    const double EndX=Center.x-Side*Reach;
-                    const double DX=A.x-std::clamp(A.x,std::min(Center.x,EndX),std::max(Center.x,EndX));
-                    const double DZ=A.z-std::clamp(A.z,Center.z-35.,Center.z+135.);
-                    if(std::hypot(DX,DZ)>35.)continue;
                     T::FNativeAstGroundChooserInput G;
                     G.WallHeight=Measure->heightCm;G.WallDepth=Measure->depthCm;G.LedgeType=2;
                     G.CharacterMovementSpeed=FMath::Abs(double(Pose.v.x));G.NextClimbStyle=0;
@@ -1925,7 +1918,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     const auto Selected=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(A.x,0,A.z),
                         FVector(Side,0,0),Selection,true);
                     UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_MANTLE_SELECT player=%d body=%llu status=%d type=%u height=%.3f depth=%.3f"),
-                        V.PlayerId,(unsigned long long)P.body.id,int32(Selected),unsigned(Selection.ParkourType),G.WallHeight,G.WallDepth);
+                        V.PlayerId,(unsigned long long)Target.body.id,int32(Selected),unsigned(Selection.ParkourType),G.WallHeight,G.WallDepth);
                     if(Selected!=T::EAstAirCapture::Captured||Selection.Montage!=Row.Candidate.Montage||
                        Selection.ParkourType!=Row.Candidate.ParkourType||Selection.StartTime>=Row.Warp.WindowEnd)continue;
                     C::TerrainActionDependency Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
@@ -1935,12 +1928,12 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     Offer.nativeFront=Target;Offer.initial=C::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
                     T::FNativeAstAirSelection Checked;
                     if(!CatchStartSelection32(Offer,Row,Checked))continue;
-                    const auto Witness=W::NativeFrontWitness::prove(Offer,{Row.Definition,Row.Required,Row.Grips},*Closure,
-                        *NativeObjectContract,*Receipt,Roster,uint64(V.PlayerId),Field,Coverage,Binding);
+                    const auto Witness=Graph->witness(I,Offer,*Closure,*NativeObjectContract,*Receipt,Roster,
+                        uint64(V.PlayerId),Field,Coverage,Binding,Ground.support);
                     if(!Witness||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick,&*Witness))continue;
                     V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection,In.jump};In.jump=0;
                     UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_MANTLE_OFFER player=%d sequence=%llu body=%llu start=%llu"),
-                        V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)P.body.id,(unsigned long long)Offer.start);return;
+                        V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Target.body.id,(unsigned long long)Offer.start);return;
                 }
             }
             return;

@@ -1,4 +1,4 @@
-// GP040 C18: bounded, directed, frame-local native Catch candidates.
+// GP040 C18: bounded, directed, frame-local native Catch/Mantle candidates.
 // Reuse the terrain graph's dirty envelope/halo dependencies. The graph
 // is a value, not a second authority, history owner, cache or solver.
 #pragma once
@@ -8,11 +8,12 @@
 namespace d32::terrain::j3::traversalwire {
 class NativeCatchGraph final {
 public:
-    enum class Kind:uint8_t{Air,Hang};
+    enum class Kind:uint8_t{Air,Hang,Stand};
     struct Node{
         Kind kind;
         tr::Vec2 center;
         std::optional<NativeActionTarget32> target;
+        std::optional<pwg::field::traversal32::NativeMantleMeasure> mantle{};
     };
     struct Edge{
         size_t from=0,to=0;
@@ -25,9 +26,10 @@ private:
     tr::Scope scope_;
     Definition row_;
     uint64_t frame_=0;
-    Key pawn_;
+    Key pawn_,ground_;
     std::vector<topology::Body> bodies_;
     std::vector<topology::NativeObjectOwnerRecord> owners_;
+    std::vector<ObjectAdmission::POIFeature> poi_;
     std::vector<Node> nodes_;
     std::vector<Edge> edges_;
     NativeCatchGraph()=default;
@@ -36,6 +38,13 @@ private:
             a.friction==b.friction&&a.lock==b.lock&&a.noContacts==b.noContacts&&
             wire::eq(a.pose.p,b.pose.p)&&wire::eq(a.pose.v,b.pose.v)&&
             a.pose.angle==b.pose.angle&&a.pose.omega==b.pose.omega;
+    }
+    static bool samePOI(const ObjectAdmission::POIFeature& a,const ObjectAdmission::POIFeature& b){
+        return a.instanceId==b.instanceId&&a.localId==b.localId&&sameRef(a.ref,b.ref)&&a.body==b.body&&
+            a.shapeRevision==b.shapeRevision&&a.capabilities==b.capabilities&&sameVec(a.a,b.a)&&
+            sameVec(a.b,b.b)&&sameVec(a.normal,b.normal)&&bool(a.lane)==bool(b.lane)&&
+            (!a.lane||(a.lane->componentId==b.lane->componentId&&a.lane->kind==b.lane->kind&&
+                a.lane->style==b.lane->style&&sameVec(a.lane->authoredPoint,b.lane->authoredPoint)));
     }
     static bool sameTarget(const NativeActionTarget32& a,const NativeActionTarget32& b){
         return a.activation==b.activation&&sameRef(a.ref,b.ref)&&a.body==b.body&&
@@ -46,13 +55,14 @@ public:
     const auto& edges()const{return edges_;}
     uint64_t profile()const{return row_.action.profile;}
     // Called with actual admitted local packet and shape-matched AST row.
-    // The existing air probe (70/20cm, 50cm radius, upward normal .99)
-    // is preserved, rather than inventing a graph traversal envelope.
+    // Existing air probe (70/20cm, 50cm radius, upward normal .99)
+    // and ground trace envelope use their own directed source states.
+    // POI Mantle requires an actual caller-proven ground contact.
     static std::optional<NativeCatchGraph> build(const Definition& row,
         const GeometryClosure& closure,const ObjectAdmission& contract,const wire::Packet& packet,
         const Roster& roster,uint64_t recipient,
         const pwg::field::traversal32::FieldFrame& field,tr::FeatureCoverage coverage,
-        const std::function<bool(Key)>& binding){
+        const std::function<bool(Key)>& binding,Key ground={}){
         namespace N=pwg::field::traversal32;
         if(!nativeFrontDefinition(row)||!field.field||field.field->lease()!=closure.bound()||
            !closure.matches(packet)||!contract.descriptor(packet,roster,recipient)||!binding)return {};
@@ -78,9 +88,47 @@ public:
         NativeCatchGraph g;g.activation_=closure.bound()->id;g.scope_=v.scope;g.row_=row;
         g.frame_=packet.seed.frame;g.pawn_=m->capsule;g.bodies_=packet.seed.bodies;g.owners_=std::move(records);
         const auto center=field.capsuleCenter;
-        g.nodes_.push_back({Kind::Air,center,{}});
+        const bool mantle=row.action.asset==1||row.action.asset==2;
+        if(mantle){
+            if(!ground.id||ground.epoch!=packet.seed.epoch||ground==m->capsule||!binding(ground)||
+               (std::none_of(packet.seed.segments.begin(),packet.seed.segments.end(),[&](const auto& x){return x.key==ground;})&&
+                std::none_of(packet.seed.bodies.begin(),packet.seed.bodies.end(),[&](const auto& x){return x.key==ground&&!x.noContacts;})))return {};
+            g.ground_=ground;g.poi_=contract.poiFeatures;
+        }else if(ground.id)return {};
+        g.nodes_.push_back({mantle?Kind::Stand:Kind::Air,center,{},{}});
         const tr::Vec2 probe{center.x-70*side,center.z+20};
         for(const auto& item:moving->bindings){
+            if(mantle){
+                if(item.ref.source!=tr::Source::POI||item.body==ground||item.capabilities!=4)continue;
+                const auto* poi=contract.poiFeature(item.ref);
+                const auto local=moving->support(item.ref,v);if(!local||!poi)continue;
+                const NativeActionTarget32 target{g.activation_,item.ref,local->first,
+                    poi->shapeRevision,item.capabilities,local->second};
+                const auto measure=N::nativeMantleMeasure(target,contract,packet,*moving,v.scope,v.profile,
+                    center,cap.halfHeightCm,side);
+                if(!measure)continue;
+                const auto capsule=std::find_if(packet.seed.bodies.begin(),packet.seed.bodies.end(),
+                    [&](const auto& x){return x.key==m->capsule;});
+                if(capsule==packet.seed.bodies.end())return {};
+                const double reach=75.+225.*std::clamp(std::abs(double(capsule->pose.v.x))/375.,0.,1.);
+                const auto& a=measure->front;const auto& back=measure->back;
+                const double end=center.x-side*reach;
+                const double dx=a.x-std::clamp(a.x,std::min(center.x,end),std::max(center.x,end));
+                const double dz=a.z-std::clamp(a.z,center.z-35.,center.z+135.);
+                if(std::hypot(dx,dz)>35.)continue;
+                const tr::Vec2 hang{a.x+offset.x,a.z+offset.z};
+                if(std::hypot(hang.x-center.x,hang.z-center.z)>120.||
+                   moving->sweepAtFrame(cap,center,hang)!=tr::Availability::Valid||
+                   tr::sweepCapsulePath(v,cap,{{center,0},{hang,0}},field.field->geometry(),1).evidence.status!=tr::Availability::Valid)continue;
+                const tr::Vec2 frontPoint{a.x,a.z},backPoint{back.x,back.z};
+                auto envelope=tr::joinBounds(tr::capsuleEnvelope(center,hang,cap),{frontPoint,frontPoint});
+                envelope=tr::joinBounds(envelope,{backPoint,backPoint});
+                auto deps=tr::graphDependencies(*field.field,envelope);if(!deps)return {};
+                const size_t to=g.nodes_.size();
+                g.nodes_.push_back({Kind::Hang,hang,target,*measure});
+                g.edges_.push_back({0,to,a,envelope,std::move(*deps)});
+                continue;
+            }
             if(item.ref.source!=tr::Source::Body||item.ref.feature!=1||!(item.capabilities&uint64_t(1)))continue;
             auto ref=item.ref;ref.parameter=side>0?1.:0.;
             const auto local=moving->support(ref,v);
@@ -111,8 +159,9 @@ public:
     // before comparing activation; unrelated mutations still need rebind.
     tr::GraphFreshness freshness(size_t i,const GeometryClosure& closure,const ObjectAdmission& contract,
         const wire::Packet& packet,const Roster& roster,uint64_t recipient,
-        const pwg::field::traversal32::FieldFrame& field)const{
+        const pwg::field::traversal32::FieldFrame& field,Key ground={})const{
         using G=tr::GraphFreshness;
+        if(ground!=ground_)return G::NeedsRecheck;
         if(i>=edges_.size()||!field.field||field.field->lease()!=closure.bound()||
            !closure.matches(packet)||!contract.descriptor(packet,roster,recipient))return G::Unavailable;
         const auto& next=closure.bound()->id;const auto& v=field.field->view();
@@ -128,6 +177,8 @@ public:
             if(now==all.end()||now->owner!=dep.owner||now->halo!=dep.halo)return G::Dirty;
         }
         if(packet.seed.objectOwners!=owners_)return G::Dirty;
+        if(ground_.id&&(contract.poiFeatures.size()!=poi_.size()||
+           !std::equal(poi_.begin(),poi_.end(),contract.poiFeatures.begin(),samePOI)))return G::Dirty;
         const auto m=std::find_if(packet.seed.members.begin(),packet.seed.members.end(),[&](const auto& x){
             return x.capsule==pawn_&&x.player==scope_.pawn&&x.generation==scope_.pawnEpoch&&!x.rig;});
         if(m==packet.seed.members.end())return G::Unavailable;
@@ -143,8 +194,8 @@ public:
     std::optional<NativeFrontWitness> witness(size_t i,const TerrainActionDependency& offer,
         const GeometryClosure& closure,const ObjectAdmission& contract,const wire::Packet& packet,
         const Roster& roster,uint64_t recipient,const pwg::field::traversal32::FieldFrame& field,
-        tr::FeatureCoverage coverage,const std::function<bool(Key)>& binding)const{
-        if(freshness(i,closure,contract,packet,roster,recipient,field)!=tr::GraphFreshness::Current||
+        tr::FeatureCoverage coverage,const std::function<bool(Key)>& binding,Key ground={})const{
+        if(freshness(i,closure,contract,packet,roster,recipient,field,ground)!=tr::GraphFreshness::Current||
            !offer.nativeFront||offer.scope!=scope_)return {};
         const auto& target=nodes_[edges_[i].to].target;
         if(!target||!sameTarget(*offer.nativeFront,*target))return {};

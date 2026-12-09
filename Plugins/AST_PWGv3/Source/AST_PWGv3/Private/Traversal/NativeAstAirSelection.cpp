@@ -1446,6 +1446,40 @@ bool FGP040GroundChooserTest::RunTest(const FString&){
     TestEqual(TEXT("no ABI/schema rejection for valid fixture inputs"),Rejected,0);
     return true;
 }
+// CP442: exercise the original Ground chooser with the actual independently
+// measured CP441 authored 60kg crate width/height. Selection-only: no input
+// injection, no gameplay or PoseSearch/physics acceptance claim.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040AuthoredMantleChooserTest,"PWGv3.GP040.AuthoredMantleChooser",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040AuthoredMantleChooserTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    const auto* Result=LoadObject<UScriptStruct>(nullptr,TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"));
+    const auto* Height=Result?CastField<FDoubleProperty>(Field(Result,TEXT("BackLedgeHeight"))):nullptr;
+    if(!Table||!Library||!GIClass||!Height)return false;
+    FStructOnScope Defaults(Result);
+    const double VaultHeight=Height->GetPropertyValue_InContainer(Defaults.GetStructMemory());
+    if(!FMath::IsFinite(VaultHeight)||VaultHeight<0.)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    FNativeAstGroundChooserInput G;G.WallHeight=200.248276;G.WallDepth=199.600001895;
+    G.VaultHeight=VaultHeight;G.LedgeType=2;G.NextClimbStyle=0;
+    for(double Speed:{0.,150.,250.,375.}){
+        G.CharacterMovementSpeed=Speed;
+        TArray<FNativeAstAirCandidate> C;
+        const auto Status=ReadAstCandidatesInWorld(World,Table,Library,G.NextClimbStyle,&G,C);
+        AddInfo(FString::Printf(TEXT("AUTHORED_MANTLE_CHOOSER height=%.6f depth=%.6f vault=%.6f speed=%.1f status=%d count=%d"),
+            G.WallHeight,G.WallDepth,VaultHeight,Speed,int32(Status),C.Num()));
+        for(const auto& Row:C)AddInfo(FString::Printf(TEXT("AUTHORED_MANTLE_ROW type=%u style=%u in=%u out=%u asset=%s"),
+            unsigned(Row.ParkourType),unsigned(Row.ClimbStyle),unsigned(Row.InState),unsigned(Row.OutState),*GetPathNameSafe(Row.Montage.Get())));
+        TestTrue(TEXT("actual authored wide Mantle selects implemented braced ground action"),
+            Status==EAstAirCapture::Captured&&C.Num()==1&&(C[0].ParkourType==1||C[0].ParkourType==2)&&
+            C[0].ClimbStyle==0&&C[0].InState==4&&C[0].OutState==3);
+    }
+    return true;
+}
 // CP116: selection-only audit of original Ground Vault rows and all authored windows.
 // This test is intentionally not a new motor, does not play an animation or alter the BPC.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultAssetAudit,"PWGv3.GP040.VaultAssetAudit",
