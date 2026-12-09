@@ -68,6 +68,26 @@ bool FGP040AuthoredPOISectionTest::RunTest(const FString&){
         Outside.LocalPoint=FVector(P.center.x+P.half.x+10,0,P.center.z+P.half.z);
         TestFalse(TEXT("Reject off-surface anchor"),OnProjectedTop(Outside,P));
     }
+    const d32::terrain::j3::Roster Roster{{{1,1,{9,1},30,86,80},{2,1,{9,2},30,86,80}}};
+    const auto Contract=AuthoredCrateContract(17,9,Roster);
+    if(TestTrue(TEXT("Real crate and actual lane points form independent owner contract"),bool(Contract))){
+        TestEqual(TEXT("Two Body pilots plus real crate"),int32(Contract->objects.size()),3);
+        TestEqual(TEXT("Two authored semantic points"),int32(Contract->poiFeatures.size()),2);
+        const auto& Crate=Contract->objects.back();
+        TestEqual(TEXT("Real authored mass"),Crate.body.mass,60.f);
+        TestEqual(TEXT("No fabricated generic Body capability"),Crate.owner.ledgeCapabilities,uint64_t(0));
+        for(const auto& F:Contract->poiFeatures){
+            TestTrue(TEXT("Original Mantle only"),F.lane&&F.lane->kind==2&&F.capabilities==4);
+            TestTrue(TEXT("Explicit contact and visual point differ only in Z"),F.lane&&F.a.x==F.lane->authoredPoint.x&&FMath::IsNearlyEqual(F.a.z-F.lane->authoredPoint.z,.125,.001));
+            AddInfo(FString::Printf(TEXT("Real native POI contract body=%llu ref=%llu feature=%llu visual=(%.6f,%.6f) contact=(%.6f,%.6f)"),
+                (unsigned long long)F.body.id,(unsigned long long)F.ref.owner,(unsigned long long)F.ref.feature,
+                F.lane->authoredPoint.x,F.lane->authoredPoint.z,F.a.x,F.a.z));
+        }
+        auto Bad=*Contract;Bad.poiFeatures[0].lane->authoredPoint.z-=1.;
+        TestFalse(TEXT("Reject unrelated visual anchor"),Bad.valid());
+        Bad=*Contract;Bad.poiFeatures[0].capabilities=1;
+        TestFalse(TEXT("Reject relabelled original Mantle as Catch"),Bad.valid());
+    }
     const auto B=DescribeSectionObject(*Table,Row,TEXT("test-placement-B"),Actor,FTransform::Identity);
     TestTrue(TEXT("Distinct placement retains local identity"),B&&B->InstanceId!=A->InstanceId&&B->LocalId==A->LocalId&&B->Section==A->Section);
     TestFalse(TEXT("Unknown row is denied"),DescribeSectionObject(*Table,TEXT("nonexistent"),TEXT("valid"),Actor,Placement).IsSet());
