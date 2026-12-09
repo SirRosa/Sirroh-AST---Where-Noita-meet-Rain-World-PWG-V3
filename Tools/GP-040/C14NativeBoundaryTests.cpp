@@ -44,7 +44,9 @@ int main(){
                rect(-600,-400,30,240)||rect(-340,-320,90,280)||
                rect(100,300,30,240)||rect(500,510,30,240)||
                rect(700,800,30,240)||rect(800,820,240,260)||
-               rect(-1020,-1000,240,260))m=7;
+               rect(-1020,-1000,240,260)||rect(-200,0,-400,-300)||
+               rect(-200,0,-800,-700)||rect(0,20,-700,-680)||
+               rect(-200,200,-1050,-1050+cm)||rect(1080,1280,-300,-200))m=7;
             if(rect(180,220,80,120))m=0;
             // A collinear top run spans both climbable and non-climbable solid.
             if(rect(200,300,230,240))m=42;
@@ -110,6 +112,19 @@ int main(){
         CHECK(q.status==expected);
         CHECK(q.targets.size()==(expected==LedgeStatus::Ready?1u:0u));
     };
+    probe("cross-chunk-positive",0,-300,LedgeStatus::Ready);
+    probe("cross-chunk-diagonal",0,-700,LedgeStatus::NoTarget);
+    // Straight top of a one-cell bridge crossing the seam is not a corner.
+    const auto seam=desc(0,-1050+cm);CHECK(seam);
+    auto either=profile;either.outwardSide=0;
+    const auto noGrip=view->validateLedge(*seam,either,{0,double(-1050+cm)},{60,double(-1110+cm)});
+    CHECK(noGrip.status==LedgeStatus::NoTarget&&noGrip.targets.empty());
+    // Actual resident halo exists but is not an admitted owner of this view.
+    const auto edge=desc(1280,-200);CHECK(edge);
+    CHECK(view->geometry().interior({1280+cm*.5,-200-cm*.5},v)==Interior::Unknown);
+    const auto missing=view->validateLedge(*edge,profile,{1280,-200},{1340,-260});
+    std::cout<<"C14 missing-owner profile="<<side<<" status="<<int(missing.status)<<std::endl;
+    CHECK(missing.status==LedgeStatus::Unavailable&&missing.targets.empty());
     probe("control",-800,240,LedgeStatus::Ready);
     probe("obstructed-clearance",-400,240,LedgeStatus::NoTarget);
     probe("mixed-material",300,240,LedgeStatus::NoTarget);
