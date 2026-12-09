@@ -42,7 +42,10 @@ inline T::ActionStep ContinueRunAudit(const T::ActionState& old,const T::vault11
        p.asset->GetPathName()!=(def.asset==14?T::vault11::AssetPath14:T::vault11::AssetPath15)||
        def.length!=p.length||old.clip.rate!=1.||ticket.predecessor||!cap.valid()||cap.revision!=v.profile||
        !b.front.finite()||!b.back.finite()||!b.landing.finite()||!floor.id||floor.epoch!=v.scope.domainEpoch||
-       !(ticket.scope==v.scope)||ticket.profile!=v.profile||(speed!=150.&&speed!=300.&&!(def.asset==14&&speed==375.)))return {};
+       !(ticket.scope==v.scope)||ticket.profile!=v.profile||(speed!=150.&&speed!=300.&&speed!=375.))return {};
+    // The owner resolves the exact immutable offer/asset/initial clip and
+    // its measured gait before passing speed here. Both actual run assets
+    // now have observed 375 gait; the current clip advances every tick.
     const double floorZ=b.landing.z-cap.halfHeightCm-2.*cap.contactToleranceCm;
     for(unsigned i=0;i<T::PhaseCount;++i)
         if(ticket.required[i]!=All||ticket.grips[i]||def.modes[i]!=T::DriveMode::Supported||
