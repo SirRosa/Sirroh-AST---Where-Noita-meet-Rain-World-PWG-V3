@@ -556,9 +556,14 @@ struct FCatchMontageConsumer {
                     *GetNameSafe(&Pawn),(unsigned long long)C.simTick);
                 Clear();return;
             }
-            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL pawn=%s role=%d tick=%llu sequence=%llu instance=%d clip=%.6f phase=%u observed=%.6f weight=%.3f"),
+            const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL pawn=%s role=%d tick=%llu sequence=%llu instance=%d clip=%.6f phase=%u observed=%.6f weight=%.3f player_id=%d pawn_epoch=%d tx=%llu body=%llu ik_valid=%d"),
                 *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),(unsigned long long)C.simTick,(unsigned long long)C.action,
-                Montage.InstanceId(),C.position,unsigned(A.ticket.phase),Instance->GetPosition(),Instance->GetWeight());
+                Montage.InstanceId(),C.position,unsigned(A.ticket.phase),Instance->GetPosition(),Instance->GetWeight(),
+                PS?PS->GetPlayerId():INDEX_NONE,PS?PS->PawnEpoch:INDEX_NONE,
+                (unsigned long long)(Bound?Bound->id.content.nextTx:0),
+                (unsigned long long)(Offer&&Offer->nativeFront?Offer->nativeFront->body.id:0),
+                int32(NativeVisual.bValid&&VisualActivation&&Bound&&*VisualActivation==Bound->id&&VisualSequence==C.action));
         }
         Capture.Pump(&Pawn,&A,true);
     }
@@ -7348,9 +7353,20 @@ struct FPWGv3J3Client {
             if(!Contract||!Scratch||Successor)return false;
             const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
             const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding,Replica->Ground(In.pawn,Roster));
-            if(NativeDetail)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_AP_PREPARE player=%llu tick=%llu keys=%u batch_ms=%.3f total_ms=%.3f accepted=%d replay=%d"),
-                (unsigned long long)Member->player,(unsigned long long)Next,unsigned(VaultKeys->size()),NativeBatchMs,
-                (FPlatformTime::Seconds()-NativeBegin)*1000.,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating));
+            if(NativeDetail){
+                // Diagnostic only: a prepared terminal release is NOT an
+                // active grip. Bind the witness to the exact admitted owner,
+                // action and new revision; actual commit is observed separately.
+                const bool Grip=Frame&&Frame->drive&&Frame->drive->command.mode==T::DriveMode::Grip;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_AP_PREPARE player=%llu tick=%llu keys=%u batch_ms=%.3f total_ms=%.3f accepted=%d replay=%d sequence=%llu generation=%llu tx=%llu body=%llu active=%d phase=%d held=%u grip=%d expires=%llu"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,unsigned(VaultKeys->size()),NativeBatchMs,
+                    (FPlatformTime::Seconds()-NativeBegin)*1000.,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating),
+                    (unsigned long long)Offer->sequence,(unsigned long long)Member->generation,
+                    (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Offer->nativeFront->body.id,
+                    int32(Frame&&Frame->state.ticket.active&&!Frame->state.suspended),
+                    Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
+                    int32(Grip),(unsigned long long)Offer->expires);
+            }
             if(!Frame)return false;
             In={In.pawn,0,0,false,*Frame};return true;
         }
