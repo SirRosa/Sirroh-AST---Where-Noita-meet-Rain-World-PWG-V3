@@ -18,7 +18,7 @@ struct FBeamSupportSpan {
 inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
         const USplineMeshComponent& M,const USceneComponent& Root,
         const FTransform& RootPlacement,const FVector& LanePoint){
-    const auto* Mesh=M.GetStaticMesh();
+    UStaticMesh* Mesh=M.GetStaticMesh();
     const auto* Setup=Mesh?Mesh->GetBodySetup():nullptr;
     if(!Setup||Setup->GetCollisionTraceFlag()==CTF_UseComplexAsSimple)return {};
     const auto& G=Setup->AggGeom;
