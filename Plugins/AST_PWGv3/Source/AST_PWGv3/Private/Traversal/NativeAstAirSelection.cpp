@@ -5446,14 +5446,14 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
     auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},
         runtime,p1,scope,cap,coverage,materials);};
-    auto receipt=[&]()->std::optional<W::Packet>{D::topology::Registry registry;registry.bodies={p1,p2};
+    auto receipt=[&](uint64_t recipient=1)->std::optional<W::Packet>{D::topology::Registry registry;registry.bodies={p1,p2};
         for(const auto& item:clock.lastUsed()){
             const auto& input=item.input;
             if(input.pawn!=p1&&input.pawn!=p2)return {};
             registry.members.push_back({input.pawn==p1?1u:2u,1,input.pawn,0,input,world.tick()});
         }
         if(registry.members.size()!=2)return {};
-        return runtime.capture(std::move(registry),1,W::TraversalReceipt::Version1);};
+        return runtime.capture(std::move(registry),recipient,W::TraversalReceipt::Version1);};
     auto binding=[&](D::Key k){return world.bindingValid(k);};
     auto current=field();RUN_OWNER_CHECK(current.field);auto packet=receipt();RUN_OWNER_CHECK(packet);
     const auto front=exactFront(*current.field,{double(frontX),120.},side);RUN_OWNER_CHECK(front);
@@ -5477,6 +5477,37 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         const auto diag=O::ProveRun(*run,*draft,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,&reason);
         AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=offer reason=%s proof=%d selection=%d type=%u speed=%.0f profile=%u side=%d style=%u candidate_style=%u reach=%.6f"),reason,int32(bool(diag)),int32(O::SelectionRun(*run,selected)),unsigned(Type),Speed,unsigned(resolution),side,unsigned(probe->style),unsigned(Candidate->ClimbStyle),side*(sourcePose.p.x-frontX)));continue;}
     RUN_OWNER_CHECK(world.stateHash()==before);
+    // CP521 regression: remote command hold has expired in the latest
+    // predictor state, but the original completed two-tick contact is
+    // still valid historical evidence. The remote ACK must not step,
+    // restore or borrow contact from the later speculative pose.
+    if(Type==15&&RunStart==C::VaultRunObserved375Type15&&resolution==128&&side==1){
+        const auto remotePacket=receipt(2);RUN_OWNER_CHECK(remotePacket);
+        const C::Roster roster{{{1,1,p1,30,86,80},{2,1,p2,30,86,80}}};
+        const C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
+        const auto tp=closure->transportProfile();
+        const auto bytes=W::encode(*remotePacket,W::Profile::Legacy,tp,W::TraversalReceipt::Version1);RUN_OWNER_CHECK(bytes);
+        const W::ActionResolver resolver=[](const W::GeometryStamp&,const D::topology::Member&,uint64_t,const W::ActionStamp&)
+            ->std::optional<W::ActionDependency>{return {};};
+        C::ClientDomain observer(2,{},W::Profile::Legacy,W::Profile::Legacy,tp,
+            W::TraversalReceipt::Version1,W::TraversalReceipt::Version1,resolver);
+        RUN_OWNER_CHECK(observer.receive(*bytes,roster,installed)==C::Receive::Reseeded);
+        RUN_OWNER_CHECK(!observer.remoteGroundFrame(1,1,start,roster,installed));
+        for(int i=0;i<8;++i)RUN_OWNER_CHECK(observer.advance({p2,0,0,false},roster,installed));
+        const auto* latest=observer.gameplay(roster,installed);RUN_OWNER_CHECK(latest&&latest->frame==remotePacket->seed.frame+8);
+        const auto historic=observer.remoteGroundFrame(1,1,start,roster,installed);
+        RUN_OWNER_CHECK(historic&&historic->seed->frame==remotePacket->seed.frame+2&&historic->ground.support.id);
+        RUN_OWNER_CHECK(!observer.remoteGroundFrame(2,1,start,roster,installed)&&
+            !observer.remoteGroundFrame(1,2,start,roster,installed)&&
+            !observer.remoteGroundFrame(1,1,remotePacket->seed.frame+34,roster,installed));
+        auto obsBinding=[&](D::Key k){return observer.supportBinding(k,roster,installed);};
+        const auto& seed=*historic->seed;
+        const auto view=F::traversal32::seedField({b,F::traversal32::stampOf(b),seed.frame},b,seed,p1,scope,cap,coverage,materials,obsBinding);
+        const auto proof=O::ProveRun(*run,*offer,*closure,view,seed,p1,historic->ground,cap,coverage,obsBinding,nullptr,true);
+        RUN_OWNER_CHECK(proof&&observer.gameplay(roster,installed)==latest&&world.stateHash()==before);
+        AddInfo(FString::Printf(TEXT("VAULTRUN_REMOTE_ACK_HISTORY confirmed=%llu historical=%llu latest=%llu PASS"),
+            (unsigned long long)remotePacket->seed.frame,(unsigned long long)seed.frame,(unsigned long long)latest->frame));
+    }
     const auto encoded=TW::encode(*offer);RUN_OWNER_CHECK(encoded);
     const auto decoded=TW::decode(*encoded);RUN_OWNER_CHECK(decoded&&TW::encode(*decoded)==encoded);
     // Detached predictor reconstructed from actual authority receipt. No
