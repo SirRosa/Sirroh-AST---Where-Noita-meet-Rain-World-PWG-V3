@@ -116,6 +116,47 @@ inline std::optional<J::TerrainActionDependency> RunDependency(const DefinitionR
     out.initial=J::TerrainStartClip{1,position,1.};
     return W::encode(out)?std::optional<J::TerrainActionDependency>(out):std::nullopt;
 }
+// Source support is an exact native contact, not necessarily one material
+// run. Allow a bounded approach corridor over *connected* horizontal top
+// segments only, after Inventory11 has proved the complete canonical
+// geometry/ghosts and bindings for the exact completed frame. No bridging
+// holes, slopes, unknown terrain or unsupported endpoints. The ordinary
+// actual start proof and full clearance sweep still run unchanged.
+inline bool RunSourceCorridor(const topology::Seed& seed,const topology::Segment& source,
+        double from,double to,double margin){
+    if(!std::isfinite(from)||!std::isfinite(to)||!std::isfinite(margin)||margin<=0.||
+       !source.oneSided||source.a.z!=source.b.z||source.a.x<=source.b.x||
+       seed.segments.size()>512)return false;
+    const double lo=std::min(from,to)-margin,hi=std::max(from,to)+margin;
+    if(lo>=source.b.x&&hi<=source.a.x)return true;
+    std::vector<const topology::Segment*> spans;spans.reserve(seed.segments.size());
+    for(const auto& s:seed.segments)
+        if(s.oneSided&&s.friction==source.friction&&s.key.epoch==source.key.epoch&&
+           s.a.z==source.a.z&&s.b.z==source.b.z&&s.a.x>s.b.x&&s.a.x>=lo&&s.b.x<=hi)
+            spans.push_back(&s);
+    std::sort(spans.begin(),spans.end(),[](auto* a,auto* b){return a->b.x<b->b.x;});
+    const auto at=std::find(spans.begin(),spans.end(),&source);
+    if(at==spans.end())return false;
+    // The ghost on either side must point along the same uninterrupted
+    // top contour across the seam. Exact endpoints, never epsilon fill.
+    auto joined=[](const topology::Segment& left,const topology::Segment& right){
+        const auto z=left.a.z;
+        return left.a.x==right.b.x&&left.a.z==right.b.z&&
+            left.ghostBefore.z==z&&right.ghostAfter.z==z&&
+            left.ghostBefore.x>left.a.x&&left.ghostBefore.x<=right.a.x&&
+            right.ghostAfter.x<right.b.x&&right.ghostAfter.x>=left.b.x;
+    };
+    auto l=at,r=at;
+    while(lo<(*l)->b.x){
+        if(l==spans.begin()||!joined(**(l-1),**l))return false;
+        --l;
+    }
+    while(hi>(*r)->a.x){
+        if(r+1==spans.end()||!joined(**r,**(r+1)))return false;
+        ++r;
+    }
+    return true;
+}
 struct ProofRun {
     wire::ActionDependency bound;
     ExactRun exact;
@@ -165,7 +206,7 @@ std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainAction
         return deny(TEXT("lead_envelope"));
     const T::Vec2 entry{g.front.x+d.side*predicted,center.z};
     const auto margin=cap.radiusCm;
-    if(std::min(center.x,entry.x)<source->b.x+margin||std::max(center.x,entry.x)>source->a.x-margin)return deny(TEXT("source_margin"));
+    if(!RunSourceCorridor(seed,*source,center.x,entry.x,margin))return deny(TEXT("source_margin"));
     auto clear=[&](T::Vec2 from,T::Vec2 to){
         return Clear11(*inv,cap,from,to,view)&&T::sweepCapsulePath(view,cap,{{from,0},{to,0}},field.field->geometry(),1).evidence.status==T::Availability::Valid;
     };
