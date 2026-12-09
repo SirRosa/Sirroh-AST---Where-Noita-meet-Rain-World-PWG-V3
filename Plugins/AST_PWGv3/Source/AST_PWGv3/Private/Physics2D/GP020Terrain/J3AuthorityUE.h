@@ -301,7 +301,7 @@ public:
         if(Traversal==d32::wire::TraversalReceipt::Version2Owners){
             if(!ObjectContract)return false;
             if(D.nativeFront){if(VaultWitness||!Witness||!Witness->authorizes(*Bytes,B,CurrentTick))return false;}
-            else if(Witness||D.asset!=12||!VaultWitness||!VaultWitness->authorizes(*Bytes,B,CurrentTick))return false;
+            else if(Witness||!d32::terrain::j3::vaultRunAsset(D.asset)||!VaultWitness||!VaultWitness->authorizes(*Bytes,B,CurrentTick))return false;
         }else if(Witness||VaultWitness||D.nativeFront)return false;
         const auto Tag=TraversalAck(D,*Bytes);if(!Tag.Valid())return false;
         auto& Old=TraversalTransfers[I];

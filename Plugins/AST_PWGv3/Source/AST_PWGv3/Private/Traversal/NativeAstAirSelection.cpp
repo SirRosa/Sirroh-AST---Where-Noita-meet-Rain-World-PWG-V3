@@ -5695,7 +5695,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
     Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
     unsigned Cases=0,Passed=0;
-    if(AuthoredLayout){
+    if(AuthoredLayout&&Walk){
         // Sample actual 60 Hz walk approach phases. The old six-tick
         // cadence necessarily misses some of the exact 10 cm windows.
         unsigned oldMissed=0,newMissed=0;
@@ -5770,7 +5770,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     C::ObjectAdmission contract;contract.world=17;contract.fieldEpoch=1;contract.domainEpoch=9;
     if(AuthoredLayout){
         const auto authored=C::authoredNativeBodyAdmission32(17,9,roster,AuthoredLayout==1);
-        RUN_OWNER_CHECK(authored&&WithObjects&&Walk);
+        RUN_OWNER_CHECK(authored&&WithObjects);
         contract=*authored;contract.fieldEpoch=1; // actual independent isolated field epoch
         for(const auto& entry:contract.objects){
             const auto& body=entry.body;
@@ -5854,9 +5854,12 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
         const auto& seed=domain->receipt();
         const auto blockedField=F::traversal32::seedField({b,F::traversal32::stampOf(b),seed.frame},b,seed,p1,scope,cap,coverage,materials,local);
         const auto blockedInv=O::Inventory11(blockedField,seed,p1,world.ground(p1),coverage,local,admission);
-        RUN_OWNER_CHECK(blockedInv&&!O::Probe11<12>(*blockedField.field,*blockedInv,cap,side));
+        RUN_OWNER_CHECK(blockedInv);
+        const auto blockedProbe=Walk?O::Probe11<12>(*blockedField.field,*blockedInv,cap,side):
+            Type==14?O::Probe11<14>(*blockedField.field,*blockedInv,cap,side):O::Probe11<15>(*blockedField.field,*blockedInv,cap,side);
+        RUN_OWNER_CHECK(!blockedProbe);
         RUN_OWNER_CHECK(!O::Clear11(*blockedInv,cap,blockedField.capsuleCenter,{double(frontX+side*40),blockedField.capsuleCenter.z},blockedField.field->view()));
-        Test.AddInfo(FString::Printf(TEXT("VAULT12_NP10_INVENTORY profile=%u side=%d objects=%d blocked=1 PASS"),unsigned(resolution),side,int(contract.objects.size())));
+        Test.AddInfo(FString::Printf(TEXT("VAULT_NP10_INVENTORY type=%u profile=%u side=%d objects=%d blocked=1 PASS"),unsigned(Type),unsigned(resolution),side,int(contract.objects.size())));
     }
     FNativeAstAirSelection selected;selected.Montage=Asset;selected.ParkourType=Type;
     selected.InState=Candidate->InState;selected.OutState=Candidate->OutState;selected.ClimbStyle=Candidate->ClimbStyle;
@@ -5884,7 +5887,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     // predictor state, but the original completed two-tick contact is
     // still valid historical evidence. The remote ACK must not step,
     // restore or borrow contact from the later speculative pose.
-    if(Type==15&&RunStart==C::VaultRunObserved375Type15&&resolution==128&&side==1){
+    if(!WithObjects&&Type==15&&RunStart==C::VaultRunObserved375Type15&&resolution==128&&side==1){
         const auto remotePacket=receipt(2);RUN_OWNER_CHECK(remotePacket);
         const C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
         const auto tp=closure->transportProfile();
@@ -5951,7 +5954,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
         RUN_OWNER_CHECK(remoteWitness&&observer.gameplay(roster,installed)==latest&&world.stateHash()==before);
         TW::Dependencies remoteDeps(Mode);
         RUN_OWNER_CHECK(remoteDeps.admit(*encoded,roster,*closure,def.trusted,nullptr,&*remoteWitness)==TW::Admission::Accepted);
-        Test.AddInfo(FString::Printf(TEXT("VAULT12_NP10_ACK_WITNESS side=%d profile=%u frame=%llu historical=%llu PASS"),side,unsigned(resolution),(unsigned long long)packet->seed.frame,(unsigned long long)historicalSeed.frame));
+        Test.AddInfo(FString::Printf(TEXT("VAULT_NP10_ACK_WITNESS type=%u side=%d profile=%u frame=%llu historical=%llu PASS"),unsigned(Type),side,unsigned(resolution),(unsigned long long)packet->seed.frame,(unsigned long long)historicalSeed.frame));
     }
     // Detached predictor reconstructed from actual authority receipt. No
     // raw solver snapshot is copied across worlds.
@@ -6183,6 +6186,9 @@ bool FGP040Vault12NP10AuthoredFixture::RunTest(const FString&){
     const bool blocked=RunVaultOwnerSeam(*this,true,true,2);
     return RunVaultOwnerSeam(*this,true,true,1)&&blocked;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunNP10AuthoredFixture,"PWGv3.GP040.C05.VaultRunNP10AuthoredFixture",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultRunNP10AuthoredFixture::RunTest(const FString&){return RunVaultOwnerSeam(*this,false,true,1);}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault15SourceSeam,"PWGv3.GP040.Vault15SourceSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault15SourceSeam::RunTest(const FString&){
