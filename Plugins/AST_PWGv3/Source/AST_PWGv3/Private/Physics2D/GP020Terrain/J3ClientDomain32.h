@@ -739,6 +739,31 @@ public:
     const topology::Seed* receipt()const noexcept{return ready()?&world_->receipt():nullptr;}
     const topology::Seed* gameplay(const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?&world_->receipt():nullptr;}
     static constexpr uint64_t maxLead()noexcept{return MaxLead;}
+    struct RemoteGroundFrame {const topology::Seed* seed=nullptr;ContactView ground;};
+    // ACK only for another player's moving ground offer. Do not certify
+    // the remote velocity after the existing two-tick command hold has
+    // expired. Consume a retained *completed* native contact within that
+    // hold, rooted at the latest independently verified authority frame.
+    // No restore, extra step, altered input or changed simulation owner.
+    std::optional<RemoteGroundFrame> remoteGroundFrame(uint64_t player,uint64_t generation,uint64_t start,
+            const Roster& roster,const InstalledField& installed){
+        if(player==recipient_||traversal_!=wire::TraversalReceipt::Version1||!checkLocal(roster,installed))return {};
+        const auto& auth=gate_.receipt()->seed;
+        if(start<=auth.frame||start-auth.frame>31+RemoteHold||auth.frame==UINT64_MAX)return {};
+        const auto m=std::find_if(auth.members.begin(),auth.members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&!x.rig;});
+        if(m==auth.members.end()||m->action&&m->action->ticket.active||!m->lastCommand||m->lastCommand>auth.frame||
+           auth.frame-m->lastCommand>=RemoteHold||!m->last.active||m->last.jump!=0||m->last.traversal)return {};
+        for(uint64_t offset=RemoteHold;offset>0;--offset){
+            const uint64_t frame=auth.frame+offset;
+            if(frame>=start||start-frame>31||frame-m->lastCommand>RemoteHold)continue;
+            const auto* at=world_->receiptAt(frame);const auto contact=world_->groundAt(m->capsule,frame);
+            if(!at||!contact||!contact->support.id||contact->nz<.9f||!world_->binding(contact->support))continue;
+            const auto held=std::find_if(at->members.begin(),at->members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&x.capsule==m->capsule;});
+            if(held==at->members.end()||held->lastCommand!=frame||held->last.targetX!=m->last.targetX||held->last.active!=m->last.active||held->last.jump!=0||held->last.traversal)continue;
+            return RemoteGroundFrame{at,*contact};
+        }
+        return {};
+    }
     const wire::Packet* authority()const noexcept{return gate_.receipt();}
     size_t frames()const noexcept{return ready()?world_->frames():0;}
     size_t historyBytes()const noexcept{return ready()?world_->snapshotBytes():0;}
