@@ -266,12 +266,18 @@ struct FNarrowNativeSection {
     std::vector<d32::topology::Segment> Segments;
 };
 inline TOptional<FNarrowNativeSection> AuthoredNarrowSection(uint64_t WorldId,uint64_t Epoch,
-                    const d32::terrain::j3::Roster& Roster){
+                    const d32::terrain::j3::Roster& Roster,bool bRequireResident=false){
     namespace C=d32::terrain::j3;
     if(!WorldId||!Epoch||Roster[0].capsule!=d32::Key{Epoch,1}||Roster[1].capsule!=d32::Key{Epoch,2}||
        !Roster[0].player||!Roster[1].player||Roster[0].player==Roster[1].player||
        !Roster[0].generation||!Roster[1].generation)return {};
     const FSoftObjectPath Path(TEXT("/Game/POIKit/L_AST_Showcase_PWG.L_AST_Showcase_PWG"));
+    // Live admission must never trigger a synchronous map load after NP
+    // starts. The module pins the independently loaded source before net.
+    if(bRequireResident&&!Cast<UWorld>(Path.ResolveObject())){
+        UE_LOG(LogTemp,Error,TEXT("GP040_NARROW_SOURCE_DENY gate=not_prewarmed"));
+        return {};
+    }
     const FString Instance=FString::Printf(TEXT("GP040/Showcase/%llu/%llu/Narrow"),
         (unsigned long long)WorldId,(unsigned long long)Epoch);
     const FName Local(TEXT("NarrowPassageActor_C_0"));

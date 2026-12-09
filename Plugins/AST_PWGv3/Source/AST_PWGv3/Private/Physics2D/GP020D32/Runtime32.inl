@@ -3210,7 +3210,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                J1FloorBottom!=2*J1Scale||J1FloorThickness!=J1Scale||J1RemovalHalf!=12*J1Scale||
                !Objects.IsEmpty())return false;
-            NarrowSection=pwg::field::traversal32::authored::AuthoredNarrowSection(Content->id.request.world,Epoch,J3Roster());
+            NarrowSection=pwg::field::traversal32::authored::AuthoredNarrowSection(Content->id.request.world,Epoch,J3Roster(),true);
             if(!NarrowSection)return false;
             // Do not admit a pawn intersecting the actual cold static contour.
             for(const auto& S:NarrowSection->Segments)for(const auto& V:Pawns){
@@ -6579,7 +6579,7 @@ struct FPWGv3J3Client {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
                 throw std::invalid_argument("J3 authored narrow scope");
-            auto Section=pwg::field::traversal32::authored::AuthoredNarrowSection(Config.world,uint64_t(Admission.Epoch),Observed->Members);
+            auto Section=pwg::field::traversal32::authored::AuthoredNarrowSection(Config.world,uint64_t(Admission.Epoch),Observed->Members,true);
             if(!Section)throw std::invalid_argument("J3 authored narrow source");
             NarrowSegments=std::move(Section->Segments);
             UE_LOG(LogGP020C,Display,TEXT("GP040_NARROW_NATIVE_OWNER role=autonomous edges=%d"),int32(NarrowSegments.size()));
