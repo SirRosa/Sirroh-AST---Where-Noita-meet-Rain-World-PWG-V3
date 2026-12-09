@@ -524,7 +524,15 @@ static bool BuildVerticalRunProfile(const FNativeAstAirCandidate& C,const FNativ
         const double Start=N.GetTriggerTime(),End=N.GetEndTriggerTime();
         if(!FMath::IsFinite(Start)||!FMath::IsFinite(End)||Start<0||End<Start||End>Warp.Length+1.e-4)return false;
         if(Name==TEXT("PoseSearchBranchIn")){
-            if(Branch||End<=Start)return false;Branch=true;P.BranchStart=Start;P.BranchEnd=End;
+            // PoseSearchDatabase.cpp GetSamplingRange uses authored GetTime
+            // and GetDuration, not animation-event trigger offsets. In
+            // particular UE adds +0.0001 at an authored time-zero notify.
+            // Keep the real event timing for blend/check, but use the exact
+            // authored inclusive branch range for selector/owner admission.
+            const double AuthoredStart=N.GetTime(),AuthoredEnd=N.GetTime()+N.GetDuration();
+            if(Branch||!N.NotifyStateClass||!FMath::IsFinite(AuthoredStart)||!FMath::IsFinite(AuthoredEnd)||
+               AuthoredStart<0||AuthoredEnd<=AuthoredStart||AuthoredEnd>Warp.Length+1.e-4)return false;
+            Branch=true;P.BranchStart=AuthoredStart;P.BranchEnd=AuthoredEnd;
         }else if(Name==TEXT("AN_WallRunCheckLedge_C")){
             if(Check||Success||End!=Start||!N.Notify||
                N.Notify->GetClass()->GetPathName()!=TEXT("/AST_ParkourSystem/Character/Animation/AnimNotifies/AN_WallRunCheckLedge.AN_WallRunCheckLedge_C"))return false;
@@ -3104,6 +3112,14 @@ bool FGP040VerticalRootTest::RunTest(const FString&){
         FNativeAstAirWarpProfile Warp;
         FNativeAstVerticalRunProfile P;
         if(!TestTrue(TEXT("actual exact profile and notify timings"),CaptureWarpProfile(M,Mesh,nullptr,Warp)&&BuildVerticalRunProfile(Rows[0],Warp,P)))return false;
+        const FAnimNotifyEvent* BranchNotify=M->Notifies.FindByPredicate([](const auto& N){
+            return N.NotifyName==TEXT("PoseSearchBranchIn");
+        });
+        if(!TestTrue(TEXT("actual authored branch interval equals engine PoseSearch sampling interval"),
+            BranchNotify&&P.BranchStart==double(BranchNotify->GetTime())&&
+            P.BranchEnd==double(BranchNotify->GetTime()+BranchNotify->GetDuration())))return false;
+        if(I==0&&!TestTrue(TEXT("actual Near85 accepts exact time-zero without trigger offset"),
+            P.BranchStart==0.&&BranchNotify->GetTriggerTime()>0.&&P.BranchEnd>0.))return false;
         auto Wrong=Rows[0];Wrong.OutState=255;
         FNativeAstVerticalRunProfile Rejected;
         TestFalse(TEXT("wrong action state cannot enable vertical projection"),BuildVerticalRunProfile(Wrong,Warp,Rejected));
@@ -3113,8 +3129,8 @@ bool FGP040VerticalRootTest::RunTest(const FString&){
             const FQuat ActorRot=Warp.AdditionalRotation*Feet.GetRotation();
             const FTransform Window(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(Warp.VisualRelative.GetLocation()));
             const FTransform WindowMesh=Warp.VisualRelative*Window;
-            const float Selected=float(P.BranchStart)+.002f;
-            // A selected fixture start strictly within actual PoseSearch
+            const float Selected=I==0?0.f:float(P.BranchStart)+.002f;
+            // Exact Near85 zero, otherwise selected fixture start within actual PoseSearch
             // branch. No claim of live PoseSearch. For success, reconstruct
             // its authored start relative to the upper ledge, for start use
             // actual near/far distance and original foot+60 interaction Z.
