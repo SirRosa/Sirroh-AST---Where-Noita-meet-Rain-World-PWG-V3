@@ -1,0 +1,196 @@
+#include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "WorldField/Traversal/NativeObjectInventory32.h"
+#include "WorldField/Traversal/NativeCatchGraph32.h"
+#include "Traversal/MovingFeatureView.h"
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/J1FieldOwner.h"
+#include "WorldField/J1RenderOwner.h"
+#include "WorldField/ScaledFixtureA.h"
+#include "WorldField/Visual/ShowcaseField.h"
+#include <iostream>
+#include <cstdlib>
+#include <chrono>
+namespace F=pwg::field;namespace A=F::a2;namespace J=pwg::j1;namespace D=d32;
+using namespace pwg::traversal;
+static int checks=0;
+#define CHECK(x) do{++checks;if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<" "<<#x<<std::endl;std::exit(1);}}while(false)
+struct Batch:A::J1RenderOwner::Batch{};
+struct Backend:A::J1RenderOwner::Backend {
+ using R=A::J1RenderOwner;
+ uint64_t count=0;
+ J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::PortableMock;}
+ R::Build buildHidden(const J::ContentLease&)override{return {J::Code::Ok,std::make_unique<::Batch>()};}
+ J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
+ J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& f)override{f=++count;return J::Code::Ok;}
+ J::Code pollVisibility(R::Batch&)override{return J::Code::Ok;}
+ J::Code beginRetire(R::Batch&)override{return J::Code::Ok;}
+ J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
+};
+#include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
+#include "Physics2D/GP020Terrain/J3FixedProfile32.h"
+#include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
+namespace C=D::terrain::j3;namespace W=D::wire;namespace N=F::traversal32;
+int main(){
+ constexpr auto Mode=W::TraversalReceipt::Version2Owners;
+ for(uint16_t side:{uint16_t(128),uint16_t(256)}){
+    F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+    auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
+    auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});CHECK(reg);
+    const auto factor=uint16_t(10/cfg.cellCmNumerator);
+    auto chunks=F::visual::showcase::chunks(cfg,*reg,9,*active,uint16_t(2*factor),factor,uint16_t(12*factor));CHECK(chunks.size()==16);
+    std::thread task;
+    auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),9,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+    CHECK(owner);auto initial=owner->diagnosticRoot();
+    D::World world(9);D::Key p1{9,1},p2{9,2};
+    const C::Roster roster{{{1,1,p1,30,86,80},{2,1,p2,30,86,80}}};
+    CHECK(world.capsule(p1,{-185,180},30,86,80)&&world.capsule(p2,{185,180},30,86,80));
+    CHECK(world.setPawn(p1)&&world.setPawn(p2));
+    auto admission=C::authoredNativeBodyAdmission32(17,9,roster);CHECK(admission);
+    CHECK(admission->objects.size()==2);
+    auto wrongRoster=roster;wrongRoster[1].capsule.id=5;
+    CHECK(!C::authoredNativeBodyAdmission32(17,9,wrongRoster));
+    // Recorded CP432 actual source values, only for a portable native
+    // reproduction, not a second authored owner or runtime asset substitute.
+    D::topology::Body crate;crate.key={9,5};crate.shape=D::topology::Shape::Box;
+    crate.half=D::cm(D::meters({100.099998474f,100.125f}));crate.pose.p={0,150};
+    crate.mass=60;crate.friction=.25f;crate.lock=false;
+    admission->objects.push_back({{crate.key,crate.shape,crate.half,1,0},crate});
+    for(uint64_t j=1;j<=2;++j){
+        const double x=j==1?-100.:99.6000019;
+        C::ObjectAdmission::POIFeature f{"CP432-real-placement","BP_Pushable_U_Crate_C_0",
+            {Source::POI,5138664556722274644ULL,9,j,0xe32138287ef6ULL,0},crate.key,1,4,
+            {x,crate.half.z},{x,crate.half.z},{0,1}};
+        f.lane=C::ObjectAdmission::POIFeature::LaneSource{j==1?"ParkourActor2":"ParkourActor3",2,0,{x,100}};
+        admission->poiFeatures.push_back(f);
+    }
+    CHECK(admission->valid());
+    for(const auto& e:admission->objects){
+        const auto& b=e.body;
+        CHECK(world.highWater()+1==b.key.id);
+        CHECK(world.box(b.key,b.pose.p,b.half,b.mass,b.lock,b.friction));
+        const auto canonical=D::cm(D::meters(b.half));
+        CHECK(canonical.x==e.owner.half.x&&canonical.z==e.owner.half.z);
+        CHECK(world.bindingValid(b.key));
+    }
+    D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+    auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+    D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+        [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+        A::scaledfixture::FixtureLimits(*active),*active);
+    CHECK(runtime.begin(9,9,{{0,0},1,2}));task.join();CHECK(runtime.pump()==J::Code::Ok);
+    CHECK(runtime.initialReady());CHECK(runtime.attach(clock));
+    std::vector<D::Event> events;auto step=runtime.step(clock.nextNative(),events);
+    CHECK(step.stepped&&step.committed&&runtime.healthy());CHECK(runtime.pump()==J::Code::Ok);CHECK(runtime.bundle());
+    for(int tick=0;tick<60;++tick){
+        events.clear();const auto next=runtime.step(clock.nextNative(),events);
+        CHECK(next.stepped&&runtime.healthy());const auto pumped=runtime.pump();
+        CHECK(pumped==J::Code::Ok||pumped==J::Code::Pending||pumped==J::Code::NotReady);
+    }
+    CHECK(world.ground(p1).support.id);
+    D::topology::Registry ledger;ledger.bodies={p1,p2};
+    for(const auto& o:admission->objects){ledger.bodies.push_back(o.owner.key);ledger.objectOwners.push_back(o.owner);}
+    ledger.terrain=*runtime.nativeCommittedKeys();
+    for(const auto& u:clock.lastUsed()){
+        const auto player=u.input.pawn==p1?uint64_t(1):uint64_t(2);
+        ledger.members.push_back({player,1,u.input.pawn,0,u.input,u.missing?uint64_t(0):clock.tick()});
+    }
+    const auto p=runtime.capture(ledger,1,Mode);CHECK(p);
+    CHECK(admission->descriptor(*p,roster,1));
+    CHECK(!runtime.capture(ledger,1,W::TraversalReceipt::Version1));
+    const auto b=runtime.bundle()->bound;const FeatureCoverage coverage{{-1200,-1200},{1200,1200}};
+    CapsuleProfile cap{6,30,86,.1};Scope scope{17,9,1,1};
+    auto frame=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+    CHECK(frame.field);
+    const auto inventory=N::nativeObjectInventory(p->seed,ledger.objectOwners);CHECK(inventory&&inventory->size()==2);
+    const auto moving=N::movingFrame(frame,p->seed,p1,coverage,*inventory,true,[&](D::Key k){return world.bindingValid(k);});CHECK(moving);
+    // Real native force on a portable single-owner fixture. Do not write
+    // positions, angles, receipt samples or the feature provider by hand.
+    const auto body=world.nativeBody(crate.key);CHECK(b2Body_IsValid(body));
+    const auto oldTyped=N::nativeObjectInventory(p->seed,*admission);
+    CHECK(oldTyped);
+    const auto oldMoving=N::movingFrame(frame,p->seed,p1,coverage,*oldTyped,true,[&](D::Key k){return world.bindingValid(k);});CHECK(oldMoving);
+    namespace TW=C::traversalwire;
+    const auto closure=C::GeometryClosure::deriveVerified(b,*active);CHECK(closure);
+    const auto ground=world.ground(p1).support;CHECK(ground.id);
+    const auto bind=[&](D::Key k){return world.bindingValid(k);};
+    TW::Definition def;auto& action=def.action;
+    action.id=2;action.revision=10;action.asset=1;action.assetRevision=11;action.profile=6;
+    action.length=1.;action.velocitySpace=RootVelocitySpace::World;
+    action.modes={DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
+    action.supportRoles.fill(Role::Front);action.gripOffsets[0]={-60,-60};action.gripOffsets[1]={-60,-60};
+    action.limits[0]={600.,235440.,20.,12.};action.limits[1]=action.limits[0];
+    const auto front=bit(Role::Front);def.required={front,front,0,0};def.grips={0,front,0,0};
+    const auto graph=TW::NativeCatchGraph::build(def,*closure,*admission,*p,roster,1,frame,coverage,bind,ground);
+    CHECK(graph);CHECK(graph->edges().size()==1&&graph->nodes().size()==2);
+    CHECK(graph->nodes()[0].kind==TW::NativeCatchGraph::Kind::Stand);
+    CHECK(graph->nodes()[1].kind==TW::NativeCatchGraph::Kind::Hang&&graph->nodes()[1].mantle);
+    const auto& edge=graph->edges().front();
+    CHECK(edge.from==0&&edge.to==1&&!edge.dependencies.empty());
+    const auto target=graph->nodes()[1].target;CHECK(target&&target->body==crate.key&&target->ref.source==Source::POI);
+    CHECK(graph->freshness(0,*closure,*admission,*p,roster,1,frame,ground)==GraphFreshness::Current);
+    CHECK(graph->freshness(0,*closure,*admission,*p,roster,1,frame,{})==GraphFreshness::NeedsRecheck);
+    CHECK(!TW::NativeCatchGraph::build(def,*closure,*admission,*p,roster,1,frame,coverage,bind));
+    auto altered=*admission;altered.poiFeatures[0].lane->componentId+="Changed";
+    CHECK(altered.valid());
+    CHECK(graph->freshness(0,*closure,altered,*p,roster,1,frame,ground)==GraphFreshness::Dirty);
+    C::TerrainActionDependency offer;offer.scope=scope;offer.sequence=1;offer.start=p->seed.frame+1;offer.expires=offer.start+300;
+    offer.definition=2;offer.definitionRevision=10;offer.asset=1;offer.assetRevision=11;offer.profile=6;
+    offer.initial=C::TerrainStartClip{1,0.,1.};offer.nativeFront=target;
+    CHECK(graph->witness(0,offer,*closure,*admission,*p,roster,1,frame,coverage,bind,ground));
+    CHECK(!graph->witness(0,offer,*closure,*admission,*p,roster,1,frame,coverage,bind,{}));
+auto wrongOffer=offer;wrongOffer.nativeFront->localAnchor.x+=1.;
+    CHECK(!graph->witness(0,wrongOffer,*closure,*admission,*p,roster,1,frame,coverage,bind,ground));
+
+    // Portable physical fixture only: deliberately synthetic action
+    // definition/clip; no game input or UE acceptance is asserted.
+    const auto prepared=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p1,frame,coverage,nullptr,bind);
+    CHECK(prepared);
+    ClipSample clip{scope,offer.sequence,offer.asset,offer.assetRevision,1,0,offer.start,0.,1.,1.,0.,ClipPhase::Playing};
+    const auto beginFrame=prepared->accept(beginAction(prepared->plan(),prepared->definition(),clip,prepared->view(),*prepared));
+    CHECK(beginFrame);
+    auto capture=[&](){
+        for(auto& m:ledger.members){
+            const auto used=std::find_if(clock.lastUsed().begin(),clock.lastUsed().end(),[&](const auto& u){return u.input.pawn==m.capsule;});
+            if(used==clock.lastUsed().end())return std::optional<W::Packet>{};
+            m.last=used->input;m.lastCommand=used->missing?0:clock.tick();
+        }
+        return runtime.capture(ledger,1,Mode);
+    };
+    auto submit=[&](const D::AcceptedTraversalFrame& command){
+        CHECK(clock.submit(clock.nextNative(),{p1,0,0,false,command})==D::SubmitResult::Accepted);
+        CHECK(clock.submit(clock.nextNative(),{p2,0,0,false})==D::SubmitResult::Accepted);
+        events.clear();const auto next=runtime.step(clock.nextNative(),events);
+        CHECK(next.stepped&&runtime.healthy());
+    };
+    submit(*beginFrame);
+    CHECK(world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active);
+    const auto initialPawn=world.pose(p1);
+    const auto initialCrate=world.pose(crate.key);
+    for(int tick=0;tick<6;++tick){
+        const auto packet=capture();CHECK(packet);
+        const auto state=world.traversalAction(p1);CHECK(state&&state->ticket.active);
+        const auto fld=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+        const auto native=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*packet,roster,1,p1,fld,coverage,&*state,bind);
+        CHECK(native);
+        auto nextClip=state->clip;++nextClip.simTick;nextClip.position+=1./60.;
+        const auto nextFrame=native->accept(advanceAction(*state,native->view(),Phase::Attached,false,nextClip,*native,
+            [](const ClipSample&,const ClipSample&,const Decision&,Vec2& velocity){velocity={0,0};return true;}));
+        CHECK(nextFrame);submit(*nextFrame);
+        CHECK(world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active);
+    }
+    const auto afterPawn=world.pose(p1),afterCrate=world.pose(crate.key);
+    CHECK(std::hypot(afterPawn.p.x-initialPawn.p.x,afterPawn.p.z-initialPawn.p.z)>.1);
+    CHECK(std::hypot(afterCrate.p.x-initialCrate.p.x,afterCrate.p.z-initialCrate.p.z)>.001||
+          std::abs(afterCrate.angle-initialCrate.angle)>.0001||
+          std::hypot(afterCrate.v.x-initialCrate.v.x,afterCrate.v.z-initialCrate.v.z)>.1);
+    const auto activeState=world.traversalAction(p1);CHECK(activeState&&activeState->ticket.phase==Phase::Attached);
+    const auto terminal=D::abortTraversal(*activeState,clock.tick()+1);
+    CHECK(D::validAcceptedTraversal(terminal,p1,clock.tick()+1));submit(terminal);
+    CHECK(!world.traversalAction(p1)||!world.traversalAction(p1)->ticket.active);
+    CHECK(world.bindingValid(crate.key));
+    std::cout<<"NEW CP443 native POI grip reaction + release profile="<<side<<" pawnDelta="<<
+       std::hypot(afterPawn.p.x-initialPawn.p.x,afterPawn.p.z-initialPawn.p.z)<<" crateDelta="<<
+       std::hypot(afterCrate.p.x-initialCrate.p.x,afterCrate.p.z-initialCrate.p.z)<<" crateAngle="<<afterCrate.angle-initialCrate.angle<<" PASS\n";
+ }
+ std::cout<<"PASS "<<checks<<" focused physical fixture checks\n";
+}
