@@ -1182,11 +1182,11 @@ struct FPWGv3DynamicWorld {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
             const int Width=Vault6?20:Wide?120:(Shallow||Vault)?50:80;
             const int FixtureTop=Vault?120:240;
-            // Explicit host-origin isolated fixture. Proven reset at -70/130;
-            // both pawns can move right before the host reverses into the
-            // obstacle. The entire mirrored run-out and capsule fit the
-            // existing bounded VaultRunCoverage32, no larger query or halo.
-            const int Left=HostVaultFixture?-170:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
+            // CP517: the original host selector succeeded, but predicted
+            // entry crossed the x0 source-material seam. In this explicit
+            // isolated fixture place the obstacle at [-90,-40], preserving
+            // the whole existing source margin and negative run-out.
+            const int Left=HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
 const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
