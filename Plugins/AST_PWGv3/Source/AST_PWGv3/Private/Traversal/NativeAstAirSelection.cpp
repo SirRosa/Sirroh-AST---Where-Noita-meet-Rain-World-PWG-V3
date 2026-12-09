@@ -2162,6 +2162,81 @@ bool FGP040VaultRunRootAudit::RunTest(const FString&){
     TestEqual(TEXT("raw root replay cases"),Passed,24);
     return true;
 }
+// CP633: actual old thin-hurdle contracts, including absent BackLedge
+// windows and interaction-bone floor offsets. No live owner/selection.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LegacyHurdleContracts,"PWGv3.GP040.C05.LegacyHurdleContracts",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LegacyHurdleContracts::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    World->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    std::optional<double> ActualBack;unsigned Passed=0,Intervals=0;
+    for(uint8 Type:{uint8(8),uint8(7),uint8(9),uint8(10)}){
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=20;G.VaultHeight=100;G.LedgeType=1;G.NextClimbStyle=1;
+        G.CharacterMovementSpeed=Type<=8?150.:300.;
+        TArray<FNativeAstAirCandidate> Candidates;
+        if(!TestTrue(TEXT("actual thin-hurdle chooser row"),ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)==EAstAirCapture::Captured))return false;
+        const auto* Row=Candidates.FindByPredicate([Type](const auto& C){return C.ParkourType==Type;});
+        if(!TestTrue(TEXT("exact unique authored type"),Row&&Row->InState==1&&Row->OutState==0&&
+            Candidates.FilterByPredicate([Type](const auto& C){return C.ParkourType==Type;}).Num()==1))return false;
+        auto* Asset=Row->Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        vault11::LegacyHurdleProfile Legacy,Again,Wrong;const TCHAR* Why=TEXT("unset");
+        const bool Captured=vault11::captureLegacyHurdle(Asset,Mesh,Type,Legacy,&Why);
+        AddInfo(FString::Printf(TEXT("LEGACY_HURDLE_CAPTURE type=%u result=%d reason=%s"),unsigned(Type),int32(Captured),Why));
+        if(!TestTrue(TEXT("exact actual old-hurdle modifier contract"),Captured&&vault11::captureLegacyHurdle(Asset,Mesh,Type,Again)))return false;
+        if(!TestTrue(TEXT("wrong asset refused"),!vault11::captureLegacyHurdle(Asset,Mesh,Type==8?7:8,Wrong)))return false;
+        const auto& P=Legacy.warp;
+        if(!TestTrue(TEXT("authored BackLedge curve exists only for type8"),bool(Legacy.backCurve)==(Type==8)&&Legacy.backCurve==Again.backCurve))return false;
+        if(Type==8)ActualBack=Legacy.backCurve;
+        if(!ActualBack)return false;
+        AddInfo(FString::Printf(TEXT("LEGACY_HURDLE_PROFILE type=%u length=%.9f back_present=%d back=%.9f floor=%.9f windows=%d"),unsigned(Type),P.length,int32(bool(Legacy.backCurve)),Legacy.backCurve.value_or(0.),P.floorDistance,P.windows.Num()));
+        for(const auto& W:P.windows)AddInfo(FString::Printf(TEXT("LEGACY_HURDLE_WINDOW type=%u target=%s begin=%.9f end=%.9f root=%s"),unsigned(Type),*W.target.ToString(),W.begin,W.end,*W.rootRelative.ToString()));
+        for(int Side:{-1,1}){
+            vault11::Targets Targets,Other,Missing;
+            const FVector Front(0,0,90),Back(-Side*20.,0,90);
+            const bool WithoutHistory=vault11::legacyHurdleTargets(Legacy,Front,Back,-10.,Side,{},Missing);
+            if(!TestTrue(TEXT("absent history is not fabricated as zero"),WithoutHistory==(Type==8)))return false;
+            if(!TestTrue(TEXT("explicit real preceding curve or current immutable curve"),vault11::legacyHurdleTargets(Legacy,Front,Back,-10.,Side,ActualBack,Targets)&&
+                vault11::legacyHurdleTargets(Again,Front,Back,-10.,Side,ActualBack,Other)))return false;
+            const int32 Last=P.windows.Num()-1;
+            if(!TestTrue(TEXT("recaptured floor target exact"),Targets.feet[Last].Equals(Other.feet[Last],1.e-8)))return false;
+            // Pure history sensitivity diagnostic. The alternate input is
+            // deliberately a finite different test value, never live state.
+            vault11::Targets Alternate;
+            const auto Alternative= P.floorDistance-25.;
+            if(!TestTrue(TEXT("finite alternate history"),vault11::legacyHurdleTargets(Legacy,Front,Back,-10.,Side,Alternative,Alternate)))return false;
+            if(!TestTrue(TEXT("only actual BackLedge window ignores previous history"),Type==8?
+                Targets.feet[Last].Equals(Alternate.feet[Last],1.e-8):
+                FMath::Abs(FMath::Abs(P.floorDistance-*ActualBack)-25.)<1.e-7||!Targets.feet[Last].Equals(Alternate.feet[Last],1.e-8)))return false;
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            FTransform Current(Facing,FVector(Side*120.,0,86.)),Replay=Current;
+            float From=0.f;unsigned N=0;double Peak=0.,Lateral=0.;
+            while(From<float(P.length)&&N<300){
+                const float To=FMath::Min(float(P.length),float(double(N+1)/60.));if(To<=From)return false;
+                const auto Old=Current.GetLocation();
+                if(!TestTrue(TEXT("raw exact interval and independent recapture replay"),vault11::stepLegacyHurdle(Legacy,Targets,From,To,Current)&&
+                    vault11::stepLegacyHurdle(Again,Other,From,To,Replay)&&Current.Equals(Replay,1.e-8)))return false;
+                Peak=FMath::Max(Peak,(Current.GetLocation()-Old).Size()/double(To-From));
+                Lateral=FMath::Max(Lateral,FMath::Abs(Current.GetLocation().Y));
+                ++N;From=To;
+            }
+            if(!TestTrue(TEXT("complete authored raw clip"),From==float(P.length)&&N>0))return false;
+            AddInfo(FString::Printf(TEXT("LEGACY_HURDLE_RAW type=%u side=%d intervals=%u peak=%.6f lateral=%.6f floor_target=%s terminal=%s"),unsigned(Type),Side,N,Peak,Lateral,*Targets.feet[Last].ToString(),*Current.ToString()));
+            ++Passed;Intervals+=N;
+        }
+    }
+    AddInfo(FString::Printf(TEXT("LEGACY_HURDLE_SUMMARY cases=%u intervals=%u"),Passed,Intervals));
+    return TestEqual(TEXT("four actual old hurdle assets, both directions, no gameplay admission"),Passed,8u);
+}
 // CP177: real native ground drive during the existing 30-tick offer lead.
 // Diagnostic only. No selection, dependency, production activation or body writes.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunLeadAudit,"PWGv3.GP040.VaultRunLeadAudit",

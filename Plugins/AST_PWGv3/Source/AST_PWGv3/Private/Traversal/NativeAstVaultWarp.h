@@ -14,6 +14,7 @@
 #include "IO/IoHash.h"
 #include "WorldField/Field.h"
 #include "Traversal/NativeAstAirSelection.h"
+#include <optional>
 
 // CP117: read-only actual Hurdle11 profile and deterministic raw root
 // evaluator. No action owner, no live pose write, no new Mover layer.
@@ -212,14 +213,17 @@ inline bool targets(const Profile& p,const FVector& front,const FVector& back,do
 // Raw native window math. No planar projection or velocity cap here:
 // first measure authored motion and collisions, then choose explicit
 // adaptation if required. Actor is passed by value; no side effects.
-inline bool step(const Profile& p,const Targets& t,float from,float to,FTransform& actor){
+template<bool LegacyHurdle=false>
+inline bool stepWindows(const Profile& p,const Targets& t,float from,float to,FTransform& actor){
     auto* m=p.asset.Get();
-    if(!IsInGameThread()||!IsValid(m)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||
+    if(!IsInGameThread()||!IsValid(m)||(LegacyHurdle?(p.windows.Num()<2||p.windows.Num()>3):p.windows.Num()!=3)||p.length!=m->GetPlayLength()||
        !FMath::IsFinite(from)||!FMath::IsFinite(to)||from<0||to<from||to>p.length||!rigid(actor))return false;
     // This evaluator does not model concurrent modifiers. The Type13
     // physical proof may use the exact non-overlapping tail only; refuse
     // any requested interval that actually intersects its overlap.
-    if(p.windows[2].begin<p.windows[1].end&&from<p.windows[1].end&&to>p.windows[2].begin)return false;
+    if constexpr(LegacyHurdle){
+        for(int32 i=1;i<p.windows.Num();++i)if(p.windows[i].begin<p.windows[i-1].end)return false;
+    }else if(p.windows[2].begin<p.windows[1].end&&from<p.windows[1].end&&to>p.windows[2].begin)return false;
     FTransform current=actor;
     auto advance=[&](float f,float end,int32 index){
         if(f==end)return true;
@@ -247,7 +251,7 @@ inline bool step(const Profile& p,const Targets& t,float from,float to,FTransfor
         return rigid(current);
     };
     float pos=from;
-    for(int32 i=0;i<3&&pos<to;++i){
+    for(int32 i=0;i<p.windows.Num()&&pos<to;++i){
         const auto& w=p.windows[i];if(pos>=w.end)continue;
         if(pos<w.begin){
             const float end=FMath::Min(to,w.begin);
@@ -261,6 +265,7 @@ inline bool step(const Profile& p,const Targets& t,float from,float to,FTransfor
     if(pos<to&&!advance(pos,to,-1))return false;
     actor=current;return true;
 }
+inline bool step(const Profile& p,const Targets& t,float from,float to,FTransform& actor){return stepWindows(p,t,from,to,actor);}
 // Derive the terminal X from the actual tail of the captured montage,
 // not a diagnostic constant or the initial 55 cm floor trace.
 inline bool terminalTravelForWidth(const Profile& p,int side,double width,double& out){
@@ -278,5 +283,114 @@ inline bool terminalTravelForWidth(const Profile& p,int side,double width,double
 inline bool terminalTravel(const Profile& p,int side,double& out){return terminalTravelForWidth(p,side,50.,out);}
 inline bool terminalTravel6(const Profile& p,int side,double& out){
     return p.asset.IsValid()&&p.asset->GetPathName()==AssetPath6&&terminalTravelForWidth(p,side,20.,out);
+}
+
+ // CP633: the original thin hurdle family is not the V2 three-window
+ // contract. Keep its missing BackLedge curve explicit and separate from
+ // all admitted live definitions. No synthetic third modifier.
+inline const TCHAR* legacyHurdlePath(unsigned type){
+    switch(type){
+    case 7:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Lfoot");
+    case 8:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot");
+    case 9:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Lfoot");
+    case 10:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Rfoot");
+    default:return nullptr;
+    }
+}
+struct LegacyHurdleProfile {
+    unsigned type=0;
+    Profile warp;
+    std::optional<double> backCurve;
+};
+inline bool captureLegacyHurdle(UAnimMontage* m,USkeletalMeshComponent* mesh,unsigned type,
+        LegacyHurdleProfile& out,const TCHAR** why=nullptr){
+    out={};auto deny=[&](const TCHAR* w){if(why)*why=w;return false;};
+    const auto* path=legacyHurdlePath(type);
+    if(!IsInGameThread()||!path||!IsValid(m)||m->GetPathName()!=path||
+       !IsValid(mesh)||!mesh->GetSkeletalMeshAsset()||m->SlotAnimTracks.Num()!=1||
+       m->CompositeSections.Num()!=1||m->RateScale!=1.)return deny(TEXT("identity"));
+    LegacyHurdleProfile result;result.type=type;auto& p=result.warp;
+    p.asset=m;p.meshAsset=mesh->GetSkeletalMeshAsset();p.length=m->GetPlayLength();
+    p.visual=FTransform(mesh->GetRelativeRotation().Quaternion(),mesh->GetRelativeLocation());
+    if(!rigid(p.visual)||!FMath::IsFinite(p.length)||p.length<=0)return deny(TEXT("basis"));
+    TArray<FMotionWarpingWindowData> windows;
+    UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(m,windows);
+    const int32 count=type==8?3:2;
+    if(windows.Num()!=count)return deny(TEXT("count"));
+    windows.Sort([](const auto& a,const auto& b){return a.StartTime<b.StartTime;});
+    FMemMark mark(FMemStack::Get());
+    for(int32 i=0;i<count;++i){
+        const auto& w=windows[i];const bool front=i==0,landing=i==count-1;
+        const FName name=front?FName(TEXT("FrontLedge")):landing?FName(TEXT("BackFloor")):FName(TEXT("BackLedge"));
+        const auto* mod=w.AnimNotify?Cast<URootMotionModifier_SkewWarp>(w.AnimNotify->RootMotionModifier):nullptr;
+        const auto* clamp=mod?FindFProperty<FFloatProperty>(mod->GetClass(),TEXT("MaxSpeedClampRatio")):nullptr;
+        if(!mod||mod->GetClass()!=URootMotionModifier_SkewWarp::StaticClass()||
+           mod->WarpTargetName!=name||!mod->bWarpTranslation||mod->bWarpRotation!=front||
+           !mod->bWarpToFeetLocation||mod->bIgnoreZAxis||mod->bSubtractRemainingRootMotion||
+           !clamp||clamp->GetPropertyValue_InContainer(mod)!=0||
+           !(w.StartTime>=0&&w.EndTime>w.StartTime&&w.EndTime<=p.length)||
+           (i>0&&w.StartTime<windows[i-1].EndTime))return deny(TEXT("modifier"));
+        Window spec;spec.begin=w.StartTime;spec.end=w.EndTime;spec.target=name;spec.rotation=front;
+        if(front&&(mod->RotationType!=EMotionWarpRotationType::Default||mod->RotationMethod!=EMotionWarpRotationMethod::Slerp||
+           !FMath::IsFinite(mod->WarpRotationTimeMultiplier)||mod->WarpRotationTimeMultiplier<=0||
+           mod->AdditionalRotationOffset.ContainsNaN()))return deny(TEXT("rotation"));
+        if(front){spec.additional=mod->AdditionalRotationOffset.Quaternion();spec.rotationMultiplier=mod->WarpRotationTimeMultiplier;}
+        if(mod->WarpPointAnimProvider==EWarpPointAnimProvider::Bone){
+            if(!(front&&mod->WarpPointAnimBoneName==TEXT("attach"))&&
+               !(landing&&type<=8&&mod->WarpPointAnimBoneName==TEXT("interaction")))return deny(TEXT("bone"));
+            auto* asset=mesh->GetSkeletalMeshAsset();const auto& skeleton=asset->GetRefSkeleton();
+            const int32 index=skeleton.FindBoneIndex(mod->WarpPointAnimBoneName);if(index<=0)return deny(TEXT("bone_index"));
+            TArray<FBoneIndexType> indices{0,FBoneIndexType(index)};skeleton.EnsureParentsExistAndSort(indices);
+            // Match the native limited-bone extractor (root, direct child).
+            // Do not substitute an unrelated compact bone if the asset changes.
+            if(indices.Num()!=2||indices[1]!=index)return deny(TEXT("bone_parent"));
+            FBoneContainer bones(indices,UE::Anim::FCurveFilterSettings(UE::Anim::ECurveFilterMode::DisallowAll),*asset);
+            FCSPose<FCompactPose> pose;
+            UMotionWarpingUtilities::ExtractComponentSpacePose(m,bones,w.EndTime,false,pose);
+            const FTransform inv(p.visual.GetRotation().Inverse());
+            spec.rootRelative=(inv*pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(0))).GetRelativeTransform(
+                inv*pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(1)));
+        }else if(front||mod->WarpPointAnimProvider!=EWarpPointAnimProvider::None)return deny(TEXT("provider"));
+        if(!rigid(spec.rootRelative)||!spec.additional.IsNormalized())return deny(TEXT("offset"));
+        const auto total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(m,w.StartTime,w.EndTime);
+        if(!rigid(total)||total.GetTranslation().IsNearlyZero(2.e-4))return deny(TEXT("root"));
+        p.windows.Add(spec);
+    }
+    if(type==8){
+        double back=0.;if(!distanceCurve(m,p.windows[1].end,back))return deny(TEXT("back_curve"));
+        result.backCurve=back;p.backDistance=back;
+    }
+    if(!distanceCurve(m,p.windows.Last().end,p.floorDistance))return deny(TEXT("floor_curve"));
+    out=MoveTemp(result);if(why)*why=TEXT("pass");return true;
+}
+// Original SetWarpTargets updates AnimatedDistanceFromFrontLedgeToBackLedge
+// only if a real BackLedge window exists. Missing state is not zero. An
+// explicit previous value is allowed here solely for diagnostic comparisons;
+// it is not an authoritative PWG offer or a new gameplay history dependency.
+inline bool legacyHurdleTargets(const LegacyHurdleProfile& legacy,const FVector& front,const FVector& back,
+        double floorZ,int side,std::optional<double> previousBackCurve,Targets& out){
+    out={};const auto& p=legacy.warp;const auto* path=legacyHurdlePath(legacy.type);
+    if(!IsInGameThread()||!path||!p.asset.IsValid()||p.asset->GetPathName()!=path||
+       p.windows.Num()!=(legacy.type==8?3:2)||bool(legacy.backCurve)!=(legacy.type==8)||
+       (side!=-1&&side!=1)||front.ContainsNaN()||back.ContainsNaN()||
+       front.Y!=back.Y||front.Z!=back.Z||side*(front.X-back.X)!=20.||
+       !FMath::IsFinite(floorZ)||floorZ>=back.Z)return false;
+    const auto curve=legacy.backCurve?legacy.backCurve:previousBackCurve;
+    if(!curve||!FMath::IsFinite(*curve))return false;
+    const auto travel=FMath::Abs(p.floorDistance-*curve);
+    if(!FMath::IsFinite(travel)||travel<=0.||travel>300.)return false;
+    const FQuat facing=FRotationMatrix::MakeFromX(FVector(-side,0,0)).ToQuat();
+    out.feet[0]=p.windows[0].rootRelative*FTransform(facing,front+FVector(0,0,.5));
+    if(legacy.type==8)out.feet[1]=FTransform(back);
+    const int32 last=p.windows.Num()-1;
+    // Original floor warp target has zero rotation. Apply the actual
+    // interaction-bone offset without silently mirroring it.
+    out.feet[last]=p.windows[last].rootRelative*FTransform(FVector(back.X-side*travel,back.Y,floorZ));
+    return rigid(out.feet[0])&&rigid(out.feet[last]);
+}
+inline bool stepLegacyHurdle(const LegacyHurdleProfile& p,const Targets& t,float from,float to,FTransform& actor){
+    const auto* path=legacyHurdlePath(p.type);
+    return path&&p.warp.asset.IsValid()&&p.warp.asset->GetPathName()==path&&
+        p.warp.windows.Num()==(p.type==8?3:2)&&stepWindows<true>(p.warp,t,from,to,actor);
 }
 }
