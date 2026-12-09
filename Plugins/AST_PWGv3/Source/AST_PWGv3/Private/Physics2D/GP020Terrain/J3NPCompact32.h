@@ -170,7 +170,7 @@ inline std::optional<Bytes> unpackOwners(std::span<const uint8_t> in,size_t rawS
 // No transfer/NP dictionary shared across messages; canonical bytes are
 // still validated by FieldCodec and the existing exact cutover admission.
 using Magic=std::array<uint8_t,4>;
-inline constexpr Magic FieldMagic{'J','3','R',3}, CutoverMagic{'J','3','C',3};
+inline constexpr Magic FieldMagic{'J','3','R',3}, ProjectedFieldMagic{'J','3','R',4}, CutoverMagic{'J','3','C',3};
 inline bool hasMagic(std::span<const uint8_t> bytes,const Magic& magic){
     return bytes.size()>=magic.size()&&std::equal(magic.begin(),magic.end(),bytes.begin());
 }

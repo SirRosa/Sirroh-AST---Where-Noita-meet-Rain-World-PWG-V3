@@ -236,13 +236,14 @@ public:
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         const auto wireSize=payload->size();
-        const bool compact=C::npcompact::hasMagic(*payload,C::npcompact::FieldMagic);
+        const bool projected=C::npcompact::hasMagic(*payload,C::npcompact::ProjectedFieldMagic);
+        const bool compact=projected||C::npcompact::hasMagic(*payload,C::npcompact::FieldMagic);
         const bool packed=C::packedRepairField(*payload)||compact;
         const uint8_t packingVersion=packed?(*payload)[3]:0;
         const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
         if(compact){
             if(bSnapshot||!C::npcompact::transferScope(Contract.profile(),TransportProfile(),C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Rejected;
-            payload=C::npcompact::unpackTransfer(*payload,C::npcompact::FieldMagic,8,C::npcompact::LocalCap);
+            payload=C::npcompact::unpackTransfer(*payload,projected?C::npcompact::ProjectedFieldMagic:C::npcompact::FieldMagic,8,C::npcompact::LocalCap);
             if(!payload||!C::hasFieldMagic(*payload,C::CanonicalMagic))return S::Rejected;
         }else payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
         if(!payload)return S::Rejected;
@@ -253,7 +254,7 @@ public:
         // Legacy v1 remains snapshot-only, and scaled deltas require v2.
         if(packed&&(payload->size()<8||
            (*payload)[6]!=uint8_t(bSnapshot?F::j3wire::Kind::Snapshot:F::j3wire::Kind::Delta)||
-           (!bSnapshot&&((packingVersion!=2&&!(packingVersion==3&&compact))||TransportProfile()!=pwg::j3transport::Profile::Scaled))))return S::Rejected;
+           (!bSnapshot&&((packingVersion!=2&&!((packingVersion==3||packingVersion==4)&&compact))||TransportProfile()!=pwg::j3transport::Profile::Scaled))))return S::Rejected;
         if(TransportProfile()==pwg::j3transport::Profile::Scaled)
             UE_LOG(LogTemp,Display,TEXT("GP031_SCALED_FIELD_UNPACK tx=%lld snapshot=%d raw=%d wire=%d version=%d"),
                 int64(Header.id.transaction),int32(bSnapshot),int32(payload->size()),int32(wireSize),int32(packingVersion));
@@ -274,10 +275,10 @@ public:
         auto mailbox=std::make_shared<Mailbox>();
         auto dispatch=PWGv3J1UE::CreateDispatcher();
         const auto pin=local?std::optional<C::RecoveredInitialPin>{}:Recovered;
-        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full,pin]()mutable{
+        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full,pin,projected]()mutable{
             const auto start=Clock::now();
             try{
-                mailbox->result=Codec::decode(data,id,local,full);
+                mailbox->result=Codec::decode(data,id,local,full,projected);
                 if(pin&&(!mailbox->result.value||!pin->matches(mailbox->result.value->bound(),full)))
                     mailbox->result={F::j3wire::Status::Invalid,{}};
             }
