@@ -37,6 +37,23 @@ inline std::optional<std::vector<MovingTargetBinding>> nativeObjectInventory(
     }
     return out;
 }
+// NP10 owner-contract inventory: Body and POI are distinct authored
+// semantic capabilities. Never infer a POI from a native shape or a wire Ref.
+inline std::optional<std::vector<MovingTargetBinding>> nativeObjectInventory(
+        const d::topology::Seed& seed,const d::terrain::j3::ObjectAdmission& contract){
+    if(!contract.valid()||seed.epoch!=contract.domainEpoch)return {};
+    std::vector<NativeObjectOwnerRecord> owners;owners.reserve(contract.objects.size());
+    for(const auto& x:contract.objects)owners.push_back(x.owner);
+    if(seed.objectOwners!=owners)return {};
+    auto out=nativeObjectInventory(seed,owners);
+    if(!out||out->size()+contract.poiFeatures.size()>256)return {};
+    for(const auto& p:contract.poiFeatures){
+        const auto b=std::find_if(contract.objects.begin(),contract.objects.end(),[&](const auto& x){return x.owner.key==p.body;});
+        if(b==contract.objects.end())return {};
+        out->push_back({p.ref,p.body,b->owner.shape,b->owner.half,p.a,p.b,p.normal,p.capabilities});
+    }
+    return out;
+}
 // Revalidate a network target on an independently built local historical
 // inventory. A matching descriptor is only a binding, not clearance or ACK.
 inline std::optional<T::Evidence> historicalNativeTarget(
@@ -53,11 +70,16 @@ inline std::optional<T::Evidence> historicalNativeTarget(
         return x.owner.key==target.body;});
     if(owner==contract.objects.end()||owner->owner.shapeRevision!=target.shapeRevision)return {};
     if(target.ref.source==T::Source::Body&&owner->owner.ledgeCapabilities!=target.capabilities)return {};
+    const auto* poi=target.ref.source==T::Source::POI?contract.poiFeature(target.ref):nullptr;
+    if(target.ref.source==T::Source::POI&&(!poi||poi->body!=target.body||
+       poi->shapeRevision!=target.shapeRevision||poi->capabilities!=target.capabilities))return {};
     const auto binding=std::find_if(frame.bindings.begin(),frame.bindings.end(),[&](const auto& x){
         return T::featureKey(x.ref)==T::featureKey(target.ref);});
     if(binding==frame.bindings.end()||binding->body!=target.body||
        binding->shape!=owner->owner.shape||!d::wire::eq(binding->half,owner->owner.half)||
        binding->capabilities!=target.capabilities)return {};
+    if(poi&&(binding->a.x!=poi->a.x||binding->a.z!=poi->a.z||binding->b.x!=poi->b.x||
+       binding->b.z!=poi->b.z||binding->normal.x!=poi->normal.x||binding->normal.z!=poi->normal.z))return {};
     const auto local=frame.support(target.ref,frame.view);
     if(!local||local->first!=target.body||local->second.x!=target.localAnchor.x||
        local->second.z!=target.localAnchor.z)return {};
