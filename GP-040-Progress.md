@@ -198,3 +198,34 @@ Paweł dopuszcza odłożenie Narrow, jeśli brak rzeczywistej zależności. Werd
 HEAD CP535 1c1033cdb9175848c44d92f3a76bdc25fa6dc797, PID26536 niezależnie odczytany exit0 BUILD PASS, DLL SHA256 faf36f5260f2168fdb9d3a28f3cb941d8245b4877b7c4a8817ef934c5546428f, census bez UE/BUILD. CP533 NarrowReceipt scoped; CP534 MP TX1 FAIL; CP535 count correction niezweryfikowana live. Zachować CP530/533–535 commity, raporty i izolowane audyty/physics. Od następnej tury selektywnie wycofać Narrow-only produktowe delta CP530→535 we wspólnych ścieżkach (AST_PWGv3.cpp prewarm, Runtime32.inl owner, J3ClientDomain/ReplicaDomain/ReplicaUE, JointBoundary/JointRuntime, dependent NarrowReceipt test/helper); nie resetować gałęzi, nie cofać niezależnej pracy. Wspólny canonical-count fix zachować tylko gdy potrzebny niezależnej mechanice i z dowodem braku regresji; inaczej archiwalny SHA. Brak kolejnego Narrow MP. Zweryfikowany backup/rollback i proporcjonalna regresja standardowego NP9/NP10 TX1 i mutacji obu profili, legacy opt-in/off, po zakończeniu bieżącej pracy. Szczegóły: [aktualizacja przydziału A27](Docs/Stages/GP-040/Tasks/GP-040-A27/Assignment.md) commit e07f87ab119353f1a93e1c2a75df9e54a7e994ca.
 
 P0 C13 moving grip mutation continuation/abort + MP replay, P1 core traversal/visual/IK/correction C02/03/04/06/07/15/16, P2 Vault15/Vertical Far/Beam i pozostałe odrębne kontrakty C05/09/10, P3 C14/17–20 rzeczywiście brakujące capability/graph/cost/negative/legacy, FINAL C21/22. C11/12 zachowują ważne scoped dowody, uzupełnić brakujące ryzyka, nie powtarzać suite. Priorytety nie blokują niezależnych prac; autonomia 15–16. Nie przerwano procesu, nie uruchomiono testu/chatu, nie zmieniano D:/PWG ani work branch. Brak GP050 przed akceptacją Pawła.
+
+## EVIDENCE — zgłoszenie Crash Reporter od Pawła (09.12.2026)
+
+Użytkownik przekazał zrzut AST_V1_18 Crash Reporter oraz tekst błędu (bez żądania analizy). Zachować jako osobne zgłoszenie, bez przypisywania do konkretnej próby, checkpointu czy przyczyny bez dodatkowego dowodu. Identyfikatory konta i logowania pominięto.
+
+```text
+Assertion failed: IsInGameThread() [File:D:\build\++UE5\Sync\Engine\Source\Runtime\Engine\Private\Slate\SceneViewport.cpp] [Line: 196]
+
+UnrealEditor_Core
+UnrealEditor_Engine
+UnrealEditor_Engine
+UnrealEditor_SlateRHIRenderer
+UnrealEditor_SlateRHIRenderer
+UnrealEditor_SlateRHIRenderer
+UnrealEditor_SlateRHIRenderer
+UnrealEditor_RenderCore
+UnrealEditor_RenderCore
+UnrealEditor_RenderCore
+UnrealEditor_RenderCore
+UnrealEditor_Core
+UnrealEditor_Core
+UnrealEditor_Core
+UnrealEditor_RenderCore
+UnrealEditor_RenderCore
+UnrealEditor_Core
+UnrealEditor_Core
+kernel32
+ntdll
+```
+
+Nie analizowano przyczyny, nie uruchamiano testu ani nie zmieniano bieżących priorytetów DEC-040-038. Nie potwierdzono, czy to odrębne wystąpienie względem wcześniejszych raportów.
