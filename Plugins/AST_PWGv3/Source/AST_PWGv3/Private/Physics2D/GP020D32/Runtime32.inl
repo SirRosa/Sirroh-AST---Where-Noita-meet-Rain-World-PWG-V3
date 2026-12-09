@@ -1798,7 +1798,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Pose=Solver->pose(V.Key);
         const bool Walk=VaultRun&&std::abs(-Side*Pose.v.x-165.)<5.;
         const bool StaticVault=SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners;
-        if(StaticVault&&(!VaultRun||!NativeObjectContract))return false;
+        if(StaticVault&&(!Walk||!NativeObjectContract))return false;
         const auto VaultRoster=J3Roster();
         const O::VaultInventoryAdmission VaultAdmission=StaticVault?O::VaultInventoryAdmission{NativeObjectContract.get(),&VaultRoster}:O::VaultInventoryAdmission{};
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&
@@ -1846,7 +1846,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 Side*(Center.x-M.frontPoint.x),M.wallHeightCm,M.wallDepthCm);
             return true;
         }
-        if(Status!=T::EAstAirCapture::Captured||(StaticVault&&!d32::terrain::j3::vaultRunAsset(S.ParkourType)))return true;
+        if(Status!=T::EAstAirCapture::Captured||(StaticVault&&S.ParkourType!=12))return true;
         if(VaultRun){
             Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.VaultRun&&X.Definition.asset==S.ParkourType;});
             if(!Def||!O::SelectionRun(*Def->VaultRun,S)){
@@ -2753,7 +2753,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto& D=X.Definition;return D.id==Offer.definition&&D.revision==Offer.definitionRevision&&
                 D.asset==Offer.asset&&D.assetRevision==Offer.assetRevision&&D.profile==Offer.profile;
         });
-        const bool StaticVault=Def&&Def->VaultRun&&d32::terrain::j3::vaultRunAsset(Offer.asset)&&SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners;
+        const bool StaticVault=Def&&Def->VaultRun&&Offer.asset==12&&SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners;
         if(!Def||(!StaticVault&&Objects.Num()!=0)||Pawns.Num()!=2){Refuse(TEXT("catalogue_or_inventory"));return;}
         auto* Asset=Def->Candidate.Montage.Get();
         auto* Blackboard=M.GetSimBlackboard_Mutable();
@@ -6850,7 +6850,7 @@ struct FPWGv3J3Client {
         const auto Preview=W::decodeReachPreview(Bytes);
         if(Preview&&TraversalProtocol!=9)return false;
         const auto D=Preview?Preview:W::decode(Bytes,Mode);
-        const bool StaticVault=D&&TraversalProtocol==10&&!D->nativeFront&&d32::terrain::j3::vaultRunAsset(D->asset);
+        const bool StaticVault=D&&TraversalProtocol==10&&!D->nativeFront&&D->asset==12;
         if(D&&!StaticVault&&bool(D->nativeFront)!=(TraversalProtocol==10))return false;
         if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
            D->expires<=Replica->ConfirmedFrame())return false;
@@ -7332,7 +7332,7 @@ struct FPWGv3J3Client {
         const auto Offer=Successor?Successor:Start?TraversalDependencies->current->canonicalStart(Packet.geometry,*Member,Next):
             TraversalDependencies->current->canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(*Old));
         const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
-        const bool StaticVault=Offer&&Def&&TraversalProtocol==10&&!Offer->nativeFront&&d32::terrain::j3::vaultRunAsset(Offer->asset)&&Def->VaultRun;
+        const bool StaticVault=Offer&&Def&&TraversalProtocol==10&&!Offer->nativeFront&&Offer->asset==12&&Def->VaultRun;
         if(!Offer||!Def||(!StaticVault&&bool(Offer->nativeFront)!=(TraversalProtocol==10))||
            (Offer->nativeFront?Offer->nativeFront->activation!=Bound->id:(!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id))||
            (Old&&(Offer->scope!=Old->ticket.plan.scope||(!Successor&&Offer->sequence!=Old->ticket.plan.sequence))))return false;

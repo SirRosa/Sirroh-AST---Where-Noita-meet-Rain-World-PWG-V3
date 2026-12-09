@@ -296,7 +296,7 @@ inline std::optional<StaticVaultWitness> StaticVaultWitness::prove(
         tr::FeatureCoverage coverage,const ContactView& contact,const std::function<bool(Key)>& binding,
         bool confirmedAckHistory){
     namespace O=d32::vaultowner;
-    if(d.nativeFront||!vaultRunAsset(d.asset)||!field.field||field.field->lease()!=closure.bound()||
+    if(d.nativeFront||d.asset!=12||!field.field||field.field->lease()!=closure.bound()||
        !closure.matches(historical)||!contract.descriptor(historical,roster,recipient)||!binding||
        field.field->view().tick!=historical.seed.frame||historical.seed.frame>=d.start)return {};
     const auto member=std::find_if(roster.begin(),roster.end(),[&](const auto& m){

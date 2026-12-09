@@ -325,7 +325,7 @@ public:
         const pwg::field::traversal32::FieldFrame&,tr::FeatureCoverage,
         const std::function<bool(Key)>&);
 };
-// The three independently captured moving Vault types in NP10 require a local physical
+// Static terrain Vault12 in NP10 requires a separate local physical
 // witness; native-front and other static actions retain existing policy.
 class StaticVaultWitness final {
     wire::GeometryStamp geometry_;Key capsule_;uint64_t frame_;
@@ -337,7 +337,7 @@ class StaticVaultWitness final {
 public:
     bool authorizes(std::span<const uint8_t> bytes,const j::BoundLease& lease,uint64_t tick)const{
         const auto d=decode(bytes,wire::TraversalReceipt::Version2Owners);
-        return lease&&d&&!d->nativeFront&&vaultRunAsset(d->asset)&&d->targets[0]&&d->targets[0]->activation==lease->id&&
+        return lease&&d&&!d->nativeFront&&d->asset==12&&d->targets[0]&&d->targets[0]->activation==lease->id&&
             geometry_.world==lease->id.content.request.world&&geometry_.fieldEpoch==lease->id.content.request.fieldEpoch&&
             geometry_.transaction==lease->id.content.nextTx&&geometry_.job==lease->id.content.job&&
             geometry_.activationTick==lease->id.activationTick&&geometry_.digest==lease->id.content.digest&&
@@ -458,7 +458,7 @@ public:
         });
         if(m==roster.end()||m->player!=roster[size_t(m-roster.begin())].player)return Admission::Rejected;
         std::optional<wire::ActionDependency> bound;
-        const bool needsVault=mode_==wire::TraversalReceipt::Version2Owners&&!d->nativeFront&&vaultRunAsset(d->asset);
+        const bool needsVault=mode_==wire::TraversalReceipt::Version2Owners&&!d->nativeFront&&d->asset==12;
         if(bool(vault)!=needsVault)return Admission::Rejected;
         if(vault&&(vault->frame_<floor_||vault->geometry_!=closure.stamp()||vault->capsule_!=m->capsule||
            vault->canonical_.size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),vault->canonical_.begin())))return Admission::Rejected;
