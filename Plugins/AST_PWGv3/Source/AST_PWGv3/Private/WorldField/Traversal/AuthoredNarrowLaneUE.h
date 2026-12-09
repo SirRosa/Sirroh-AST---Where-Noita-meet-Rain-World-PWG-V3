@@ -145,6 +145,7 @@ struct FNarrowSolid {
     bool bIntersectsLane=false;
     bool bRectangle=false;
     double MinX=0.,MaxX=0.,BottomZ=0.,TopZ=0.;
+    TArray<FVector> Hull;
 };
 inline TOptional<TArray<FNarrowSolid>> ReadNarrowSolids(const FNarrowLane& Lane,const FTransform& Placement){
     auto Deny=[&](FName Name,const TCHAR* Gate)->TOptional<TArray<FNarrowSolid>>{
@@ -215,7 +216,29 @@ inline TOptional<TArray<FNarrowSolid>> ReadNarrowSolids(const FNarrowLane& Lane,
                 for(const auto& V:Section)if(FMath::Abs(V.X-X)<=1.e-6&&FMath::Abs(V.Z-Z)<=1.e-6){Corner=true;break;}
                 if(!Corner)R.bRectangle=false;
             }
-            if(!R.bRectangle)return false;
+            // Exact section of the convex hull, rather than forcing a
+            // bounding rectangle. Every true edge-plane intersection is
+            // included by all pairs. Remove only duplicate and collinear
+            // interior points (double precision; no geometric snapping).
+            Section.Sort([](const FVector& A,const FVector& B){return A.X!=B.X?A.X<B.X:A.Z<B.Z;});
+            TArray<FVector> Unique;
+            for(const auto& V:Section)if(Unique.IsEmpty()||!V.Equals(Unique.Last(),1.e-9))Unique.Add(V);
+            if(Unique.Num()<3)return false;
+            auto Cross=[](const FVector& A,const FVector& B,const FVector& C){
+                return (B.X-A.X)*(C.Z-A.Z)-(B.Z-A.Z)*(C.X-A.X);
+            };
+            TArray<FVector> Low,High;
+            auto Push=[&](TArray<FVector>& H,const FVector& V){
+                while(H.Num()>=2&&Cross(H[H.Num()-2],H.Last(),V)<=0.)H.Pop();
+                H.Add(V);
+            };
+            for(const auto& V:Unique)Push(Low,V);
+            for(int32 I=Unique.Num()-1;I>=0;--I)Push(High,Unique[I]);
+            Low.Pop();High.Pop();Low.Append(High);
+            if(Low.Num()<3||Low.Num()>128)return false;
+            R.Hull=MoveTemp(Low);
+            for(const auto& V:R.Hull)UE_LOG(LogTemp,Display,TEXT("GP040_NARROW_HULL actor=%s shape=%d x=%.12f y=%.12f z=%.12f"),
+                *Name.ToString(),R.Shape,V.X,V.Y,V.Z);
             Out.Add(R);return true;
         };
         for(const auto& B:G.BoxElems){
