@@ -194,20 +194,28 @@ inline TOptional<FObject> DescribeSectionObject(const UDataTable& Table,FName Ro
 inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredCrateContract(
     uint64_t WorldId,uint64_t Epoch,const d32::terrain::j3::Roster& Roster){
     namespace C=d32::terrain::j3;namespace T=pwg::traversal;
+    auto Deny=[](const TCHAR* Gate)->std::optional<C::ObjectAdmission>{
+        UE_LOG(LogTemp,Error,TEXT("GP040_CRATE_CONTRACT_DENY gate=%s"),Gate);return {};
+    };
     auto Out=C::authoredNativeBodyAdmission32(WorldId,Epoch,Roster);
-    if(!Out||!IsInGameThread())return {};
+    if(!Out||!IsInGameThread())return Deny(TEXT("base_admission"));
     const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserUndergroundPOIs.DT_UserUndergroundPOIs"));
-    if(!Table)return {};
+    if(!Table)return Deny(TEXT("table"));
     const FString Instance=FString::Printf(TEXT("GP040/Showcase/%llu/%llu/Crate02"),
         (unsigned long long)WorldId,(unsigned long long)Epoch);
     // Independent showcase placement. Source actor is at (-180,0,100).
     const FTransform Placement(FQuat::Identity,FVector(180,0,50));
     const auto Source=DescribeSectionObject(*Table,TEXT("L_Pushable_U_247625_Pushable_U_02_Background_Layer1"),
         Instance,TEXT("BP_Pushable_U_Crate_C_0"),Placement);
-    if(!Source||!Source->CrateCollision||
-       Source->Section.GetLongPackageName()!=TEXT("/Game/POIKit/Published/L_Pushable_U_247625_Pushable_U_02_Background_e32138287ef6")||
-       !Source->PlacedTransform.GetLocation().Equals(FVector(0,0,150),1.e-6)||
-       !Source->PlacedTransform.GetRotation().IsIdentity(1.e-6))return {};
+    if(!Source)return Deny(TEXT("source"));
+    if(!Source->CrateCollision)return Deny(TEXT("collision_projection"));
+    UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_CONTRACT_SOURCE package=%s placement=%s rotation=%s edges=%d"),
+        *Source->Section.GetLongPackageName(),*Source->PlacedTransform.GetLocation().ToString(),
+        *Source->PlacedTransform.GetRotation().ToString(),Source->Edges.Num());
+    if(Source->Section.GetLongPackageName()!=TEXT("/Game/POIKit/Published/L_Pushable_U_247625_Pushable_U_02_Background_e32138287ef6"))
+        return Deny(TEXT("package"));
+    if(!Source->PlacedTransform.GetLocation().Equals(FVector(0,0,150),1.e-6))return Deny(TEXT("location"));
+    if(!Source->PlacedTransform.GetRotation().IsIdentity(1.e-6))return Deny(TEXT("rotation"));
     const auto& P=Source->CrateCollision->Projection;
     const auto Half=d32::cm(d32::meters({float(P.half.x),float(P.half.z)}));
     const d32::Key BodyKey{Epoch,5};
@@ -218,14 +226,20 @@ inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredCrateContract(
     Out->objects.push_back({{BodyKey,Body.shape,Half,1,0},Body});
     for(const auto& E:Source->Edges){
         const auto A=IntersectLane(E,Source->PlacedTransform,0.);
-        if(!A)continue;
+        if(!A){
+            UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_CONTRACT_NO_LANE component=%s a=%s b=%s"),
+                *E.ComponentId.ToString(),*E.LocalA.ToString(),*E.LocalB.ToString());
+            continue;
+        }
+        UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_CONTRACT_POINT component=%s kind=%d style=%d point=(%.9f,%.9f,%.9f) half=(%.9f,%.9f)"),
+            *E.ComponentId.ToString(),int32(A->Kind),int32(A->ClimbStyle),A->LocalPoint.X,A->LocalPoint.Y,A->LocalPoint.Z,Half.x,Half.z);
         // Exact source component names map to stable feature IDs; the POI
         // owner is assigned by the placement, not inferred from body ID.
         const uint64_t Id=E.ComponentId==TEXT("ParkourActor2")?1:E.ComponentId==TEXT("ParkourActor3")?2:0;
         if(!Id||A->Kind!=EFeatureKind::Mantle||A->ClimbStyle!=0||
            FMath::Abs(A->LocalPoint.Y)>1.e-6||
            FMath::Abs(A->LocalPoint.X)>Half.x||
-           double(Half.z)-A->LocalPoint.Z<0.||double(Half.z)-A->LocalPoint.Z>.25)return {};
+           double(Half.z)-A->LocalPoint.Z<0.||double(Half.z)-A->LocalPoint.Z>.25)return Deny(TEXT("lane_feature"));
         const T::Vec2 Physical{A->LocalPoint.X,Half.z},Authored{A->LocalPoint.X,A->LocalPoint.Z};
         C::ObjectAdmission::POIFeature Feature{TCHAR_TO_UTF8(*Instance),TCHAR_TO_UTF8(*Source->LocalId.ToString()),
             {T::Source::POI,0x4750343043524154ULL,Epoch,Id,0xe32138287ef6ULL,0},
@@ -234,7 +248,8 @@ inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredCrateContract(
             uint8(A->Kind),A->ClimbStyle,Authored};
         Out->poiFeatures.push_back(std::move(Feature));
     }
-    if(Out->poiFeatures.size()!=2||!Out->valid())return {};
+    if(Out->poiFeatures.size()!=2)return Deny(TEXT("point_count"));
+    if(!Out->valid())return Deny(TEXT("immutable_contract"));
     return Out;
 }
 
