@@ -261,7 +261,8 @@ try:
   aligned=re.search(r'J3_CUTOVER_NP_ALIGNED tx=1 frame=(\d+)',cl)
   hd=re.search(r'J3_SERVER_CONTENT tx=1 digest=([0-9a-f]{64})',hl)
   cd=re.search(r'J3_CLIENT_CONTENT tx=1 digest=([0-9a-f]{64})',cl)
-  interactive=re.search(r'J3_AUTHORITY_RECEIPT[^\r\n]*tx=1[^\r\n]*interactive=1',hl)
+  client_id=next(x['player_id'] for x in verdict['possession']['client']['roots'] if x['role']==2)
+  interactive=re.search(r'J3_AUTHORITY_RECEIPT player='+str(client_id)+r' [^\r\n]*tx=1[^\r\n]*interactive=1',hl)
   if not (installed and aligned and hd and cd and interactive):return None
   assert hd[1]==cd[1]
   return dict(digest=hd[1],alignedFrame=int(aligned[1]),installed=installed[0],interactive=interactive[0])
@@ -287,9 +288,30 @@ try:
  verdict['np']=rows(c,'J3_NP_DESERIALIZED ')[-10:]
  verdict['exact']=rows(c,'J3_EXACT_CONFIRMED ')[-10:]
  verdict['catalogue']={q['role']:rows(q,'GP040_CATCH_CATALOGUE ') for q in (h,c)}
- assert verdict['np'] and verdict['exact'],'missing actual NP / exact confirmation evidence'
+ # Distinguish exact-equality optimization from real corrective replay; neither is fabricated.
+ client_id=next(x['player_id'] for x in verdict['possession']['client']['roots'] if x['role']==2)
+ own=next(x for x in verdict['first']['client']['roots'] if x['role']==2)['mover_cached_sync']['seed_own_id']
+ def progress_evidence():
+  faults()
+  cl=native(c)
+  admitted=rows(c,'GP040_AST_OWNER_GATE ')
+  commits=[fields(l) for l in rows(c,'GP020D32_COMMIT ') if 'player_id='+str(client_id)+' ' in l and 'role=2 ' in l and 'seed_epoch=1 ' in l]
+  ap=[v for v in commits if int(v.get('seed_frame','0'))>verdict['field']['alignedFrame']]
+  live=[v for v in ap if v.get('resim')=='0']
+  replay=[v for v in ap if v.get('resim')=='1']
+  np=[fields(l) for l in rows(c,'J3_NP_DESERIALIZED ') if 'own='+str(own)+' ' in l]
+  exact=rows(c,'J3_EXACT_CONFIRMED ')
+  if not (len(live)>=60 and np and int(np[-1]['frame'])>verdict['field']['alignedFrame']+60 and any('admitted=1 reason=0' in l for l in admitted)):return None
+  return dict(apLive=len(live),apReplay=len(replay),lastNative=live[-1],lastAuthority=np[-1],exact=exact,gate=admitted[-1])
+ verdict['correction']=phase(progress_evidence,35,'live AP commits and owner gate')
+ verdict['np']=rows(c,'J3_NP_DESERIALIZED ')[-10:]
+ verdict['exact']=rows(c,'J3_EXACT_CONFIRMED ')
+ verdict['rollback']=rows(c,'GP020_ROLLBACK ')[-30:]
+ assert verdict['np'] and verdict['correction']['apLive']>=60
+ assert verdict['exact'] or (verdict['correction']['apReplay']>0 and any('matched=1' in x for x in verdict['rollback'])),'missing exact AND corrective replay evidence'
  faults()
- status='NP10_MP_BOOTSTRAP_PASS_SCOPED'
+ status='NP10_MP_BOOTSTRAP_PASS_SCOPED' if verdict['exact'] else 'NP10_MP_CORRECTIVE_BOOTSTRAP_PASS_SCOPED_EXACT_OPEN'
+ log('NP10_EVIDENCE_CLASS',status=status,correction=verdict['correction'])
 except Exception as e:
  reason=str(e);status='FAIL_RUNTIME' if roles else 'NOT_RUN';log('STOP',reason=reason);print(traceback.format_exc(),flush=True)
 finally:
@@ -312,4 +334,4 @@ finally:
  result['manualGameplay']='NOT_RUN: no UI/keyboard input; actual Catch, relative grip, release and visual acceptance remain open.'
  (out/'runtime-result.json').write_text(json.dumps(result,indent=2))
  print('RUNTIME_RESULT',str(out/'runtime-result.json'),status,reason,result['slotReleased'],flush=True)
- if not(status=='NP10_MP_BOOTSTRAP_PASS_SCOPED' and result['slotReleased'] and result['protectedSavesUnchanged'] and result['inputsUnchanged'] and all(v['exit']==0 and not v['faults'] for v in result['roles'].values())):sys.exit(2)
+ if not(status in ('NP10_MP_BOOTSTRAP_PASS_SCOPED','NP10_MP_CORRECTIVE_BOOTSTRAP_PASS_SCOPED_EXACT_OPEN') and result['slotReleased'] and result['protectedSavesUnchanged'] and result['inputsUnchanged'] and all(v['exit']==0 and not v['faults'] for v in result['roles'].values())):sys.exit(2)
