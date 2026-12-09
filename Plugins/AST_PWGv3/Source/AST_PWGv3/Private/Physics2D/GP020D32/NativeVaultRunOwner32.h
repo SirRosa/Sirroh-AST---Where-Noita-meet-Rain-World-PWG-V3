@@ -158,6 +158,11 @@ inline bool RunSourceCorridor(const topology::Seed& seed,const topology::Segment
     }
     return true;
 }
+inline bool WalkLeadEntry(double reach,uint64_t lead){
+    if(!lead||lead>31||!std::isfinite(reach))return false;
+    const double predicted=reach-165.*double(lead-1)/60.;
+    return predicted>=110.&&predicted<=120.;
+}
 struct ProofRun {
     wire::ActionDependency bound;
     ExactRun exact;
@@ -202,7 +207,7 @@ std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainAction
     // unchanged 30-tick ACK lead. Still require the exact swept corridor,
     // start proof and full grounded source margin. Scope to the observed
     // type14 clip and test its native path before any live acceptance.
-    if(offer.asset==12?(predicted<110.||predicted>120.):*speed==150.?(predicted<115.||predicted>130.):
+    if(offer.asset==12?!WalkLeadEntry(reach,offer.start-view.tick):*speed==150.?(predicted<115.||predicted>130.):
        *speed==375.?(predicted<80.||predicted>115.):(predicted<70.||predicted>85.))
         return deny(TEXT("lead_envelope"));
     const T::Vec2 entry{g.front.x+d.side*predicted,center.z};

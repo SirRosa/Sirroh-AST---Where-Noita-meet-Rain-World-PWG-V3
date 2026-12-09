@@ -4,6 +4,7 @@
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRunMotor32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
+#include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #endif
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -5682,7 +5683,7 @@ bool FGP040VaultRunActualGaitChooserAudit::RunTest(const FString&){
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunOwnerSeam,"PWGv3.GP040.VaultRunOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjects=false){
+static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjects=false,int AuthoredLayout=0){
     using namespace vault_owner_test;
     namespace O=d32::vaultowner;
 #define RUN_OWNER_CHECK(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
@@ -5694,6 +5695,25 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
     Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
     unsigned Cases=0,Passed=0;
+    if(AuthoredLayout){
+        // Sample actual 60 Hz walk approach phases. The old six-tick
+        // cadence necessarily misses some of the exact 10 cm windows.
+        unsigned oldMissed=0,newMissed=0;
+        for(unsigned phase=0;phase<66;++phase){
+            const double initial=215.+double(phase)/4.;
+            bool oldHit=false,newHit=false;
+            for(unsigned tick=0;tick<36;++tick){
+                const double reach=initial-165.*double(tick)/60.;
+                const bool valid=O::WalkLeadEntry(reach,30);
+                oldHit|=valid&&tick%6==0;newHit|=valid;
+            }
+            oldMissed+=!oldHit;newMissed+=!newHit;
+        }
+        RUN_OWNER_CHECK(oldMissed>0&&newMissed==0);
+        RUN_OWNER_CHECK(O::WalkLeadEntry(189.75,30)&&O::WalkLeadEntry(199.75,30)&&
+            !O::WalkLeadEntry(189.74,30)&&!O::WalkLeadEntry(199.76,30)&&!O::WalkLeadEntry(195.,0));
+        Test.AddInfo(FString::Printf(TEXT("VAULT12_LEAD_WINDOW old_missed=%u new_missed=%u total=66"),oldMissed,newMissed));
+    }
     const TArray<uint8> Types=Walk?TArray<uint8>{12}:TArray<uint8>{14,15};
     const TArray<double> Starts=Walk?TArray<double>{double(.4f),double(.5f)}:
         TArray<double>{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375,
@@ -5734,7 +5754,8 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
           const int wx=int(key.x)*1280+x*cm,wz=int(key.z)*1280+z*cm;
           // Real gap below the suspended obstacle: CP187 proved that the
           // solid column selects style 0, not these authored style 1 rows.
-          cells[size_t(z)*cfg.side+x]=(wz<30||(wx>=left&&wx<right&&wz>=50&&wz<120))?7:0;
+          cells[size_t(z)*cfg.side+x]=wz<30?(AuthoredLayout&&key.x>=0?42:7):
+              ((wx>=left&&wx<right&&wz>=50&&wz<120)?7:0);
        }
        auto next=F::Chunk::create(old->stamp(),cfg.side,std::move(cells),*reg);RUN_OWNER_CHECK(next);
        old=std::move(next);
@@ -5747,7 +5768,15 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     RUN_OWNER_CHECK(world.setPawn(p1)&&world.setPawn(p2));
     const C::Roster roster{{{1,1,p1,30,86,80},{2,1,p2,30,86,80}}};
     C::ObjectAdmission contract;contract.world=17;contract.fieldEpoch=1;contract.domainEpoch=9;
-    if(WithObjects){
+    if(AuthoredLayout){
+        const auto authored=C::authoredNativeBodyAdmission32(17,9,roster,AuthoredLayout==1);
+        RUN_OWNER_CHECK(authored&&WithObjects&&Walk);
+        contract=*authored;contract.fieldEpoch=1; // actual independent isolated field epoch
+        for(const auto& entry:contract.objects){
+            const auto& body=entry.body;
+            RUN_OWNER_CHECK(world.box(body.key,body.pose.p,body.half,body.mass,body.lock,body.friction));
+        }
+    }else if(WithObjects){
         // Independently authored distant moving objects. Actual Box2D
         // boxes and owner ledger, not injected fake obstacle measurements.
         for(int i:{-1,1}){
@@ -5839,6 +5868,13 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     if(!Test.TestTrue(TEXT("exact canonical run-out corridor"),bool(exact))){
         Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=resolve type=%u speed=%.0f profile=%u side=%d"),unsigned(Type),Speed,unsigned(resolution),side));continue;}
     const auto offer=O::OfferRun(*run,selected,*front,1,start,start+300,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,admission);
+    if(AuthoredLayout==2){
+        const TCHAR* reason=TEXT("unclassified");
+        const auto proof=O::ProveRun(*run,*draft,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,&reason,false,admission);
+        RUN_OWNER_CHECK(!offer&&!proof&&FCString::Strcmp(reason,TEXT("sweep"))==0&&world.stateHash()==before);
+        Test.AddInfo(FString::Printf(TEXT("VAULT12_NP10_DEFAULT_LAYOUT_BLOCKED profile=%u side=%d reason=%s PASS"),unsigned(resolution),side,reason));
+        ++Passed;continue;
+    }
     if(!Test.TestTrue(TEXT("actual source and lead corridor proof"),bool(offer))){
         const TCHAR* reason=TEXT("selection");
         const auto diag=O::ProveRun(*run,*draft,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,&reason,false,admission);
@@ -6141,6 +6177,12 @@ bool FGP040Vault12OwnerSeam::RunTest(const FString&){return RunVaultOwnerSeam(*t
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10Owner,"PWGv3.GP040.C05.Vault12NP10Owner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault12NP10Owner::RunTest(const FString&){return RunVaultOwnerSeam(*this,true,true);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10AuthoredFixture,"PWGv3.GP040.C05.Vault12NP10AuthoredFixture",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault12NP10AuthoredFixture::RunTest(const FString&){
+    const bool blocked=RunVaultOwnerSeam(*this,true,true,2);
+    return RunVaultOwnerSeam(*this,true,true,1)&&blocked;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault15SourceSeam,"PWGv3.GP040.Vault15SourceSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault15SourceSeam::RunTest(const FString&){

@@ -1826,6 +1826,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 V.PlayerId,(unsigned long long)Tick,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX);
             return GaitAudit;
         }
+        // Same lead envelope as full proof; no selector outside it.
+        if(Walk&&!GaitAudit&&!O::WalkLeadEntry(Side*(Center.x-Probe->measured.frontPoint.x),
+            T::NativeAstGroundOfferLeadTicks))return false;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return true;
         const auto& M=Probe->measured;
         T::FNativeAstGroundChooserInput G;G.WallHeight=M.wallHeightCm;G.WallDepth=M.wallDepthCm;G.VaultHeight=M.vaultHeightCm;
@@ -2059,7 +2062,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            !Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Params.ProposedMove.DirectionIntent.X)||
            FMath::Abs(Params.ProposedMove.DirectionIntent.X)<.01||V.CatchSequence==MAX_uint64)return;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
-        if(!B||!Tick||(V.CatchLastRequest&&Tick-V.CatchLastRequest<6))return;
+        if(!B||!Tick)return;
         const bool Grounded=bool(Ground.support.id);
         const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
         if(Grounded){
@@ -2068,10 +2071,15 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return;
         }else if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck))return;
-        V.CatchLastRequest=Tick;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
         const int Side=Params.ProposedMove.DirectionIntent.X>0?-1:1;
+        // A 6-tick throttle is 16.5 cm at the accepted 165 cm/s gait.
+        // The 10 cm walking lead window can fall entirely between probes.
+        // Only genuine ground-check commands reach this branch; preserve
+        // the throttle for body/POI ingress, not the narrow static Vault.
         if(Grounded&&CaptureVaultIngress(V,Params,In,Ground,Side))return;
+        if(V.CatchLastRequest&&Tick-V.CatchLastRequest<6)return;
+        V.CatchLastRequest=Tick;
         auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Closure=VaultGeometry(B->bound);
         if(!Receipt||!Closure||!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId)))return;
@@ -3350,11 +3358,14 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !Objects.IsEmpty())return false;
             const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
             const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
-            if(AuthoredPOI&&AuthoredBeam)return false;
+            const bool VaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault12NP10Fixture"));
+            if((AuthoredPOI&&AuthoredBeam)||(VaultFixture&&(AuthoredPOI||AuthoredBeam||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))return false;
             auto Contract=AuthoredBeam?
                 pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster()):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
-                C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster());
+                C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster(),VaultFixture);
             if(!Contract){UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY contract"));return false;}
             // Validate every independent descriptor before allocating any
             // native object. Keep the existing sole spawn/registry owner.
@@ -6751,11 +6762,15 @@ struct FPWGv3J3Client {
                 throw std::invalid_argument("J3 NP10 authored native object scope");
             const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
             const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
-            if(AuthoredPOI&&AuthoredBeam)throw std::invalid_argument("J3 mutually exclusive authored source");
+            const bool VaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault12NP10Fixture"));
+            if((AuthoredPOI&&AuthoredBeam)||(VaultFixture&&(AuthoredPOI||AuthoredBeam||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))
+                throw std::invalid_argument("J3 mutually exclusive authored source");
             auto Contract=AuthoredBeam?
                 pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
-                C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members);
+                C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members,VaultFixture);
             if(!Contract)throw std::invalid_argument("J3 NP10 authored native object roster");
             if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_AUTHORED_POI role=autonomous body=5 points=%d"),
                 int32(Contract->poiFeatures.size()));
