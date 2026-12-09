@@ -5515,10 +5515,13 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
         wrong=*offer;wrong.start+=20;wrong.expires+=20;RUN_OWNER_CHECK(deny(wrong));
         wrong=*offer;wrong.asset=Type==14?15:14;
-        // Exact type15 sample is syntactically valid for type14 too;
-        // immutable definition/asset and actual proof must still reject it.
-        if(Type==14)RUN_OWNER_CHECK(!TW::encode(wrong));
-        else RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
+        // Wire binds definition ID to asset and outward side; a swapped
+        // asset alone must fail even when its clip is syntactically valid.
+        RUN_OWNER_CHECK(!TW::encode(wrong)&&deny(wrong));
+        if(Type==15){
+            wrong.definition=2*wrong.asset+uint64_t(side>0);
+            RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
+        }
         wrong=*offer;wrong.initial->position=.4;RUN_OWNER_CHECK(!TW::encode(wrong));
         wrong=*offer;wrong.initial->position=double(.43f);RUN_OWNER_CHECK(!TW::encode(wrong));
         wrong=*offer;wrong.initial->position=double(.29f);RUN_OWNER_CHECK(!TW::encode(wrong));
