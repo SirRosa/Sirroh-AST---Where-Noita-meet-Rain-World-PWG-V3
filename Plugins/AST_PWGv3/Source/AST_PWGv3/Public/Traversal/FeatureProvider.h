@@ -153,6 +153,11 @@ public:
         }
         out.status=it->status;
         if(out.status==Availability::Valid){
+            // The one canonical coordinate for a transverse POI point.
+            // Do not admit aliases of the same anchor under other parameters.
+            if(ref.source==Source::POI&&it->a.x==it->b.x&&it->a.z==it->b.z&&ref.parameter!=0.){
+                out.status=Availability::Invalid;return out;
+            }
             const double u=ref.parameter;
             out.anchor={it->a.x*(1-u)+it->b.x*u,it->a.z*(1-u)+it->b.z*u,it->a.nx,it->a.nz,
                         it->a.vx*(1-u)+it->b.vx*u,it->a.vz*(1-u)+it->b.vz*u};
@@ -168,6 +173,7 @@ public:
         const auto it=std::lower_bound(records_.begin(),records_.end(),key,
             [](const FeatureSegment& a,const auto& k){return featureKey(a.ref)<k;});
         if(it==records_.end()||featureKey(it->ref)!=key||it->status!=Availability::Valid)return {};
+        if(ref.source==Source::POI&&it->a.x==it->b.x&&it->a.z==it->b.z&&ref.parameter!=0.)return {};
         return it->capabilities;
     }
     FeatureQuery query(const View& v,const QueryProfile& p,Vec2 point,size_t maxVisited=4096,size_t maxCandidates=64)const{
