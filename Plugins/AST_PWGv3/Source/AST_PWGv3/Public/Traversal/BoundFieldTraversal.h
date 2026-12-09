@@ -103,6 +103,26 @@ class BoundFieldTraversal final {
         if(parameter==ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)return -1;
         return 0;
     }
+    LedgeStatus cornerOccupancy(const Anchor& a,int side)const{
+        const auto& cfg=bound_->finalRoot->config();
+        const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+        // A contour ghost can describe a top corner even at a diagonal
+        // solid/solid touch. Require all four actual cell quadrants: the
+        // interior below must be solid, and the other three must be air.
+        // Sample cell centers on the exact immutable admitted view; missing
+        // coverage is unknown, never evidence of a free corner.
+        const double halfCell=cell*.5;
+        const double inside=a.x-side*halfCell,outside=a.x+side*halfCell;
+        const auto belowIn=field_->interior({inside,a.z-halfCell},view_);
+        const auto aboveIn=field_->interior({inside,a.z+halfCell},view_);
+        const auto belowOut=field_->interior({outside,a.z-halfCell},view_);
+        const auto aboveOut=field_->interior({outside,a.z+halfCell},view_);
+        if(belowIn==Interior::Unknown||aboveIn==Interior::Unknown||
+           belowOut==Interior::Unknown||aboveOut==Interior::Unknown)return LedgeStatus::Unavailable;
+        if(belowIn!=Interior::Solid||aboveIn!=Interior::Air||
+           belowOut!=Interior::Air||aboveOut!=Interior::Air)return LedgeStatus::NoTarget;
+        return LedgeStatus::Ready;
+    }
     LedgeStatus evaluate(const TerrainTargetDescriptor& desc,const LedgeProfile& p,Vec2 hand,Vec2 center,
                          size_t maxEdgeVisits,size_t& used,LedgeTarget& out)const{
         auto ref=localRef(desc);
@@ -121,21 +141,8 @@ class BoundFieldTraversal final {
         if(a.nx*p.query.desiredNormal.x+a.nz*p.query.desiredNormal.z<p.query.minNormalDot)return LedgeStatus::NoTarget;
         const double dist=std::hypot(a.x-hand.x,a.z-hand.z);
         if(!std::isfinite(dist)||dist>p.query.reachCm)return LedgeStatus::NoTarget;
-        // A contour ghost can describe a top corner even at a diagonal
-        // solid/solid touch. Require all four actual cell quadrants: the
-        // interior below must be solid, and the other three must be air.
-        // Sample cell centers on the exact immutable admitted view; missing
-        // coverage is unknown, never evidence of a free corner.
-        const double halfCell=cell*.5;
-        const double inside=a.x-side*halfCell,outside=a.x+side*halfCell;
-        const auto belowIn=field_->interior({inside,a.z-halfCell},view_);
-        const auto aboveIn=field_->interior({inside,a.z+halfCell},view_);
-        const auto belowOut=field_->interior({outside,a.z-halfCell},view_);
-        const auto aboveOut=field_->interior({outside,a.z+halfCell},view_);
-        if(belowIn==Interior::Unknown||aboveIn==Interior::Unknown||
-           belowOut==Interior::Unknown||aboveOut==Interior::Unknown)return LedgeStatus::Unavailable;
-        if(belowIn!=Interior::Solid||aboveIn!=Interior::Air||
-           belowOut!=Interior::Air||aboveOut!=Interior::Air)return LedgeStatus::NoTarget;
+        const auto corner=cornerOccupancy(a,side);
+        if(corner!=LedgeStatus::Ready)return corner;
         const Vec2 hang{a.x+side*p.hangOutwardCm,a.z-p.hangDownCm};
         // Exact linear approach witness; a nonlinear authored path must also
         // pass sweepCapsulePath with verified chord error before admission.
@@ -235,6 +242,22 @@ public:
     Evidence resolve(const TerrainTargetDescriptor& d)const{
         const auto r=localRef(d);
         return r?field_->features()->resolve(*r,view_):Evidence{Availability::Stale,view_.tick,view_.receipt,{}};
+    }
+    // Exact-frame top-corner proof, shared by selection and direct
+    // successor validation. Geometry only; no action permission, sweep
+    // or montage evidence is implied. Unknown coverage stays unavailable.
+    LedgeStatus convexGripCorner(const TerrainTargetDescriptor& desc,int side,uint64_t capability=1)const{
+        if((side!=-1&&side!=1)||!capability)return LedgeStatus::Invalid;
+        const auto ref=localRef(desc);
+        if(!ref)return LedgeStatus::Unavailable;
+        if(outward(desc.run,desc.parameter)!=side)return LedgeStatus::NoTarget;
+        const auto caps=field_->features()->capabilities(*ref,view_);
+        if(!caps)return LedgeStatus::Unavailable;
+        if((*caps&capability)!=capability)return LedgeStatus::NoTarget;
+        const auto ev=field_->features()->resolve(*ref,view_);
+        if(ev.status!=Availability::Valid)return LedgeStatus::Unavailable;
+        if(ev.anchor.nx!=0.||ev.anchor.nz!=1.)return LedgeStatus::NoTarget;
+        return cornerOccupancy(ev.anchor,side);
     }
     // PREPARE is not an activation. Only an already attached exact Front
     // grip may continue on this admitted lease. This check grants neither

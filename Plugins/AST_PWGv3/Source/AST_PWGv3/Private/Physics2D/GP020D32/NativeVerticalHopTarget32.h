@@ -21,14 +21,9 @@ inline bool VerticalHopTarget32(const pwg::traversal::BoundFieldTraversal& Field
     // Both must be actual convex endpoints on the same facing side, not
     // an arbitrary top run parameter. The current native braced foot probe
     // must resolve solid on the admitted terrain for the target.
-    auto Corner=[&](const T::TerrainTargetDescriptor& X){
-        const auto& R=X.run;
-        if(R.direction!=2||R.a.z!=R.b.z||R.a.x<=R.b.x)return false;
-        return Side>0?(X.parameter==0&&R.ghostBefore.x==R.a.x&&R.ghostBefore.z<R.a.z):
-            (X.parameter==T::ParameterOne&&R.ghostAfter.x==R.b.x&&R.ghostAfter.z<R.b.z);
-    };
     const auto Interior=Field.geometry().interior({B.anchor.x-Side,B.anchor.z-Capsule.halfHeightCm},Field.view());
-    if(!Corner(Source)||!Corner(Target)||Interior==T::Interior::Unknown||
+    if(Field.convexGripCorner(Source,Side)!=T::LedgeStatus::Ready||
+       Field.convexGripCorner(Target,Side)!=T::LedgeStatus::Ready||Interior==T::Interior::Unknown||
        (DestinationStyle!=-1&&DestinationStyle!=int(Interior==T::Interior::Air)))return false;
     // Exact 2D adaptation of the authored gap capsule (35,88), on the
     // outward side; no legacy Chaos trace or guessed spline.

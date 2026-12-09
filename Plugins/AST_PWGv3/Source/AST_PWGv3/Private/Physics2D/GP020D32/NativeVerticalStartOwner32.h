@@ -86,13 +86,9 @@ inline bool successTarget(const T::BoundFieldTraversal& field,const T::TerrainTa
     if(a.status!=T::Availability::Valid||b.status!=T::Availability::Valid||
        a.anchor.nx!=side||a.anchor.nz!=0||b.anchor.nz!=1||b.anchor.nx!=0||b.anchor.z<=a.anchor.z||
        side*(b.anchor.x-a.anchor.x)<-50.||side*(b.anchor.x-a.anchor.x)>90.)return false;
-    const auto& r=target.run;
-    if(r.direction!=2||r.a.z!=r.b.z||r.a.x<=r.b.x||
-       !(side>0?(target.parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z):
-           (target.parameter==T::ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)))return false;
-    const auto ref=field.localRef(target);const auto caps=field.geometry().features()->capabilities(*ref,field.view());
+    if(field.convexGripCorner(target,side)!=T::LedgeStatus::Ready)return false;
     const auto interior=field.geometry().interior({b.anchor.x-side,b.anchor.z-capsule.halfHeightCm},field.view());
-    return caps&&(*caps&1)&&interior!=T::Interior::Unknown&&uint8(interior==T::Interior::Air)==def.Candidate.ClimbStyle;
+    return interior!=T::Interior::Unknown&&uint8(interior==T::Interior::Air)==def.Candidate.ClimbStyle;
 }
 
 // Shared contact-aware projection for this exact canonical top. Preserve
