@@ -70,7 +70,7 @@ for rel,digest in candidate['protectedSaveFingerprint'].items():
   shutil.copy2(p/rel,target)
  assert sha(target)==digest,rel
 print('PROTECTED SAVE BACKUP VERIFIED',flush=True)
-run='20261209-GP040-CP476-NP9-VAULTRUN-'+str(side)+'-R02';out=package/('CP476-NP9-VAULTRUN-'+str(side)+'-R01');out.mkdir(exist_ok=False)
+run='20261209-GP040-CP476-NP9-VAULTRUN-'+str(side)+'-R02';out=package/('CP476-NP9-VAULTRUN-'+str(side)+'-R02');out.mkdir(exist_ok=False)
 (out/'physical-inputs.json').write_text(json.dumps(currentPins,indent=2))
 assert shutil.disk_usage(p).free>=23*1024**3
 root=p/'Saved/ChatGPT/PWGv3/GP-010'/run;safe(root);assert not root.exists()
