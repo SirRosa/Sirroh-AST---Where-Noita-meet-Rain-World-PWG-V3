@@ -60,4 +60,44 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
     // checks; it is not permission to move or to reuse a historical pose.
     return NativeFrontWitness(closure.stamp(),m->capsule,historical.seed.frame,*canonical,*plan);
 }
+// Presentation is derived from the exact published action frame, never
+// from a cached terrain anchor or the current actor transform. The caller
+// supplies the same independently admitted roster/geometry/native contract.
+inline std::optional<tr::Anchor> nativeFrontVisualAnchor(
+        const TerrainActionDependency& offer,const Definition& trusted,
+        const tr::ActionState& action,const GeometryClosure& closure,
+        const ObjectAdmission& contract,const wire::Packet& packet,
+        const Roster& roster,uint64_t recipient,
+        const std::function<bool(Key)>& binding){
+    namespace N=pwg::field::traversal32;
+    if(!offer.nativeFront||!action.ticket.active||action.suspended||
+       !tr::visible(action.clip.phase)||!closure.matches(packet)||
+       !contract.descriptor(packet,roster,recipient)||!binding)return {};
+    const auto plan=bindNativeFront(offer,trusted,closure);
+    if(!plan)return {};
+    auto exact=action;exact.ticket.plan=plan->plan;exact.definition=plan->definition;
+    if(!sameAction(exact,action))return {};
+    const auto m=std::find_if(packet.seed.members.begin(),packet.seed.members.end(),[&](const auto& x){
+        return x.player==offer.scope.pawn&&x.generation==offer.scope.pawnEpoch&&
+            x.capsule.epoch==offer.scope.domainEpoch&&!x.rig;});
+    if(m==packet.seed.members.end()||!m->action||!sameAction(*m->action,action)||
+       !validActionState(action,m->capsule,packet.seed.frame))return {};
+    const auto body=std::find_if(packet.seed.bodies.begin(),packet.seed.bodies.end(),[&](const auto& x){
+        return x.key==m->capsule&&x.shape==topology::Shape::Capsule;});
+    if(body==packet.seed.bodies.end())return {};
+    const tr::Vec2 center{body->pose.p.x,body->pose.p.z};
+    const tr::FeatureCoverage coverage{{center.x-300,center.z-300},{center.x+300,center.z+300}};
+    const tr::CapsuleProfile cap{offer.profile,body->half.x,body->half.z,.01};
+    const auto b=closure.bound();
+    const auto field=N::seedField({b,closure.stamp(),packet.seed.frame},b,packet.seed,m->capsule,
+        offer.scope,cap,coverage,[](const pwg::field::Material& x){return x.solid?uint64_t(x.traversal):0;},binding);
+    std::vector<N::NativeObjectOwnerRecord> records;records.reserve(contract.objects.size());
+    for(const auto& item:contract.objects)records.push_back(item.owner);
+    const auto inventory=N::nativeObjectInventory(packet.seed,records);
+    const auto moving=inventory?N::movingFrame(field,packet.seed,m->capsule,coverage,*inventory,true,binding):std::nullopt;
+    const auto evidence=moving?N::historicalNativeTarget(*offer.nativeFront,contract,packet,*moving,
+        offer.scope,offer.profile):std::nullopt;
+    if(!evidence||evidence->anchor.nz<=0.)return {};
+    return evidence->anchor;
+}
 }

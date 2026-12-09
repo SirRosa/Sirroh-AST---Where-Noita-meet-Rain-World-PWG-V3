@@ -115,6 +115,39 @@ int main(){
     auto started=runtime.step(clock.nextNative(),events);
     CHECK(started.stepped&&!started.committed&&world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active);
     const auto old=*world.traversalAction(p1);
+    auto captureVisual=[&](){
+        for(auto& m:ledger.members){
+            const auto used=std::find_if(clock.lastUsed().begin(),clock.lastUsed().end(),[&](const auto& u){return u.input.pawn==m.capsule;});
+            if(used==clock.lastUsed().end())return std::optional<W::Packet>{};
+            m.last=used->input;m.lastCommand=used->missing?0:clock.tick();
+        }
+        return runtime.capture(ledger,1,Mode);
+    };
+    const auto visualPacket=captureVisual();CHECK(visualPacket);
+    const auto anchor=TW::nativeFrontVisualAnchor(offer,def,old,*closure,*admission,*visualPacket,roster,1,binding);
+    CHECK(anchor);
+    const auto point=b2Body_GetWorldPoint(world.nativeBody(t.body),D::meters({float(t.localAnchor.x),float(t.localAnchor.z)}));
+    CHECK(std::hypot(anchor->x-point.x*100.,anchor->z-point.y*100.)<.001);
+    auto wrongOffer=offer;++wrongOffer.sequence;
+    CHECK(!TW::nativeFrontVisualAnchor(wrongOffer,def,old,*closure,*admission,*visualPacket,roster,1,binding));
+    auto wrongAction=old;++wrongAction.clip.simTick;
+    CHECK(!TW::nativeFrontVisualAnchor(offer,def,wrongAction,*closure,*admission,*visualPacket,roster,1,binding));
+    CHECK(!TW::nativeFrontVisualAnchor(offer,def,old,*closure,*admission,*visualPacket,roster,2,binding));
+    CHECK(!TW::nativeFrontVisualAnchor(offer,def,old,*closure,*admission,*visualPacket,roster,1,
+        [&](D::Key k){return k!=t.body&&binding(k);}));
+    auto wrongLocal=offer;wrongLocal.nativeFront->localAnchor.x+=1.;
+    CHECK(!TW::nativeFrontVisualAnchor(wrongLocal,def,old,*closure,*admission,*visualPacket,roster,1,binding));
+    auto terminal=old;terminal.ticket.active=false;
+    CHECK(!TW::nativeFrontVisualAnchor(offer,def,terminal,*closure,*admission,*visualPacket,roster,1,binding));
+    // Same sequence, same frame, different independently admitted pose:
+    // visual correction must recompute from the receipt, not a cached anchor.
+    auto corrected=*visualPacket;
+    auto body=std::find_if(corrected.seed.bodies.begin(),corrected.seed.bodies.end(),[&](const auto& x){return x.key==t.body;});
+    CHECK(body!=corrected.seed.bodies.end());body->pose.p.x+=3.f;body->pose.angle+=.01f;
+    const auto correctedAnchor=TW::nativeFrontVisualAnchor(offer,def,old,*closure,*admission,corrected,roster,1,binding);
+    CHECK(correctedAnchor&&std::hypot(correctedAnchor->x-anchor->x,correctedAnchor->z-anchor->z)>.1);
+    CHECK(correctedAnchor->nz!=anchor->nz);
+
     // Exact removal of an actual floor cell, away from both capsules and boxes.
     const auto address=A::addressFromLocalCm(b->finalRoot->config(),b->id.content.origin,5.,25.);
     CHECK(address);const auto chunk=b->finalRoot->chunks().find(address->chunk);CHECK(chunk!=b->finalRoot->chunks().end());
