@@ -11,6 +11,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "UObject/UnrealType.h"
+#include "Physics2D/GP020Native/AuthoredCrateReview.h"
 
 namespace pwg::field::traversal32::authored {
 enum class EFeatureKind:uint8 { Ledge=0,Vault=1,Mantle=2 };
@@ -31,7 +32,44 @@ struct FObject {
     FTransform PlacedTransform;
     FSoftObjectPath Mesh;
     TArray<FEdge> Edges;
+    TOptional<PWGv3NativeReview::FAuthoredCrate> CrateCollision;
 };
+// A crossing of a transverse source spline with the actual movement lane
+// is a point, not an XZ segment of arbitrary width. Preserve original
+// component ID, kind, style and body-local position. No synthetic ledges.
+struct FLaneAnchor {
+    FName ComponentId;
+    EFeatureKind Kind;
+    uint8 ClimbStyle;
+    FVector LocalPoint;
+    FVector WorldPoint;
+};
+inline TOptional<FLaneAnchor> IntersectLane(const FEdge& Edge,const FTransform& Placed,double LaneY){
+    if(Edge.ComponentId.IsNone()||!Placed.IsValid()||
+       !Placed.GetScale3D().Equals(FVector::OneVector,1.e-7)||
+       !FMath::IsFinite(LaneY)||Edge.LocalA.ContainsNaN()||Edge.LocalB.ContainsNaN())return {};
+    const FVector A=Placed.TransformPosition(Edge.LocalA),B=Placed.TransformPosition(Edge.LocalB);
+    if(A.ContainsNaN()||B.ContainsNaN())return {};
+    const double Dy=B.Y-A.Y;
+    // Coplanar or parallel spans are not unique transverse crossings.
+    if(!FMath::IsFinite(Dy)||FMath::Abs(Dy)<1.e-7)return {};
+    const double U=(LaneY-A.Y)/Dy;
+    if(!FMath::IsFinite(U)||U<0.||U>1.)return {};
+    const FVector P=FMath::Lerp(Edge.LocalA,Edge.LocalB,U);
+    const FVector W=Placed.TransformPosition(P);
+    if(P.ContainsNaN()||W.ContainsNaN()||!FMath::IsNearlyEqual(W.Y,LaneY,1.e-6))return {};
+    return FLaneAnchor{Edge.ComponentId,Edge.Kind,Edge.ClimbStyle,P,W};
+}
+// This validates against authored projected collision, not live mass,
+// COM or inertia. A mismatch is unavailable rather than snapped.
+inline bool OnProjectedTop(const FLaneAnchor& A,const d32::native::Projection& P){
+    const auto& V=A.LocalPoint;const auto& H=P.half;const auto& C=P.center;
+    constexpr double E=.001;
+    return !V.ContainsNaN()&&d32::native::finite(H)&&d32::native::finite(C)&&
+        H.x>0&&H.y>0&&H.z>0&&
+        FMath::Abs(V.X-C.x)<=H.x+E&&FMath::Abs(V.Y-C.y)<=H.y+E&&
+        FMath::Abs(V.Z-C.z-H.z)<E;
+}
 inline TOptional<uint8> EnumByte(const UObject& Object,const TCHAR* Name,const TCHAR* EnumName){
     const auto* P=Object.GetClass()->FindPropertyByName(FName(Name));
     const UEnum* Enum=nullptr;int64 Value=-1;
@@ -136,6 +174,7 @@ inline TOptional<FObject> DescribeSectionObject(const UDataTable& Table,FName Ro
        Root->Mobility!=EComponentMobility::Movable)return Deny(TEXT("root_mesh"));
     FObject Out{InstanceId,Path,LocalId,FSoftClassPath(Object->GetClass()),Object->GetActorTransform()*Placement,
         FSoftObjectPath(Root->GetStaticMesh()),{}};
+    Out.CrateCollision=PWGv3NativeReview::DescribeAuthoredCrate(*Object);
     TArray<UChildActorComponent*> Children;Object->GetComponents(Children);
     TSet<FName> Names;
     for(const auto* C:Children){
