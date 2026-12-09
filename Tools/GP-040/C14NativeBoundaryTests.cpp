@@ -157,6 +157,36 @@ int main(){
     const auto qHole=view->validateLedge(*hole,profile,{220,80},{280,20});
     std::cout<<"C14 enclosed hole profile="<<side<<" status="<<int(qHole.status)<<std::endl;
     CHECK(qHole.status==LedgeStatus::NoTarget&&qHole.targets.empty());
+    // Both inward-facing corners of the real 200cm gap are reachable
+    // from a single unobstructed center. Truncation must never expose the
+    // first sorted candidate as a complete authoritative answer.
+    auto bulk=profile;bulk.outwardSide=0;bulk.query.reachCm=150.;
+    const Vec2 bulkHand{-700,240},bulkCenter{-700,180};
+    const auto complete=view->ledges(bulk,bulkHand,bulkCenter);
+    std::cout<<"C14 bulk profile="<<side<<" status="<<int(complete.status)<<" targets="<<complete.targets.size()<<" visits="<<complete.visited<<" edges="<<complete.edgeVisits<<std::endl;
+    CHECK(complete.status==LedgeStatus::Ready&&complete.targets.size()==2);
+    CHECK(complete.targets[0].distanceSquared==complete.targets[1].distanceSquared);
+    const auto candidateCap=view->ledges(bulk,bulkHand,bulkCenter,512,1,65536);
+    CHECK(candidateCap.status==LedgeStatus::Incomplete&&candidateCap.targets.empty());
+    const auto runCap=view->ledges(bulk,bulkHand,bulkCenter,1,32,65536);
+    CHECK(runCap.status==LedgeStatus::Incomplete&&runCap.targets.empty()&&runCap.visited==1);
+    const auto edgeCap=view->ledges(bulk,bulkHand,bulkCenter,512,32,complete.edgeVisits-1);
+    CHECK(edgeCap.status==LedgeStatus::Incomplete&&edgeCap.targets.empty());
+    const auto repeat=view->ledges(bulk,bulkHand,bulkCenter);
+    CHECK(repeat.status==LedgeStatus::Ready&&repeat.targets.size()==complete.targets.size());
+    for(size_t i=0;i<repeat.targets.size();++i){
+        CHECK(D::sameRef(repeat.targets[i].ref,complete.targets[i].ref));
+        CHECK(repeat.targets[i].descriptor.activation==complete.targets[i].descriptor.activation);
+        CHECK(repeat.targets[i].descriptor.feature==complete.targets[i].descriptor.feature);
+        CHECK(repeat.targets[i].descriptor.parameter==complete.targets[i].descriptor.parameter);
+    }
+    CHECK(repeat.edgeVisits==complete.edgeVisits&&repeat.visited==complete.visited);
+    const auto exactBudget=view->ledges(bulk,bulkHand,bulkCenter,complete.visited,complete.targets.size(),complete.edgeVisits);
+    CHECK(exactBudget.status==LedgeStatus::Ready&&exactBudget.targets.size()==2);
+    const auto uncovered=view->ledges(bulk,{1240,-200},{1180,-260});
+    CHECK(uncovered.status==LedgeStatus::Unavailable&&uncovered.targets.empty());
+    CHECK(!BoundFieldTraversal::build(v,b,b,world.tick(),coverage,materials,1));
+    CHECK(!BoundFieldTraversal::build(v,b,b,world.tick(),coverage,materials,512,1));
     const auto control=desc(-800,240);CHECK(control);
     const auto exhausted=view->validateLedge(*control,profile,{-800,240},{-740,180},1);
     CHECK(exhausted.status==LedgeStatus::Incomplete&&exhausted.targets.empty());
