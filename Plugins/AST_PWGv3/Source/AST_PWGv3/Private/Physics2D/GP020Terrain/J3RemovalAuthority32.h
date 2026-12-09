@@ -20,6 +20,8 @@ class RemovalAuthority final {
     friend class PeerBinding;
     JointRuntime& runtime_;
     Roster roster_;
+    // NP10 ordinary two-member owner contract, independently authored before admission.
+    const std::shared_ptr<const ObjectAdmission> objects_;
     const uint16_t bottom_,thickness_,half_;
     struct Entry {RemovalIntent intent;uint64_t request=0,acceptedTick=0;RemovalReply reply;};
     std::array<std::optional<Entry>,2> entries_;
@@ -52,7 +54,7 @@ class RemovalAuthority final {
     // Once a cancelled dormant capsule is actually retired, the original
     // host ledger becomes available again without resetting its high-water.
     bool reserveJoin(const Participant& incoming,topology::Registry registry){
-        if(closed_||!retired_||!runtime_.interactive()||runtime_.busy())return false;
+        if(objects_||closed_||!retired_||!runtime_.interactive()||runtime_.busy())return false;
         const auto* w=runtime_.authorityWorld();if(!w)return false;
         if(joining_&&w->valid(joining_->capsule))return false;
         const auto& old=roster_[*retired_];const auto& host=roster_[1-*retired_];
@@ -66,7 +68,7 @@ class RemovalAuthority final {
     // exact retired body and host-only topology; keep original tombstone,
     // host nonce/cooldown and global request high-water.
     bool finishCancelledJoin(const Participant& cancelled,topology::Registry registry){
-        if(closed_||!retired_||!joining_||!runtime_.healthy()||
+        if(objects_||closed_||!retired_||!joining_||!runtime_.healthy()||
            joining_->player!=cancelled.player||joining_->generation!=cancelled.generation||joining_->capsule!=cancelled.capsule)return false;
         const auto& old=roster_[*retired_];const auto& host=roster_[1-*retired_];
         const auto* w=runtime_.authorityWorld();
@@ -81,7 +83,7 @@ class RemovalAuthority final {
     // Keep host nonce/cooldown and global request high-water, never construct
     // a new removal authority over already committed terrain.
     bool rebind(const Participant& incoming,topology::Registry registry){
-        if(closed_||!retired_||!joining_||joining_->player!=incoming.player||joining_->generation!=incoming.generation||joining_->capsule!=incoming.capsule||!runtime_.healthy()||!runtime_.interactive()||runtime_.busy())return false;
+        if(objects_||closed_||!retired_||!joining_||joining_->player!=incoming.player||joining_->generation!=incoming.generation||joining_->capsule!=incoming.capsule||!runtime_.healthy()||!runtime_.interactive()||runtime_.busy())return false;
         const size_t index=*retired_;
         const auto old=roster_[index];const auto* w=runtime_.authorityWorld();
         if(!w||incoming.player!=old.player||incoming.generation<=old.generation||
@@ -95,8 +97,10 @@ class RemovalAuthority final {
         roster_=next;entries_[index].reset();retired_.reset();joining_.reset();return true;
     }
 public:
-    RemovalAuthority(JointRuntime& runtime,Roster roster,uint16_t bottom,uint16_t thickness,uint16_t half):
-        runtime_(runtime),roster_(std::move(roster)),bottom_(bottom),thickness_(thickness),half_(half){
+    RemovalAuthority(JointRuntime& runtime,Roster roster,uint16_t bottom,uint16_t thickness,uint16_t half,
+                     std::shared_ptr<const ObjectAdmission> objects={}):
+        runtime_(runtime),roster_(std::move(roster)),objects_(objects?std::make_shared<const ObjectAdmission>(*objects):nullptr),
+        bottom_(bottom),thickness_(thickness),half_(half){
         // Sole writer for the J3 epoch. No takeover after other edits.
         auto active=runtime_.bundle();
         const auto* cfg=active&&active->bound&&active->bound->finalRoot?&active->bound->finalRoot->config():nullptr;
@@ -106,6 +110,9 @@ public:
            size_t(half_)*2*thickness_>MaxCells*size_t(10/cm)*size_t(10/cm)||roster_[0].player==roster_[1].player||
            roster_[0].capsule==roster_[1].capsule){closed_=true;return;}
         const auto& id=active->bound->id.content;
+        if(objects_&&(!objects_->valid()||runtime_.transportProfile()!=wire::transport::Profile::Scaled||
+           objects_->world!=id.request.world||objects_->fieldEpoch!=id.request.fieldEpoch||
+           objects_->domainEpoch!=id.request.domainEpoch)){closed_=true;return;}
         if(id.nextTx==1&&!id.request.id)return;
         auto recovered=runtime_.claimRecoveredRemovalHighWater();
         if(!recovered||*recovered!=id.request.id){closed_=true;return;}
@@ -116,7 +123,7 @@ public:
     // Retire one exact pre-admitted member after the native boundary. Keep
     // the surviving member's nonce ledger and request high-water unchanged.
     bool retire(const RemovalIdentity& departed,topology::Registry registry){
-        if(closed_||!runtime_.healthy()||retired_)return false;
+        if(objects_||closed_||!runtime_.healthy()||retired_)return false;
         auto at=std::find_if(roster_.begin(),roster_.end(),[&](const auto& m){
             return m.player==departed.player&&m.generation==departed.generation&&m.capsule==departed.capsule;
         });
@@ -150,9 +157,14 @@ private:
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
            intent.domainEpoch!=id.request.domainEpoch)return {RemovalStatus::Stale};
-        auto receipt=runtime_.capture(std::move(registry),authenticated.player);
+        const auto traversal=objects_?wire::TraversalReceipt::Version2Owners:wire::TraversalReceipt::Disabled;
+        auto receipt=runtime_.capture(std::move(registry),authenticated.player,traversal);
         const auto live=retired_?std::span<const Participant>(&roster_[1-*retired_],1):std::span<const Participant>(roster_);
-        if(!receipt||!matchesParticipants(receipt->seed,live,authenticated.player)||receipt->seed.frame!=w->tick()){
+        // The entire admitted roster AND owner ledger must still match.
+        // Never reconstruct the ledger from this receipt or admit extra bodies.
+        const bool descriptor=receipt&&(objects_?(!retired_&&!joining_&&objects_->descriptor(*receipt,roster_,authenticated.player)):
+            matchesParticipants(receipt->seed,live,authenticated.player));
+        if(!descriptor||receipt->seed.frame!=w->tick()){
             closed_=true;return {RemovalStatus::Closed};
         }
         auto& entry=entries_[size_t(member-roster_.begin())];
