@@ -1,0 +1,3 @@
+# CP623 — formal scoped PASS
+
+Source 59177df62187b09693cd7f7cc1946c94e9a8047c; UBT PID18360 exit0, UE PID37112 exit0 (47307 ms), formal Test Completed Success PWGv3.GP040.C05.Vault12NP10Owner. Eight historical ACK witnesses PASS (128/256, both sides, two profiles of motion); all 2352/2352 AP replay frames, divergence 0 cm. Test SHA256 a4974ae219fae41218e518675b42d0c32d5712e2c854635a39849760db0fe2f4. Slot count 0 at 22:22:27 CET. CP623 WIP report superseded by this scoped evidence. No live MP/visual acceptance; CI for new code not verified yet. Next inspect CP623 CI, then real-world NP10 Vault12 route and C13 when operator available. Turn exceeded fifteen minutes only for already running test and checkpoint evidence. Local build pins tied to source commit above.
