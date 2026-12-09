@@ -23,9 +23,9 @@ assert sys.argv[1:] in (['128'],['256'])
 side=int(sys.argv[1])
 package=P(r'D:/0 Sirro/Reports/GP-040-A')
 DLL=p/'Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll';GAME=p/'Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll'
-pins=readjson(package/'CP419-build-pins.json')
+pins=readjson(package/'CP421-build-pins.json')
 source=pins['source']
-assert source=='5dce16f0f335179a843340e0c6502cbdf357dcd2' and pins['exit']==0
+assert source=='128e08b9f4d4facfc48719c8a6d40e996e4da700' and pins['exit']==0
 for k,v in pins['blobs'].items():
  data=(p/'Plugins/AST_PWGv3/Source/AST_PWGv3'/k).read_bytes()
  assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==v,k
@@ -50,10 +50,10 @@ def guard():
  assert {x.relative_to(p).as_posix():sha(x) for k in ('Saved/SaveGames','Saved/PWGv3Persistence') for x in (p/k).rglob('*') if x.is_file()}==candidate['protectedSaveFingerprint'],'protected saves changed'
 for x in (p,base):safe(x)
 assert readjson(p/'Binaries/Win64/UnrealEditor.modules')['BuildId']==readjson(p/'Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules')['BuildId']
-buildLog=package/'CP419-build.log'
+buildLog=package/'CP421-build.log'
 assert sha(buildLog)==pins['logSHA256'] and b'Result: Succeeded' in buildLog.read_bytes()
 guard();assert census()==0,'UE/BUILD slot not free'
-run='20261209-GP040-CP419-NP9-TX2-'+str(side)+'-R01';out=package/('CP419-NP9-TX2-'+str(side)+'-R01');out.mkdir(exist_ok=False)
+run='20261209-GP040-CP421-NP9-TX2-'+str(side)+'-R01';out=package/('CP421-NP9-TX2-'+str(side)+'-R01');out.mkdir(exist_ok=False)
 (out/'physical-inputs.json').write_text(json.dumps(currentPins,indent=2))
 assert shutil.disk_usage(p).free>=23*1024**3
 root=p/'Saved/ChatGPT/PWGv3/GP-010'/run;safe(root);assert not root.exists()
