@@ -45,6 +45,16 @@ bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
         Stop->AxisX==0.&&!Stop->bEndOfBeam&&ExitLeft->AxisX==0.&&ExitLeft->bEndOfBeam&&
         ExitRight->AxisX==0.&&ExitRight->bEndOfBeam&&ReachEnd->AxisX==1.&&!ReachEnd->bEndOfBeam);
     TestFalse(TEXT("beam movement rejects lateral displacement"),bool(Beam->WalkInput(Mid+FVector(0,1,86),1)));
+    // Inspect the actual source geometry; no substitute collider. A
+    // missing/unsupported source is a real test failure, not a fake PASS.
+    if(!TestTrue(TEXT("complete simple authored collision projection"),bool(Beam->SupportSpans)))return false;
+    for(const auto& S:*Beam->SupportSpans)AddInfo(FString::Printf(
+        TEXT("GP040_BEAM_SPAN component=%s shape=%d x=(%.9f,%.9f) z=%.9f"),
+        *S.Component.ToString(),S.ShapeIndex,S.MinX,S.MaxX,S.TopZ));
+    TestTrue(TEXT("actual tagged source supports both original directional probes"),
+        Ahead&&Behind&&Beam->HasAuthoredSupport(*Ahead)&&Beam->HasAuthoredSupport(*Behind));
+    TestFalse(TEXT("distant probe is not supported"),Beam->HasAuthoredSupport(Mid+FVector(100000,0,0)));
+    TestFalse(TEXT("off-lane probe cannot be snapped"),Beam->HasAuthoredSupport(Mid+FVector(0,1,0)));
     return true;
 }
 #endif
