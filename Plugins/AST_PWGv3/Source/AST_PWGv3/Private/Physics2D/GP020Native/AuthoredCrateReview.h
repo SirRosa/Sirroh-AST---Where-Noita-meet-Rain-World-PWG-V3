@@ -53,7 +53,13 @@ inline TOptional<FAuthoredCrate> DescribeAuthoredCrate(const AActor& Payload)
         Section->min.x,Section->min.z,Section->max.x,Section->max.z);
     for(const auto& V:Convex)UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_CONVEX_VERTEX x=%.9f y=%.9f z=%.9f"),V.x,V.y,V.z);
     const auto P=d32::native::crate(Box,Convex,BI->GetMassOverride());
-    if(!P)return {};
+    if(!P){
+        UE_LOG(LogTemp,Error,TEXT("GP040_CRATE_PROJECTION_DENY mass=%.9f"),BI->GetMassOverride());
+        for(const auto& V:Box)UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_BOX_VERTEX x=%.9f y=%.9f z=%.9f"),V.x,V.y,V.z);
+        return {};
+    }
+    UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_PROJECTION mass=%.9f half=(%.9f,%.9f,%.9f)"),
+        P->authoredMass,P->half.x,P->half.y,P->half.z);
     FAuthoredCrate Result;Result.Projection=*P;Result.LinearDamping=BI->LinearDamping;Result.AngularDamping=BI->AngularDamping;
     return Result;
 }
