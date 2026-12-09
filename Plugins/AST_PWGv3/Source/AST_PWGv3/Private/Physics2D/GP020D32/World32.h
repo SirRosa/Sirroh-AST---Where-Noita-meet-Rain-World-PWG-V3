@@ -463,7 +463,11 @@ class World{
         const auto source=i.action->ticket.plan.targets[0].source;
         return source==tr::Source::Body||source==tr::Source::POI;
     }
-    struct NativeMotionShape {Key key; b2ShapeType shape; tr::Vec2 half; Pose before; bool dynamic=false;};
+    struct NativeMotionShape {Key key; b2BodyId body; b2ShapeType shape; tr::Vec2 half; Pose before; bool dynamic=false;};
+    static Pose nativeMotionPose(b2BodyId body){
+        const auto p=b2Body_GetPosition(body),v=b2Body_GetLinearVelocity(body);const auto q=b2Body_GetRotation(body);
+        return {cm(p),cm(v),std::atan2(q.s,q.c),b2Body_GetAngularVelocity(body)};
+    }
     // The pinned Box2D 178495ba solver integrates positions exactly once
     // when subStepCount=1, then CCD only truncates that linear center/nlerp
     // rotation sweep (solver.c IntegratePositionsTask/SolveContinuous).
@@ -471,9 +475,14 @@ class World{
     // existing refresh=4 clock. Do not infer a future bound from velocity.
     std::optional<std::vector<NativeMotionShape>> nativeMotionStart()const{
         if(refresh!=4)return {};
-        std::vector<NativeMotionShape> out;
+        const auto counts=b2World_GetCounters(w);
+        if(counts.jointCount||counts.bodyCount!=int(records.size())||counts.shapeCount!=int(records.size()))return {};
+        std::vector<NativeMotionShape> out;out.reserve(std::min(records.size(),size_t(64)));
+        // Each record is already being visited: check its actual native
+        // userdata directly instead of doing a second linear key lookup.
         for(const auto& r:records){
-            if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||!bindingValid(r.key)||
+            if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||
+               b2Body_GetUserData(r.body)!=&r||b2Shape_GetUserData(r.shape)!=&r||
                b2Body_GetShapeCount(r.body)!=1||b2Shape_GetFilter(r.shape).maskBits==0)return {};
             const auto shape=b2Shape_GetType(r.shape);const auto type=b2Body_GetType(r.body);
             if(shape==b2_chainSegmentShape||shape==b2_segmentShape){if(type!=b2_staticBody)return {};continue;}
@@ -501,7 +510,7 @@ class World{
                 half={hx*100.,hz*100.};
             }else return {};
             if(!half.finite()||half.x<=0||half.z<=0)return {};
-            out.push_back({r.key,shape,half,pose(r.key),type==b2_dynamicBody});
+            out.push_back({r.key,r.body,shape,half,nativeMotionPose(r.body),type==b2_dynamicBody});
         }
         return out;
     }
@@ -519,7 +528,7 @@ class World{
         const tr::CapsuleProfile cap{d.profile,pawn->half.x,pawn->half.z,.01};
         if(!cap.valid()||pawn->before.angle!=0||pawn->before.omega!=0)return false;
         const tr::Vec2 a{pawn->before.p.x,pawn->before.p.z};
-        const auto after=intended?pawn->before:pose(pawn->key);
+        const auto after=intended?pawn->before:nativeMotionPose(pawn->body);
         const tr::Vec2 b=intended?*intended:tr::Vec2{after.p.x,after.p.z};
         if(after.angle!=0||after.omega!=0)return false;
         bool support=false;
@@ -529,7 +538,7 @@ class World{
                 if(o.shape!=b2_polygonShape||(d.support.source==tr::Source::Body&&
                     (d.support.owner!=o.key.id||d.support.generation!=o.key.epoch)))return false;
             }
-            const auto now=intended?o.before:pose(o.key);
+            const auto now=intended?o.before:nativeMotionPose(o.body);
             const tr::Vec2 x{o.before.p.x,o.before.p.z},y{now.p.x,now.p.z};
             const double chord=.02+(intended?0.:std::min(std::hypot(b.x-a.x,b.z-a.z),std::hypot(y.x-x.x,y.z-x.z)));
             const double turn=std::abs(std::remainder(double(now.angle)-o.before.angle,6.283185307179586));
@@ -794,9 +803,14 @@ public:
         auto actionOwnsMotor=[](const Intent& i){return i.traversal.has_value()||i.action.has_value();};
         if(!cold)for(auto& i:intents){if(!actionOwnsMotor(i))jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
+        // Structural commands have completed; no body/shape/record can be
+        // added, removed or resized inside the solver microstep loop.
+        // Validate the full inventory once per tick, then refresh only
+        // actual centered body poses for each completed interval.
+        const bool native=std::any_of(intents.begin(),intents.end(),[](const auto& in){return nativeFront(in);});
+        auto motion=native?nativeMotionStart():std::nullopt;
         for(int i=0;i<refresh;++i){
-            const bool native=std::any_of(intents.begin(),intents.end(),[](const auto& in){return nativeFront(in);});
-            const auto motion=native?nativeMotionStart():std::nullopt;
+            if(i&&motion)for(auto& shape:*motion)shape.before=nativeMotionPose(shape.body);
             for(auto& in:intents){DriveSample t{};t.pawn=in.pawn;
                 if(nativeFront(in)&&(!motion||!nativeIntendedClear(in,*motion,(1.f/60)/refresh))){
                     loseNativeGrip(in);t.gripLost=true;t.support=in.traversal->support;

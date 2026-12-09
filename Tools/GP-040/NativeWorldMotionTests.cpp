@@ -31,13 +31,17 @@ D::Command drive(D::World& w,D::Key pawn,D::Key body,uint64_t tick,const ActionS
     CHECK(D::validAcceptedTraversal({state,c.traversal},pawn,tick));return c;
 }
 int main(){
-    for(float mass:{40.f,160.f}){
+    for(int dense:{0,1})for(float mass:{40.f,160.f}){
         D::Key p{9,1},q{9,2},support{9,3},other{9,4};
         D::World world(9);
         CHECK(world.capsule(p,{105,140},30,86,80)&&world.capsule(q,{800,200},30,86,80));
         CHECK(world.box(support,{0,100},{45,100},mass,false,.25f)&&world.box(other,{-800,200},{45,100},160,false,.25f));
         CHECK(world.setPawn(p)&&world.setPawn(q));
         CHECK(world.initialMotion(support,{50,0},0,.1f));
+        if(dense)for(uint64_t i=0;i<512;++i){
+            const float x=-1200.f+float(i%32)*70.f,z=1000.f+float(i/32)*70.f;
+            CHECK(world.segment({9,5+i},{x,z},{x+40.f,z}));
+        }
         CHECK(world.capture());
         std::vector<D::DriveSample> samples;
         auto c=drive(world,p,support,1);
@@ -59,7 +63,7 @@ int main(){
         CHECK(world.step(3,{stop},&samples));
         CHECK(world.traversalAction(p)&&!world.traversalAction(p)->ticket.active);
         CHECK(std::none_of(samples.begin(),samples.end(),[&](const auto& x){return x.pawn==p&&x.impulse>0;}));
-        std::cout<<"mass="<<mass<<" actual rotation, reaction, replay, release PASS\n";
+        std::cout<<"dense="<<dense<<" mass="<<mass<<" actual rotation, reaction, replay, release PASS\n";
     }
     {
         D::Key p{9,1},q{9,2},support{9,3},blocker{9,4};
