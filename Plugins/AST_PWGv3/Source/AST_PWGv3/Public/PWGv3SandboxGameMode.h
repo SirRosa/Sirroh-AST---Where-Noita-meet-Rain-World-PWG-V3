@@ -121,6 +121,8 @@ public:
     UFUNCTION(Server, Reliable) void ServerJ3Resync(int64 Serial);
     UFUNCTION(Server, Reliable) void ServerJ3Removal(int64 Transaction,int64 Tick,int64 Nonce);
     bool J3LocalWriterReady()const{return bWriterObservationValid&&!bLegacyWritersActive;}
+    // Native local controller operation; no new RPC or Blueprint exposure.
+    bool RequestLocalJ3Removal();
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
