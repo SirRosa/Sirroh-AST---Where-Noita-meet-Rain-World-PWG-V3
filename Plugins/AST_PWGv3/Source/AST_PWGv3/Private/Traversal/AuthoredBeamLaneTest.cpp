@@ -1,0 +1,38 @@
+#include "WorldField/Traversal/AuthoredBeamLaneUE.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamLaneTest,
+    "PWGv3.GP040.C10.AuthoredBeamLane",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
+    using namespace pwg::field::traversal32::authored;
+    const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserShaftModules.DT_UserShaftModules"));
+    if(!TestNotNull(TEXT("published shaft table"),Table))return false;
+    const FName Row(TEXT("L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_Layer0"));
+    const FName Local(TEXT("BeamActor_C_2"));
+    const FString Instance(TEXT("GP040/C10/BeamSourceTest"));
+    const auto Off=DescribeSectionBeam(*Table,Row,Instance,Local,FTransform::Identity,0.);
+    TestFalse(TEXT("unplaced source at Y=-20 is not the native lane"),bool(Off));
+    // Independently supplied explicit fixture translation, never a hidden
+    // snap in the descriptor; the source package stays unchanged.
+    const FTransform Placement(FQuat::Identity,FVector(0,20,0));
+    const auto Beam=DescribeSectionBeam(*Table,Row,Instance,Local,Placement,0.);
+    if(!TestTrue(TEXT("actual tagged published BeamActor lane"),bool(Beam)))return false;
+    AddInfo(FString::Printf(TEXT("GP040_BEAM_SOURCE section=%s local=%s component=%s a=%s b=%s supports=%d"),
+        *Beam->Section.GetLongPackageName(),*Beam->LocalId.ToString(),*Beam->ComponentId.ToString(),
+        *Beam->A.ToString(),*Beam->B.ToString(),Beam->CollisionComponents.Num()));
+    const auto Forward=Beam->MovementValue(0.,1.,0.);
+    const auto Back=Beam->MovementValue(0.,-1.,0.);
+    const auto Dead=Beam->MovementValue(0.,.25,0.);
+    const auto ReverseCamera=Beam->MovementValue(0.,1.,180.);
+    TestTrue(TEXT("original strict signed input"),Forward&&Back&&Dead&&ReverseCamera&&
+        *Forward==1&&*Back==-1&&*Dead==0&&*ReverseCamera==-1);
+    const FVector Mid=(Beam->A+Beam->B)*.5;
+    const auto Ahead=Beam->DesiredProbe(Mid+FVector(0,0,86),1);
+    const auto Behind=Beam->DesiredProbe(Mid+FVector(0,0,86),-1);
+    TestTrue(TEXT("original directional probe positions"),Ahead&&Behind&&
+        Ahead->Equals(Mid+FVector(5,0,0),1.e-6)&&Behind->Equals(Mid-FVector(5,0,0),1.e-6));
+    TestFalse(TEXT("off-lane actor cannot be silently centered"),bool(Beam->DesiredProbe(Mid+FVector(0,1,86),1)));
+    return true;
+}
+#endif
