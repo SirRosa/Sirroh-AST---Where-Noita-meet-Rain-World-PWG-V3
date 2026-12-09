@@ -25,3 +25,13 @@ Hipoteza na GP-090: losowej długości cykl (np. 25 min), zakończony narastają
 - Wydajność jest hipotezą: mniej Actorów, komponentów i ticków może pomóc, ale materiałowe geometrie, kolizje, fragmentacja, transfer teren <-> bryła i synchronizacja mogą być droższe od prostego Actora. Porównać w GP-100 reprezentatywne sceny tradycyjnych propsów i brył materii (czas CPU/GPU, pamięć, liczba aktywnych ciał, koszt destrukcji, sieć, zachowanie przy streamingu i uśpieniu). Bez deklarowania zysku FPS przed pomiarami.
 
 Wszystkie powyższe wpisy są notatkami do przyszłej dyskusji, nie nowymi przydziałami ani zmianą bramek i harmonogramu. Wyjątkiem jest odnotowany wcześniej kierunek nowego systemu POI, już zapisany w głównym planie. Szczegóły importera, uniwersalnych brył i dodatkowych właściwości wymagają późniejszej decyzji i testów.
+
+## 2026-12-09 — Rysowane pochodnie i źródła efektów
+
+Luźny pomysł: pochodnię można narysować z komórek drewna, metalu i paliwa, tak jak inne przedmioty lub elementy POI. Dodatkowy marker (np. na osobnej warstwie PNG) wskazywałby miejsce emisji ognia i światła, bez konieczności rozpoznawania kształtu pochodni ani tworzenia osobnego Actora gameplayowego dla każdego egzemplarza. Podobnie można potraktować ogniska, paleniska, lampy, świecące minerały i źródła innych efektów.
+
+Warto ponownie wykorzystać istniejący Niagara `/Game/VFX/Fire/Systems/NS_Fire_Master`. Lokalny demonstrator GP-031 (`WorldField/Visual/ShowcaseUE.h`) już zawiera dwie wielokrotnego użytku pary Niagara + Point Light. Hipoteza wydajnościowa: wspólna pula efektów i świateł przydzielanych widocznym lub pobliskim źródłom, ewentualnie wspólne profile emisji i dźwięku; bez emitera lub światła dla każdej komórki. Materiał mógłby określać zdolność do emisji, marker — konkretny punkt, a stan logiczny ognia pozostawałby niezależny od aktywności kosmetycznych komponentów.
+
+Potencjalne interakcje: wyrwanie pochodni ze ściany, niesienie i rzucanie jako bryły materiałowej, przemieszczanie źródła emisji wraz z nią, gaszenie wodą, ponowne zapalanie, podpalanie innych materiałów i usunięcie emisji po zniszczeniu paliwa. Szczegóły wiązania markera z materią, zachowania po rozpadzie bryły, budżety, oświetlenie, synchronizacja i rzeczywista wydajność wymagają oceny.
+
+To wyłącznie pomysł do przyszłej dyskusji, nie zatwierdzony plan techniczny ani przydział. Astra zajmie się szczegółowym planowaniem; bez narzucania obecnie formatu, parametrów, etapów lub sposobu implementacji.
