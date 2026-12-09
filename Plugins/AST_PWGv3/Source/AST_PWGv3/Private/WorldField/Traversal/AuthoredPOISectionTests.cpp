@@ -75,6 +75,7 @@ bool FGP040AuthoredPOISectionTest::RunTest(const FString&){
         TestEqual(TEXT("Two authored semantic points"),int32(Contract->poiFeatures.size()),2);
         const auto& Crate=Contract->objects.back();
         TestEqual(TEXT("Real authored mass"),Crate.body.mass,60.f);
+        TestTrue(TEXT("Independent seam placement preserves actual source transform"),FMath::IsNearlyEqual(Crate.body.pose.p.x,-110.f,.001f)&&FMath::IsNearlyEqual(Crate.body.pose.p.z,150.f,.001f));
         TestEqual(TEXT("No fabricated generic Body capability"),Crate.owner.ledgeCapabilities,uint64_t(0));
         for(const auto& F:Contract->poiFeatures){
             TestTrue(TEXT("Original Mantle only"),F.lane&&F.lane->kind==2&&F.capabilities==4);
