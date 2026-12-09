@@ -168,12 +168,19 @@ inline TOptional<FObject> DescribeSectionObject(const UDataTable& Table,FName Ro
         if(!IsValid(A)||A->GetFName()!=LocalId||A->IsChildActor())continue;
         if(Object)return Deny(TEXT("duplicate_actor"));Object=A;
     }
-    if(!Object||Object->GetAttachParentActor()||!Object->GetActorTransform().IsValid()||
-       !Object->GetActorScale3D().Equals(FVector::OneVector,.0001))return Deny(TEXT("source_actor"));
+    if(!Object||Object->GetAttachParentActor())return Deny(TEXT("source_actor"));
     const auto* Root=Cast<UStaticMeshComponent>(Object->GetRootComponent());
     if(!Root||Root->GetFName()!=TEXT("PullPushObject")||!Root->GetStaticMesh()||
-       Root->Mobility!=EComponentMobility::Movable)return Deny(TEXT("root_mesh"));
-    FObject Out{InstanceId,Path,LocalId,FSoftClassPath(Object->GetClass()),Object->GetActorTransform()*Placement,
+       Root->Mobility!=EComponentMobility::Movable||Root->GetAttachParent())return Deny(TEXT("root_mesh"));
+    // A package loaded read-only in a running game has no registered
+    // component-to-world cache. For an unattached authored root the
+    // serialized relative transform IS the section-local placement.
+    const FTransform Local=Root->GetRelativeTransform();
+    if(!Local.IsValid()||!Local.GetScale3D().Equals(FVector::OneVector,.0001))
+        return Deny(TEXT("source_transform"));
+    UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_SERIALIZED_ROOT local=%s cached=%s registered=%d"),
+        *Local.GetLocation().ToString(),*Root->GetComponentLocation().ToString(),int32(Root->IsRegistered()));
+    FObject Out{InstanceId,Path,LocalId,FSoftClassPath(Object->GetClass()),Local*Placement,
         FSoftObjectPath(Root->GetStaticMesh()),{}};
     Out.CrateCollision=PWGv3NativeReview::DescribeAuthoredCrate(*Object);
     TArray<UChildActorComponent*> Children;Object->GetComponents(Children);
