@@ -369,7 +369,9 @@ try:
   commits=[fields(l) for l in rows(h,'GP020D32_COMMIT ') if 'player_id='+str(host_id)+' ' in l]
   tick=int(fields(verdict['removal'])['tick'])
   fall=next((v for v in commits if int(v.get('seed_frame','0'))>tick and float(v['z'])<100 and float(v['vz'])<-1),None)
-  if not fall or hst['pos']['z']>=100 or abs(hst['pos']['x']-80)>1:return None
+  # Physical crate contact can displace the host horizontally; require the
+  # final center to remain in the removed seam, not at the spawn coordinate.
+  if not fall or hst['pos']['z']>=100 or abs(hst['pos']['x'])>=120:return None
   # The remote root must also see the authority fall, while the AP stays on
   # the unremoved upper floor.
   remote=next((x for x in cst['roots'] if x['player_id']==host_id and x['role']==1),None)
@@ -403,4 +405,4 @@ finally:
  result['manualGameplay']='NOT_RUN: no UI/keyboard input; actual Catch, relative grip, release and visual acceptance remain open.'
  (out/'runtime-result.json').write_text(json.dumps(result,indent=2))
  print('RUNTIME_RESULT',str(out/'runtime-result.json'),status,reason,result['slotReleased'],flush=True)
- if not(status=='NP10_MP_TX2_OWNER_RETENTION_PASS_SCOPED' and result['slotReleased'] and result['protectedSavesUnchanged'] and result['inputsUnchanged'] and all(v['exit']==0 and not v['faults'] for v in result['roles'].values())):sys.exit(2)
+ if not(status=='NP10_MP_TX2_AUTHORED_CRATE_MOTION_PASS_SCOPED' and result['slotReleased'] and result['protectedSavesUnchanged'] and result['inputsUnchanged'] and all(v['exit']==0 and not v['faults'] for v in result['roles'].values())):sys.exit(2)
