@@ -249,7 +249,7 @@ inline constexpr uint8_t Vault11RoleMask=tr::bit(tr::Role::Front)|tr::bit(tr::Ro
 inline constexpr double Vault11ObservedStart=double(2.f/60.f);
 inline bool vault11StartPosition(double p){return p==0.||p==Vault11ObservedStart;}
 // CP186: fixture-proven initial clip/approach policy. NOT a claim of live PoseSearch.
-inline bool vaultRunAsset(uint64_t a){return a==8||a==12||a==13||a==14||a==15;}
+inline bool vaultRunAsset(uint64_t a){return a==7||a==8||a==12||a==13||a==14||a==15;}
 // Actual original type14 PoseSearch selected 0.4f (CP474/476 R04)
 // and approximately 1/3s (R05) at the same natural run gait.
 // Admit the bounded float-valued start window, preserving the exact
@@ -274,7 +274,7 @@ inline bool vaultRunObservedPose375(double p){
 }
 inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     // CP616/630 exact physical proof samples. Type13 remains outside the live catalogue.
-    if(asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f))?std::optional<double>(165.):std::nullopt;
+    if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f))?std::optional<double>(165.):std::nullopt;
     if(p==0.)return 150.;
     if(p==.45)return 300.;
     if(asset==14&&vaultRunObservedPose375(p))return 375.;
@@ -283,8 +283,8 @@ inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
 }
 template<unsigned Type=11>
 inline bool vault11DependencyShape(const TerrainActionDependency& d){
-    static_assert(Type==11||Type==6||Type==8||Type==12||Type==13||Type==14||Type==15);
-    constexpr bool Run=Type==8||Type==12||Type==13||Type==14||Type==15;
+    static_assert(Type==11||Type==6||Type==7||Type==8||Type==12||Type==13||Type==14||Type==15);
+    constexpr bool Run=Type==7||Type==8||Type==12||Type==13||Type==14||Type==15;
     if(d.asset!=Type||!d.initial||d.initial->section!=1||
        (Run?!vaultRunStartSpeed(d.initial->position,d.asset).has_value():!vault11StartPosition(d.initial->position))||
        d.initial->rate!=1.||d.predecessor||!d.targets[0]||!d.targets[1]||!d.targets[2]||d.targets[3]||
@@ -305,7 +305,7 @@ inline bool vault11DependencyShape(const TerrainActionDependency& d){
         floor.parameter>0&&floor.parameter<tr::ParameterOne&&floor.feature!=d.targets[0]->feature;
 }
 inline bool vaultRunDependencyShape(const TerrainActionDependency& d){
-    return d.asset==8?vault11DependencyShape<8>(d):d.asset==12?vault11DependencyShape<12>(d):d.asset==13?vault11DependencyShape<13>(d):d.asset==14?vault11DependencyShape<14>(d):d.asset==15&&vault11DependencyShape<15>(d);
+    return d.asset==7?vault11DependencyShape<7>(d):d.asset==8?vault11DependencyShape<8>(d):d.asset==12?vault11DependencyShape<12>(d):d.asset==13?vault11DependencyShape<13>(d):d.asset==14?vault11DependencyShape<14>(d):d.asset==15&&vault11DependencyShape<15>(d);
 }
 inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActionDependency& received,
         const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
