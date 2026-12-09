@@ -135,11 +135,12 @@ public:
     bool awaitsGripDependency(std::span<const uint8_t> bytes,uint8_t protocol,const NPStamp& n,
                               const Roster& roster,const j::BoundLease& old,uint64_t confirmed)const{
         if(!old||!n.authority||protocol!=this->protocol()||profile_!=wire::Profile::Legacy||
-           traversal_!=wire::TraversalReceipt::Version1)return false;
+           !wire::hasActions(traversal_))return false;
         auto envelope=wire::detail::parseEnvelope(bytes,profile_,transport_,traversal_);
         if(!envelope)return false;
         const auto& p=envelope->topology;const auto& g=p.geometry;const auto& s=p.seed;const auto& id=old->id.content;
-        if(!npSyntax(p,n,profile_,transport_)||!matchesRoster(s,roster,channel_.player)||
+        if(!npSyntax(p,n,profile_,transport_,traversal_)||
+           !(objects_?objects_->descriptor(p,roster,channel_.player):matchesRoster(s,roster,channel_.player))||
            g.world!=channel_.world||g.fieldEpoch!=channel_.fieldEpoch||s.epoch!=channel_.domainEpoch||
            id.nextTx==UINT64_MAX||id.geometryRevision==UINT64_MAX||
            g.transaction!=id.nextTx+1||s.geometryRevision!=id.geometryRevision+1||
