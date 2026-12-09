@@ -8,6 +8,7 @@
 #include "J3AttachedAgreement32.h"
 #include "J3RepairPacking32.h"
 #include "J3CutoverCompressionUE.h"
+#include "J3ProjectedCutover32.h"
 #include "WorldField/J3FieldWireA.h"
 #include "PWGv3SandboxGameMode.h"
 #include "J3NativeRegistryUE.h"
@@ -483,6 +484,17 @@ public:
                     UE_LOG(LogTemp,Display,TEXT("GP040_CUTOVER_ZLIB tx=%llu raw=%d packed=%d"),
                         (unsigned long long)id.nextTx,int32(Cutover.size()),int32(zlib->size()));
                     receipt=std::move(zlib);
+                }
+                // Single-part successor only: defer receipt shape expansion
+                // until the same authenticated delta has been fully verified.
+                if(packed->size()<=FPWGv3J3Part::MaxPart){
+                    auto projected=d32::terrain::j3::projectedcutover::project(Cutover,B,Active);
+                    auto z=projected?cutcompact::Pack(*projected,pwg::j3transport::cutover(TransportProfile()),cutcompact::ProjectedMagic):std::nullopt;
+                    if(z&&(!receipt||z->size()<receipt->size())){
+                        UE_LOG(LogTemp,Display,TEXT("GP040_PROJECTED_CUTOVER tx=%llu canonical=%d projection=%d wire=%d"),
+                            (unsigned long long)id.nextTx,int32(Cutover.size()),int32(projected->size()),int32(z->size()));
+                        receipt=std::move(z);
+                    }
                 }
                 if(receipt){
                     UE_LOG(LogTemp,Display,TEXT("GP040_CUTOVER_COMPACT tx=%llu raw=%d packed=%d"),

@@ -12,6 +12,7 @@
 #include "F6MetricsUE.h"
 #include "J3RepairPacking32.h"
 #include "J3CutoverCompressionUE.h"
+#include "J3ProjectedCutover32.h"
 #include "J2ViewportUE.h"
 #include "Components/SceneComponent.h"
 #include "WorldField/PWGv3J1RenderUE.h"
@@ -30,6 +31,8 @@ class FReplica final {
     uint64_t PreparedPairFrame=0;
     bool bPreparedPairCommit=false;
     C::CutoverReceipt Cutover;
+    std::optional<C::PartHeader> ProjectedCutoverHeader;
+    d32::wire::Bytes ProjectedCutover;
     uint64_t PresentedSerial=0;
     Clock::time_point DecodeFinished{},StageStarted{};
     std::unique_ptr<C::ClientReplica> Domain;
@@ -47,7 +50,7 @@ class FReplica final {
     bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
     void Close()noexcept{
         bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;
-        Recovery.close();Cutover.discard();
+        Recovery.close();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();
         if(Domain){if(bPrepared)Domain->closeMembership();else Domain->suspend();}
         Verified={};Latest.clear();
     }
@@ -208,7 +211,7 @@ public:
         if(admission==Admit::New){
             if(Contract.attached()&&!Contract.acceptsFirst(Header,Receipt,Roster))return S::Conflict;
             if(Header.index!=0||!Recovery.start(Header.id.serial))return S::Rejected;
-            Cutover.discard();Domain->suspend();
+            Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();
         }
         d32::wire::Bytes expandedCutover;
         if(C::npcompact::hasMagic(Receipt,cutcompact::Magic)){
@@ -218,7 +221,15 @@ public:
             if(!decoded)return S::Conflict;
             expandedCutover=std::move(*decoded);Receipt=expandedCutover;
         }
-        if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
+        if(C::npcompact::hasMagic(Receipt,cutcompact::ProjectedMagic)){
+            if(bSnapshot||Header.index||Header.count!=1||admission!=Admit::New||
+               !C::npcompact::transferScope(Contract.profile(),TransportProfile(),C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Conflict;
+            auto decoded=cutcompact::Unpack(Receipt,pwg::j3transport::cutover(TransportProfile()),cutcompact::ProjectedMagic);
+            if(!decoded)return S::Conflict;
+            // Not admitted as a receipt. Store only bounded untrusted
+            // transport bytes until exact verified field lease exists.
+            ProjectedCutoverHeader=Header;ProjectedCutover=std::move(*decoded);
+        }else if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
         if(admission==Admit::New)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_RECEIVED serial=%llu tx=%llu bytes=%d"),
             (unsigned long long)Header.id.serial,(unsigned long long)Header.id.transaction,int32(Receipt.size()));
         // Opt-in controlled *client refusal*, not claimed packet loss. Keep
@@ -331,7 +342,7 @@ public:
     bool NeedsSnapshot()const noexcept{return bSnapshot;}
     bool PermitSnapshot()noexcept{
         if(!Healthy()||PreparedField||Work||Verified||Domain->busy()||!Recovery.request())return false;
-        bSnapshot=true;Assembly.discard();Cutover.discard();Domain->suspend();return true;
+        bSnapshot=true;Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();return true;
     }
     void MarkInstalled()noexcept{Recovery.installed();}
     uint64_t Serial()const noexcept{return Recovery.current();}
@@ -371,6 +382,16 @@ public:
             // A transfer-local committed topology receipt proves exactly the
             // same native geometry closure independently of the NP correction
             // schedule. It cannot update LatestFrame/LatestTx or open motion.
+            if(ProjectedCutoverHeader){
+                // The verified lease still owns the exact previously installed
+                // root. All existing receipt syntax, roster, topology and
+                // native dependency checks run on the reconstructed bytes.
+                auto raw=C::projectedcutover::expand(ProjectedCutover,Verified->bound(),Identity.active);
+                if(ProjectedCutoverHeader->id!=Transfer||!raw||!Cutover.part(*ProjectedCutoverHeader,*raw,Roster)){
+                    ProjectedCutoverHeader.reset();ProjectedCutover.clear();Verified={};bSnapshot=true;return J::Code::Stale;
+                }
+                ProjectedCutoverHeader.reset();ProjectedCutover.clear();
+            }
             const auto preparation=Cutover.forTransfer(Transfer);
             const auto before=Clock::now();
             auto stage=Domain->stage(Verified,preparation,Roster);
