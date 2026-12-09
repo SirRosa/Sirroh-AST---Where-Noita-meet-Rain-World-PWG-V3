@@ -121,7 +121,11 @@ int main(){
     // historical support, with no new Body permission or motor activation.
     auto pointContract=*admission;
     auto point=feature;point.ref.feature=9;point.a=point.b={20,hz};
+    point.lane=C::ObjectAdmission::POIFeature::LaneSource{"fixture-edge",2,0,{20,hz-.125}};
     pointContract.poiFeatures={point};CHECK(pointContract.valid());
+    auto noSource=pointContract;noSource.poiFeatures[0].lane.reset();CHECK(!noSource.valid());
+    auto wrongKind=pointContract;wrongKind.poiFeatures[0].lane->kind=0;CHECK(!wrongKind.valid());
+    auto wrongAnchor=pointContract;wrongAnchor.poiFeatures[0].lane->authoredPoint.z-=1;CHECK(!wrongAnchor.valid());
     const auto pointInventory=N::nativeObjectInventory(p->seed,pointContract);CHECK(pointInventory&&pointInventory->size()==3);
     const auto pointFrame=N::movingFrame(frame,p->seed,p1,coverage,*pointInventory,true,[&](D::Key k){return world.bindingValid(k);});CHECK(pointFrame);
     auto pointTarget=t;pointTarget.ref=point.ref;pointTarget.localAnchor=point.a;
