@@ -340,8 +340,18 @@ try:
     assert abs(x['x']-old['x'])<1 and abs(x['z']-old['z'])<1
   hst=sample(h);cst=sample(c)
   if not hst or not cst or not cst['grounded'] or abs(cst['pos']['x']-200)>1:return None
-  if hst['pos']['z']>=115 or hst['grounded']:return None
-  return dict(owners=a,host=hst,client=cst)
+  # The host can already have landed on the lower cave floor by the time the
+  # client installs TX2. Require an actual fall, not indefinite airborne state.
+  host_id=next(x['player_id'] for x in verdict['possession']['host']['roots'] if x['role']==3 and abs(x['x'])<1)
+  commits=[fields(l) for l in rows(h,'GP020D32_COMMIT ') if 'player_id='+str(host_id)+' ' in l]
+  tick=int(fields(verdict['removal'])['tick'])
+  fall=next((v for v in commits if int(v.get('seed_frame','0'))>tick and float(v['z'])<100 and float(v['vz'])<-1),None)
+  if not fall or hst['pos']['z']>=100 or abs(hst['pos']['x'])>1:return None
+  # The remote root must also see the authority fall, while the AP stays on
+  # the unremoved upper floor.
+  remote=next((x for x in cst['roots'] if x['player_id']==host_id and x['role']==1),None)
+  if not remote or abs(remote['z']-hst['pos']['z'])>2:return None
+  return dict(owners=a,host=hst,client=cst,actualFall=fall,remoteHost=remote)
  verdict['afterTX2']=phase(after,20,'retained native owners and actual support loss only at removed seam')
  log('NP10_TX2_OWNER_RETENTION',hostZ=verdict['afterTX2']['host']['pos']['z'],clientZ=verdict['afterTX2']['client']['pos']['z'])
  verdict['tx2_ap']=phase(lambda:next((l for l in reversed(rows(c,'GP020D32_COMMIT ')) if 'player_id='+str(client_id)+' ' in l and 'role=2 ' in l and 'resim=0 ' in l and int(fields(l).get('seed_frame','0'))>verdict['tx2']['alignedFrame']+10),None),20,'AP advancing after TX2')
