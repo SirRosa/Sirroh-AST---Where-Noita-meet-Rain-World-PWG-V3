@@ -455,6 +455,18 @@ struct FCatchMontageConsumer {
         NativeVisual.ParkourState=!HangUp&&State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
         NativeVisual.ClimbStyle=Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;NativeVisual.bValid=true;
     }
+    // A transfer can temporarily close ordinary gameplay while the
+    // authoritative native grip is retained. The published visual must
+    // independently match the actual current activation and owned clip.
+    // A cached pre-CAS anchor or a pending/failed montage publication
+    // cannot re-enable the AST IK consumer.
+    bool MatchesPublishedNativeGrip(const pwg::j1::ActivationId& Activation,
+        const pwg::traversal::ClipSample& Clip,UAnimInstance* Anim,UAnimMontage* Asset)const{
+        return bVisible&&NativeVisual.bValid&&VisualAnchor&&VisualAnchor->valid()&&
+            VisualActivation&&*VisualActivation==Activation&&VisualSequence==Clip.action&&
+            LastSequence==Clip.action&&LastFrame==Clip.simTick&&
+            Montage.IsCurrent(Anim,Asset,Clip,1.f);
+    }
     void Unorder(){
         if(auto* Mesh=OrderedMesh.Get())if(auto* Owner=TickOwner.Get())Mesh->RemoveTickPrerequisiteActor(Owner);
         OrderedMesh.Reset();TickOwner.Reset();
@@ -473,6 +485,10 @@ struct FCatchMontageConsumer {
         const d32::terrain::j3::TerrainActionDependency* Offer=nullptr,const pwg::j1::BoundLease& Bound={},d32::XZ Center={},
         const std::optional<pwg::traversal::Anchor>& NativeAnchor={}){
         namespace T=pwg::traversal;
+        // Publication is transactional. Busy/owner replacement cannot
+        // leave last frame's IK enabled for a corrected or retired action.
+        // The owned montage is still retired/retried by its existing policy.
+        NativeVisual={};
         if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
         if((State->ticket.plan.targets[0].source==T::Source::Body||State->ticket.plan.targets[0].source==T::Source::POI)&&
            (!Offer||!Offer->nativeFront||!NativeAnchor)){Clear();return;}
@@ -2915,6 +2931,35 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 std::hypot(Center.x-Hang.x,Center.z-Hang.z));
         if(Successor){V.CatchOffer=std::move(V.HangUpOffer);V.HangUpOffer.reset();}
     }
+    bool CanPresentRetainedNativeGrip(const FPawn32& V,const pwg::traversal::ActionState& State,
+        const pwg::j1::BoundLease& Bound)const{
+        return Solver&&Clock&&Joint&&Bound&&bJ3&&!bAttached&&NativeObjectContract&&J3Peer&&
+            J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&Pawns.Num()==2&&
+            J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])&&V.CatchOffer&&
+            V.CatchOffer->Dependency.nativeFront&&V.CatchVisual&&V.CatchVisual->bVisible&&
+            V.CatchVisual->LastSequence==State.ticket.plan.sequence&&
+            ExactHeldNativeOffer32(State,V.CatchOffer->Dependency,Bound,V.Key,Clock->tick())&&
+            J3Peer->AllowsMigratedGrip(Bound)&&Joint->retainedNativeGrip(V.Key,State);
+    }
+    // Read-only animation hook, not the input/ingress readiness predicate.
+    bool RetainedNativeGripVisual(const FPawn32& V)const{
+        if(!Solver||!Joint||!V.CatchVisual||!V.Pawn.IsValid())return false;
+        const auto B=Joint->bundle();
+        const auto State=Solver->traversalAction(V.Key);
+        if(!B||!State||!CanPresentRetainedNativeGrip(V,*State,B->bound))return false;
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+            const auto& D=X.Definition;return D.id==State->definition.id&&D.revision==State->definition.revision&&
+                D.asset==State->clip.asset&&D.assetRevision==State->clip.assetRevision&&D.profile==State->definition.profile;
+        });
+        auto* Pawn=V.Pawn.Get();
+        auto* M=Pawn->FindComponentByClass<UMoverComponent>();
+        auto* Warp=Pawn->FindComponentByClass<UMotionWarpingComponent>();
+        auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+        auto* Mesh=Adapter?Adapter->GetMesh():(M?M->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr);
+        return Def&&Mesh&&Mesh->GetOwner()==Pawn&&V.CatchVisual->OrderedMesh.Get()==Mesh&&
+            V.CatchVisual->VisualPawn.Get()==Pawn&&V.CatchVisual->MatchesPublishedNativeGrip(
+                B->bound->id,State->clip,Mesh->GetAnimInstance(),Def->Candidate.Montage.Get());
+    }
     void PresentCatchMontages(AActor* Presenter){
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
         namespace T=pwg::traversal;
@@ -2929,11 +2974,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             // The exact *already visible* native Front grip may remain on
             // the authoritative new geometry while ACK/presentation is closed.
             // Same retained proof as the motor; no fresh montage or stale anchor.
-            const bool Migrated=!Ready&&State&&B&&V.CatchOffer&&V.CatchOffer->Dependency.nativeFront&&
-                NativeObjectContract&&J3Peer&&V.CatchVisual&&V.CatchVisual->bVisible&&
-                V.CatchVisual->LastSequence==State->ticket.plan.sequence&&
-                ExactHeldNativeOffer32(*State,V.CatchOffer->Dependency,B->bound,V.Key,Clock->tick())&&
-                J3Peer->AllowsMigratedGrip(B->bound)&&Joint->retainedNativeGrip(V.Key,*State);
+            const bool Migrated=!Ready&&State&&B&&CanPresentRetainedNativeGrip(V,*State,B->bound);
             if(!Ready&&!Migrated){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
             if(Joint->busy()){
                 // No montage start or successor admission during PREPARE.

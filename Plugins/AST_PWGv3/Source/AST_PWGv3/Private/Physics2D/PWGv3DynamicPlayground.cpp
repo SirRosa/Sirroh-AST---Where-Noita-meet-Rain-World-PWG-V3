@@ -411,7 +411,7 @@ bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Re
 #endif
     return Result(10);
 }
-bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out)const{
+bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly)const{
     Out={};
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!TraversalNPRequested()||Pawn.GetWorld()!=GetWorld()||
@@ -419,11 +419,15 @@ bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual&
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
     const FCatchMontageConsumer* Consumer=nullptr;
+    const bool bInteractive=J1Interactive();
+    bool bRetainedPresentation=false;
     if(HasAuthority()){
         if(!Physics)return false;
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
         if(!V||!Physics->J3NativeMatches(*V))return false;
         Consumer=V->CatchVisual.Get();
+        bRetainedPresentation=bPresentationOnly&&!bInteractive&&bActive&&!J3ResetBlocked()&&
+            Physics->RetainedNativeGripVisual(*V);
     }else if(J3Client&&J3Client->TraversalProtocol==TraversalNPProtocolRequested()&&J3Client->CurrentRoster()){
         for(const auto& E:J3Client->TraversalCatalogue)
             if(E.Player==uint64(PS->GetPlayerId())&&E.Generation==uint64(PS->PawnEpoch)){
@@ -431,7 +435,7 @@ bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual&
             }
     }
     if(!Consumer||Consumer->VisualPawn.Get()!=&Pawn)return false;
-    if(J1Interactive())Out=Consumer->NativeVisual;
+    if(bInteractive||bRetainedPresentation)Out=Consumer->NativeVisual;
     return true; // owned even after clear: no stale legacy IK/State
 #endif
     return false;
@@ -2122,3 +2126,66 @@ void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimePropert
     DOREPLIFETIME(APWGv3DynamicPlayground,BacklogMs);DOREPLIFETIME(APWGv3DynamicPlayground,BodyCount);
     DOREPLIFETIME(APWGv3DynamicPlayground,ContactCount);DOREPLIFETIME(APWGv3DynamicPlayground,ReadyEpoch);
 }
+
+#if PWGV3_WITH_BOX2D32 && WITH_DEV_AUTOMATION_TESTS
+#include "Animation/Skeleton.h"
+#include "Engine/SkeletalMesh.h"
+#include "ReferenceSkeleton.h"
+#include "Misc/AutomationTest.h"
+#include "UObject/StrongObjectPtr.h"
+#include "UObject/Package.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040RetainedGripVisualPublication,"PWGv3.GP040.C13.RetainedGripVisualPublication",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040RetainedGripVisualPublication::RunTest(const FString&){
+    namespace T=pwg::traversal;
+    TStrongObjectPtr<USkeleton> Skeleton(NewObject<USkeleton>());
+    TStrongObjectPtr<USkeletalMesh> MeshAsset(NewObject<USkeletalMesh>());
+    MeshAsset->SetSkeleton(Skeleton.Get());
+    {
+        FReferenceSkeletonModifier Bones(MeshAsset->GetRefSkeleton(),Skeleton.Get());
+        Bones.Add(FMeshBoneInfo(TEXT("root"),TEXT("root"),INDEX_NONE),FTransform::Identity);
+    }
+    if(!TestTrue(TEXT("Compatible transient skeleton"),Skeleton->MergeAllBonesToBoneTree(MeshAsset.Get(),false)))return false;
+    TStrongObjectPtr<USkeletalMeshComponent> Mesh(NewObject<USkeletalMeshComponent>());
+    Mesh->SetSkeletalMesh(MeshAsset.Get(),false);
+    TStrongObjectPtr<UAnimInstance> Anim(NewObject<UAnimInstance>(Mesh.Get()));
+    Anim->InitializeAnimation();
+    auto* Package=CreatePackage(TEXT("/Temp/GP040RetainedGripVisualPublication"));
+    Package->SetPackageFlags(PKG_Cooked);
+    TStrongObjectPtr<UAnimMontage> Asset(NewObject<UAnimMontage>(Package,NAME_None,RF_Transient));
+    Asset->SetSkeleton(Skeleton.Get());Asset->SetCompositeLength(2.f);
+    Asset->SlotAnimTracks.Reset();FSlotAnimationTrack Slot;Slot.SlotName=TEXT("DefaultSlot");Asset->SlotAnimTracks.Add(Slot);
+    T::ClipSample Clip;Clip.scope={17,9,1,1};Clip.action=7;Clip.asset=94;Clip.assetRevision=1;Clip.section=1;
+    Clip.simTick=100;Clip.length=2.;Clip.position=1.;
+    pwg::j1::ActivationId Old{},Current{};Old.content.nextTx=1;Current.content.nextTx=2;
+    Old.content.geometryRevision=1;Current.content.geometryRevision=2;Old.activationTick=1;Current.activationTick=100;
+    FCatchMontageConsumer Consumer;
+    T::ClipUpdate Update;
+    if(!TestTrue(TEXT("Actual native montage published"),Consumer.Montage.Publish(Anim.Get(),Asset.Get(),1,Clip,T::SampleKind::Correction,1.f,Update)==T::EClipPublish::Published))return false;
+    Consumer.bVisible=true;Consumer.NativeVisual.bValid=true;Consumer.NativeVisual.IKWeight=1.f;
+    Consumer.VisualAnchor=T::Anchor{80,250,0,1,0,0};
+    Consumer.VisualActivation=Old;Consumer.VisualSequence=Consumer.LastSequence=Clip.action;Consumer.LastFrame=Clip.simTick;
+    auto Matches=[&](const pwg::j1::ActivationId& B,const T::ClipSample& C){return Consumer.MatchesPublishedNativeGrip(B,C,Anim.Get(),Asset.Get());};
+    TestFalse(TEXT("Pre-CAS anchor cannot be read on new activation"),Matches(Current,Clip));
+    Consumer.VisualActivation=Current;
+    TestTrue(TEXT("Exact current publication and new activation"),Matches(Current,Clip));
+    auto Wrong=Clip;++Wrong.simTick;TestFalse(TEXT("New tick without publication"),Matches(Current,Wrong));
+    Wrong=Clip;Wrong.position=.75;TestFalse(TEXT("Same-frame corrected position not current"),Matches(Current,Wrong));
+    Wrong=Clip;++Wrong.action;TestFalse(TEXT("Different action cannot inherit IK"),Matches(Current,Wrong));
+    Wrong=Clip;++Wrong.scope.pawnEpoch;TestFalse(TEXT("Different pawn incarnation cannot inherit IK"),Matches(Current,Wrong));
+    Consumer.NativeVisual={};TestFalse(TEXT("Busy publication clears validity before return"),Matches(Current,Clip));
+    Consumer.NativeVisual.bValid=true;Consumer.VisualAnchor.reset();TestFalse(TEXT("Missing anchor cannot publish IK"),Matches(Current,Clip));
+    Consumer.VisualAnchor=T::Anchor{80,250,0,1,0,0};--Consumer.LastSequence;TestFalse(TEXT("Wrong visible sequence"),Matches(Current,Clip));++Consumer.LastSequence;
+    Clip.position=.75;
+    TestTrue(TEXT("Corrected same-tick native publication"),Consumer.Montage.Publish(Anim.Get(),Asset.Get(),2,Clip,T::SampleKind::Correction,1.f,Update)==T::EClipPublish::Published);
+    TestTrue(TEXT("Current correction exposed without new gameplay"),Matches(Current,Clip));
+    Anim->UninitializeAnimation();Anim->InitializeAnimation();
+    TestFalse(TEXT("Reinitialized actual AnimInstance no longer matches"),Matches(Current,Clip));
+    TestTrue(TEXT("Reinitialized owner corrected"),Consumer.Montage.Publish(Anim.Get(),Asset.Get(),3,Clip,T::SampleKind::Correction,1.f,Update)==T::EClipPublish::Published);
+    TestTrue(TEXT("Current reinit publication"),Matches(Current,Clip));
+    Consumer.Clear();
+    TestFalse(TEXT("Cleared publication unavailable"),Matches(Current,Clip));
+    TestEqual(TEXT("Owned montage removed"),Anim->MontageInstances.Num(),0);
+    return true;
+}
+#endif

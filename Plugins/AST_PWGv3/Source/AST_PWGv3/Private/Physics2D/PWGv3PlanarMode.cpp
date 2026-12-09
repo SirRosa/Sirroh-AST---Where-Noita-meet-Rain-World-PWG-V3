@@ -726,7 +726,7 @@ bool PWGv3PhysicsRuntime::InstallAstInputHooks(const void* Module){
         [](const APawn&){return false;},&AstRoute,
         [](const APawn& P,FPWGv3AstVisual& V){
             auto* W=APWGv3DynamicPlayground::Find(P.GetWorld());
-            if(GAstReplay||!W||!W->NativeAstVisual(P,V))return false;
+            if(GAstReplay||!W||!W->NativeAstVisual(P,V,true))return false;
             if(V.ReachSequence&&P.IsLocallyControlled()){
                 const auto* D=AstProducer(P);
                 if(!D||D->AstHopHeld!=V.ReachDirection||D->AstLastBackHopSampleFrame>GFrameCounter||
