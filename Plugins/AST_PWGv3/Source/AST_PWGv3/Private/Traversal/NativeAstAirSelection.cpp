@@ -5882,7 +5882,9 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
             const bool floor=topCovers(pose.p.x,item.body.half.x);
             const bool oldFloor=topCovers(pose.p.x<0?-1500.:1500.,item.body.half.x);
             Test.AddInfo(FString::Printf(TEXT("VAULT_RUN_FIXTURE_FLOOR body=%llu pos=(%.3f,%.3f) vz=%.3f floor=%d old_1500_floor=%d"),(unsigned long long)item.owner.key.id,pose.p.x,pose.p.z,pose.v.z,int32(floor),int32(oldFloor)));
-            RUN_OWNER_CHECK(floor&&std::abs(pose.p.z-130.)<.1&&std::abs(pose.v.z)<1.);
+            const auto support=world.ground(item.owner.key);
+            Test.AddInfo(FString::Printf(TEXT("VAULT_RUN_FIXTURE_NATIVE_SUPPORT body=%llu support=%llu normal=%.6f point=(%.3f,%.3f)"),(unsigned long long)item.owner.key.id,(unsigned long long)support.support.id,support.nz,support.point.x,support.point.z));
+            RUN_OWNER_CHECK(support.support.id&&support.nz>.9f&&std::abs(pose.p.z-130.)<.1&&std::abs(pose.v.z)<1.);
         }
     }
     if(!Walk&&AuthoredLayout==1){
