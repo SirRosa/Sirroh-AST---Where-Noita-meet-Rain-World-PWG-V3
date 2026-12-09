@@ -10,6 +10,7 @@ struct FBeamSupportSpan {
     FName Component;
     int32 ShapeIndex=INDEX_NONE;
     double MinX=0.,MaxX=0.,TopZ=0.;
+    bool bCollapsedEndpoint=false;
 };
 // Reconstruct the simple convex collision exactly as UE's
 // USplineMeshComponent::RecreateCollision: boxes become 8 vertices,
@@ -17,7 +18,7 @@ struct FBeamSupportSpan {
 // trace call, mesh bounds substitution, or complex-as-simple fallback.
 inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
         const USplineMeshComponent& M,const USceneComponent& Root,
-        const FTransform& RootPlacement,const FVector& LanePoint){
+        const FTransform& RootPlacement,const FVector& LanePoint,const FVector& LaneEnd){
     auto Deny=[&](const TCHAR* Gate)->TOptional<TArray<FBeamSupportSpan>>{
         UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_SHAPE_DENY component=%s gate=%s"),*M.GetName(),Gate);return {};
     };
@@ -72,6 +73,26 @@ inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
         if(Max.x-Min.x<=1.e-6||Max.y-Min.y<=1.e-6||Max.z-Min.z<=1.e-6){
             UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_SHAPE_SIZE component=%s shape=%d size=(%.9f,%.9f,%.9f)"),
                 *M.GetName(),Index,Max.x-Min.x,Max.y-Min.y,Max.z-Min.z);
+            // The authored construction loop runs inclusively to
+            // trunc(SplineLength/Length). Its final segment may have
+            // identical start/end exactly at the spline endpoint.
+            // A zero-width plane contributes NO walk support. Record it
+            // explicitly and require independent full-span coverage below.
+            const auto Start=T.TransformPosition(M.GetStartPosition());
+            const auto End=T.TransformPosition(M.GetEndPosition());
+            const bool AtEndpoint=Start.Equals(End,1.e-6)&&Start.Equals(LaneEnd,1.e-6);
+            const auto* Cooked=M.GetBodySetup();
+            const int32 CookedConvex=Cooked?Cooked->AggGeom.ConvexElems.Num():0;
+            int32 ValidConvex=0;
+            if(Cooked)for(const auto& E:Cooked->AggGeom.ConvexElems)if(E.GetChaosConvexMesh())++ValidConvex;
+            UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_ENDPOINT component=%s start=%s end=%s cooked_convex=%d valid=%d"),
+                *M.GetName(),*Start.ToString(),*End.ToString(),CookedConvex,ValidConvex);
+            if(AtEndpoint&&Count==1&&Setup->GetCollisionTraceFlag()==CTF_UseSimpleAsComplex&&
+               Max.x==Min.x&&Max.y>Min.y&&Max.z>Min.z&&
+               FMath::Abs(Min.x+LanePoint.X-LaneEnd.X)<=1.e-6){
+                Out.Add({M.GetFName(),Index,Min.x+LanePoint.X,Max.x+LanePoint.X,Max.z+LanePoint.Z,true});
+                return true;
+            }
             return Refuse(TEXT("degenerate"));
         }
         // Every pair crossing is inside the convex hull; its edge
@@ -131,7 +152,7 @@ struct FBeamLane {
     // an authored horizontal collision top, not merely the spline.
     bool HasAuthoredSupport(const FVector& Probe)const{
         if(!SupportSpans||Probe.ContainsNaN()||FMath::Abs(Probe.Y-A.Y)>1.e-6)return false;
-        for(const auto& S:*SupportSpans)if(Probe.X>=S.MinX&&Probe.X<=S.MaxX&&
+        for(const auto& S:*SupportSpans)if(!S.bCollapsedEndpoint&&Probe.X>=S.MinX&&Probe.X<=S.MaxX&&
             S.TopZ>=Probe.Z-20.&&S.TopZ<=Probe.Z+15.)return true;
         return false;
     }
@@ -247,7 +268,7 @@ inline TOptional<FBeamLane> DescribeSectionBeam(const UDataTable& Table,FName Ro
            M->IsAnySimulatingPhysics()||Seen.Contains(M->GetFName()))return Deny(TEXT("tagged_support"));
         Seen.Add(M->GetFName());Out.CollisionComponents.Add(M->GetFName());
         if(Out.SupportSpans){
-            auto Spans=ReadBeamSupportSpans(*M,*Root,R,A);
+            auto Spans=ReadBeamSupportSpans(*M,*Root,R,A,B);
             if(!Spans){
                 const auto* BS=M->GetStaticMesh()->GetBodySetup();
                 UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_COLLISION_UNAVAILABLE component=%s trace=%d elements=%d boxes=%d convex=%d"),
@@ -259,7 +280,27 @@ inline TOptional<FBeamLane> DescribeSectionBeam(const UDataTable& Table,FName Ro
     }
     if(Out.CollisionComponents.IsEmpty()||Out.CollisionComponents.Num()>128)return Deny(TEXT("support_count"));
     Out.CollisionComponents.Sort([](FName A,FName B){return A.LexicalLess(B);});
-    if(Out.SupportSpans&&(Out.SupportSpans->IsEmpty()||Out.SupportSpans->Num()>4096))Out.SupportSpans.Reset();
+    if(Out.SupportSpans){
+        auto& Spans=*Out.SupportSpans;
+        if(Spans.IsEmpty()||Spans.Num()>4096){Out.SupportSpans.Reset();return Out;}
+        Spans.Sort([](const auto& X,const auto& Y){
+            if(X.MinX!=Y.MinX)return X.MinX<Y.MinX;
+            if(X.MaxX!=Y.MaxX)return X.MaxX<Y.MaxX;
+            return X.Component.LexicalLess(Y.Component);
+        });
+        double Covered=FMath::Min(A.X,B.X),Goal=FMath::Max(A.X,B.X);
+        for(const auto& Span:Spans){
+            if(Span.bCollapsedEndpoint)continue;
+            if(Span.TopZ<A.Z-20.||Span.TopZ>A.Z+15.||Span.MaxX<Covered)continue;
+            if(Span.MinX>Covered+1.e-6)break;
+            Covered=FMath::Max(Covered,Span.MaxX);
+        }
+        // Never bridge a real gap with the zero-volume endpoint.
+        if(Covered+1.e-6<Goal){
+            UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_SPAN_GAP covered=%.9f goal=%.9f"),Covered,Goal);
+            Out.SupportSpans.Reset();
+        }
+    }
     return Out;
 }
 }
