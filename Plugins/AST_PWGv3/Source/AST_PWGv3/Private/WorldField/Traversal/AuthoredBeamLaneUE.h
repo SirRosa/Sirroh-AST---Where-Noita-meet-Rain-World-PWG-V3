@@ -11,6 +11,8 @@ struct FBeamSupportSpan {
     int32 ShapeIndex=INDEX_NONE;
     double MinX=0.,MaxX=0.,TopZ=0.;
     bool bCollapsedEndpoint=false;
+    double BottomZ=0.;
+    bool bRectangularSection=false;
 };
 // Reconstruct the simple convex collision exactly as UE's
 // USplineMeshComponent::RecreateCollision: boxes become 8 vertices,
@@ -111,8 +113,11 @@ inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
             }
         }
         if(Points.size()<4)return Refuse(TEXT("lane_section"));
-        double Top=Points.front().z;
-        for(const auto& P:Points)Top=FMath::Max(Top,P.z);
+        double Top=Points.front().z,Bottom=Top,MinX=Points.front().x,MaxX=MinX;
+        for(const auto& P:Points){
+            Top=FMath::Max(Top,P.z);Bottom=FMath::Min(Bottom,P.z);
+            MinX=FMath::Min(MinX,P.x);MaxX=FMath::Max(MaxX,P.x);
+        }
         double Lo=DBL_MAX,Hi=-DBL_MAX;
         for(const auto& P:Points)if(FMath::Abs(P.z-Top)<=1.e-6){
             Lo=FMath::Min(Lo,P.x);Hi=FMath::Max(Hi,P.x);
@@ -120,7 +125,17 @@ inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
         // Only a genuinely horizontal finite top edge is representable by
         // this scoped adapter. Do not claim a sloped or point-top shape.
         if(!FMath::IsFinite(Lo)||!FMath::IsFinite(Hi)||Hi-Lo<=1.e-6)return Refuse(TEXT("no_horizontal_top"));
-        Out.Add({M.GetFName(),Index,Lo+LanePoint.X,Hi+LanePoint.X,Top+LanePoint.Z});
+        // A convex section lies in its bounding rectangle. All four
+        // actual corners must occur in that SAME section to prove the
+        // reverse containment. Never infer a rectangle from bounds alone.
+        bool Rectangular=Top>Bottom&&MaxX>MinX;
+        for(double X:{MinX,MaxX})for(double Z:{Bottom,Top}){
+            const auto Corner=std::find_if(Points.begin(),Points.end(),[&](const auto& P){
+                return std::abs(P.x-X)<=1.e-6&&std::abs(P.z-Z)<=1.e-6;});
+            if(Corner==Points.end())Rectangular=false;
+        }
+        Out.Add({M.GetFName(),Index,Lo+LanePoint.X,Hi+LanePoint.X,Top+LanePoint.Z,false,
+            Bottom+LanePoint.Z,Rectangular});
         return true;
     };
     int32 Index=0;
@@ -148,6 +163,28 @@ struct FBeamLane {
     FVector A,B;
     TArray<FName> CollisionComponents;
     TOptional<TArray<FBeamSupportSpan>> SupportSpans;
+    struct FStaticSection { double MinX,MaxX,BottomZ,TopZ; };
+    // Whole-volume rectangle projection for the existing static native
+    // box primitive. This is a geometry descriptor, not a registration
+    // or collision writer; activation still belongs to the field owner.
+    TOptional<FStaticSection> ExactStaticSection()const{
+        if(!SupportSpans)return {};
+        TOptional<FStaticSection> R;
+        for(const auto& S:*SupportSpans){
+            if(S.bCollapsedEndpoint)continue;
+            if(!S.bRectangularSection||!FMath::IsFinite(S.BottomZ)||!FMath::IsFinite(S.TopZ)||
+               S.BottomZ>=S.TopZ||S.MinX>=S.MaxX)return {};
+            if(!R)R=FStaticSection{S.MinX,S.MaxX,S.BottomZ,S.TopZ};
+            else{
+                // No internal holes, protrusions or variable thickness.
+                if(S.BottomZ!=R->BottomZ||S.TopZ!=R->TopZ||S.MinX>R->MaxX+1.e-6)return {};
+                R->MaxX=FMath::Max(R->MaxX,S.MaxX);
+            }
+        }
+        if(!R||!FMath::IsNearlyEqual(R->MinX,FMath::Min(A.X,B.X),1.e-6)||
+           !FMath::IsNearlyEqual(R->MaxX,FMath::Max(A.X,B.X),1.e-6))return {};
+        return R;
+    }
     // True only when the complete original directional trace intersects
     // an authored horizontal collision top, not merely the spline.
     bool HasAuthoredSupport(const FVector& Probe)const{
