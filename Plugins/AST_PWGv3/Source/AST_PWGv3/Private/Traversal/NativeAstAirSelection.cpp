@@ -5341,7 +5341,8 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
     Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
     unsigned Cases=0,Passed=0;
-    for(uint8 Type:{uint8(14),uint8(15)})for(float Speed:{150.f,300.f,375.f}){
+    for(uint8 Type:{uint8(14),uint8(15)})for(double RunStart:{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375}){
+    const float Speed=RunStart==0.?150.f:RunStart==.45?300.f:375.f;
     if(Speed==375.f&&Type!=14)continue;
     FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
     TArray<FNativeAstAirCandidate> Candidates;
@@ -5435,7 +5436,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     RUN_OWNER_CHECK(F::traversal32::vault11::sameTarget(probe->front,*front));
     FNativeAstAirSelection selected;selected.Montage=Asset;selected.ParkourType=Type;
     selected.InState=Candidate->InState;selected.OutState=Candidate->OutState;selected.ClimbStyle=Candidate->ClimbStyle;
-    selected.Section=1;selected.StartTime=Speed==375.f?C::VaultRunObserved375:Speed==300.f?.45:0.;selected.Rate=1.;
+    selected.Section=1;selected.StartTime=RunStart;selected.Rate=1.;
     const uint64 start=world.tick()+30;const auto before=world.stateHash();
     const auto draft=O::RunDependency(*run,*current.field,*front,current.capsuleCenter,cap,1,start,start+300,selected.StartTime);
     RUN_OWNER_CHECK(draft&&C::vaultRunDependencyShape(*draft));
@@ -5468,6 +5469,11 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         wrong=*offer;wrong.start+=20;wrong.expires+=20;RUN_OWNER_CHECK(deny(wrong));
         wrong=*offer;wrong.asset=15;RUN_OWNER_CHECK(!TW::encode(wrong));
         wrong=*offer;wrong.initial->position=.4;RUN_OWNER_CHECK(!TW::encode(wrong));
+        wrong=*offer;wrong.initial->position=double(.43f);RUN_OWNER_CHECK(!TW::encode(wrong));
+        wrong=*offer;wrong.initial->position=double(.29f);RUN_OWNER_CHECK(!TW::encode(wrong));
+        RUN_OWNER_CHECK(C::vaultRunStartSpeed(RunStart,14)==375.);
+        RUN_OWNER_CHECK(C::vaultRunStartSpeed(double(.36666667f),14)==375.);
+        RUN_OWNER_CHECK(!C::vaultRunStartSpeed(double(.36666667f),15));
     }
     wrong=*offer;wrong.initial->position=Speed==150.f?.45:0.;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
     wrong=*offer;++wrong.definitionRevision;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
@@ -5621,8 +5627,8 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     }
     }
 #undef RUN_OWNER_CHECK
-    TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,20u);
-    TestEqual(TEXT("canonical moving owner scoped cases"),Passed,20u);
+    TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,24u);
+    TestEqual(TEXT("canonical moving owner scoped cases"),Passed,24u);
     return true;
 }
 }

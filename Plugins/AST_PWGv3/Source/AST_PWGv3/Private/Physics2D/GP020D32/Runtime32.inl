@@ -1732,7 +1732,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         G.CharacterMovementSpeed=std::abs(double(Pose.v.x));G.LedgeType=1;G.NextClimbStyle=Probe->style;
         T::FNativeAstAirSelection S;
         const auto Status=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(M.frontPoint.x,0,M.frontPoint.z),FVector(Side,0,0),S);
-        UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_SELECT player=%d tick=%llu status=%d type=%u style=%u in=%u out=%u pose_start=%.6f speed=%.6f"),
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_SELECT player=%d tick=%llu status=%d type=%u style=%u in=%u out=%u pose_start=%.17g speed=%.6f"),
             V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(S.ParkourType),unsigned(S.ClimbStyle),unsigned(S.InState),unsigned(S.OutState),S.StartTime,G.CharacterMovementSpeed);
         if(GaitAudit){
             // Observation only: this branch cannot enqueue or start any Vault,
@@ -1746,7 +1746,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(Status!=T::EAstAirCapture::Captured)return true;
         if(VaultRun){
             Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.VaultRun&&X.Definition.asset==S.ParkourType;});
-            if(!Def||!O::SelectionRun(*Def->VaultRun,S))return true;
+            if(!Def||!O::SelectionRun(*Def->VaultRun,S)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_OFFER_DENY player=%d tick=%llu reason=selection pose=%.17g"),
+                    V.PlayerId,(unsigned long long)Tick,S.StartTime);
+                return true;
+            }
             // Geometry used to select the montage is not a trusted profile for a different asset.
             // Rebind the selected definition to the same exact tick and lease; never reuse row 14's profile for row 15.
             if(Def->Definition.profile!=Cap.revision){
@@ -1764,6 +1768,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Offer=VaultRun?O::OfferRun(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
             Receipt->seed,V.Key,Ground,Cap,Coverage,Binding):O::OfferVault(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
             Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
+        if(VaultRun&&!Offer){
+            const auto draft=O::RunDependency(*Def->VaultRun,*Field.field,Probe->front,Field.capsuleCenter,Cap,
+                V.CatchSequence+1,Start,Start+300,S.StartTime);
+            const TCHAR* Why=TEXT("draft");
+            if(draft)O::ProveRun(*Def->VaultRun,*draft,*Closure,Field,Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,&Why);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_OFFER_DENY player=%d tick=%llu reason=%s pose=%.17g reach=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,Why,S.StartTime,Side*(Center.x-Probe->measured.frontPoint.x));
+        }
         if(!Offer||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(*Offer,B->bound,Tick)){
             UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_INGRESS_DENY player=%d tick=%llu reason=proof_or_queue"),V.PlayerId,(unsigned long long)Tick);
             return true;

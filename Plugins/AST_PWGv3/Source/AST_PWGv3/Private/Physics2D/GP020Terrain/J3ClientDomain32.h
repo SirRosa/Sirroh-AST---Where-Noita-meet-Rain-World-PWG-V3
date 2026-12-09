@@ -250,14 +250,21 @@ inline constexpr double Vault11ObservedStart=double(2.f/60.f);
 inline bool vault11StartPosition(double p){return p==0.||p==Vault11ObservedStart;}
 // CP186: fixture-proven initial clip/approach policy. NOT a claim of live PoseSearch.
 inline bool vaultRunAsset(uint64_t a){return a==14||a==15;}
-// Exact original CP474 live PoseSearch row, independently verified
-// against the native source speed and complete lead/landing proof.
-// Retain earlier scoped fixture cases; no arbitrary time rounding.
+// Actual original type14 PoseSearch selected 0.4f (CP474/476 R04)
+// and approximately 1/3s (R05) at the same natural run gait.
+// Admit the bounded float-valued start window, preserving the exact
+// selected value, not forcing a frame. Actual original selection,
+// first warp window, measured 375 gait, exact native geometry,
+// ACK lead and actual start/sweep proof remain independent gates.
 inline constexpr double VaultRunObserved375=double(.4f);
+inline constexpr double VaultRunObserved375Early=double(1.f/3.f);
+inline bool vaultRunObservedPose375(double p){
+    return p>=double(.30f)&&p<=double(.42f)&&double(float(p))==p;
+}
 inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     if(p==0.)return 150.;
     if(p==.45)return 300.;
-    if(asset==14&&p==VaultRunObserved375)return 375.;
+    if(asset==14&&vaultRunObservedPose375(p))return 375.;
     return {};
 }
 template<unsigned Type=11>
