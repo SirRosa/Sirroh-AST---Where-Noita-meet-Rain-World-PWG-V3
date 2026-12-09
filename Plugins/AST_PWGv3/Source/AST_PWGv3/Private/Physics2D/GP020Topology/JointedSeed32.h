@@ -180,7 +180,8 @@ class FrozenDomain {
     std::unique_ptr<World> world;
     Seed initial;
     bool failed=false;
-    std::deque<Seed> receipts;
+    struct ReceiptFrame {Seed seed;std::vector<std::pair<Key,ContactView>> contacts;};
+    std::deque<ReceiptFrame> receipts;
     static constexpr size_t Frames=61, Budget=8*1024*1024;
     FrozenDomain()=default;
 public:
@@ -213,14 +214,23 @@ public:
         for(const auto& m:seed.members)if(!m.rig&&(!w->setPawn(m.capsule)||!w->seedJumpHeld(m.capsule,m.last.jump>0)||
            (m.action&&!w->seedTraversalAction(m.capsule,*m.action,seed.frame))))return {};
         if(!w->capture())return {};
-        out->world=std::move(w);out->initial=seed;out->receipts.push_back(seed);return out;
+        out->world=std::move(w);out->initial=seed;out->receipts.push_back({seed,{}});return out;
     }
-    const Seed& receipt()const{return receipts.back();}
+    const Seed& receipt()const{return receipts.back().seed;}
     const Seed* receiptAt(uint64_t frame)const noexcept{
-        auto i=std::find_if(receipts.begin(),receipts.end(),[&](const auto& x){return x.frame==frame;});
-        return failed||i==receipts.end()?nullptr:&*i;
+        auto i=std::find_if(receipts.begin(),receipts.end(),[&](const auto& x){return x.seed.frame==frame;});
+        return failed||i==receipts.end()?nullptr:&i->seed;
     }
     ContactView ground(Key key)const{return failed?ContactView{}:world->ground(key);}
+    // Contact is captured from the actual completed native interval, not
+    // inferred from a cold receipt or reconstructed from a future pose.
+    std::optional<ContactView> groundAt(Key key,uint64_t frame)const noexcept{
+        if(failed)return {};
+        const auto i=std::find_if(receipts.begin(),receipts.end(),[&](const auto& x){return x.seed.frame==frame;});
+        if(i==receipts.end())return {};
+        const auto c=std::find_if(i->contacts.begin(),i->contacts.end(),[&](const auto& x){return x.first==key;});
+        return c==i->contacts.end()?std::nullopt:std::optional<ContactView>(c->second);
+    }
 
     uint64_t hash()const{return world->stateHash();}
     bool binding(Key k)const{return world->bindingValid(k);}
@@ -265,15 +275,17 @@ public:
         // Joint separation beyond the admission bound is a runtime failure, not
         // a reason to synthesize a more convenient seed.
         if(!valid(s)){failed=true;return false;}
-        receipts.push_back(std::move(s));
-        while(receipts.size()>Frames||receipts.front().frame<initial.frame+world->oldestFrame())receipts.pop_front();
+        ReceiptFrame completed;completed.seed=std::move(s);
+        for(const auto& m:completed.seed.members)if(!m.rig)completed.contacts.emplace_back(m.capsule,world->ground(m.capsule));
+        receipts.push_back(std::move(completed));
+        while(receipts.size()>Frames||receipts.front().seed.frame<initial.frame+world->oldestFrame())receipts.pop_front();
         return true;
     }
     // Local exact restore (includes contacts/joints and user data rebinding).
     // No raw snapshot crosses the network. Topology changes require a fresh
     // authority receipt/barrier and are explicitly unsupported by this class.
     bool restore(uint64_t frame){
-        auto it=std::find_if(receipts.begin(),receipts.end(),[&](const auto& s){return s.frame==frame;});
+        auto it=std::find_if(receipts.begin(),receipts.end(),[&](const auto& s){return s.seed.frame==frame;});
         if(failed||it==receipts.end()||frame<initial.frame)return false;
         if(!world->restore(frame-initial.frame)){failed=true;return false;}
         const size_t count=size_t(std::distance(receipts.begin(),it))+1;
