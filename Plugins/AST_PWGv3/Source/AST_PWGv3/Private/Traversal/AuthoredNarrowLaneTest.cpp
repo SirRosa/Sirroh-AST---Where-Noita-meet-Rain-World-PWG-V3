@@ -1,4 +1,5 @@
 #include "WorldField/Traversal/AuthoredNarrowLaneUE.h"
+#include "Physics2D/GP020D32/World32.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
@@ -87,6 +88,81 @@ bool FPWGv3AuthoredNarrowLaneTest::RunTest(const FString& Parameters){
                 }
             }
             TestTrue(TEXT("both lateral walls, original roof and original floor sections identified"),Side>=2&&Roof>=1&&Floor>=1);
+            // Isolated native physical review of the exact source convex
+            // contour. Existing native chain segment primitive, correct
+            // exterior normals, no new live writer or fitted rectangle.
+            for(int Direction:{-1,1}){
+                d32::World Native(1);
+                const d32::Key Pawn{1,1};
+                uint64_t NextKey=2;
+                std::vector<d32::Key> FloorEdges,RoofEdges;
+                double MaxQuantizationError=0.;
+                for(const auto& S:*Solids){
+                    if(!S.bIntersectsLane)continue;
+                    const int32 Count=S.Hull.Num();
+                    if(Count<3)return false;
+                    auto Vertex=[&](int32 I){
+                        const auto& P=S.Hull[(I+Count)%Count];
+                        const d32::XZ X{float(P.X),float(P.Z)};
+                        const auto Actual=d32::cm(d32::meters(X));
+                        MaxQuantizationError=FMath::Max(MaxQuantizationError,FMath::Max(FMath::Abs(double(Actual.x)-P.X),FMath::Abs(double(Actual.z)-P.Z)));
+                        return X;
+                    };
+                    double TwiceArea=0.;
+                    for(int32 I=0;I<Count;++I){
+                        const auto A=Vertex(I),B=Vertex(I+1);
+                        TwiceArea+=double(A.x)*B.z-double(A.z)*B.x;
+                        const d32::Key K{1,NextKey++};
+                        if(!TestTrue(TEXT("exact actual convex exterior native segment with adjacent ghosts"),
+                            Native.chainSegment(K,Vertex(I-1),A,B,Vertex(I+2),.7f)))return false;
+                        (S.Actor==TEXT("StaticMeshActor_76")?FloorEdges:RoofEdges).push_back(K);
+                    }
+                    if(!TestTrue(TEXT("convex contour exterior winding"),TwiceArea>0.))return false;
+                }
+                const auto Initial=Direction>0?EntryA:EntryB;
+                if(!Initial||!TestTrue(TEXT("actual native capsule in original entry region"),
+                    Native.capsule(Pawn,{float(Initial->X),float(Initial->Z+86.)},30,86,80)&&Native.setPawn(Pawn)&&Native.capture()))return false;
+                auto Step=[&](float Speed){
+                    d32::Command Drive;Drive.type=d32::Command::Drive;Drive.key=Pawn;Drive.value=Speed;Drive.active=Speed!=0;
+                    return Native.step(Native.tick()+1,{Drive})&&Native.capture();
+                };
+                auto Supported=[&](){
+                    const auto Ground=Native.ground(Pawn);
+                    return Ground.nz>.9f&&std::find(FloorEdges.begin(),FloorEdges.end(),Ground.support)!=FloorEdges.end();
+                };
+                for(int I=0;I<25;++I)if(!Step(0.))return false;
+                if(!TestTrue(TEXT("real floor support, not query marker"),Supported()))return false;
+                const auto StartPose=Native.pose(Pawn);
+                const uint64 Before=Native.tick();
+                std::vector<float> Speeds;
+                std::vector<uint64_t> Hashes;
+                auto Advance=[&](){
+                    const auto P=Native.pose(Pawn);
+                    const auto Move=Lane->EndpointIntent(FVector(P.p.x,0,P.p.z),Direction);
+                    if(!Move||Move->bEnd||!Supported())return false;
+                    // Explicit isolated test base speed (not an authored
+                    // gait claim); original 0.6 input scaling retained.
+                    const float Speed=float(Move->AxisX*150.);
+                    if(!Step(Speed)||!Supported())return false;
+                    Speeds.push_back(Speed);Hashes.push_back(Native.stateHash());return true;
+                };
+                for(int I=0;I<48;++I)if(!TestTrue(TEXT("native corridor forward interval"),Advance()))return false;
+                const auto EndPose=Native.pose(Pawn);
+                if(!TestTrue(TEXT("exact native history restore"),Native.restore(Before)))return false;
+                for(size_t I=0;I<Speeds.size();++I)
+                    if(!TestTrue(TEXT("native corridor replay exact state"),Step(Speeds[I])&&Native.stateHash()==Hashes[I]&&Supported()))return false;
+                bool Exit=false;int Intervals=0;
+                for(;Intervals<400;++Intervals){
+                    const auto Pose=Native.pose(Pawn);
+                    const auto Move=Lane->EndpointIntent(FVector(Pose.p.x,0,Pose.p.z),Direction);
+                    if(!Move||!Supported())return false;
+                    if(Move->bEnd){Exit=true;break;}
+                    if(!Step(float(Move->AxisX*150.)))return false;
+                }
+                if(!TestTrue(TEXT("original outward endpoint decision after native movement"),Exit&&Supported()))return false;
+                AddInfo(FString::Printf(TEXT("GP040_NARROW_NATIVE direction=%d entry=%.6f first=%.6f endpoint=%.6f z=%.6f replay=%d continuation=%d quantization=%.9f"),
+                    Direction,StartPose.p.x,EndPose.p.x,Native.pose(Pawn).p.x,Native.pose(Pawn).p.z,int32(Hashes.size()),Intervals,MaxQuantizationError));
+            }
         }
         if(First)TestTrue(TEXT("both independently loaded original maps agree"),
             First->A.Equals(Lane->A,1.e-6)&&First->B.Equals(Lane->B,1.e-6)&&First->Start.Half.Equals(Lane->Start.Half,1.e-6));
