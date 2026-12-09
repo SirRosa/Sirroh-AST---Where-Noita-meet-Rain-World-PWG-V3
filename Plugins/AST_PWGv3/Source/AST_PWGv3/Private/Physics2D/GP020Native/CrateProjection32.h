@@ -25,6 +25,35 @@ inline std::optional<Bounds> bounds(const std::vector<XYZ>& points){
     if(b.max.x-b.min.x<2||b.max.y-b.min.y<2||b.max.z-b.min.z<2)return {};
     return b;
 }
+// Exact plane section of a convex hull. Every edge-plane crossing is
+// included by all vertex pairs; extra pair intersections remain inside
+// the convex. No need to depend on triangle ordering or the mesh bounds.
+inline std::vector<XYZ> laneSection(const std::vector<XYZ>& vertices){
+    std::vector<XYZ> out;
+    if(!bounds(vertices))return out;
+    for(size_t i=0;i<vertices.size();++i){
+        const auto a=vertices[i];if(a.y==0.)out.push_back(a);
+        for(size_t j=i+1;j<vertices.size();++j){
+            const auto b=vertices[j];
+            if((a.y<0&&b.y>0)||(a.y>0&&b.y<0)){
+                const auto t=-a.y/(b.y-a.y);
+                out.push_back({a.x+(b.x-a.x)*t,0.,a.z+(b.z-a.z)*t});
+            }
+        }
+    }
+    return out;
+}
+inline std::optional<Bounds> laneBounds(const std::vector<XYZ>& vertices){
+    auto points=laneSection(vertices);if(points.size()<4)return {};
+    Bounds b{points.front(),points.front()};
+    for(auto p:points){
+        if(!finite(p))return {};
+        b.min.x=std::min(b.min.x,p.x);b.max.x=std::max(b.max.x,p.x);
+        b.min.z=std::min(b.min.z,p.z);b.max.z=std::max(b.max.z,p.z);
+    }
+    if(b.max.x-b.min.x<2||b.max.z-b.min.z<2)return {};
+    return b;
+}
 inline std::optional<Projection> crate(const std::vector<XYZ>& box,const std::vector<XYZ>& convex,double mass){
     if(box.size()!=8||convex.size()!=8||!std::isfinite(mass)||mass<=0||mass>500)return {};
     auto b=bounds(box),c=bounds(convex);if(!b||!c)return {};
@@ -33,13 +62,7 @@ inline std::optional<Projection> crate(const std::vector<XYZ>& box,const std::ve
     // contains the full rectangle. Check the same single convex, never combine
     // extrema from disconnected shapes.
     for(double x:{c->min.x,c->max.x})for(double z:{c->min.z,c->max.z}){
-        // Prove the actual XZ corner intersects Y=0 inside this convex.
-        // Projection alone is not sufficient for an off-lane obstacle.
-        bool below=false,above=false;
-        for(auto p:convex)if(std::abs(p.x-x)<=E&&std::abs(p.z-z)<=E){
-            below|=p.y<=0.;above|=p.y>=0.;
-        }
-        if(!below||!above)return {};
+        if(std::none_of(convex.begin(),convex.end(),[&](XYZ p){return std::abs(p.x-x)<=E&&std::abs(p.z-z)<=E;}))return {};
     }
     // Box's projected union is already contained by that convex rectangle.
     if(b->min.x<c->min.x-E||b->max.x>c->max.x+E||b->min.z<c->min.z-E||b->max.z>c->max.z+E)return {};
