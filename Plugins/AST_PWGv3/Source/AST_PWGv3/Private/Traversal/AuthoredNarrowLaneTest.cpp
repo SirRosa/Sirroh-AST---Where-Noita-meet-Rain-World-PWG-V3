@@ -66,6 +66,28 @@ bool FPWGv3AuthoredNarrowLaneTest::RunTest(const FString& Parameters){
         Check(TEXT("near left idle"),Lane->EndpointIntent(Lane->A+D*10.+FVector(0,0,86),0),0.,false);
         TestFalse(TEXT("off-lane pawn refused rather than centered by this reader"),
             bool(Lane->EndpointIntent(Center+FVector(0,1,0),1)));
+        if(Path.GetLongPackageName()==TEXT("/Game/POIKit/L_AST_Showcase_PWG")){
+            const auto Solids=ReadNarrowSolids(*Lane,Placement);
+            if(!TestTrue(TEXT("actual surrounding simple collision source"),bool(Solids)))return false;
+            int32 Side=0,Roof=0,Floor=0;
+            for(const auto& S:*Solids){
+                AddInfo(FString::Printf(TEXT("GP040_NARROW_SOLID actor=%s shape=%d lane=%d rect=%d min=%s max=%s section=(%.9f,%.9f,%.9f,%.9f)"),
+                    *S.Actor.ToString(),S.Shape,int32(S.bIntersectsLane),int32(S.bRectangle),*S.Min.ToString(),*S.Max.ToString(),
+                    S.MinX,S.MaxX,S.BottomZ,S.TopZ));
+                if(S.Actor==TEXT("StaticMeshActor_67")||S.Actor==TEXT("StaticMeshActor_68")){
+                    TestFalse(TEXT("lateral authored wall excluded from exact XZ plane"),S.bIntersectsLane);++Side;
+                }else if(S.Actor==TEXT("StaticMeshActor_69")){
+                    TestTrue(TEXT("actual roof rectangle covers lane and leaves capsule height"),
+                        S.bIntersectsLane&&S.bRectangle&&S.MinX<=Lane->A.X+1.&&S.MaxX>=Lane->B.X-1.&&S.BottomZ>=Lane->A.Z+172.);
+                    ++Roof;
+                }else if(S.Actor==TEXT("StaticMeshActor_76")){
+                    TestTrue(TEXT("actual floor rectangle covers whole lane below original entry"),
+                        S.bIntersectsLane&&S.bRectangle&&S.MinX<=Lane->A.X&&S.MaxX>=Lane->B.X&&S.TopZ<=Lane->A.Z+1.);
+                    ++Floor;
+                }
+            }
+            TestTrue(TEXT("both lateral walls, original roof and original floor proved"),Side>=2&&Roof>=1&&Floor>=1);
+        }
         if(First)TestTrue(TEXT("both independently loaded original maps agree"),
             First->A.Equals(Lane->A,1.e-6)&&First->B.Equals(Lane->B,1.e-6)&&First->Start.Half.Equals(Lane->Start.Half,1.e-6));
         else First=Lane;
