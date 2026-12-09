@@ -109,6 +109,8 @@ inline bool captureThreeWindow(UAnimMontage* m,USkeletalMeshComponent* mesh,Prof
 inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureThreeWindow(m,mesh,out,AssetPath);}
 inline bool capture6(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureThreeWindow(m,mesh,out,AssetPath6);}
 // Raw audit only; neither moving variant is a trusted motor definition yet.
+// Walk V2 left foot is only exercised by the development proof below; no live catalogue registration.
+inline constexpr TCHAR AssetPath12[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_V2_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_V2_Lfoot");
 inline constexpr TCHAR AssetPath14[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Lfoot");
 inline constexpr TCHAR AssetPath15[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_V2_Rfoot");
 inline bool captureRunAudit(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out,unsigned type){
@@ -122,14 +124,14 @@ inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-
 template<unsigned Type=11>
 inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profile& p,int side,
     double radius,double half,double mass,ActionDefinition& out){
-    static_assert(Type==11||Type==6||Type==14||Type==15);
+    static_assert(Type==11||Type==6||Type==14||Type==15||Type==12);
     out={};
 #if !WITH_EDITOR
     return false;
 #else
     auto* m=p.asset.Get();auto* mesh=p.meshAsset.Get();
     if(!IsInGameThread()||!IsValid(m)||!IsValid(mesh)||candidate.Montage.Get()!=m||
-       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
+       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
        (side!=-1&&side!=1)||radius!=30.||half!=86.||mass!=80.||
        !rigid(p.visual)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
     uint64 assetRevision=14695981039346656037ULL;
@@ -147,7 +149,7 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     uint64 revision=14695981039346656037ULL;
     // Motion policy is part of the trusted definition identity. Old peers must not
     // accept a new retimed trajectory under the former revision.
-    for(auto n:{uint64(Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(Type==12?616:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;

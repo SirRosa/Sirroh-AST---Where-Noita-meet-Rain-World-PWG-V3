@@ -14,14 +14,16 @@ inline bool RunTailX(const T::vault11::Profile& p,const RunTailGrid& g,double po
     if(pos<g.begin||!T::vault11::step(p,g.targets,float(g.begin),float(pos),a))return false;
     x=a.GetLocation().X;return std::isfinite(x);
 }
+template<bool Walk12Proof=false>
 inline std::optional<RunTailGrid> CaptureRunTail(const T::vault11::Profile& p,const Binding11& b,double floorZ){
     if(!IsInGameThread()||!p.asset.IsValid()||p.windows.Num()!=3||(b.side!=-1&&b.side!=1)||
-       (p.asset->GetPathName()!=T::vault11::AssetPath14&&p.asset->GetPathName()!=T::vault11::AssetPath15)||
+       (Walk12Proof?p.asset->GetPathName()!=T::vault11::AssetPath12:
+        (p.asset->GetPathName()!=T::vault11::AssetPath14&&p.asset->GetPathName()!=T::vault11::AssetPath15))||
        b.side*(b.front.x-b.back.x)!=50.||b.front.z!=b.back.z||b.front.z-floorZ!=90.)return {};
     RunTailGrid g;g.facing=FRotationMatrix::MakeFromX(FVector(-b.side,0,0)).ToQuat();
     if(!T::vault11::targets(p,{b.front.x,0,b.front.z},{b.back.x,0,b.back.z},floorZ,b.side,g.targets))return {};
     g.begin=p.windows[2].end;const double frames=std::ceil((p.length-g.begin)*60.);
-    if(!std::isfinite(frames)||frames<1.||frames>120.)return {};
+    if(!std::isfinite(frames)||frames<1.||frames>(Walk12Proof?180.:120.))return {};
     g.step=(p.length-g.begin)/frames;
     double prev=0.;
     if(!RunTailX(p,g,p.length,g.endX)||!RunTailX(p,g,p.length-g.step,prev))return {};
@@ -30,7 +32,7 @@ inline std::optional<RunTailGrid> CaptureRunTail(const T::vault11::Profile& p,co
        std::abs(g.targets.feet[2].GetLocation().X-b.landing.x)>1.e-5)return {};
     return g;
 }
-template<class ClearInventory>
+template<bool Walk12Proof=false,class ClearInventory>
 inline T::ActionStep ContinueRunAudit(const T::ActionState& old,const T::vault11::Profile& p,const Binding11& b,
     const RunTailGrid& grid,double speed,const Pose& pose,const ContactView& ground,Key floor,
     const T::View& v,const T::Provider& provider,const T::ClearanceGeometry& geometry,
@@ -38,11 +40,11 @@ inline T::ActionStep ContinueRunAudit(const T::ActionState& old,const T::vault11
     constexpr uint8_t All=T::bit(T::Role::Front)|T::bit(T::Role::Back)|T::bit(T::Role::Landing);
     const auto& def=old.definition;const auto& ticket=old.ticket.plan;const int side=b.side;
     if(!IsInGameThread()||!p.asset.IsValid()||p.windows.Num()!=3||(side!=-1&&side!=1)||
-       (def.asset!=14&&def.asset!=15)||def.id!=2*def.asset+uint64_t(side>0)||
-       p.asset->GetPathName()!=(def.asset==14?T::vault11::AssetPath14:T::vault11::AssetPath15)||
+       (Walk12Proof?def.asset!=12:(def.asset!=14&&def.asset!=15))||def.id!=2*def.asset+uint64_t(side>0)||
+       p.asset->GetPathName()!=(Walk12Proof?T::vault11::AssetPath12:def.asset==14?T::vault11::AssetPath14:T::vault11::AssetPath15)||
        def.length!=p.length||old.clip.rate!=1.||ticket.predecessor||!cap.valid()||cap.revision!=v.profile||
        !b.front.finite()||!b.back.finite()||!b.landing.finite()||!floor.id||floor.epoch!=v.scope.domainEpoch||
-       !(ticket.scope==v.scope)||ticket.profile!=v.profile||(speed!=150.&&speed!=300.&&speed!=375.))return {};
+       !(ticket.scope==v.scope)||ticket.profile!=v.profile||(Walk12Proof?speed!=165.:(speed!=150.&&speed!=300.&&speed!=375.)))return {};
     // The owner resolves the exact immutable offer/asset/initial clip and
     // its measured gait before passing speed here. Both actual run assets
     // now have observed 375 gait; the current clip advances every tick.
@@ -72,14 +74,14 @@ inline T::ActionStep ContinueRunAudit(const T::ActionState& old,const T::vault11
             const double goalX=lifted?b.back.x-side*(cap.radiusCm+12.):b.front.x+side*40.;
             const T::Vec2 error=T::Vec2{goalX,b.front.z+cap.halfHeightCm+8.}-center;const double dist=std::hypot(error.x,error.z);
             if(dist>0.)delta=error*(std::min(dist,std::min({420.,12.*dist,std::sqrt(2.*981.*dist)})/60.)/dist);
-            next.position=std::min(double(p.windows[2].begin),pos+(across?1.:.5)/60.);
+            next.position=std::min(double(p.windows[2].begin),pos+(across?1.:(Walk12Proof?.74:.5))/60.);
             if(next.position>=p.windows[2].begin&&!across)next.position=pos;
         }
     }else if(pos<grid.begin){
         const T::Vec2 error=b.landing-center;const double height=std::max(0.,-error.z);
         const double down=std::min({240.,6.*height,std::sqrt(2.*700.*height)});
         delta={std::clamp(error.x*8./60.,-4.,4.),error.z<0.?-down/60.:std::min(error.z,2.)};
-        next.position=std::min(grid.begin,pos+.2/60.);
+        next.position=std::min(grid.begin,pos+(Walk12Proof?.34:.2)/60.);
         if(next.position>=grid.begin&&(!grounded||std::abs(error.x)>=5.))next.position=pos;
     }else if(pos<p.length){
         if(!grounded)return {};
