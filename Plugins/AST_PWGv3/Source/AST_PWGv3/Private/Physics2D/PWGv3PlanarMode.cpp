@@ -520,6 +520,8 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
                 if(Z&&P&&Z->size()<P->size()){Codec=PWGv3J3UE::cutcompact::ArchiveCodec;P=std::move(Z);}
                 auto S=PWGv3J3UE::cutcompact::PackShuffledArchive(Raw);
                 if(S&&P&&S->size()<P->size()){Codec=PWGv3J3UE::cutcompact::ShuffledArchiveCodec;P=std::move(S);}
+                auto Palette=PWGv3J3UE::cutcompact::PackPaletteArchive(Raw);
+                if(Palette&&P&&Palette->size()<P->size()){Codec=PWGv3J3UE::cutcompact::PaletteArchiveCodec;P=std::move(Palette);}
             }
             if(!P||P->size()>65535||J3Topology.Num()>65535)return Refuse(TEXT("pack"));
             RawBytes=uint16(J3Topology.Num());PackedBytes=uint16(P->size());Encoded=std::move(*P);
@@ -532,7 +534,8 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
         Ar.Serialize(Encoded.data(),PackedBytes);
         if(Ar.IsError())return Refuse(TEXT("archive_payload"));
         if(Ar.IsLoading()){
-            auto Raw=Codec==PWGv3J3UE::cutcompact::ShuffledArchiveCodec?PWGv3J3UE::cutcompact::UnpackShuffledArchive(Encoded,RawBytes,Mode):
+            auto Raw=Codec==PWGv3J3UE::cutcompact::PaletteArchiveCodec?PWGv3J3UE::cutcompact::UnpackPaletteArchive(Encoded,RawBytes,Mode):
+                Codec==PWGv3J3UE::cutcompact::ShuffledArchiveCodec?PWGv3J3UE::cutcompact::UnpackShuffledArchive(Encoded,RawBytes,Mode):
                 Codec==PWGv3J3UE::cutcompact::ArchiveCodec?PWGv3J3UE::cutcompact::UnpackArchive(Encoded,RawBytes,Mode):
                 Codec==Compact::OwnersVersion?Compact::unpackOwners(Encoded,RawBytes):Compact::unpack(Encoded,RawBytes,Mode);
             if(!Raw||!d32::terrain::j3::npSyntax(*Raw,ProtocolVersion,
@@ -1433,7 +1436,7 @@ void PWGv3PhysicsRuntime::Observe(APawn* Pawn,UMoverComponent& Mover,FJsonObject
 #include "Misc/AutomationTest.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NP10FastArchive,"PWGv3.GP040.C13.NP10ShuffledArchive",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NP10FastArchive,"PWGv3.GP040.C13.NP10PaletteArchive",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040NP10FastArchive::RunTest(const FString&){
     namespace C=d32::terrain::j3;namespace W=d32::wire;namespace Z=PWGv3J3UE::cutcompact;
@@ -1476,6 +1479,25 @@ bool FGP040NP10FastArchive::RunTest(const FString&){
             auto Invalid=*Raw;Invalid[160]=255;Invalid[161]=255;NPCHECK(!Z::ShuffleSegments(Invalid,false));
             Invalid=*Raw;Invalid[0]=0;NPCHECK(!Z::ShuffleSegments(Invalid,false));
             AddInfo(FString::Printf(TEXT("NP10_SHUFFLED_ARCHIVE profile=%d frame=%d fast=%d shuffled=%d"),Side,State.Frame,int32(Fast->size()),int32(S->size())));
+            const auto Q=Z::palette::Transform(*Raw),Pal=Z::PackPaletteArchive(*Raw);
+            NPCHECK(Q&&Pal&&Pal->size()<S->size()&&Z::palette::Expand(*Q,Raw->size())==std::optional<W::Bytes>(*Raw));
+            NPCHECK(Z::UnpackPaletteArchive(*Pal,Raw->size(),Mode)==std::optional<W::Bytes>(*Raw));
+            NPCHECK(Z::ArchiveAllowed(Z::PaletteArchiveCodec,Mode)&&!Z::ArchiveAllowed(Z::PaletteArchiveCodec,K::Mode::TraversalScaled)&&!Z::ArchiveAllowed(Z::PaletteArchiveCodec,K::Mode::Attached));
+            NPCHECK(!Z::UnpackPaletteArchive(*Pal,Raw->size()+1,Mode)&&!Z::UnpackPaletteArchive(*Pal,Raw->size(),K::Mode::TraversalScaled));
+            auto PalBad=*Pal;PalBad.push_back(0);NPCHECK(!Z::UnpackPaletteArchive(PalBad,Raw->size(),Mode));
+            auto QBad=*Q;QBad.push_back(0);NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            QBad=*Q;QBad[160]=255;QBad[161]=255;NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            const size_t Dict=W::HeaderBytes+17*Seed.segments.size();
+            NPCHECK(Dict+4<Q->size());
+            QBad=*Q;QBad[Dict]=0;QBad[Dict+1]=0;NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            QBad=*Q;QBad[Dict+2]=128;QBad[Dict+3]=0;NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            auto Many=*Raw;uint32_t Val=1;
+            for(size_t I=0;I<Seed.segments.size();++I)for(size_t C:Z::palette::X){
+                for(unsigned J=0;J<4;++J)Many[W::HeaderBytes+I*W::SegmentBytes+C+J]=uint8_t(Val>>(8*J));
+                ++Val;
+            }
+            NPCHECK(Val>256&&!Z::palette::Transform(Many));
+            AddInfo(FString::Printf(TEXT("NP10_PALETTE_ARCHIVE profile=%d frame=%d shuffled=%d palette=%d"),Side,State.Frame,int32(S->size()),int32(Pal->size())));
             TArray<uint8> Archive;FMemoryWriter Writer(Archive);bool OK=false;
             NPCHECK(State.NetSerialize(Writer,nullptr,OK)&&OK&&!Writer.IsError());
             FPWGv3D32SyncState Restored;FMemoryReader Reader(Archive);OK=false;
