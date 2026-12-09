@@ -1863,7 +1863,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(!Field.field||Joint->bundle()!=B||Clock->tick()!=Tick)return true;
                 const auto SelectedInventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding,VaultAdmission);
                 if(!SelectedInventory)return true;
-                Probe=S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
+                Probe=S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==13?O::Probe11<13>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
                 if(!Probe||Probe->style!=S.ClimbStyle)return true;
             }
         }else if(!O::SelectionVault(*Def->Vault11,S))return true;

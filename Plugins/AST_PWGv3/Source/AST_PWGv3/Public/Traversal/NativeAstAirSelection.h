@@ -174,7 +174,7 @@ AST_PWGV3_API bool NativeAstBackHopPoseAt(UAnimMontage*,const FNativeAstAirWarpP
 inline constexpr bool NativeAstLowerDropAsset(uint64 Asset){return nativeLowerDropAsset(Asset);}
 inline constexpr bool NativeAstVault11Asset(uint64 Asset){return Asset==11;}
 inline constexpr bool NativeAstStationaryVaultAsset(uint64 Asset){return Asset==11||Asset==6;}
-inline constexpr bool NativeAstVaultRunAsset(uint64 Asset){return Asset==12||Asset==14||Asset==15;}
+inline constexpr bool NativeAstVaultRunAsset(uint64 Asset){return Asset==12||Asset==13||Asset==14||Asset==15;}
 inline constexpr bool NativeAstVaultAsset(uint64 Asset){return NativeAstStationaryVaultAsset(Asset)||NativeAstVaultRunAsset(Asset);}
 inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVaultAsset(Asset)||nativeVerticalStartAsset(Asset);}
 inline constexpr bool NativeAstGroundStartAsset(uint64 Asset){return NativeAstDeferredGroundAsset(Asset)||NativeAstLowerDropAsset(Asset);}

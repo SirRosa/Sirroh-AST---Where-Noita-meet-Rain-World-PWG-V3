@@ -115,7 +115,7 @@ public:
         namespace T=pwg::traversal;
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Capture")))return;
         const bool Active=P&&State&&State->ticket.active&&!State->suspended&&Published;
-        const bool Timeline=Active&&(State->definition.asset==11||State->definition.asset==6||State->definition.asset==12||State->definition.asset==14||State->definition.asset==15)&&TimelineRequested();
+        const bool Timeline=Active&&(State->definition.asset==11||State->definition.asset==6||State->definition.asset==12||State->definition.asset==13||State->definition.asset==14||State->definition.asset==15)&&TimelineRequested();
         const bool Attached=Active&&(Timeline||State->ticket.phase==T::Phase::Attached);
         bTimelineCurrent=Timeline;
         if(Timeline){
