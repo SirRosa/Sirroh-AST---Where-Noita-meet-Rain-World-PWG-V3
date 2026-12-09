@@ -62,7 +62,7 @@ assert readjson(p/'Binaries/Win64/UnrealEditor.modules')['BuildId']==readjson(p/
 buildLog=package/'CP437/build.log'
 assert sha(buildLog)==pins['logSHA256'] and b'Result: Succeeded' in buildLog.read_bytes()
 guard();assert census()==0,'UE/BUILD slot not free'
-run='20261209-GP040-CP437-NP10-TX2-'+str(side)+'-R01';out=package/('CP437-NP10-TX2-'+str(side)+'-R01');out.mkdir(exist_ok=False)
+run='20261209-GP040-CP437-NP10-TX2-'+str(side)+'-R02';out=package/('CP437-NP10-TX2-'+str(side)+'-R02');out.mkdir(exist_ok=False)
 (out/'physical-inputs.json').write_text(json.dumps(currentPins,indent=2))
 assert shutil.disk_usage(p).free>=23*1024**3
 root=p/'Saved/ChatGPT/PWGv3/GP-010'/run;safe(root);assert not root.exists()
@@ -242,7 +242,7 @@ try:
  c=launch('client')
  phase(lambda:(s if any(x.get('player_id')==c['initial']['player_id'] for x in s['state'].get('peers',[])) else None) if (s:=state(h)) else None,45,'peer connected')
  # Host within the existing authenticated seam-removal gate, client outside the gap; bodies +/-700.
- cmd(h,'reset',seed=847,x=80,z=126,scenario='GP010A_Control')
+ cmd(h,'reset',seed=847,x=80,z=180,scenario='GP010A_Control')
  hs=writer(h);cs=writer(c)
  assert hs['player_id']!=cs['player_id'] and hs['ready_epoch']==cs['ready_epoch']
  assert not hs['state']['persistence_enabled'] and not cs['state']['persistence_enabled']
@@ -252,7 +252,7 @@ try:
  # Inactive native owner freezes the reset spawn before activation; grounding is evaluated after activation.
  def stationary_spawn(q,x):
   a=sample(q)
-  return a if a and not a['active'] and abs(a['pos']['x']-x)<1 and abs(a['pos']['y'])<1 and abs(a['pos']['z']-126)<1 and all(abs(a['vel'][k])<1 for k in ('x','y','z')) and abs(a['half']-86)<.1 else None
+  return a if a and not a['active'] and abs(a['pos']['x']-x)<1 and abs(a['pos']['y'])<1 and abs(a['pos']['z']-180)<1 and all(abs(a['vel'][k])<1 for k in ('x','y','z')) and abs(a['half']-86)<.1 else None
  verdict['preactivation']=phase(lambda:dict(host=a,client=b) if (a:=stationary_spawn(h,80)) and (b:=stationary_spawn(c,280)) else None,15,'both inactive stationary at reset spawn')
  log('NP10_PREACTIVATION_STATIONARY',**verdict['preactivation'])
  cmd(h,'gp040_np10_activate')
