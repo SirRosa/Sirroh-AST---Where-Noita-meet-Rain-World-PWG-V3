@@ -293,9 +293,17 @@ std::optional<d32::AcceptedTraversalFrame> PrepareNativeFront32(
     const pwg::traversal::ActionState* Old,const FSimulationTickParams& Params,UMoverBlackboard& Scratch,
     const std::function<bool(d32::Key)>& Binding){
     namespace T=pwg::traversal;namespace W=d32::terrain::j3::traversalwire;
+    const char* Failure="prepare";
     const auto Frame=W::NativeFrontStep::prepare(Offer,{Def.Definition,Def.Required,Def.Grips},Closure,Contract,
-        Packet,Roster,Recipient,Pawn,Field,Coverage,Old,Binding);
-    auto* Asset=Def.Candidate.Montage.Get();if(!Frame||!Asset)return {};
+        Packet,Roster,Recipient,Pawn,Field,Coverage,Old,Binding,&Failure);
+    auto* Asset=Def.Candidate.Montage.Get();
+    const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"));
+    if(!Frame||!Asset){
+        if(Detail)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_FRONT_REFUSE player=%llu tick=%llu body=%llu stage=%s clip=%.6f x=%.3f z=%.3f replay=%d"),
+            (unsigned long long)Offer.scope.pawn,(unsigned long long)(Packet.seed.frame+1),(unsigned long long)Offer.nativeFront->body.id,
+            ANSI_TO_TCHAR(Frame?"missing_asset":Failure),Old?Old->clip.position:-1.,Field.capsuleCenter.x,Field.capsuleCenter.z,int32(Params.TimeStep.bIsResimulating));
+        return {};
+    }
     T::ActionStep Step;
     if(!Old){
         T::FNativeAstAirSelection Selection;T::ClipSample Clip;
@@ -306,7 +314,15 @@ std::optional<d32::AcceptedTraversalFrame> PrepareNativeFront32(
         const auto& A=Frame->anchor();
         Step=ContinueCatch32(*Old,Def,Frame->pose(),Frame->hang(),Frame->view(),*Frame,Params,Asset,Scratch,{A.vx,A.vz});
     }
-    return Frame->accept(Step);
+    const auto Accepted=Frame->accept(Step,&Failure);
+    if(!Accepted&&Detail){
+        const auto P=Frame->pose();const auto H=Frame->hang();const auto A=Frame->anchor();
+        UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_FRONT_REFUSE player=%llu tick=%llu body=%llu stage=%s clip=%.6f status=%d drive=%d x=%.3f z=%.3f hang=(%.3f,%.3f) anchor=(%.3f,%.3f) v=(%.3f,%.3f) replay=%d"),
+            (unsigned long long)Offer.scope.pawn,(unsigned long long)(Packet.seed.frame+1),(unsigned long long)Offer.nativeFront->body.id,
+            ANSI_TO_TCHAR(Failure),Old?Old->clip.position:-1.,int32(Step.status),int32(Step.drive.status),
+            P.p.x,P.p.z,H.x,H.z,A.x,A.z,A.vx,A.vz,int32(Params.TimeStep.bIsResimulating));
+    }
+    return Accepted;
 }
 // Presentation-only owner, tied to the exact admitted pawn, not an
 // additional simulation state/clock. Paused native montage instance only.

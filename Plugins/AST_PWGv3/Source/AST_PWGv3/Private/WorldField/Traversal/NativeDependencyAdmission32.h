@@ -158,16 +158,20 @@ public:
         const GeometryClosure& closure,const ObjectAdmission& contract,const wire::Packet& packet,
         const Roster& roster,uint64_t recipient,Key pawn,
         const pwg::field::traversal32::FieldFrame& field,tr::FeatureCoverage coverage,
-        const tr::ActionState* old,const std::function<bool(Key)>& binding){
+        const tr::ActionState* old,const std::function<bool(Key)>& binding,const char** failure=nullptr){
+        auto stage=[&](const char* s){if(failure)*failure=s;};
+        stage("bind_offer");
         namespace N=pwg::field::traversal32;
         const auto action=bindNativeFront(offer,trusted,closure);
         if(!action||!offer.nativeFront||!field.field||field.field->lease()!=closure.bound()||
            !closure.matches(packet)||!contract.descriptor(packet,roster,recipient)||!binding)return {};
+        stage("receipt_tick");
         const auto tick=packet.seed.frame;
         if(tick==UINT64_MAX||tick+1>=offer.expires)return {};
         const auto m=std::find_if(packet.seed.members.begin(),packet.seed.members.end(),[&](const auto& x){
             return x.capsule==pawn&&x.player==offer.scope.pawn&&x.generation==offer.scope.pawnEpoch&&!x.rig;});
         if(m==packet.seed.members.end())return {};
+        stage("exact_action");
         if(old){
             auto exact=*old;exact.ticket.plan=action->plan;exact.definition=action->definition;
             if(!m->action||!sameAction(*m->action,*old)||!old->ticket.active||old->suspended||
@@ -176,15 +180,18 @@ public:
         const auto body=std::find_if(packet.seed.bodies.begin(),packet.seed.bodies.end(),[&](const auto& x){
             return x.key==pawn&&x.shape==topology::Shape::Capsule;});
         if(body==packet.seed.bodies.end())return {};
+        stage("exact_frame");
         const auto& fv=field.field->view();
         const tr::Vec2 center{body->pose.p.x,body->pose.p.z};
         if(fv.scope!=offer.scope||fv.tick!=tick||fv.profile!=offer.profile||
            fv.receipt!=closure.bound()->id.content.job||!fv.coherent||
            field.capsuleCenter.x!=center.x||field.capsuleCenter.z!=center.z)return {};
         const auto inventory=N::nativeObjectInventory(packet.seed,contract);
+        stage("inventory");
         auto moving=inventory?N::movingFrame(field,packet.seed,pawn,coverage,*inventory,true,binding):std::nullopt;
         if(!moving)return {};
         const auto evidence=N::historicalNativeTarget(*offer.nativeFront,contract,packet,*moving,offer.scope,offer.profile);
+        stage("historical_target");
         const auto& target=*offer.nativeFront;
         const int side=offer.definition%2?1:-1;
         const tr::CapsuleProfile cap{offer.profile,body->half.x,body->half.z,.01};
@@ -203,18 +210,24 @@ public:
                 if(!style||offer.asset!=uint64_t(94+*style))return {};
             }
         }
+        stage("hang_clearance");
         const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
         if(!old&&std::hypot(hang.x-center.x,hang.z-center.z)>120.)return {};
         const tr::View view{offer.scope,tick+1,offer.profile,fv.receipt,true};
         NativeFrontStep out(*action,field,std::move(*moving),target,pawn,body->pose,cap,*evidence,view,center,hang);
         if(!out.clear(hang))return {};
+        stage("ready");
         return out;
     }
-    std::optional<AcceptedTraversalFrame> accept(const tr::ActionStep& step)const{
+    std::optional<AcceptedTraversalFrame> accept(const tr::ActionStep& step,const char** failure=nullptr)const{
+        auto stage=[&](const char* s){if(failure)*failure=s;};
+        stage("action_step");
         if(step.status!=tr::ActionStatus::Ready||step.recover||step.drive.status!=tr::DriveStatus::Ready||
            !samePlan(step.next.ticket.plan))return {};
+        stage("definition");
         auto exact=step.next;exact.definition=action_.definition;
         if(!sameAction(exact,step.next))return {};
+        stage("drive_anchor");
         const auto& drive=step.drive.command;
         if(!sameAnchor(drive.anchor,evidence_.anchor)||drive.receipt!=view_.receipt)return {};
         auto wanted=drive.relativeVelocity;
@@ -222,7 +235,9 @@ public:
         const double speed=std::hypot(wanted.x,wanted.z);
         if(!std::isfinite(speed))return {};
         if(speed>drive.limits.maxSpeedCmS)wanted=wanted*(drive.limits.maxSpeedCmS/speed);
+        stage("intended_clearance");
         if(!clear(center_+wanted*(1./60.)))return {};
+        stage("native_binding");
         AcceptedTraversalFrame frame{step.next,NativeTraversalDrive{drive,target_.body,
             {float(target_.localAnchor.x),float(target_.localAnchor.z)}}};
         if(target_.ref.source==tr::Source::POI){
@@ -233,7 +248,8 @@ public:
             if(it==moving_.bindings.end())return {};
             frame.drive->poi=NativePOIMotorBinding(drive,target_.body,frame.drive->localAnchor,it->half);
         }
-        return validAcceptedTraversal(frame,pawn_,view_.tick)?std::optional<AcceptedTraversalFrame>(frame):std::nullopt;
+        if(!validAcceptedTraversal(frame,pawn_,view_.tick))return {};
+        stage("ready");return frame;
     }
 };
 }
