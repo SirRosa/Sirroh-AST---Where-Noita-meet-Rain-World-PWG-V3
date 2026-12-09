@@ -6685,7 +6685,10 @@ struct FPWGv3J3Client {
             if(!NativeWitness)return false;
         }else if(Def->Vault11||Def->VaultRun){
             namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
-            const auto* Seed=Replica->Gameplay(*R);
+            const bool RemoteRun=Def->VaultRun&&D->scope.pawn!=uint64(Admission.Recipient);
+            const auto Remote=RemoteRun?Replica->RemoteGroundFrame(D->scope.pawn,D->scope.pawnEpoch,D->start,*R):std::nullopt;
+            if(RemoteRun&&!Remote)return false;
+            const auto* Seed=Remote?Remote->seed:Replica->Gameplay(*R);
             const auto Bound=Replica->Bound();
             if(!Seed||!Bound||Closure->bound()!=Bound)return false;
             const auto MemberSeed=std::find_if(Seed->members.begin(),Seed->members.end(),[&](const auto& X){
@@ -6699,10 +6702,12 @@ struct FPWGv3J3Client {
             auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,*R);};
             const auto Field=F::seedField({Bound,F::stampOf(Bound),Seed->frame},Bound,*Seed,MemberSeed->capsule,D->scope,Cap,Coverage,
                 [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},Binding);
-            const auto Ground=Replica->Ground(MemberSeed->capsule,*R);
+            const auto Ground=Remote?Remote->ground:Replica->Ground(MemberSeed->capsule,*R);
             const TCHAR* Why=TEXT("stationary");
             const bool Proven=Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding,&Why,true)):
                 bool(d32::vaultowner::ProveVault(*Def->Vault11,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding));
+            if(Proven&&Remote)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_REMOTE_ACK_PROOF player=%llu confirmed=%llu frame=%llu start=%llu vx=%.6f support=%llu"),
+                (unsigned long long)D->scope.pawn,(unsigned long long)Replica->ConfirmedFrame(),(unsigned long long)Seed->frame,(unsigned long long)D->start,Body->pose.v.x,(unsigned long long)Ground.support.id);
             if(!Proven){
                 UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_ACK_DENY player=%llu frame=%llu start=%llu reason=%s x=%.6f z=%.6f vx=%.6f vz=%.6f"),
                     (unsigned long long)D->scope.pawn,(unsigned long long)Seed->frame,(unsigned long long)D->start,Why,Center.x,Center.z,Body->pose.v.x,Body->pose.v.z);
