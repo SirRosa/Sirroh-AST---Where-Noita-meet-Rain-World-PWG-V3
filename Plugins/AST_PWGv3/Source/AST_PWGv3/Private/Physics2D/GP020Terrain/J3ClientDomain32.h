@@ -250,9 +250,14 @@ inline constexpr double Vault11ObservedStart=double(2.f/60.f);
 inline bool vault11StartPosition(double p){return p==0.||p==Vault11ObservedStart;}
 // CP186: fixture-proven initial clip/approach policy. NOT a claim of live PoseSearch.
 inline bool vaultRunAsset(uint64_t a){return a==14||a==15;}
-inline std::optional<double> vaultRunStartSpeed(double p){
+// Exact original CP474 live PoseSearch row, independently verified
+// against the native source speed and complete lead/landing proof.
+// Retain earlier scoped fixture cases; no arbitrary time rounding.
+inline constexpr double VaultRunObserved375=double(.4f);
+inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     if(p==0.)return 150.;
     if(p==.45)return 300.;
+    if(asset==14&&p==VaultRunObserved375)return 375.;
     return {};
 }
 template<unsigned Type=11>
@@ -260,7 +265,7 @@ inline bool vault11DependencyShape(const TerrainActionDependency& d){
     static_assert(Type==11||Type==6||Type==14||Type==15);
     constexpr bool Run=Type==14||Type==15;
     if(d.asset!=Type||!d.initial||d.initial->section!=1||
-       (Run?!vaultRunStartSpeed(d.initial->position).has_value():!vault11StartPosition(d.initial->position))||
+       (Run?!vaultRunStartSpeed(d.initial->position,d.asset).has_value():!vault11StartPosition(d.initial->position))||
        d.initial->rate!=1.||d.predecessor||!d.targets[0]||!d.targets[1]||!d.targets[2]||d.targets[3]||
        d.expires<=d.start||d.expires-d.start<180||d.expires-d.start>300||
        (Run&&d.expires-d.start!=300))return false;

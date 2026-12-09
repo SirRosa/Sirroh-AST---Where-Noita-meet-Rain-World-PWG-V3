@@ -44,7 +44,7 @@ inline bool SelectionRun(const DefinitionRun& run,const T::FNativeAstAirSelectio
     return IsValid(a)&&s.Montage.Get()==a&&d.candidate.Montage.Get()==a&&
         J::vaultRunAsset(s.ParkourType)&&s.ParkourType==d.candidate.ParkourType&&s.InState==d.candidate.InState&&
         s.OutState==d.candidate.OutState&&s.ClimbStyle==d.candidate.ClimbStyle&&s.Section==1&&s.Rate==1.&&
-        J::vaultRunStartSpeed(s.StartTime).has_value()&&s.StartTime<d.warp.windows[0].begin&&
+        J::vaultRunStartSpeed(s.StartTime,s.ParkourType).has_value()&&s.StartTime<d.warp.windows[0].begin&&
         a->GetSectionIndexFromPosition(float(s.StartTime))==0;
 }
 struct ExactRun {
@@ -103,7 +103,7 @@ inline std::optional<J::TerrainActionDependency> RunDependency(const DefinitionR
         const T::TerrainTargetDescriptor& front,T::Vec2 center,const T::CapsuleProfile& cap,
         uint64_t sequence,uint64_t start,uint64_t expires,double position){
     const auto& d=run.captured;
-    if(!J::vaultRunStartSpeed(position)||!sequence||start<=frame.view().tick||expires<=start||expires-start!=300)return {};
+    if(!J::vaultRunStartSpeed(position,d.trusted.action.asset)||!sequence||start<=frame.view().tick||expires<=start||expires-start!=300)return {};
     auto m=T::measureNativeVaultLanding(frame,front,center,cap);
     if(m.status!=T::Availability::Valid||!m.front||!m.back||!m.landing||std::abs(m.wallHeightCm-90.)>.05||
        m.wallDepthCm!=50.||m.vaultHeightCm!=90.||m.side!=d.side)return {};
@@ -131,7 +131,7 @@ std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainAction
        !contact.support.id||contact.support.epoch!=pawn.epoch||!binding(contact.support)||
        contact.pointVelocity.x!=0.||contact.pointVelocity.z!=0.||contact.nz<.9f)return deny(TEXT("identity_contact"));
     const auto& view=field.field->view();if(view.tick>=offer.start||offer.start-view.tick>30)return deny(TEXT("time"));
-    const auto speed=J::vaultRunStartSpeed(offer.initial->position);if(!speed)return deny(TEXT("speed"));
+    const auto speed=J::vaultRunStartSpeed(offer.initial->position,offer.asset);if(!speed)return deny(TEXT("speed"));
     const auto inv=Inventory11(field,seed,pawn,contact,coverage,binding);if(!inv)return deny(TEXT("inventory"));
     const auto source=std::find_if(seed.segments.begin(),seed.segments.end(),[&](const auto& s){return s.key==contact.support;});
     if(source==seed.segments.end()||!source->oneSided||source->a.z!=source->b.z||source->a.x<=source->b.x||
@@ -154,7 +154,13 @@ std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainAction
     // Separate proposed pilot envelopes; must still be physically tested on
     // canonical terrain. 150 cm/s source cannot use the 230 cm request:
     // original trace reach is only 165 cm plus its capsule radius.
-    if(*speed==150.?(predicted<115.||predicted>130.):(predicted<70.||predicted>85.))return deny(TEXT("lead_envelope"));
+    // CP474 measured 375 gait needs a longer initial reach for the
+    // unchanged 30-tick ACK lead. Still require the exact swept corridor,
+    // start proof and full grounded source margin. Scope to the observed
+    // type14 clip and test its native path before any live acceptance.
+    if(*speed==150.?(predicted<115.||predicted>130.):
+       *speed==375.?(predicted<80.||predicted>115.):(predicted<70.||predicted>85.))
+        return deny(TEXT("lead_envelope"));
     const T::Vec2 entry{g.front.x+d.side*predicted,center.z};
     const auto margin=cap.radiusCm;
     if(std::min(center.x,entry.x)<source->b.x+margin||std::max(center.x,entry.x)>source->a.x-margin)return deny(TEXT("source_margin"));
@@ -189,7 +195,7 @@ std::optional<PreparedStep11> StepRun(const DefinitionRun& run,const J::TerrainA
     if(now.tick==UINT64_MAX||now.tick+1<offer.start||now.tick+1>=offer.expires)return {};
     const auto frame=Inventory11(current,seed,pawn,contact,coverage,binding);
     const auto exact=ResolveRun(run,offer,*current.field,seed,cap,binding);
-    const auto speed=J::vaultRunStartSpeed(offer.initial->position);
+    const auto speed=J::vaultRunStartSpeed(offer.initial->position,offer.asset);
     if(!frame||!exact||!speed)return {};
     const auto next=current.field->nextSameLease(current.field->lease(),closure.bound(),now.tick+1);
     if(!next)return {};

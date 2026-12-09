@@ -125,10 +125,11 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
     static_assert(!ObserveActualGait||Type==14||Type==15);
     const T::Vec2 center{inv.pose.p.x,inv.pose.p.z};
     constexpr double SpeedA=ObserveActualGait?165.:150.,SpeedB=ObserveActualGait?375.:300.;
+    const bool observed375=Type==14&&std::abs(-side*inv.pose.v.x-375.)<5.;
     if((side!=-1&&side!=1)||!center.finite()||!cap.valid()||cap.revision!=frame.view().profile||
        !inv.ground.support.id||inv.ground.nz<.9f||
        ((Type==14||Type==15)?(std::abs(inv.pose.v.z)>1.||
-           (std::abs(-side*inv.pose.v.x-SpeedA)>=5.&&std::abs(-side*inv.pose.v.x-SpeedB)>=5.)):
+           (std::abs(-side*inv.pose.v.x-SpeedA)>=5.&&std::abs(-side*inv.pose.v.x-SpeedB)>=5.&&!observed375)):
            std::hypot(inv.pose.v.x,inv.pose.v.z)>1.)||
        inv.inventory.obstacles.size()!=1)return {};
     const auto& g=frame.geometry();const auto& v=frame.view();const auto& lease=frame.lease();
@@ -168,7 +169,7 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
             const auto e=frame.resolve(*d);
             if(e.status!=T::Availability::Valid)return {};
             const double x=side*(center.x-e.anchor.x);
-            if(x<((Type==14||Type==15)?70.:49.99)||x>((Type==14||Type==15)?(ObserveActualGait?300.:235.):75.01)||std::abs(x-35.-first)>1.e-5||
+            if(x<((Type==14||Type==15)?70.:49.99)||x>((Type==14||Type==15)?((ObserveActualGait||observed375)?300.:235.):75.01)||std::abs(x-35.-first)>1.e-5||
                std::abs(e.anchor.z-from.z)>85.)continue;
             if(front)return {};
             front=*d;point={e.anchor.x,e.anchor.z};
