@@ -37,6 +37,7 @@
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "WorldField/J3InitialPacing32.h"
 #include "Physics2D/GP020Terrain/J3NPCompact32.h"
+#include "Physics2D/GP020Terrain/J3CutoverCompressionUE.h"
 #endif
 
 namespace P=PWGv3Physics2D;
@@ -513,19 +514,24 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
             if(Mode==Compact::Mode::TraversalOwnersScaled){
                 auto Local=Compact::packOwners(Raw);
                 if(Local&&P&&Local->size()<P->size()){Codec=Compact::OwnersVersion;P=std::move(Local);}
+                // Same NP10 packet, complete stateless fast Zlib archive.
+                // Keep both existing fallbacks; no clock/rate/gate changes.
+                auto Z=PWGv3J3UE::cutcompact::PackArchive(Raw);
+                if(Z&&P&&Z->size()<P->size()){Codec=PWGv3J3UE::cutcompact::ArchiveCodec;P=std::move(Z);}
             }
             if(!P||P->size()>65535||J3Topology.Num()>65535)return Refuse(TEXT("pack"));
             RawBytes=uint16(J3Topology.Num());PackedBytes=uint16(P->size());Encoded=std::move(*P);
         }
         Ar<<Codec<<RawBytes<<PackedBytes;
-        if(Ar.IsError()||!Compact::archiveCodec(Codec,Mode)||RawBytes<d32::wire::HeaderBytes||
+        if(Ar.IsError()||!PWGv3J3UE::cutcompact::ArchiveAllowed(Codec,Mode)||RawBytes<d32::wire::HeaderBytes||
            RawBytes>Compact::rawCap(Mode)||!PackedBytes||PackedBytes>Compact::encodedCap(Mode)||
            size_t(PackedBytes)>size_t(RawBytes)+(size_t(RawBytes)+127)/128)return Refuse(TEXT("header"));
         if(Ar.IsLoading())Encoded.resize(PackedBytes);
         Ar.Serialize(Encoded.data(),PackedBytes);
         if(Ar.IsError())return Refuse(TEXT("archive_payload"));
         if(Ar.IsLoading()){
-            auto Raw=Codec==Compact::OwnersVersion?Compact::unpackOwners(Encoded,RawBytes):Compact::unpack(Encoded,RawBytes,Mode);
+            auto Raw=Codec==PWGv3J3UE::cutcompact::ArchiveCodec?PWGv3J3UE::cutcompact::UnpackArchive(Encoded,RawBytes,Mode):
+                Codec==Compact::OwnersVersion?Compact::unpackOwners(Encoded,RawBytes):Compact::unpack(Encoded,RawBytes,Mode);
             if(!Raw||!d32::terrain::j3::npSyntax(*Raw,ProtocolVersion,
                {Epoch,Frame,Revision,GeometryRevision,NativeOrigin,OwnId,bAuthorityBundle}))return Refuse(TEXT("unpack_or_stamp"));
             Bodies.Reset();J3Topology.Reset();J3Topology.Append(Raw->data(),int32(Raw->size()));
@@ -1416,3 +1422,69 @@ void PWGv3PhysicsRuntime::Observe(APawn* Pawn,UMoverComponent& Mover,FJsonObject
     J->SetNumberField(TEXT("query_us"),Us);
     State.SetObjectField(TEXT("physics2d"),J);
 }
+
+#if PWGV3_WITH_BOX2D32 && WITH_DEV_AUTOMATION_TESTS
+#include "Physics2D/GP020Terrain/J3GripCutover32.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/AutomationTest.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/MemoryReader.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NP10FastArchive,"PWGv3.GP040.C13.NP10FastArchive",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NP10FastArchive::RunTest(const FString&){
+    namespace C=d32::terrain::j3;namespace W=d32::wire;namespace Z=PWGv3J3UE::cutcompact;
+    namespace K=C::npcompact;
+    constexpr auto Mode=K::Mode::TraversalOwnersScaled;
+    constexpr auto Trv=W::TraversalReceipt::Version2Owners;
+    constexpr auto Transport=W::transport::Profile::Scaled;
+    constexpr auto Profile=W::Profile::Legacy;
+#define NPCHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    FString Dir;
+    NPCHECK(FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP040CutoverFixtureDir="),Dir)&&!Dir.IsEmpty());
+    NPCHECK(Z::ArchiveAllowed(Z::ArchiveCodec,Mode)&&!Z::ArchiveAllowed(Z::ArchiveCodec,K::Mode::TraversalScaled)&&
+        !Z::ArchiveAllowed(Z::ArchiveCodec,K::Mode::Scaled)&&!Z::ArchiveAllowed(Z::ArchiveCodec,K::Mode::Attached));
+    unsigned Passed=0;
+    for(int Side:{128,256}){
+        TArray<uint8> Data;
+        const FString Name=FPaths::Combine(Dir,FString::Printf(TEXT("%d-cutover.bin"),Side));
+        NPCHECK(FFileHelper::LoadFileToArray(Data,*Name));
+        const auto Native=C::gripcutover::decodeNative(std::span<const uint8_t>(Data.GetData(),size_t(Data.Num())),Profile,Transport,Trv);
+        NPCHECK(Native);
+        for(const auto* Raw:{&Native->completed,&Native->topology}){
+            const auto Parsed=W::detail::parseEnvelope(*Raw,Profile,Transport,Trv);NPCHECK(Parsed);
+            const auto& Seed=Parsed->topology.seed;
+            auto Me=std::find_if(Seed.members.begin(),Seed.members.end(),[&](const auto& m){return m.player==Seed.ownPlayer;});
+            NPCHECK(Me!=Seed.members.end());
+            FPWGv3D32SyncState State;State.ProtocolVersion=10;State.bAuthorityBundle=true;
+            State.Epoch=int32(Seed.epoch);State.Frame=int32(Seed.frame);State.Revision=int32(Seed.revision);
+            State.GeometryRevision=int32(Seed.geometryRevision);State.NativeOrigin=int32(Seed.nativeOrigin);State.OwnId=int32(Me->capsule.id);
+            State.J3Topology.Append(Raw->data(),int32(Raw->size()));NPCHECK(State.Valid());
+            const auto Old=K::packOwners(*Raw);const auto Fast=Z::PackArchive(*Raw);
+            NPCHECK(Old&&Fast&&Fast->size()<Old->size()&&Z::UnpackArchive(*Fast,Raw->size(),Mode)==std::optional<W::Bytes>(*Raw));
+            NPCHECK(!Z::UnpackArchive(*Fast,Raw->size()+1,Mode)&&!Z::UnpackArchive(*Fast,Raw->size(),K::Mode::TraversalScaled));
+            auto Bad=*Fast;Bad.push_back(0);NPCHECK(!Z::UnpackArchive(Bad,Raw->size(),Mode));
+            Bad=*Fast;Bad[0]='X';NPCHECK(!Z::UnpackArchive(Bad,Raw->size(),Mode));
+            TArray<uint8> Archive;FMemoryWriter Writer(Archive);bool OK=false;
+            NPCHECK(State.NetSerialize(Writer,nullptr,OK)&&OK&&!Writer.IsError());
+            FPWGv3D32SyncState Restored;FMemoryReader Reader(Archive);OK=false;
+            NPCHECK(Restored.NetSerialize(Reader,nullptr,OK)&&OK&&!Reader.IsError()&&Reader.AtEnd()&&
+                Restored.Valid()&&Restored.J3Topology==State.J3Topology&&Restored.Frame==State.Frame&&
+                Restored.GeometryRevision==State.GeometryRevision&&Restored.OwnId==State.OwnId);
+            double OldUs=0,FastUs=0,DecodeUs=0;
+            for(int I=0;I<128;++I){
+                double T=FPlatformTime::Seconds();auto A=K::packOwners(*Raw);OldUs+=(FPlatformTime::Seconds()-T)*1.e6;
+                T=FPlatformTime::Seconds();auto B=Z::PackArchive(*Raw);FastUs+=(FPlatformTime::Seconds()-T)*1.e6;
+                T=FPlatformTime::Seconds();auto D=Z::UnpackArchive(*B,Raw->size(),Mode);DecodeUs+=(FPlatformTime::Seconds()-T)*1.e6;
+                NPCHECK(A&&B&&D&&*D==*Raw);
+            }
+            AddInfo(FString::Printf(TEXT("NP10_FAST_ARCHIVE profile=%d frame=%d raw=%d old=%d fast=%d archive=%d mean_old_us=%.3f mean_fast_us=%.3f mean_decode_us=%.3f"),
+                Side,State.Frame,int32(Raw->size()),int32(Old->size()),int32(Fast->size()),Archive.Num(),OldUs/128.,FastUs/128.,DecodeUs/128.));
+            ++Passed;
+        }
+    }
+#undef NPCHECK
+    TestEqual(TEXT("four exact old/new native archive roundtrips"),Passed,4u);
+    return true;
+}
+#endif
