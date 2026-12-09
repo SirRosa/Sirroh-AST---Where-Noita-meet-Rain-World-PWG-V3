@@ -47,6 +47,11 @@ inline TOptional<FAuthoredCrate> DescribeAuthoredCrate(const AActor& Payload)
        !FMath::IsNearlyEqual(BI->MassScale,1.f,.0001f)||!BI->COMNudge.IsNearlyZero(.001)||
        !FMath::IsFinite(BI->LinearDamping)||!FMath::IsFinite(BI->AngularDamping)||
        BI->LinearDamping<0||BI->AngularDamping<0)return {};
+    const auto Section=d32::native::laneBounds(Convex);
+    if(!Section)return {};
+    UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_ACTUAL_LANE min=(%.9f,%.9f) max=(%.9f,%.9f)"),
+        Section->min.x,Section->min.z,Section->max.x,Section->max.z);
+    for(const auto& V:Convex)UE_LOG(LogTemp,Display,TEXT("GP040_CRATE_CONVEX_VERTEX x=%.9f y=%.9f z=%.9f"),V.x,V.y,V.z);
     const auto P=d32::native::crate(Box,Convex,BI->GetMassOverride());
     if(!P)return {};
     FAuthoredCrate Result;Result.Projection=*P;Result.LinearDamping=BI->LinearDamping;Result.AngularDamping=BI->AngularDamping;
