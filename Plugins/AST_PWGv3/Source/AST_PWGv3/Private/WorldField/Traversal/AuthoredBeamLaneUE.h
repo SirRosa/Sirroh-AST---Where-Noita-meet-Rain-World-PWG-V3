@@ -24,6 +24,23 @@ struct FBeamLane {
         if(!FMath::IsFinite(Dot))return {};
         return Dot>.25?1:Dot<-.25?-1:0;
     }
+    struct FWalkIntent { double AxisX=0.; bool bEndOfBeam=false; };
+    // Original Event BeamWalk: closest distance + signed MovementValue
+    // (one cm used only to select the normalized input vector), strict
+    // out-of-range termination. Do NOT turn the one-cm probe into physical
+    // movement or synthesize a lateral correction. The actual native
+    // contact owner must separately prove the current/next support.
+    TOptional<FWalkIntent> WalkInput(const FVector& Pawn,int32 Value) const {
+        if(Pawn.ContainsNaN()||Value<-1||Value>1)return {};
+        const FVector D=B-A;const double L=D.Size();
+        if(!FMath::IsFinite(L)||L<1.||FMath::Abs(D.Y)>1.e-6||FMath::Abs(D.Z)>1.e-6||
+           FMath::Abs(Pawn.Y-A.Y)>1.e-6)return {};
+        const FVector Forward=D/L;
+        const double Distance=FMath::Clamp(FVector::DotProduct(Pawn-A,Forward),0.,L);
+        const double Next=Distance+Value;
+        if(Next<0.||Next>L)return FWalkIntent{0.,true};
+        return FWalkIntent{double(Value)*Forward.X,false};
+    }
     // Read-only directional probe position of CheckDesiredDirectionOnBeam:
     // closest spline point + forward * MovementValue * 5; trace Z+15/-20.
     // The actual tagged support and clearance still need native witnesses.
