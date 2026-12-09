@@ -391,9 +391,8 @@ public:
            profile.outwardSide!=-fromSide||!maxVisited||maxVisited>512||
            !maxCandidates||maxCandidates>128||!maxEdgeVisits||maxEdgeVisits>65536)return out;
         auto deny=[&](LedgeStatus s){out.targets.clear();out.status=s;return out;};
-        const auto src=localRef(source);
-        const auto sourceAnchor=resolve(source);
-        if(!src||sourceAnchor.status!=Availability::Valid)return deny(LedgeStatus::Unavailable);
+        const auto sourceStatus=convexGripCorner(source,fromSide);
+        if(sourceStatus!=LedgeStatus::Ready)return deny(sourceStatus);
         constexpr double speed=300.,gravity=980.,radius=50.,halfHeight=80.;
         const double end=center.x+fromSide*speed;
         const Bounds2 envelope{{std::min(center.x,end)-radius,center.z+speed-.5*gravity-halfHeight},
