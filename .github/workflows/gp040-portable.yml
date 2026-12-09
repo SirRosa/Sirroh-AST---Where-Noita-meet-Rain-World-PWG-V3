@@ -4,6 +4,12 @@ on:
     branches: [work/gp-040-a]
     paths:
       - 'Tools/GP-040/CMakeLists.txt'
+      - 'Tools/GP-040/C14NativeBoundaryTests.cpp'
+      - 'Tools/GP-040/HopCornerProofTests.cpp'
+      - 'Tools/GP-040/BackHopSourceProofTests.cpp'
+      - 'Tools/GP-040/BeamOwnerPredictionTests.cpp'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/NativeVerticalHopTarget32.h'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h'
       - 'Tools/GP-040/LowerDropStyleTests.cpp'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Traversal/LedgeCapability.h'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Traversal/LocalDropGraph.h'

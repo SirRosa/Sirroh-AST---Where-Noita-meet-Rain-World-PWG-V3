@@ -10,7 +10,7 @@ struct Trial {
     Key support{9,1},pawn{9,2},wall{9,3};
     T::ActionDefinition def;
     T::Plan plan;
-    T::Vec2 local{50,0},offset{0,-130};
+    T::Vec2 local{60,15},offset{52.321854,-77.519867};
     Trial(){
         def.id=189;def.asset=94;def.revision=def.profile=6;def.assetRevision=3;def.length=2.;
         def.modes={T::DriveMode::Supported,T::DriveMode::Grip,T::DriveMode::None,T::DriveMode::None};
@@ -18,14 +18,14 @@ struct Trial {
         def.limits[0]=def.limits[1]={600,235440,200,12};
         def.gripOffsets[0]=def.gripOffsets[1]=offset;
         plan.scope={17,9,2,1};plan.sequence=1;plan.startTick=1;plan.expiresTick=120;plan.profile=6;
-        plan.targets[0]={T::Source::Body,support.id,support.epoch,1,1,.5};
+        plan.targets[0]={T::Source::Body,support.id,support.epoch,1,1,1.};
         plan.required={1,1,0,0};plan.grips={0,1,0,0};
     }
     Command drive(World& w,uint64_t t)const{
         const auto p=w.pose(support);
         const auto c=std::cos(p.angle),s=std::sin(p.angle);
         const T::Vec2 r{c*local.x-s*local.z,s*local.x+c*local.z};
-        T::Anchor a{p.p.x+r.x,p.p.z+r.z,c,s,p.v.x-p.omega*r.z,p.v.z+p.omega*r.x};
+        T::Anchor a{p.p.x+r.x,p.p.z+r.z,-s,c,p.v.x-p.omega*r.z,p.v.z+p.omega*r.x};
         T::ActionState state;
         state.ticket={plan,t==1?T::Phase::Approach:T::Phase::Attached,t,uint8_t(t==1?0:1),true};
         state.definition=def;state.clip.scope=plan.scope;state.clip.action=plan.sequence;
@@ -51,13 +51,17 @@ int main(){
         CHECK(w.box(tr.support,{0,500},{60,15},mass,false));
         CHECK(w.initialMotion(tr.support,{80,20},.25f,1.3f));
         const auto initial=w.pose(tr.support);
-        const auto local=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.5f,0});
-        CHECK(w.capsule(tr.pawn,{local.x*100.f,local.y*100.f-130.f},20,45,80));
+        const auto local=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.6f,.15f});
+        const T::Anchor top{0,0,-std::sin(initial.angle),std::cos(initial.angle),0,0};
+        const auto relative=T::nativeRelativeOffset(top,tr.offset);
+        CHECK(w.capsule(tr.pawn,{float(local.x*100.f+relative.x),float(local.y*100.f+relative.z)},20,45,80));
         CHECK(w.setPawn(tr.pawn)&&w.capture());
         std::vector<DriveSample> samples;
         const double px=mass*80.,pz=mass*20.;
         for(uint64_t t=1;t<=30;++t){
-            CHECK(tr.step(w,t,samples));CHECK(!w.traversalGripLost(tr.pawn));
+            CHECK(tr.step(w,t,samples));
+            if(w.traversalGripLost(tr.pawn))std::cerr<<"GRIP_LOST mass="<<mass<<" tick="<<t<<" angle="<<w.pose(tr.support).angle<<std::endl;
+            CHECK(!w.traversalGripLost(tr.pawn));
             double impulse=0;for(const auto& sample:samples)if(sample.pawn==tr.pawn)impulse+=std::abs(sample.impulse);
             CHECK(impulse<=tr.def.limits[0].maxForceKgCmS2/6000.+.01);
             const auto a=w.pose(tr.pawn),b=w.pose(tr.support);
@@ -65,8 +69,10 @@ int main(){
             CHECK(std::abs(80*a.v.z+mass*b.v.z-pz+(80+mass)*981.*t/60.)<10.);
         }
         const auto a=w.pose(tr.pawn),b=w.pose(tr.support);
-        const auto target=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.5f,0});
-        CHECK(std::hypot(a.p.x-target.x*100.,a.p.z-target.y*100.+130.)<25.);
+        const auto target=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.6f,.15f});
+        const auto rel=T::nativeRelativeOffset({0,0,-std::sin(b.angle),std::cos(b.angle),0,0},tr.offset);
+        const double error=std::hypot(a.p.x-target.x*100.-rel.x,a.p.z-target.y*100.-rel.z);
+        CHECK(error<25.);
         CHECK(std::abs(b.omega-initial.omega)>.01);
         const auto hash=w.stateHash();CHECK(w.restore(15));
         for(uint64_t t=16;t<=30;++t)CHECK(tr.step(w,t,samples));
@@ -79,17 +85,20 @@ int main(){
         for(const auto& sample:samples)if(sample.pawn==tr.pawn)CHECK(sample.impulse==0.);
         const auto after=w.pose(tr.pawn);
         CHECK(std::abs(after.v.x-a.v.x)<.01&&std::abs(after.v.z-a.v.z+981./60.)<.05);
-        std::cout<<"ROTATING_ACCEPTED_GRIP mass="<<mass<<" error_cm="<<std::hypot(a.p.x-target.x*100.,a.p.z-target.y*100.+130.)
+        std::cout<<"ROTATING_ACCEPTED_GRIP mass="<<mass<<" error_cm="<<error
                  <<" omega="<<b.omega<<" release_once_replay PASS"<<std::endl;
     }
     // A real colliding wall is between the supported target and capsule.
     // The existing motor may push or lose grip, but cannot teleport.
-    Trial tr;tr.local={0,0};tr.def.limits[0].maxGripErrorCm=tr.def.limits[1].maxGripErrorCm=300.;
+    Trial tr;tr.local={-20,15};tr.offset={-52.321854,-77.519867};
+    tr.plan.targets[0].parameter=0.;
+    tr.def.gripOffsets[0]=tr.def.gripOffsets[1]=tr.offset;
+    tr.def.limits[0].maxGripErrorCm=tr.def.limits[1].maxGripErrorCm=300.;
     World w(9,4);
     CHECK(w.box(tr.support,{180,500},{20,15},160,false));
-    CHECK(w.capsule(tr.pawn,{0,370},20,45,80)&&w.setPawn(tr.pawn));
+    CHECK(w.capsule(tr.pawn,{0,437.48f},20,45,80)&&w.setPawn(tr.pawn));
     CHECK(w.box(tr.wall,{90,300},{10,500},0)&&w.capture());
-    bool contact=false;
+    bool contact=false,guarded=false;
     std::vector<DriveSample> samples;
     for(uint64_t t=1;t<=35;++t){
         CHECK(tr.step(w,t,samples));
@@ -97,9 +106,35 @@ int main(){
         CHECK(impulse<=tr.def.limits[0].maxForceKgCmS2/6000.+.01);
         CHECK(w.pose(tr.pawn).p.x<=61.&&w.pose(tr.support).p.x>=100.);
         contact|=w.pair(tr.pawn,tr.wall).points>0||w.freshPair(tr.pawn,tr.wall)<.1f;
-        if(w.traversalGripLost(tr.pawn))break;
+        if(w.traversalGripLost(tr.pawn)){guarded=true;std::cout<<"WALL_GUARD tick="<<t<<" x="<<w.pose(tr.pawn).p.x<<std::endl;break;}
     }
-    CHECK(contact);
+    CHECK(contact&&guarded);
     std::cout<<"DYNAMIC_GRIP_BLOCKED_BY_REAL_WALL PASS x="<<w.pose(tr.pawn).p.x<<std::endl;
+    // Old fixture identities were structurally valid but not physically
+    // valid top corners. They must lose grip before the first impulse.
+    for(int defect:{1,2,3,4}){
+        Trial bad;World reject(9,4);
+        CHECK(reject.box(bad.support,{0,500},{60,15},160,false));
+        CHECK(reject.initialMotion(bad.support,{80,20},.25f,1.3f));
+        CHECK(reject.capsule(bad.pawn,{155,455},20,45,80));
+        CHECK(reject.setPawn(bad.pawn)&&reject.capture());
+        if(defect==1||defect==4)bad.plan.targets[0].parameter=.5;
+        if(defect==2)bad.local.x=50.;
+        if(defect==4)bad.local={50,0};
+        auto invalid=bad.drive(reject,1);
+        if(defect==3||defect==4){
+            const auto pose=reject.pose(bad.support);
+            invalid.traversal.command.anchor.nx=std::cos(pose.angle);
+            invalid.traversal.command.anchor.nz=std::sin(pose.angle);
+        }
+        CHECK(validAcceptedTraversal({*invalid.action,invalid.traversal},bad.pawn,1));
+        std::vector<DriveSample> witness;
+        CHECK(reject.step(1,{invalid},&witness));
+        CHECK(reject.traversalGripLost(bad.pawn));
+        const auto terminal=reject.traversalAction(bad.pawn);
+        CHECK(terminal&&!terminal->ticket.active&&!terminal->ticket.held);
+        for(const auto& row:witness)if(row.pawn==bad.pawn)CHECK(row.impulse==0.);
+        std::cout<<"INVALID_CORNER_REJECTED defect="<<defect<<std::endl;
+    }
     std::cout<<"PASS "<<checks<<" accepted rotating-support motor checks"<<std::endl;
 }
