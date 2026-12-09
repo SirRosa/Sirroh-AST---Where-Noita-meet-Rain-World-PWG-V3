@@ -126,7 +126,7 @@ Rozdzielić rozdzielczość symulacji, renderingu i geometrii kolizyjnej. Nie us
 
 PROPOSED: hierarchiczny generator makroregionów z grafem połączeń, następnie rzeźbienie nieregularnej geometrii w polu materiałów (np. kombinacja obwiedni komór, pola odległości i wieloskalowego szumu). Sam noise lub cellular automata bez nadrzędnej topologii nie gwarantuje przechodniości. Nie narzucać każdej komorze jednej podłogi i jednego sufitu dla X. Dopuszczać komory piętrowe, pionowe studnie, półki, filary, nawisy, pętle, ślepe odnogi i otwarte monumentalne przestrzenie.
 
-Abyss ma rosnącą skalę i trudność odnalezienia zejścia, ale makrograf musi oferować osiągalną drogę przy mechanikach gracza; nie wymagać destrukcji do podstawowej przechodniości, chyba że jest to celowo uzgodniona mechanika. Parametry głębokości powinny mieć kontrolowane krzywe i ograniczenia lokalne, by uniknąć wybuchowego kosztu wielkich komór. Regiony generować na żądanie, używając stabilnych kluczy seeda i współrzędnych. POI Kit rezerwuje obszar i złącza w grafie, nie jest losową nakładką na skałę.
+Abyss ma rosnącą skalę i trudność odnalezienia zejścia, ale makrograf musi oferować osiągalną drogę przy mechanikach gracza; nie wymagać destrukcji do podstawowej przechodniości, chyba że jest to celowo uzgodniona mechanika. Parametry głębokości powinny mieć kontrolowane krzywe i ograniczenia lokalne, by uniknąć wybuchowego kosztu wielkich komór. Regiony generować na żądanie, używając stabilnych kluczy seeda i współrzędnych. Nowy system POI v3, budowany od podstaw zamiast adaptacji starego POI Kit, rezerwuje obszar i złącza w grafie, nie jest losową nakładką na skałę.
 
 ### 7.5. Pierwszy test fundamentów
 

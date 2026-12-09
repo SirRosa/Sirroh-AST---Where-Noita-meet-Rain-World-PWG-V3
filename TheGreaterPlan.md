@@ -84,7 +84,7 @@ Wszystkie kroki początkowo PROPOSED. Zależności oznaczają minimalne bramki, 
 | GP-100 | Materia sypka i odłączone bryły 2D | 050, 070, 090 | Reaktywna materia i fizyczne odłamki |
 | GP-110 | Woda i pozostałe płyny | 100, 070, 090 | Przepływ w już istniejących jaskiniach |
 | GP-120 | Temperatura, ogień, dym i reakcje | 100, 110 | Reakcje materiałów i spójne efekty |
-| GP-130 | POI, konstrukcje, interakcje i progresja | 040–120 | Wartościowe mechaniki AST w 2D |
+| GP-130 | Nowy system POI, konstrukcje, interakcje i progresja | 040–120 | Wartościowe mechaniki AST w 2D |
 | GP-140 | Biomy, tła i kompozycja — rozwinięcie | 060, 080, 120, 130 | Rozpoznawalny, bogatszy świat |
 | GP-150 | Testy skali, stabilności i gotowość | 000–140 | Udokumentowany kandydat do akceptacji |
 | GP-160 | Opcjonalna integracja produkcyjna | 150 + zgoda | Osobny wybór v3, bez nadpisania v2 |
@@ -210,7 +210,7 @@ Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-01
 
 ### GP-130 — POI, konstrukcje i progresja
 **Cel:** proceduralny świat staje się częścią gry, zachowując mechaniki AST.
-1. Rezerwacje POI na poziomie makrografu; złącza i wymagania traversal, adaptacja POI Kit do X/Z. Naturalne i sztuczne formacje niszczalne, strefa chroniona przed regeneracją nie oznacza niezniszczalności. Własne role dla dekoracji i interaktywnych obiektów.
+1. Rezerwacje POI na poziomie makrografu; złącza i wymagania traversal, budowa całkowicie nowego systemu POI v3 od podstaw w X/Z, bez przebudowy starego POI Kit; zachować możliwość reużycia assetów i mechanik AST. Naturalne i sztuczne formacje niszczalne, strefa chroniona przed regeneracją nie oznacza niezniszczalności. Własne role dla dekoracji i interaktywnych obiektów.
 2. Adaptacja walki, pocisków, interakcji, podnoszenia, rzucania, pushables, ruchomych platform i potrzebnych systemów postaci do 2D; audyt wszystkich zależności Y. Zachować funkcje, nie kopiować 3D zachowania. Testy poszczególnych rzeczywistych akcji, animacji i sieci.
 3. Progresja: matryca zdolności traversal i warunków odblokowania destrukcji, weryfikacja serwerowa; generator planuje główne trasy dla rzeczywiście dostępnych zdolności. Zaproponować użytkownikowi reguły ratunku po celowym zniszczeniu trasy (bez narzucania niezniszczalnych platform). Tryb debug nie jest docelową progresją.
 4. Zapis trwałej progresji i stanów POI, reguły nagród/lootów, stref chronionych i zajętych przez gracza, odnowienia ważnych miejsc; decyzje użytkownika przed trwałym włączeniem. Test duplikacji przez reset, reconnect, wspólną eksplorację i różne poziomy zdolności.

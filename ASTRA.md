@@ -5,6 +5,8 @@ Wersja 1, 2026-11-30. Ustanowiona na bezpośrednie zlecenie użytkownika. Archit
 ## 1. Autorytet i zmiany — WIĄŻĄCE
 
 1. Bezpośrednie decyzje i wymagania użytkownika.
+
+**Decyzja użytkownika 2026-12-09 — GP-130:** zbudować całkowicie nowy system POI v3 od podstaw, nie przebudowywać starego POI Kit. Istniejące assety i mechaniki AST można reużyć; zachować kompatybilność legacy do GP-170.
 2. **ASTRA.md oraz wskazane niżej wiążące dokumenty i sekcje** — ten sam poziom autorytetu.
 3. TheGreaterPlan.md oraz TheGreatPlan.md.
 4. Plany etapów i decyzje Dyrygentów.

@@ -28,7 +28,7 @@ Trzy zmiany o największej wartości:
 | GP-100 | Piasek + odłączone bryły jako dwa moduły wspólnego ledgeru. | Matter §2–3, masa/inertia/pęd, seam i UNKNOWN; bounded bodies/contacts. |
 | GP-110 | Woda/płyny z konserwatywnym transportem, wypieraniem i wybranym ciśnieniem. | Matter §4: naczynia połączone, zamknięcie, body, MP. Prototyp modelu możliwy wcześniej niż pełne GP-100. |
 | GP-120 | Ciepło, spalanie, dym, reakcje z budżetami. | Matter §5: energia/masa, jedna reakcja end-to-end, potem rozszerzanie tabel. |
-| GP-130 | POI, konstrukcje, progresja. Kontrakty unikalnych nagród i zdolności powstają wcześniej. | Ledger nagród, niszczalność struktur, migracja/regen, walidacja dojścia i ratunku. |
+| GP-130 | Całkowicie nowy system POI v3 od podstaw, konstrukcje, progresja. Kontrakty unikalnych nagród i zdolności powstają wcześniej. | Ledger nagród, niszczalność struktur, migracja/regen, walidacja dojścia i ratunku. |
 | GP-140 | Rozbudowa zawartości i oprawy. Nie odraczać pierwszego stylu do tego etapu. | Dekoracja oddzielona od gameplayu; czytelność materiałów i zagrożeń; authoring bez source-code per biome. |
 | GP-150 | Testy skali/release candidate jako rozszerzenie istniejących testów. | Długie sesje, różne AOI, pamięć/fragmentacja, utrata sieci/reconnect, save recovery, budżety ustalone wcześniej. |
 | GP-160 | Opcjonalna integracja produkcyjna tylko na decyzję użytkownika. | Odtwarzalny rollback wydania, migracja kopii testowych zapisów, routing v2/v3, packaged build i rzeczywista regresja. |
@@ -45,7 +45,7 @@ Każdy etap dostarcza działający pionowy fragment, nie wyłącznie uniwersalne
 
 ## 4. GP-130–160 — najdroższe ryzyka
 
-POI authoring powinno składać dane i features, nie hardcode pozycji w wielkim świecie. Konstrukcja jest niszczalnym stanem/zespołem bodies z tym samym ledgerem i ochroną co teren. Ochrona przed regeneracją nie oznacza odporności na obrażenia. Quest nie może przechowywać surowego Actor pointer jako trwałego celu; EntityId/semantic target i reguła utraty celu.
+Nowy system POI v3 zastępuje docelowo stary POI Kit, z możliwością reużycia assetów i mechanik AST. POI authoring powinno składać dane i features, nie hardcode pozycji w wielkim świecie. Konstrukcja jest niszczalnym stanem/zespołem bodies z tym samym ledgerem i ochroną co teren. Ochrona przed regeneracją nie oznacza odporności na obrażenia. Quest nie może przechowywać surowego Actor pointer jako trwałego celu; EntityId/semantic target i reguła utraty celu.
 
 Progresja odblokowuje zdolności poruszania przed destrukcją. Ratunek po softlocku wymaga decyzji projektu; nie udawać matematycznej gwarancji dowolnie zniszczonego świata. Dowolność budowania może kolidować z budżetem claims i liczby kontaktów — mierzyć wcześniej.
 

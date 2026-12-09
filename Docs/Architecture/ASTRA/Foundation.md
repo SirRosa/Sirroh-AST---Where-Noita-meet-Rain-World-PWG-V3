@@ -44,7 +44,7 @@ TraversalQuery przyjmuje profil możliwości AST, obszar/kierunek, bieżący try
 
 FeatureHandle wiąże epoch/chunk/revision+cechę albo EntityId+lokalną cechę bryły. ValidateHandle przed startem i w istotnych fazach akcji. Usunięcie uchwytu w trakcie montażu daje określone przerwanie/przejście do spadania/utrzymanie innego chwytu zgodnie z AST; nie odwołanie do usuniętego Actor. Po zmianie rewizji można jawnie odszukać semantycznie tę samą cechę, ale nie uznać dowolnej najbliższej krawędzi za dawny uchwyt.
 
-Miejsce styku z AST ustalić przez audyt konsumentów: trace/hit, target transform, montage/root motion, IK, movement mode i zdarzenia animacji. Zachować ręczne POI poprzez wspólny interfejs feature, nie wymuszać natychmiastowej migracji wszystkich Blueprintów. Adapter query-only nie może sam naliczać ruchu po solverze.
+Miejsce styku z AST ustalić przez audyt konsumentów: trace/hit, target transform, montage/root motion, IK, movement mode i zdarzenia animacji. Zachować ręczne POI legacy poprzez wspólny interfejs feature; docelowy system POI v3 powstaje od podstaw w GP-130, bez wymogu migracji wszystkich Blueprintów. Adapter query-only nie może sam naliczać ruchu po solverze.
 
 Przechodniość to skierowany graf akcji dla profilu zdolności. Połączenie geometryczne nie wystarcza dla jednokierunkowego spadku, skoku pod prąd lub powrotu. Walidować reprezentatywne krawędzie faktycznym AST runtime i multiplayerem. Po destrukcji aktualizować dirty część; globalny graf bazowy nie udaje aktualnej dostępności zniszczonej drogi.
 
