@@ -1161,7 +1161,14 @@ struct FPWGv3DynamicWorld {
             const bool Vault11=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
             const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
             const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
-            if(int(Vault11)+int(Vault6)+int(VaultRun)>1)return false;
+            const bool VerticalFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRunFixture"));
+            if(int(Vault11)+int(Vault6)+int(VaultRun)+int(VerticalFixture)>1)return false;
+            if(VerticalFixture&&(Wide||Shallow||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
             const bool Vault=Vault11||Vault6||VaultRun;
             if(Vault&&(Wide||Shallow||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
@@ -1178,7 +1185,29 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if((Hop&&(Free||Shallow||Vault))||(Vault&&Free)||(FarHop&&(!Hop||!Wide)))return false;
             const int HopTop=FarHop?370:340;
             const int FixtureBottom=Free?180:VaultRun?50:30;
-            if(VaultRun){
+            if(VerticalFixture){
+                // Explicit harness-only translation of CP482 native Far
+                // Success fixture (actual canonical contour, no target
+                // or action injection). Independent live ingress must
+                // still choose the original wall/ledge and prove it.
+                if(Hop||Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
+                const int Mid=AP?310:-310,WallLeft=Mid-100,WallRight=Mid+100;
+                const int Upper=260,Base=Free?160:Upper,Inset=Free?20:0;
+                for(auto& [Key,Old]:Chunks){
+                    if(!Old)return false;
+                    std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                    const int Cell=C.cellCmNumerator;
+                    for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                        const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
+                        const bool Wall=Wx>=WallLeft&&Wx<WallRight&&Wz>=30&&Wz<Base;
+                        const bool Lip=Free&&Wx>=WallLeft+Inset&&Wx<WallRight-Inset&&Wz>=Upper-30&&Wz<Upper;
+                        Cells[size_t(Z)*C.side+X]=Wz<30?(Key.x<0?7:42):((Wall||Lip)?7:0);
+                    }
+                    auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
+                    if(!New)return false;Old=std::move(New);
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_RUN_FIXTURE left=%d right=%d upper=%d base=%d free=%d"),WallLeft,WallRight,Upper,Base,int32(Free));
+            }else if(VaultRun){
                 // Same CP193 canonical suspended obstacle and long floor.
                 // Explicit isolated harness fixture, no live world mutation.
                 if(Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
