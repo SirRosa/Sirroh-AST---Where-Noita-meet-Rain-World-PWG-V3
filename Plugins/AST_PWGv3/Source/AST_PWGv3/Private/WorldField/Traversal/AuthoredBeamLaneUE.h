@@ -3,14 +3,104 @@
 #pragma once
 #include "WorldField/Traversal/AuthoredPOISectionUE.h"
 #include "Components/SplineMeshComponent.h"
+#include "PhysicsEngine/BodySetup.h"
 
 namespace pwg::field::traversal32::authored {
+struct FBeamSupportSpan {
+    FName Component;
+    int32 ShapeIndex=INDEX_NONE;
+    double MinX=0.,MaxX=0.,TopZ=0.;
+};
+// Reconstruct the simple convex collision exactly as UE's
+// USplineMeshComponent::RecreateCollision: boxes become 8 vertices,
+// convex transforms are baked before CalcSliceTransform. No mutation,
+// trace call, mesh bounds substitution, or complex-as-simple fallback.
+inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
+        const USplineMeshComponent& M,const USceneComponent& Root,
+        const FTransform& RootPlacement,const FVector& LanePoint){
+    const auto* Mesh=M.GetStaticMesh();
+    const auto* Setup=Mesh?Mesh->GetBodySetup():nullptr;
+    if(!Setup||Setup->GetCollisionTraceFlag()==CTF_UseComplexAsSimple)return {};
+    const auto& G=Setup->AggGeom;
+    const int32 Count=G.GetElementCount();
+    if(Count<1||Count>32||Count!=G.BoxElems.Num()+G.ConvexElems.Num())return {};
+    FTransform T=FTransform::Identity;const USceneComponent* C=&M;
+    int32 Depth=0;
+    for(;C&&C!=&Root;C=C->GetAttachParent()){
+        if(++Depth>8||C->GetOwner()!=Root.GetOwner()||
+           C->IsUsingAbsoluteLocation()||C->IsUsingAbsoluteRotation()||C->IsUsingAbsoluteScale()||
+           !C->GetRelativeTransform().IsValid())return {};
+        T=T*C->GetRelativeTransform();
+    }
+    if(C!=&Root)return {};
+    T=T*RootPlacement;
+    if(!T.IsValid())return {};
+    const int32 Axis=int32(M.GetForwardAxis());
+    if(Axis<0||Axis>2)return {};
+    auto Deform=[&](FVector V)->TOptional<d32::native::XYZ>{
+        if(V.ContainsNaN()||FMath::Abs(V[Axis])>100000.)return {};
+        const auto Slice=M.CalcSliceTransform(float(V[Axis]));
+        V[Axis]=0.;
+        if(!Slice.IsValid())return {};
+        const FVector P=T.TransformPosition(Slice.TransformPosition(V))-LanePoint;
+        if(P.ContainsNaN())return {};
+        return d32::native::XYZ{P.X,P.Y,P.Z};
+    };
+    TArray<FBeamSupportSpan> Out;
+    auto Shape=[&](const TArray<FVector>& Vertices,int32 Index)->bool{
+        if(Vertices.Num()<4||Vertices.Num()>128)return false;
+        std::vector<d32::native::XYZ> V;
+        for(const auto& P:Vertices){auto X=Deform(P);if(!X)return false;V.push_back(*X);}
+        auto Bounds=d32::native::bounds(V);if(!Bounds)return false;
+        // A proven laterally disjoint convex does not provide lane support.
+        if(Bounds->min.y>0.||Bounds->max.y<0.)return true;
+        const auto Points=d32::native::laneSection(V);
+        if(Points.size()<4)return false;
+        double Top=Points.front().z;
+        for(const auto& P:Points)Top=FMath::Max(Top,P.z);
+        double Lo=DBL_MAX,Hi=-DBL_MAX;
+        for(const auto& P:Points)if(FMath::Abs(P.z-Top)<=1.e-6){
+            Lo=FMath::Min(Lo,P.x);Hi=FMath::Max(Hi,P.x);
+        }
+        // Only a genuinely horizontal finite top edge is representable by
+        // this scoped adapter. Do not claim a sloped or point-top shape.
+        if(!FMath::IsFinite(Lo)||!FMath::IsFinite(Hi)||Hi-Lo<=1.e-6)return false;
+        Out.Add({M.GetFName(),Index,Lo+LanePoint.X,Hi+LanePoint.X,Top+LanePoint.Z});
+        return true;
+    };
+    int32 Index=0;
+    for(const auto& B:G.BoxElems){
+        if(B.GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||
+           !B.GetTransform().IsValid()||!FMath::IsFinite(B.X)||!FMath::IsFinite(B.Y)||!FMath::IsFinite(B.Z)||
+           B.X<=0||B.Y<=0||B.Z<=0)return {};
+        const FVector H=FVector(B.X/2.,B.Y/2.,B.Z/2.).ComponentMax(FVector(1.));
+        TArray<FVector> P;
+        for(double X:{-1.,1.})for(double Y:{-1.,1.})for(double Z:{-1.,1.})
+            P.Add(B.GetTransform().TransformPosition(H*FVector(X,Y,Z)));
+        if(!Shape(P,Index++))return {};
+    }
+    for(const auto& B:G.ConvexElems){
+        if(B.GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||!B.GetTransform().IsValid())return {};
+        TArray<FVector> P;for(const auto& V:B.VertexData)P.Add(B.GetTransform().TransformPosition(V));
+        if(!Shape(P,Index++))return {};
+    }
+    return Out;
+}
 struct FBeamLane {
     FString InstanceId;
     FSoftObjectPath Section;
     FName LocalId,ComponentId;
     FVector A,B;
     TArray<FName> CollisionComponents;
+    TOptional<TArray<FBeamSupportSpan>> SupportSpans;
+    // True only when the complete original directional trace intersects
+    // an authored horizontal collision top, not merely the spline.
+    bool HasAuthoredSupport(const FVector& Probe)const{
+        if(!SupportSpans||Probe.ContainsNaN()||FMath::Abs(Probe.Y-A.Y)>1.e-6)return false;
+        for(const auto& S:*SupportSpans)if(Probe.X>=S.MinX&&Probe.X<=S.MaxX&&
+            S.TopZ>=Probe.Z-20.&&S.TopZ<=Probe.Z+15.)return true;
+        return false;
+    }
     // The original Get Movement Value uses strict +/-0.25 thresholds.
     // Movement X/Y here are the arguments of that authored function, not
     // raw key codes or a replacement for the BPC's input mapping.
@@ -112,7 +202,7 @@ inline TOptional<FBeamLane> DescribeSectionBeam(const UDataTable& Table,FName Ro
        FMath::Abs(A.Y-LaneY)>1.e-6||FMath::Abs(B.Y-LaneY)>1.e-6||
        FMath::Abs(A.Z-B.Z)>1.e-6||!FMath::IsNearlyEqual(L,double(S->GetSplineLength()),.01))
         return Deny(TEXT("planar_lane"));
-    FBeamLane Out{InstanceId,Path,LocalId,S->GetFName(),A,B,{}};
+    FBeamLane Out{InstanceId,Path,LocalId,S->GetFName(),A,B,{},TArray<FBeamSupportSpan>{}};
     TArray<USplineMeshComponent*> Meshes;Actor->GetComponents(Meshes);
     TSet<FName> Seen;
     for(const auto* M:Meshes){
@@ -122,9 +212,20 @@ inline TOptional<FBeamLane> DescribeSectionBeam(const UDataTable& Table,FName Ro
            M->GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||
            M->IsAnySimulatingPhysics()||Seen.Contains(M->GetFName()))return Deny(TEXT("tagged_support"));
         Seen.Add(M->GetFName());Out.CollisionComponents.Add(M->GetFName());
+        if(Out.SupportSpans){
+            auto Spans=ReadBeamSupportSpans(*M,*Root,R,A);
+            if(!Spans){
+                const auto* BS=M->GetStaticMesh()->GetBodySetup();
+                UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_COLLISION_UNAVAILABLE component=%s trace=%d elements=%d boxes=%d convex=%d"),
+                    *M->GetName(),BS?int32(BS->GetCollisionTraceFlag()):-1,BS?BS->AggGeom.GetElementCount():-1,
+                    BS?BS->AggGeom.BoxElems.Num():-1,BS?BS->AggGeom.ConvexElems.Num():-1);
+                Out.SupportSpans.Reset();
+            }else Out.SupportSpans->Append(*Spans);
+        }
     }
     if(Out.CollisionComponents.IsEmpty()||Out.CollisionComponents.Num()>128)return Deny(TEXT("support_count"));
     Out.CollisionComponents.Sort([](FName A,FName B){return A.LexicalLess(B);});
+    if(Out.SupportSpans&&(Out.SupportSpans->IsEmpty()||Out.SupportSpans->Num()>4096))Out.SupportSpans.Reset();
     return Out;
 }
 }
