@@ -18,25 +18,28 @@ struct FBeamSupportSpan {
 inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
         const USplineMeshComponent& M,const USceneComponent& Root,
         const FTransform& RootPlacement,const FVector& LanePoint){
+    auto Deny=[&](const TCHAR* Gate)->TOptional<TArray<FBeamSupportSpan>>{
+        UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_SHAPE_DENY component=%s gate=%s"),*M.GetName(),Gate);return {};
+    };
     UStaticMesh* Mesh=M.GetStaticMesh();
     const auto* Setup=Mesh?Mesh->GetBodySetup():nullptr;
-    if(!Setup||Setup->GetCollisionTraceFlag()==CTF_UseComplexAsSimple)return {};
+    if(!Setup||Setup->GetCollisionTraceFlag()==CTF_UseComplexAsSimple)return Deny(TEXT("setup"));
     const auto& G=Setup->AggGeom;
     const int32 Count=G.GetElementCount();
-    if(Count<1||Count>32||Count!=G.BoxElems.Num()+G.ConvexElems.Num())return {};
+    if(Count<1||Count>32||Count!=G.BoxElems.Num()+G.ConvexElems.Num())return Deny(TEXT("element_types"));
     FTransform T=FTransform::Identity;const USceneComponent* C=&M;
     int32 Depth=0;
     for(;C&&C!=&Root;C=C->GetAttachParent()){
         if(++Depth>8||C->GetOwner()!=Root.GetOwner()||
            C->IsUsingAbsoluteLocation()||C->IsUsingAbsoluteRotation()||C->IsUsingAbsoluteScale()||
-           !C->GetRelativeTransform().IsValid())return {};
+           !C->GetRelativeTransform().IsValid())return Deny(TEXT("component_chain"));
         T=T*C->GetRelativeTransform();
     }
-    if(C!=&Root)return {};
+    if(C!=&Root)return Deny(TEXT("root_chain"));
     T=T*RootPlacement;
-    if(!T.IsValid())return {};
+    if(!T.IsValid())return Deny(TEXT("component_transform"));
     const int32 Axis=int32(M.GetForwardAxis());
-    if(Axis<0||Axis>2)return {};
+    if(Axis<0||Axis>2)return Deny(TEXT("axis"));
     auto Deform=[&](FVector V)->TOptional<d32::native::XYZ>{
         if(V.ContainsNaN()||FMath::Abs(V[Axis])>100000.)return {};
         const auto Slice=M.CalcSliceTransform(float(V[Axis]));
@@ -48,14 +51,45 @@ inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
     };
     TArray<FBeamSupportSpan> Out;
     auto Shape=[&](const TArray<FVector>& Vertices,int32 Index)->bool{
-        if(Vertices.Num()<4||Vertices.Num()>128)return false;
+        auto Refuse=[&](const TCHAR* Gate){
+            UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_SHAPE_DENY component=%s shape=%d gate=%s"),*M.GetName(),Index,Gate);
+            return false;
+        };
+        if(Vertices.Num()<4||Vertices.Num()>128)return Refuse(TEXT("vertex_count"));
         std::vector<d32::native::XYZ> V;
-        for(const auto& P:Vertices){auto X=Deform(P);if(!X)return false;V.push_back(*X);}
-        auto Bounds=d32::native::bounds(V);if(!Bounds)return false;
-        // A proven laterally disjoint convex does not provide lane support.
-        if(Bounds->min.y>0.||Bounds->max.y<0.)return true;
-        const auto Points=d32::native::laneSection(V);
-        if(Points.size()<4)return false;
+        for(const auto& P:Vertices){auto X=Deform(P);if(!X)return Refuse(TEXT("deform"));V.push_back(*X);}
+        // CrateProjection32::bounds imposes a crate-specific minimum
+        // width/height of 2 cm. A short authored spline segment can be
+        // thinner; prove the actual positive dimensions instead. Do not
+        // expand, snap, or fabricate an edge for a collapsed convex.
+        d32::native::XYZ Min=V.front(),Max=V.front();
+        for(const auto& P:V){
+            if(!d32::native::finite(P)||std::abs(P.x)>1000.||std::abs(P.y)>1000.||std::abs(P.z)>1000.)
+                return Refuse(TEXT("vertex_bounds"));
+            Min.x=std::min(Min.x,P.x);Min.y=std::min(Min.y,P.y);Min.z=std::min(Min.z,P.z);
+            Max.x=std::max(Max.x,P.x);Max.y=std::max(Max.y,P.y);Max.z=std::max(Max.z,P.z);
+        }
+        if(Max.x-Min.x<=1.e-6||Max.y-Min.y<=1.e-6||Max.z-Min.z<=1.e-6){
+            UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_SHAPE_SIZE component=%s shape=%d size=(%.9f,%.9f,%.9f)"),
+                *M.GetName(),Index,Max.x-Min.x,Max.y-Min.y,Max.z-Min.z);
+            return Refuse(TEXT("degenerate"));
+        }
+        // Every pair crossing is inside the convex hull; its edge
+        // crossings are included, hence extrema of the actual section
+        // are preserved. No dependence on source triangle ordering.
+        if(Min.y>0.||Max.y<0.)return true;
+        std::vector<d32::native::XYZ> Points;
+        for(size_t I=0;I<V.size();++I){
+            const auto A=V[I];if(A.y==0.)Points.push_back(A);
+            for(size_t J=I+1;J<V.size();++J){
+                const auto B=V[J];
+                if((A.y<0.&&B.y>0.)||(A.y>0.&&B.y<0.)){
+                    const double U=-A.y/(B.y-A.y);
+                    Points.push_back({A.x+(B.x-A.x)*U,0.,A.z+(B.z-A.z)*U});
+                }
+            }
+        }
+        if(Points.size()<4)return Refuse(TEXT("lane_section"));
         double Top=Points.front().z;
         for(const auto& P:Points)Top=FMath::Max(Top,P.z);
         double Lo=DBL_MAX,Hi=-DBL_MAX;
@@ -64,7 +98,7 @@ inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
         }
         // Only a genuinely horizontal finite top edge is representable by
         // this scoped adapter. Do not claim a sloped or point-top shape.
-        if(!FMath::IsFinite(Lo)||!FMath::IsFinite(Hi)||Hi-Lo<=1.e-6)return false;
+        if(!FMath::IsFinite(Lo)||!FMath::IsFinite(Hi)||Hi-Lo<=1.e-6)return Refuse(TEXT("no_horizontal_top"));
         Out.Add({M.GetFName(),Index,Lo+LanePoint.X,Hi+LanePoint.X,Top+LanePoint.Z});
         return true;
     };
@@ -72,7 +106,7 @@ inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
     for(const auto& B:G.BoxElems){
         if(B.GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||
            !B.GetTransform().IsValid()||!FMath::IsFinite(B.X)||!FMath::IsFinite(B.Y)||!FMath::IsFinite(B.Z)||
-           B.X<=0||B.Y<=0||B.Z<=0)return {};
+           B.X<=0||B.Y<=0||B.Z<=0)return Deny(TEXT("box_properties"));
         const FVector H=FVector(B.X/2.,B.Y/2.,B.Z/2.).ComponentMax(FVector(1.));
         TArray<FVector> P;
         for(double X:{-1.,1.})for(double Y:{-1.,1.})for(double Z:{-1.,1.})
@@ -80,7 +114,7 @@ inline TOptional<TArray<FBeamSupportSpan>> ReadBeamSupportSpans(
         if(!Shape(P,Index++))return {};
     }
     for(const auto& B:G.ConvexElems){
-        if(B.GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||!B.GetTransform().IsValid())return {};
+        if(B.GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||!B.GetTransform().IsValid())return Deny(TEXT("convex_properties"));
         TArray<FVector> P;for(const auto& V:B.VertexData)P.Add(B.GetTransform().TransformPosition(V));
         if(!Shape(P,Index++))return {};
     }
