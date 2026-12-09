@@ -20,8 +20,8 @@ inline TOptional<FAuthoredCrate> DescribeAuthoredCrate(const AActor& Payload)
     auto* Root=Cast<UStaticMeshComponent>(Payload.GetRootComponent());
     if(!Root||Root->GetFName()!=TEXT("PullPushObject")||!Root->GetStaticMesh()||
        Root->GetStaticMesh()->GetPathName()!=TEXT("/Game/POIKit/Underground/Meshes/SM_Pushable_Crate.SM_Pushable_Crate")||
-       !Payload.GetActorScale3D().Equals(FVector::OneVector,.0001)||
-       !Root->GetComponentTransform().GetRelativeTransform(Payload.GetActorTransform()).Equals(FTransform::Identity,.0001))return {};
+       Root->GetAttachParent()||!Root->GetRelativeTransform().IsValid()||
+       !Root->GetRelativeScale3D().Equals(FVector::OneVector,.0001))return {};
     auto* Setup=Root->GetStaticMesh()->GetBodySetup();
     if(!Setup||Setup->GetCollisionTraceFlag()==CTF_UseComplexAsSimple)return {};
     const auto& G=Setup->AggGeom;
