@@ -112,6 +112,18 @@ int main(){
     const auto begin=beginAction(prepared->plan(),prepared->definition(),hydrated->clip,prepared->view(),*prepared);
     const auto accepted=prepared->accept(begin);CHECK(accepted);
     auto motor=*accepted;
+    auto ap=D::topology::FrozenDomain::fromAuthority(p->seed);CHECK(ap);
+    const auto apBinding=[&](D::Key k){return ap->binding(k);};
+    const auto apField=N::seedField({b,N::stampOf(b),p->seed.frame},b,ap->receipt(),p1,scope,cap,coverage,
+        [](const F::Material& x){return uint64_t(x.traversal);},apBinding);
+    const W::Packet apPacket{p->geometry,ap->receipt(),{}};
+    const auto apFrame=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,apPacket,roster,1,p1,apField,coverage,nullptr,apBinding);
+    CHECK(apFrame);
+    const auto apMotor=apFrame->accept(beginAction(apFrame->plan(),apFrame->definition(),hydrated->clip,apFrame->view(),*apFrame));
+    CHECK(apMotor&&*apMotor==motor);
+    CHECK(ap->step(offer.start,{{p1,0,0,false,*apMotor},{p2,0,0,false}}));
+    CHECK(ap->receipt().members.front().action&&ap->receipt().members.front().action->ticket.active);
+
     CHECK(D::validAcceptedTraversal(motor,p1,offer.start));
     auto badDrive=begin;badDrive.drive.command.anchor.x+=1.;
     CHECK(!prepared->accept(badDrive));
@@ -123,6 +135,14 @@ int main(){
     auto started=runtime.step(clock.nextNative(),events);
     CHECK(started.stepped&&!started.committed&&world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active);
     const auto old=*world.traversalAction(p1);
+    CHECK(D::sameAction(old,*ap->receipt().members.front().action));
+    for(auto k:{p1,t.body}){
+        const auto predicted=std::find_if(ap->receipt().bodies.begin(),ap->receipt().bodies.end(),[&](const auto& x){return x.key==k;});
+        CHECK(predicted!=ap->receipt().bodies.end());
+        const auto actual=world.pose(k);
+        CHECK(std::hypot(actual.p.x-predicted->pose.p.x,actual.p.z-predicted->pose.p.z)<.1);
+    }
+
     auto captureVisual=[&](){
         for(auto& m:ledger.members){
             const auto used=std::find_if(clock.lastUsed().begin(),clock.lastUsed().end(),[&](const auto& u){return u.input.pawn==m.capsule;});
