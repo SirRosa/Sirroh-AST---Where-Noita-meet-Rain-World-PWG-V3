@@ -192,7 +192,8 @@ std::optional<NativeMovingFrame> movingFrame(const FieldFrame& terrain,const d::
         // explicitly supplied by its authored owner; never substitute body ID.
         if(r.source==T::Source::Body&&(r.owner!=it->key.id||r.generation!=it->key.epoch))return {};
         const auto& n=target.normal;const auto& a=target.a;const auto& b=target.b;
-        if(!a.finite()||!b.finite()||!n.finite()||std::hypot(b.x-a.x,b.z-a.z)<1||
+        const bool point=r.source==T::Source::POI&&a.x==b.x&&a.z==b.z;
+        if(!a.finite()||!b.finite()||!n.finite()||(!point&&std::hypot(b.x-a.x,b.z-a.z)<1)||
            std::abs(T::dot(n,n)-1)>1.e-6)return {};
         // Only actual rectangle surface segments, with outward normal.
         const double hx=it->half.x,hz=it->half.z;
