@@ -225,6 +225,14 @@ public:
         if(!clear(center_+wanted*(1./60.)))return {};
         AcceptedTraversalFrame frame{step.next,NativeTraversalDrive{drive,target_.body,
             {float(target_.localAnchor.x),float(target_.localAnchor.z)}}};
+        if(target_.ref.source==tr::Source::POI){
+            const auto it=std::find_if(moving_.bindings.begin(),moving_.bindings.end(),[&](const auto& b){
+                return sameRef(b.ref,target_.ref)&&b.body==target_.body&&b.capabilities==4&&
+                    b.normal.x==0.&&b.normal.z==1.;
+            });
+            if(it==moving_.bindings.end())return {};
+            frame.drive->poi=NativePOIMotorBinding(drive,target_.body,frame.drive->localAnchor,it->half);
+        }
         return validAcceptedTraversal(frame,pawn_,view_.tick)?std::optional<AcceptedTraversalFrame>(frame):std::nullopt;
     }
 };

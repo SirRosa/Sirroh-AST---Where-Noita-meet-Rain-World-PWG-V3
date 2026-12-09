@@ -148,6 +148,16 @@ auto wrongOffer=offer;wrongOffer.nativeFront->localAnchor.x+=1.;
     ClipSample clip{scope,offer.sequence,offer.asset,offer.assetRevision,1,0,offer.start,0.,1.,1.,0.,ClipPhase::Playing};
     const auto beginFrame=prepared->accept(beginAction(prepared->plan(),prepared->definition(),clip,prepared->view(),*prepared));
     CHECK(beginFrame);
+    CHECK(beginFrame->drive&&beginFrame->drive->poi);
+    auto missingProof=*beginFrame;missingProof.drive->poi.reset();
+    CHECK(!D::validAcceptedTraversal(missingProof,p1,offer.start));
+    auto badPoint=*beginFrame;badPoint.drive->localAnchor.x+=1.f;
+    CHECK(!D::validAcceptedTraversal(badPoint,p1,offer.start));
+    auto badBody=*beginFrame;badBody.drive->support={9,3};
+    CHECK(!D::validAcceptedTraversal(badBody,p1,offer.start));
+    auto badReceipt=*beginFrame;++badReceipt.drive->command.receipt;
+    CHECK(!D::validAcceptedTraversal(badReceipt,p1,offer.start));
+
     auto capture=[&](){
         for(auto& m:ledger.members){
             const auto used=std::find_if(clock.lastUsed().begin(),clock.lastUsed().end(),[&](const auto& u){return u.input.pawn==m.capsule;});
@@ -166,18 +176,30 @@ auto wrongOffer=offer;wrongOffer.nativeFront->localAnchor.x+=1.;
     CHECK(world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active);
     const auto initialPawn=world.pose(p1);
     const auto initialCrate=world.pose(crate.key);
-    for(int tick=0;tick<6;++tick){
+    int attachedTicks=0;
+    for(int tick=0;tick<45&&attachedTicks<6;++tick){
         const auto packet=capture();CHECK(packet);
         const auto state=world.traversalAction(p1);CHECK(state&&state->ticket.active);
         const auto fld=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
         const auto native=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*packet,roster,1,p1,fld,coverage,&*state,bind);
         CHECK(native);
+        const auto pos=world.pose(p1).p;
+        const auto delta=native->hang()-Vec2{pos.x,pos.z};
+        const double error=std::hypot(delta.x,delta.z);
+        // Synthetic supported approach first, just as a real montage must
+        // close the gap before entering the strict 20cm grip envelope.
+        const bool attach=attachedTicks||error<12.;
+        const Vec2 velocity=attach?Vec2{}:delta*6.;
         auto nextClip=state->clip;++nextClip.simTick;nextClip.position+=1./60.;
-        const auto nextFrame=native->accept(advanceAction(*state,native->view(),Phase::Attached,false,nextClip,*native,
-            [](const ClipSample&,const ClipSample&,const Decision&,Vec2& velocity){velocity={0,0};return true;}));
+        const auto nextFrame=native->accept(advanceAction(*state,native->view(),attach?Phase::Attached:Phase::Approach,false,nextClip,*native,
+            [&](const ClipSample&,const ClipSample&,const Decision&,Vec2& v){v=velocity;return true;}));
         CHECK(nextFrame);submit(*nextFrame);
+        std::cout<<"motor tick="<<tick<<" error="<<error<<" attached="<<attach<<" active="<<
+            (world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active)<<"\\n";
         CHECK(world.traversalAction(p1)&&world.traversalAction(p1)->ticket.active);
+        if(attach)++attachedTicks;
     }
+    CHECK(attachedTicks==6);
     const auto afterPawn=world.pose(p1),afterCrate=world.pose(crate.key);
     CHECK(std::hypot(afterPawn.p.x-initialPawn.p.x,afterPawn.p.z-initialPawn.p.z)>.1);
     CHECK(std::hypot(afterCrate.p.x-initialCrate.p.x,afterCrate.p.z-initialCrate.p.z)>.001||

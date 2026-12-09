@@ -33,7 +33,41 @@ struct Event{
     bool operator==(const Event&)const=default;
     bool operator<(const Event& x)const{return std::tie(frame,a,b)<std::tie(x.frame,x.a,x.b);}
 };
-struct NativeTraversalDrive { pwg::traversal::DriveCommand command; Key support{}; XZ localAnchor{}; };
+namespace terrain::j3::traversalwire {class NativeFrontStep;}
+// Local capability minted exclusively by the independently validated
+// native owner step. Not part of RPC, topology wire or POI generation.
+class NativePOIMotorBinding final {
+    friend class terrain::j3::traversalwire::NativeFrontStep;
+    pwg::traversal::Scope scope_;
+    pwg::traversal::Ref ref_;
+    uint64_t action_,tick_,receipt_,profile_;
+    Key body_;
+    XZ point_,half_;
+    NativePOIMotorBinding(const pwg::traversal::DriveCommand& d,Key body,XZ point,XZ half):
+        scope_(d.scope),ref_(d.support),action_(d.action),tick_(d.tick),receipt_(d.receipt),
+        profile_(d.profile),body_(body),point_(point),half_(half){}
+public:
+    bool matches(const pwg::traversal::DriveCommand& d,Key body,XZ point,uint64_t domainTick)const{
+        return scope_==d.scope&&action_==d.action&&tick_==domainTick&&receipt_==d.receipt&&
+            profile_==d.profile&&body_==body&&point_.x==point.x&&point_.z==point.z&&
+            std::tie(ref_.source,ref_.owner,ref_.generation,ref_.feature,ref_.bundle,ref_.parameter)==
+            std::tie(d.support.source,d.support.owner,d.support.generation,d.support.feature,d.support.bundle,d.support.parameter);
+    }
+    bool shape(double hx,double hz)const{
+        return std::abs(half_.x-hx)<=.001&&std::abs(half_.z-hz)<=.001;
+    }
+    bool operator==(const NativePOIMotorBinding& b)const{
+        return scope_==b.scope_&&action_==b.action_&&tick_==b.tick_&&receipt_==b.receipt_&&
+            profile_==b.profile_&&body_==b.body_&&point_.x==b.point_.x&&point_.z==b.point_.z&&
+            half_.x==b.half_.x&&half_.z==b.half_.z&&
+            std::tie(ref_.source,ref_.owner,ref_.generation,ref_.feature,ref_.bundle,ref_.parameter)==
+            std::tie(b.ref_.source,b.ref_.owner,b.ref_.generation,b.ref_.feature,b.ref_.bundle,b.ref_.parameter);
+    }
+};
+struct NativeTraversalDrive {
+    pwg::traversal::DriveCommand command; Key support{}; XZ localAnchor{};
+    std::optional<NativePOIMotorBinding> poi{};
+};
 // Internal owner input, NOT a client-authored command or wire descriptor.
 // Every tick stores the accepted selection/phase and exact resolved drive.
 namespace tr=pwg::traversal;
@@ -66,7 +100,7 @@ inline bool sameAction(const tr::ActionState& a,const tr::ActionState& b){
 }
 inline bool sameDrive(const NativeTraversalDrive& a,const NativeTraversalDrive& b){
     const auto& x=a.command;const auto& y=b.command;
-    return a.support==b.support&&a.localAnchor.x==b.localAnchor.x&&a.localAnchor.z==b.localAnchor.z&&x.scope==y.scope&&
+    return a.poi==b.poi&&a.support==b.support&&a.localAnchor.x==b.localAnchor.x&&a.localAnchor.z==b.localAnchor.z&&x.scope==y.scope&&
         std::tie(x.action,x.tick,x.receipt,x.profile,x.mode,x.supportRole)==std::tie(y.action,y.tick,y.receipt,y.profile,y.mode,y.supportRole)&&
         sameRef(x.support,y.support)&&sameAnchor(x.anchor,y.anchor)&&sameVec(x.relativeVelocity,y.relativeVelocity)&&
         sameVec(x.gripOffset,y.gripOffset)&&sameLimits(x.limits,y.limits);
@@ -100,6 +134,10 @@ inline bool validAcceptedTraversal(const AcceptedTraversalFrame& f,Key pawn,uint
        d.mode!=a.definition.modes[phase]||d.supportRole!=a.definition.supportRoles[phase]||
        !sameLimits(d.limits,a.definition.limits[phase])||!sameVec(d.gripOffset,a.definition.gripOffsets[phase])||
        !d.relativeVelocity.finite()||!finite(n.localAnchor))return false;
+    if(d.support.source==tr::Source::POI){
+        if(!n.poi||(a.definition.asset!=1&&a.definition.asset!=2)||
+           !n.poi->matches(d,n.support,n.localAnchor,tick))return false;
+    }else if(n.poi)return false;
     if(d.mode==tr::DriveMode::Free)return n.support==Key{};
     const unsigned role=unsigned(d.supportRole);
     return role<tr::RoleCount&&(p.required[phase]&tr::bit(d.supportRole))&&
@@ -517,16 +555,25 @@ class World{
     // Validate the actual shape-local endpoint before the first impulse.
     // A plausible support Key alone does not authorize an arbitrary local
     // point, e.g. the opposite corner or center of the same rectangle.
-    // NP10 currently admits only the authored Body top feature. A POI
-    // requires an independent authored feature binding before enabling it.
+    // Body uses exact native endpoints. POI additionally requires a local
+    // capability minted by the independently validated native owner step.
     bool nativeFrontBinding(const Intent& in,const std::vector<NativeMotionShape>& shapes)const{
         const auto& n=*in.traversal;const auto& d=n.command;
         const auto support=std::find_if(shapes.begin(),shapes.end(),[&](const auto& x){return x.key==n.support;});
-        if(support==shapes.end()||support->shape!=b2_polygonShape||d.support.source!=tr::Source::Body||
-           d.support.owner!=n.support.id||d.support.generation!=n.support.epoch||d.support.feature!=1||
-           (d.support.parameter!=0.&&d.support.parameter!=1.))return false;
-        const double x=d.support.parameter==1.?support->half.x:-support->half.x;
-        if(std::abs(x-n.localAnchor.x)>.001||std::abs(support->half.z-n.localAnchor.z)>.001)return false;
+        if(support==shapes.end()||support->shape!=b2_polygonShape||!in.action)return false;
+        if(d.support.source==tr::Source::Body){
+            if(n.poi||d.support.owner!=n.support.id||d.support.generation!=n.support.epoch||d.support.feature!=1||
+               (d.support.parameter!=0.&&d.support.parameter!=1.))return false;
+            const double x=d.support.parameter==1.?support->half.x:-support->half.x;
+            if(std::abs(x-n.localAnchor.x)>.001)return false;
+        }else if(d.support.source==tr::Source::POI){
+            const auto& a=*in.action;const int side=a.definition.id%2?1:-1;
+            if(!n.poi||(a.definition.asset!=1&&a.definition.asset!=2)||d.support.parameter!=0.||
+               !n.poi->matches(d,n.support,n.localAnchor,a.ticket.lastTick)||
+               !n.poi->shape(support->half.x,support->half.z)||
+               std::abs(n.localAnchor.x)>support->half.x+.001||side*n.localAnchor.x<=0.)return false;
+        }else return false;
+        if(std::abs(support->half.z-n.localAnchor.z)>.001)return false;
         const auto point=b2Body_GetWorldPoint(support->body,meters(n.localAnchor));
         const auto velocity=b2Body_GetWorldPointVelocity(support->body,point);
         const auto a=cm(point),v=cm(velocity);const auto q=b2Body_GetRotation(support->body);
