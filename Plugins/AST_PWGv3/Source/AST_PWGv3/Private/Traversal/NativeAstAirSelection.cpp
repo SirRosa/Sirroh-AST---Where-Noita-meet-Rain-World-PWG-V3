@@ -6530,5 +6530,96 @@ bool FGP040VaultLandingMutation::RunTest(const FString&){
     TestEqual(TEXT("native CAS abort and corrected AP cases"),Passed,2u);
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultDistinctContract,"PWGv3.GP040.C05.VaultDistinctContract",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultDistinctContract::RunTest(const FString&){
+    namespace V=pwg::traversal::vault11;
+    namespace M=d32::vaultmotor;
+#define VC_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    VC_CHECK(Table&&Library&&GIClass);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);VC_CHECK(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    // The existing selector identifies a PoseSearch winner by its first
+    // occurrence in Search, not by an invented duplicate asset ID.
+    // Test actual chooser rows for the distinct grounded vs hang contract.
+    unsigned AliasCases=0;
+    for(double Speed:{165.,375.})for(double Landing:{90.,200.})for(uint8 Style:{uint8(0),uint8(1)}){
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=Landing;G.LedgeType=1;G.NextClimbStyle=Style;G.CharacterMovementSpeed=Speed;
+        TArray<FNativeAstAirCandidate> Rows;
+        VC_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,Style,&G,Rows)==EAstAirCapture::Captured);
+        const auto* A=Rows.FindByPredicate([](const auto& R){return R.ParkourType==15;});
+        const auto* B=Rows.FindByPredicate([](const auto& R){return R.ParkourType==16;});
+        VC_CHECK(A&&B&&A->Montage.IsValid()&&A->Montage==B->Montage);
+        TArray<UObject*> Search;for(const auto& R:Rows)Search.Add(R.Montage.Get());
+        const int32 Index=Search.IndexOfByKey(B->Montage.Get());
+        VC_CHECK(Index!=INDEX_NONE&&Rows[Index].ParkourType==15);
+        VC_CHECK(A->InState==B->InState&&A->OutState==B->OutState);
+        VC_CHECK(A->InState==(Landing==90.?1:4)&&A->OutState==(Landing==90.?0:3));
+        AddInfo(FString::Printf(TEXT("VAULT_ALIAS gait=%.0f landing=%.0f style=%u first=%u state=%u/%u same_asset=1"),Speed,Landing,unsigned(Style),unsigned(Rows[Index].ParkourType),unsigned(A->InState),unsigned(A->OutState)));
+        ++AliasCases;
+    }
+    // Measure the actual walk V2 left-foot asset (12), which has the same
+    // three target names as running Vault, but a much longer tail.
+    // No registration, altered lifetime, fake PoseSearch or new motor.
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=165;
+    TArray<FNativeAstAirCandidate> Rows;
+    VC_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,1,&G,Rows)==EAstAirCapture::Captured);
+    const auto* C=Rows.FindByPredicate([](const auto& R){return R.ParkourType==12;});
+    VC_CHECK(C&&C->InState==1&&C->OutState==0);
+    auto* Asset=C->Montage.Get();VC_CHECK(Asset);
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    VC_CHECK(MeshAsset);
+    auto* Actor=Scene->SpawnActor<ACharacter>();VC_CHECK(Actor);
+    auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    V::Profile Profile;
+    constexpr TCHAR Walk12[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_V2_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_V2_Lfoot");
+    VC_CHECK(V::captureThreeWindow(Asset,Mesh,Profile,Walk12));
+    const auto* Branch=Asset->Notifies.FindByPredicate([](const auto& N){return N.NotifyName==TEXT("PoseSearchBranchIn");});
+    VC_CHECK(Branch);
+    const double BranchStart=Branch->GetTriggerTime(),BranchEnd=Branch->GetEndTriggerTime();
+    VC_CHECK(FMath::IsFinite(BranchStart)&&FMath::IsFinite(BranchEnd)&&BranchEnd>=BranchStart);
+    const double Begin=Profile.windows[2].end;
+    const unsigned TailFrames=unsigned(std::ceil((Profile.length-Begin)*60.));
+    VC_CHECK(TailFrames>120&&TailFrames<300);
+    // Evaluate every exact authored tail interval with the existing
+    // root evaluator and independently check both mirrored sides.
+    for(int Side:{-1,1}){
+        M::RunTailGrid Grid;Grid.facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+        VC_CHECK(V::targets(Profile,{0,0,90},{-Side*50.,0,90},0.,Side,Grid.targets));
+        Grid.begin=Begin;Grid.step=(Profile.length-Begin)/TailFrames;
+        double X=0.,Prev=0.,MaxSpeed=0.,MinSpeed=1.e9,FirstSpeed=0.,LastSpeed=0.,MaxLateral=0.,MaxVertical=0.;
+        VC_CHECK(M::RunTailX(Profile,Grid,Begin,Prev));
+        for(unsigned I=1;I<=TailFrames;++I){
+            const double Pos=I==TailFrames?Profile.length:Begin+Grid.step*I;
+            VC_CHECK(M::RunTailX(Profile,Grid,Pos,X));
+            const double Speed=-Side*(X-Prev)*60.;
+            VC_CHECK(FMath::IsFinite(Speed));
+            MaxSpeed=FMath::Max(MaxSpeed,Speed);MinSpeed=FMath::Min(MinSpeed,Speed);
+            if(I==1)FirstSpeed=Speed;
+            LastSpeed=Speed;Prev=X;
+            FTransform Tail(Grid.facing,Grid.targets.feet[2].GetLocation()-Grid.facing.RotateVector(Profile.visual.GetLocation()));
+            VC_CHECK(V::step(Profile,Grid.targets,float(Begin),float(Pos),Tail));
+            MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Tail.GetLocation().Y));
+            MaxVertical=FMath::Max(MaxVertical,FMath::Abs(Tail.GetLocation().Z-88.));
+        }
+        // Lower bound for the currently installed retiming: approach
+        // advances at most 1/60, descent at .2/60, tail at one grid step.
+        const double Latest=FMath::Min(BranchEnd,double(Profile.windows[0].begin));
+        const double MinTicks=FMath::CeilToDouble(FMath::Max(0.,double(Profile.windows[2].begin)-Latest)*60.)+
+            FMath::CeilToDouble((Begin-double(Profile.windows[2].begin))*300.)+TailFrames+1.;
+        AddInfo(FString::Printf(TEXT("VAULT12_CONTRACT side=%d length=%.6f branch=%.6f/%.6f first=%.6f landing=%.6f/%.6f tail=%u min_ticks=%.0f travel=%.6f terminal=%.6f min_speed=%.6f max_speed=%.6f first_speed=%.6f exit_speed=%.6f lateral=%.6f vertical=%.6f"),
+            Side,Profile.length,BranchStart,BranchEnd,double(Profile.windows[0].begin),double(Profile.windows[2].begin),Begin,TailFrames,MinTicks,V::landingTravel(Profile),-Side*X-50.,MinSpeed,MaxSpeed,FirstSpeed,LastSpeed,MaxLateral,MaxVertical));
+    }
+#undef VC_CHECK
+    TestEqual(TEXT("actual alias and first-row state cases"),AliasCases,8u);
+    return AliasCases==8;
+}
+
 }
 #endif
