@@ -3,6 +3,7 @@
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Traversal/NativeAstAirSelection.h"
 #include "Traversal/GroundObstacleMeasure.h"
+#include "Traversal/GroundLedgeTrace.h"
 #include "Traversal/LedgeCapability.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
 #include "Traversal/NativeActionAdapter.h"
@@ -1162,6 +1163,8 @@ struct FPWGv3DynamicWorld {
             const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
             const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
             const bool VerticalFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRunFixture"));
+            const bool VerticalNearFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalNearFixture"));
+            if(VerticalNearFixture&&!VerticalFixture)return false;
             const bool HostVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultFixture"));
             if(HostVaultFixture&&(!VaultRun||AP))return false;
             if(int(Vault11)+int(Vault6)+int(VaultRun)+int(VerticalFixture)>1)return false;
@@ -1200,7 +1203,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 // actual authority gap310.595. Raise only the explicit test
                 // top by one 10cm cell; the authored successor trace still
                 // has to find the real contour (no query/owner change).
-                const int Upper=270,Base=Free?170:Upper,Inset=Free?20:0;
+                // Near85 successor trace from CP304 is centered at Z266.37;
+                // top290 is beyond the ordinary ground capsule (Z285.99),
+                // yet inside the authored successor +/-35cm trace. This is
+                // an actual contour, not a bypass of either query.
+                const int Upper=VerticalNearFixture?290:270,Base=Free?Upper-100:Upper,Inset=Free&&!VerticalNearFixture?20:0;
                 for(auto& [Key,Old]:Chunks){
                     if(!Old)return false;
                     std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
@@ -2286,7 +2293,22 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Pawn)return;
             // One closest actual canonical candidate (same distance metric
             // as Find Parkour Location). Query remains bounded.
-            auto Ordered=Targets.targets;
+            // The complete enclosing-circle query is a broad phase only.
+            // A corner outside the original capsule trace must not suppress
+            // the actual Check Vertical Wall fallback. Any invalid or unknown
+            // proof remains fail-closed; an in-trace target still follows all
+            // existing measurement, chooser, root, and ACK gates.
+            if(Targets.targets.empty())return;
+            std::vector<T::LedgeTarget> Ordered;
+            for(const auto& Target:Targets.targets){
+                const auto Hit=T::originalGroundLedgeTrace(Center.x,Center.z,Target.anchor.x,Target.anchor.z,Side,Reach);
+                if(!Hit)return;
+                if(*Hit)Ordered.push_back(Target);
+            }
+            if(Ordered.empty()){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_EXACT_TRACE_MISS player=%d tick=%llu broad=%d"),V.PlayerId,(unsigned long long)Tick,int32(Targets.targets.size()));
+                CaptureVerticalStartIngress(V,Params,In,Ground,Side);return;
+            }
             std::sort(Ordered.begin(),Ordered.end(),[&](const auto& A,const auto& B){
                 return std::hypot(A.anchor.x-Center.x,A.anchor.z-Center.z)<std::hypot(B.anchor.x-Center.x,B.anchor.z-Center.z);
             });
@@ -2301,10 +2323,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                    Measure.front.z<=Center.z-V.HZ)continue;
                 // Exact capsule trace candidate envelope: radius35, stem85,
                 // +50Z and velocity-dependent forward distance.
-                const double EndX=Center.x-Side*Reach;
-                const double DX=Measure.front.x-std::clamp(Measure.front.x,std::min(Center.x,EndX),std::max(Center.x,EndX));
-                const double DZ=Measure.front.z-std::clamp(Measure.front.z,Center.z+50.-85.,Center.z+50.+85.);
-                if(std::hypot(DX,DZ)>35.)continue;
+                const auto Hit=T::originalGroundLedgeTrace(Center.x,Center.z,Measure.front.x,Measure.front.z,Side,Reach);
+                if(!Hit||!*Hit)continue;
                 // Check Ground Jump Surface Exist and Check Block Path on
                 // the admitted contour. Use physical capsule foot as the
                 // native root reference; do not query legacy Chaos geometry.
