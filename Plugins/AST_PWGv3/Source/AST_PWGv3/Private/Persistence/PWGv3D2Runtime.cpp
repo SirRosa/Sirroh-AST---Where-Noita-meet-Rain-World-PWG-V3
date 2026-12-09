@@ -490,12 +490,12 @@ void FPWGv3D2Runtime::ProcessCommand()
                Playground&&!Playground->IsReference()){
                 if(bActivate&&!Playground->IsActive()){
                     S=Playground->Activate()?P::Status::Ok:P::Status::NotReady;
-                    if(bNP10)UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP10_NATIVE_TEST_ACTIVATE accepted=%d"),int32(S==P::Status::Ok));
-                    else UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP9_NATIVE_TEST_ACTIVATE accepted=%d"),int32(S==P::Status::Ok));
+                    if(bNP10){UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP10_NATIVE_TEST_ACTIVATE accepted=%d"),int32(S==P::Status::Ok));}
+                    else{UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP9_NATIVE_TEST_ACTIVATE accepted=%d"),int32(S==P::Status::Ok));}
                 }else if(!bActivate&&Playground->IsActive()){
                     S=Operator->RequestLocalJ3Removal()?P::Status::Ok:P::Status::NotReady;
-                    if(bNP10)UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP10_NATIVE_TEST_REMOVE accepted=%d"),int32(S==P::Status::Ok));
-                    else UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP9_NATIVE_TEST_REMOVE accepted=%d"),int32(S==P::Status::Ok));
+                    if(bNP10){UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP10_NATIVE_TEST_REMOVE accepted=%d"),int32(S==P::Status::Ok));}
+                    else{UE_LOG(LogPWGv3D2,Display,TEXT("GP040_NP9_NATIVE_TEST_REMOVE accepted=%d"),int32(S==P::Status::Ok));}
                 }
             }
 #endif
