@@ -1566,6 +1566,107 @@ bool FGP040LegacyOptOff::RunTest(const FString&){
     }
     return true;
 }
+// C20: actual original Mover based sweep in an isolated initialized world.
+// No real-player input, BeginPlay, gameplay trigger, save or native PWG writer.
+#include "Components/BoxComponent.h"
+#include "Engine/EngineBaseTypes.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LegacyBasedSweep,"PWGv3.GP040.C20.LegacyBasedSweep",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LegacyBasedSweep::RunTest(const FString&){
+    if(!TestTrue(TEXT("explicit legacy runtime"),!PWGv3PhysicsRuntime::IsRequested()&&
+        !PWGv3PhysicsRuntime::NativeAstInputRequested()&&!APWGv3DynamicPlayground::Requested()))return false;
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    auto* PoiClass=LoadObject<UClass>(nullptr,TEXT("/Game/POIKit/BP_ClimbPlatform.BP_ClimbPlatform_C"));
+    if(!PawnClass||!PoiClass||!GEngine)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT {World->DestroyWorld(false);GEngine->DestroyWorldContext(World);};
+    World->InitializeActorsForPlay(FURL());
+    if(!TestTrue(TEXT("isolated actor initialization only"),World->AreActorsInitialized()&&!World->HasBegunPlay()))return false;
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Poi=World->SpawnActor<AActor>(PoiClass,FVector(0,0,100),FRotator::ZeroRotator,Spawn);
+    if(!Poi)return false;
+    UPrimitiveComponent* Base=nullptr;
+    TInlineComponentArray<UPrimitiveComponent*> Primitives(Poi);
+    for(auto* C:Primitives)if(C->GetFName()==TEXT("PhysicalBody")){
+        if(Base)return false;Base=C;
+    }
+    if(!TestTrue(TEXT("exact actual POI physical support"),Base&&Base->IsRegistered()&&
+        UBasedMovementUtils::IsADynamicBase(Base)&&!Base->IsSimulatingPhysics()))return false;
+    const auto Bounds=Base->Bounds;
+    // Do not assume center of irregular authored collision is walkable.
+    // Use real world queries of the observed native capsule shape, bounded
+    // support-local sample grid, exact actual component and normal.
+    const auto TrialShape=FCollisionShape::MakeCapsule(30.,86.);
+    FHitResult Top;bool Found=false;
+    FCollisionQueryParams Trace(SCENE_QUERY_STAT(GP040LegacyTop),false);
+    for(double X:{0.,-.25,.25,-.5,.5})for(double Y:{0.,-.25,.25,-.5,.5}){
+        if(Found)break;
+        const FVector Above(Bounds.Origin.X+X*Bounds.BoxExtent.X,Bounds.Origin.Y+Y*Bounds.BoxExtent.Y,Bounds.Origin.Z+Bounds.BoxExtent.Z+200.);
+        const FVector Below(Above.X,Above.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z-100.);
+        FHitResult Candidate;
+        const bool Hit=World->SweepSingleByChannel(Candidate,Above,Below,FQuat::Identity,ECC_Pawn,TrialShape,Trace);
+        AddInfo(FString::Printf(TEXT("GP040_LEGACY_SUPPORT_QUERY x=%.3f y=%.3f hit=%d component=%s normal=%s"),X,Y,int32(Hit),*GetNameSafe(Candidate.GetComponent()),*Candidate.ImpactNormal.ToString()));
+        if(Hit&&Candidate.bBlockingHit&&!Candidate.bStartPenetrating&&Candidate.GetComponent()==Base&&Candidate.ImpactNormal.Z>.9){
+            Top=Candidate;Found=true;
+        }
+    }
+    if(!TestTrue(TEXT("real authored physical support admits native capsule"),Found))return false;
+    auto* Pawn=World->SpawnActor<APawn>(PawnClass,Top.Location+FVector(0,0,2),FRotator::ZeroRotator,Spawn);
+    if(!Pawn)return false;
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    auto* Capsule=Pawn->FindComponentByClass<UCapsuleComponent>();
+    if(!TestTrue(TEXT("native mover and actual initialized capsule"),
+        Mover&&Capsule&&Mover->HasBeenInitialized()&&Mover->GetUpdatedComponent()==Capsule&&
+        Mover->GetSimBlackboard_Mutable()&&FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),86.,.01)&&FMath::IsNearlyEqual(Capsule->GetScaledCapsuleRadius(),30.,.01)&&
+        !Pawn->HasActorBegunPlay()&&!Pawn->GetController()&&!PWGv3PhysicsRuntime::IsInstalled(*Mover)))return false;
+    const FVector Start=Capsule->GetComponentLocation();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(GP040LegacyFloor),false,Pawn);
+    FHitResult Hit;
+    const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
+    if(!TestTrue(TEXT("native actual capsule sweep finds authored floor"),
+        World->SweepSingleByChannel(Hit,Start,Start-FVector(0,0,8),Capsule->GetComponentQuat(),ECC_Pawn,Shape,Query)&&
+        Hit.GetComponent()==Base&&!Hit.bStartPenetrating&&Hit.ImpactNormal.Z>.9))return false;
+    FFloorCheckResult Floor;Floor.SetFromSweep(Hit,Hit.Distance,true);
+    FRelativeBaseInfo Info;Info.SetFromFloorResult(Floor,Start,Mover->GetUpDirection());
+    if(!TestTrue(TEXT("actual floor contact establishes original relative base"),Info.UsesSameBase(Base)))return false;
+    const auto* Settings=Mover->FindSharedSettings<UCommonLegacyMovementSettings>();
+    if(!Settings)return false;
+    const auto OriginalLocation=Base->GetComponentLocation();
+    const FVector Shift(17,0,0);
+    Base->SetWorldLocation(OriginalLocation+Shift,false,nullptr,ETeleportType::None);
+    const auto Moved=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Info,Settings->bIgnoreBaseRotation);
+    const auto After=Capsule->GetComponentLocation();
+    if(!TestTrue(TEXT("actual native capsule carried exactly once"),
+        Moved.UsesSameBase(Base)&&After.Equals(Start+Shift,.1)))return false;
+    const auto Duplicate=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Moved,Settings->bIgnoreBaseRotation);
+    if(!TestTrue(TEXT("unchanged base pose does not carry again"),
+        Duplicate.UsesSameBase(Base)&&Capsule->GetComponentLocation().Equals(After,.01)))return false;
+    AddInfo(FString::Printf(TEXT("GP040_LEGACY_CARRY start=%s after=%s expected=%s contact=%s"),
+        *Start.ToString(),*After.ToString(),*(Start+Shift).ToString(),*Info.ContactLocalPosition.ToString()));
+    // Disposable wall fixture, not a gameplay entity or a replacement for
+    // original authored support collision. The actual engine sweep must
+    // stop the real capsule and adjust contact rather than move through it.
+    auto* Wall=World->SpawnActor<AActor>(AActor::StaticClass(),FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    if(!Wall)return false;
+    auto* Box=NewObject<UBoxComponent>(Wall,TEXT("GP040LegacySweepWall"),RF_Transient);
+    Wall->AddInstanceComponent(Box);Wall->SetRootComponent(Box);
+    Box->SetBoxExtent(FVector(10,100,100));Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    Box->SetCollisionObjectType(ECC_WorldStatic);Box->SetCollisionResponseToAllChannels(ECR_Block);
+    Box->SetWorldLocation(After+FVector(80,0,0));Box->RegisterComponent();
+    Base->SetWorldLocation(OriginalLocation+Shift+FVector(100,0,0),false,nullptr,ETeleportType::None);
+    const auto Blocked=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Duplicate,Settings->bIgnoreBaseRotation);
+    const auto Final=Capsule->GetComponentLocation();const double Travel=Final.X-After.X;
+    if(!TestTrue(TEXT("native based sweep blocks instead of passing wall"),
+        Blocked.UsesSameBase(Base)&&Travel>1&&Travel<60&&FMath::IsNearlyEqual(Final.Z,After.Z,.1)&&
+        Blocked.ContactLocalPosition.X<Duplicate.ContactLocalPosition.X-20.))return false;
+    const auto Stable=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Blocked,Settings->bIgnoreBaseRotation);
+    if(!TestTrue(TEXT("blocked contact adjustment is not applied twice"),
+        Stable.UsesSameBase(Base)&&Capsule->GetComponentLocation().Equals(Final,.1)))return false;
+    AddInfo(FString::Printf(TEXT("GP040_LEGACY_SWEEP travel=%.6f blocked_remaining=%.6f contact_before=%s contact_after=%s"),
+        Travel,100.-Travel,*Duplicate.ContactLocalPosition.ToString(),*Blocked.ContactLocalPosition.ToString()));
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NP10FastArchive,"PWGv3.GP040.C13.NP10PaletteArchive",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040NP10FastArchive::RunTest(const FString&){
