@@ -53,7 +53,7 @@ assert readjson(p/'Binaries/Win64/UnrealEditor.modules')['BuildId']==readjson(p/
 buildLog=package/'CP407-build.log'
 assert sha(buildLog)==pins['logSHA256'] and b'Result: Succeeded' in buildLog.read_bytes()
 guard();assert census()==0,'UE/BUILD slot not free'
-run='20261209-GP040-CP407-NP10-MP-'+str(side)+'-R01';out=package/('CP407-NP10-MP-'+str(side)+'-R01');out.mkdir(exist_ok=False)
+run='20261209-GP040-CP407-NP10-MP-'+str(side)+'-R02';out=package/('CP407-NP10-MP-'+str(side)+'-R02');out.mkdir(exist_ok=False)
 (out/'physical-inputs.json').write_text(json.dumps(currentPins,indent=2))
 assert shutil.disk_usage(p).free>=23*1024**3
 root=p/'Saved/ChatGPT/PWGv3/GP-010'/run;safe(root);assert not root.exists()
@@ -240,7 +240,12 @@ try:
  assert hs['state']['net_role']=='ROLE_Authority' and cs['state']['net_role']=='ROLE_AutonomousProxy'
  verdict['possession']={q['role']:sample(q) for q in (h,c)}
  log('BILATERAL_WRITER_AND_POSSESSION',**verdict['possession'])
- phase(lambda:stopped(h) and stopped(c),15,'both grounded stationary')
+ # Inactive native owner freezes the reset spawn before activation; grounding is evaluated after activation.
+ def stationary_spawn(q,x):
+  a=sample(q)
+  return a if a and not a['active'] and abs(a['pos']['x']-x)<1 and abs(a['pos']['y'])<1 and abs(a['pos']['z']-126)<1 and all(abs(a['vel'][k])<1 for k in ('x','y','z')) and abs(a['half']-86)<.1 else None
+ verdict['preactivation']=phase(lambda:dict(host=a,client=b) if (a:=stationary_spawn(h,-1000)) and (b:=stationary_spawn(c,-800)) else None,15,'both inactive stationary at reset spawn')
+ log('NP10_PREACTIVATION_STATIONARY',**verdict['preactivation'])
  cmd(h,'gp040_np10_activate')
  verdict['activation']=phase(lambda:next(iter(rows(h,'GP040_NP10_NATIVE_TEST_ACTIVATE ')),None),25,'native host activation')
  assert 'accepted=1' in verdict['activation']
@@ -262,6 +267,7 @@ try:
   return dict(digest=hd[1],alignedFrame=int(aligned[1]),installed=installed[0],interactive=interactive[0])
  verdict['field']=phase(field,max(0,deadline-time.monotonic()),'field tx1 bilateral alignment')
  log('NP10_FIELD_ALIGNED',**verdict['field'])
+ verdict['grounded_after_activation']=phase(lambda:dict(host=a,client=b) if (a:=stopped(h)) and (b:=stopped(c)) else None,30,'both grounded stationary after activation')
  def objects(q):
   s=state(q)
   if not s:return None
