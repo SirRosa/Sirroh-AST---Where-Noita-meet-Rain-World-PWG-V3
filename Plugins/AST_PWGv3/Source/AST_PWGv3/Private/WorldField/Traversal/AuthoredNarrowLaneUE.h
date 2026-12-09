@@ -32,22 +32,27 @@ struct FNarrowLane {
            FMath::Abs(X)>1.||FMath::Abs(Y)>1.||Length()<=60.||
            FMath::Abs(A.Y-B.Y)>1.e-6||FMath::Abs(A.Z-B.Z)>1.e-6)return {};
         const double Yaw=FMath::DegreesToRadians(CameraYawDegrees);
-        const double Dot=((B.X-A.X)/Length())*(Y*FMath::Cos(Yaw)-X*FMath::Sin(Yaw));
+        // A proven X-aligned chord has exact signed planar direction.
+        // Do not amplify floating reciprocal roundoff at the deadzone.
+        const double Axis=B.X>A.X?1.:-1.;
+        const double Dot=Axis*(Y*FMath::Cos(Yaw)-X*FMath::Sin(Yaw));
         return Dot>.25?1:Dot<-.25?-1:0;
     }
     struct FIntent {double AxisX=0.;bool bEnd=false;};
-    // Original Event NarrowPassageWalk checks d+MovementValue against
-    // 20 and length-20 before further turn/state/centering. This method
-    // is only that endpoint/axis decision, NOT the animation state
-    // machine, physical entry clearance or movement ownership.
+    // Original graph: exit only when the signed input points outward
+    // AND d+MovementValue crosses 20 or length-20. Its normalized
+    // movement vector is scaled by 0.6. Inputs here are the original
+    // Get Movement Value function arguments (call-site swaps X/Y).
+    // No animation/state, physical entry clearance or movement writer.
     TOptional<FIntent> EndpointIntent(const FVector& Pawn,int32 Value)const{
         if(Pawn.ContainsNaN()||Value<-1||Value>1||Length()<=60.||
            FMath::Abs(Pawn.Y-A.Y)>1.e-6)return {};
         const FVector D=(B-A)/Length();
         if(FMath::Abs(D.Y)>1.e-6||FMath::Abs(D.Z)>1.e-6)return {};
-        const double Dist=FMath::Clamp(FVector::DotProduct(Pawn-A,D),0.,Length())+Value;
-        if(Dist<20.||Dist>Length()-20.)return FIntent{0.,true};
-        return FIntent{Value*D.X,false};
+        const double Axis=B.X>A.X?1.:-1.;
+        const double Dist=FMath::Clamp((Pawn.X-A.X)*Axis,0.,Length())+Value;
+        if((Value<0&&Dist<20.)||(Value>0&&Dist>Length()-20.))return FIntent{0.,true};
+        return FIntent{double(Value)*Axis*.6,false};
     }
 };
 inline TOptional<FNarrowLane> DescribeNarrowSource(const FSoftObjectPath& Path,
