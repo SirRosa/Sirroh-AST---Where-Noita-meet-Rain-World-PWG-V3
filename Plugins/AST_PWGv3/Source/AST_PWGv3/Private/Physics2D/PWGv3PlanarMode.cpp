@@ -508,19 +508,24 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
         d32::wire::Bytes Encoded;
         if(Ar.IsSaving()){
             if(!Valid())return Refuse(TEXT("save_valid"));
-            auto P=Compact::pack(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())),Mode);
+            const auto Raw=std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num()));
+            auto P=Compact::pack(Raw,Mode);
+            if(Mode==Compact::Mode::TraversalOwnersScaled){
+                auto Local=Compact::packOwners(Raw);
+                if(Local&&P&&Local->size()<P->size()){Codec=Compact::OwnersVersion;P=std::move(Local);}
+            }
             if(!P||P->size()>65535||J3Topology.Num()>65535)return Refuse(TEXT("pack"));
             RawBytes=uint16(J3Topology.Num());PackedBytes=uint16(P->size());Encoded=std::move(*P);
         }
         Ar<<Codec<<RawBytes<<PackedBytes;
-        if(Ar.IsError()||Codec!=Compact::Version||RawBytes<d32::wire::HeaderBytes||
+        if(Ar.IsError()||!Compact::archiveCodec(Codec,Mode)||RawBytes<d32::wire::HeaderBytes||
            RawBytes>Compact::rawCap(Mode)||!PackedBytes||PackedBytes>Compact::encodedCap(Mode)||
            size_t(PackedBytes)>size_t(RawBytes)+(size_t(RawBytes)+127)/128)return Refuse(TEXT("header"));
         if(Ar.IsLoading())Encoded.resize(PackedBytes);
         Ar.Serialize(Encoded.data(),PackedBytes);
         if(Ar.IsError())return Refuse(TEXT("archive_payload"));
         if(Ar.IsLoading()){
-            auto Raw=Compact::unpack(Encoded,RawBytes,Mode);
+            auto Raw=Codec==Compact::OwnersVersion?Compact::unpackOwners(Encoded,RawBytes):Compact::unpack(Encoded,RawBytes,Mode);
             if(!Raw||!d32::terrain::j3::npSyntax(*Raw,ProtocolVersion,
                {Epoch,Frame,Revision,GeometryRevision,NativeOrigin,OwnId,bAuthorityBundle}))return Refuse(TEXT("unpack_or_stamp"));
             Bodies.Reset();J3Topology.Reset();J3Topology.Append(Raw->data(),int32(Raw->size()));
