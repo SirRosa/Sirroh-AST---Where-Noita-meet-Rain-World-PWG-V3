@@ -10,8 +10,10 @@ public class AST_PWGv3 : ModuleRules
         if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.Add("bcrypt.lib");
         // Optional locally built, pinned MIT dependency. Never auto-download or
         // change shared engine/project config during UBT. K-only builds remain valid.
-        // Explicit build-time selection; 3.1.1 stays default and has independent headers/library.
-        string Selection = Environment.GetEnvironmentVariable("PWGV3_BOX2D_VERSION") ?? "3.1.1";
+        // The GP040 branch requires the pinned 3.2.0 native implementation (CP70 compile guard).
+        // Keep explicit legacy selection available, but never silently build the obsolete default
+        // after UBT regenerates its cached rules due to a new source file.
+        string Selection = Environment.GetEnvironmentVariable("PWGV3_BOX2D_VERSION") ?? "3.2.0";
         Console.WriteLine("AST_PWGv3: Box2D selection " + Selection);
         if (Selection != "3.1.1" && Selection != "3.2.0") throw new BuildException("Invalid PWGV3_BOX2D_VERSION");
         bool Select32 = Selection == "3.2.0";
