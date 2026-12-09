@@ -412,6 +412,9 @@ public:
     size_t HistoryBytes()const noexcept{return Domain->historyBytes();}
     size_t ExactWireBytes()const noexcept{return Latest.size();}
     const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
+    std::optional<C::ClientDomain::RemoteGroundFrame> RemoteGroundFrame(uint64_t Player,uint64_t Generation,uint64_t Start,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()?Domain->remoteGroundFrame(Player,Generation,Start,Roster):std::nullopt;
+    }
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
         return Interactive()&&Domain->restore(Frame,Stamp,Roster);
