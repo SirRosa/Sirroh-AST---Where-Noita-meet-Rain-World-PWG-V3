@@ -81,5 +81,26 @@ int main(){
         CHECK(std::none_of(samples.begin(),samples.end(),[&](const auto& x){return x.pawn==p&&x.impulse>0;}));
         std::cout<<"actual blocker: deny before first impulse PASS\n";
     }
+    for(int fault=0;fault<4;++fault){
+        D::Key p{9,1},q{9,2},support{9,3},other{9,4};
+        D::World world(9);
+        CHECK(world.capsule(p,{105,140},30,86,80)&&world.capsule(q,{800,200},30,86,80));
+        CHECK(world.box(support,{0,100},{45,100},40,false,.25f)&&world.box(other,{-800,200},{45,100},160,false,.25f));
+        CHECK(world.setPawn(p)&&world.setPawn(q));
+        CHECK(world.initialMotion(support,{50,0},0,.1f)&&world.capture());
+        auto c=drive(world,p,support,1);
+        // These are syntax-valid commands; none may obtain an impulse
+        // using the wrong local point or a stale completed-frame witness.
+        if(fault==0)c.traversal.localAnchor.x=-45.f;
+        if(fault==1)c.traversal.command.anchor.x+=2.;
+        if(fault==2)c.traversal.command.anchor.vx+=1.;
+        if(fault==3){c.traversal.command.support.parameter=.5;c.action->ticket.plan.targets[0].parameter=.5;}
+        CHECK(D::validAcceptedTraversal({*c.action,c.traversal},p,1));
+        std::vector<D::DriveSample> samples;
+        CHECK(world.step(1,{c},&samples));
+        CHECK(world.traversalGripLost(p)&&world.traversalAction(p)&&!world.traversalAction(p)->ticket.active);
+        CHECK(std::none_of(samples.begin(),samples.end(),[&](const auto& x){return x.pawn==p&&x.impulse>0;}));
+    }
+    std::cout<<"Wrong local endpoint/position/velocity/parameter: deny before first impulse PASS\n";
     std::cout<<"PASS "<<checks<<" native historical motor checks\n";
 }

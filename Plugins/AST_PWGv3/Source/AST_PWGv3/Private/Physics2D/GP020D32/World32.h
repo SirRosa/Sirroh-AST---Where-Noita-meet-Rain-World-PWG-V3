@@ -514,6 +514,28 @@ class World{
         }
         return out;
     }
+    // Validate the actual shape-local endpoint before the first impulse.
+    // A plausible support Key alone does not authorize an arbitrary local
+    // point, e.g. the opposite corner or center of the same rectangle.
+    // NP10 currently admits only the authored Body top feature. A POI
+    // requires an independent authored feature binding before enabling it.
+    bool nativeFrontBinding(const Intent& in,const std::vector<NativeMotionShape>& shapes)const{
+        const auto& n=*in.traversal;const auto& d=n.command;
+        const auto support=std::find_if(shapes.begin(),shapes.end(),[&](const auto& x){return x.key==n.support;});
+        if(support==shapes.end()||support->shape!=b2_polygonShape||d.support.source!=tr::Source::Body||
+           d.support.owner!=n.support.id||d.support.generation!=n.support.epoch||d.support.feature!=1||
+           (d.support.parameter!=0.&&d.support.parameter!=1.))return false;
+        const double x=d.support.parameter==1.?support->half.x:-support->half.x;
+        if(std::abs(x-n.localAnchor.x)>.001||std::abs(support->half.z-n.localAnchor.z)>.001)return false;
+        const auto point=b2Body_GetWorldPoint(support->body,meters(n.localAnchor));
+        const auto velocity=b2Body_GetWorldPointVelocity(support->body,point);
+        const auto a=cm(point),v=cm(velocity);const auto q=b2Body_GetRotation(support->body);
+        // Compare historical immutable command evidence only at the first
+        // actual microstep. Subsequent impulses recompute from native pose.
+        return std::hypot(d.anchor.x-a.x,d.anchor.z-a.z)<=.01&&
+            std::hypot(d.anchor.vx-v.x,d.anchor.vz-v.z)<=.02&&
+            std::hypot(d.anchor.nx+q.s,d.anchor.nz-q.c)<=1.e-4&&q.c>0;
+    }
     // For one actual microstep each centered body's path is a segment;
     // CCD may truncate at different fractions. The relative chord error
     // is bounded by the shorter translation length (arbitrary relative
@@ -812,7 +834,8 @@ public:
         for(int i=0;i<refresh;++i){
             if(i&&motion)for(auto& shape:*motion)shape.before=nativeMotionPose(shape.body);
             for(auto& in:intents){DriveSample t{};t.pawn=in.pawn;
-                if(nativeFront(in)&&(!motion||!nativeIntendedClear(in,*motion,(1.f/60)/refresh))){
+                if(nativeFront(in)&&(!motion||(!i&&!nativeFrontBinding(in,*motion))||
+                   !nativeIntendedClear(in,*motion,(1.f/60)/refresh))){
                     loseNativeGrip(in);t.gripLost=true;t.support=in.traversal->support;
                 }else if(in.traversal)t=traversalTraction(in,(1.f/60)/refresh);
                 else if(!actionOwnsMotor(in))t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
