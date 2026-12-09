@@ -5,6 +5,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040AuthoredPOISectionTest,"PWGv3.GP040.Autho
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040AuthoredPOISectionTest::RunTest(const FString&){
     using namespace pwg::field::traversal32::authored;
+    const FVector A0(0,0,0),B0(100,0,0);
+    TestTrue(TEXT("Linear authored chord"),StraightSplineChord(A0,B0,FVector::ZeroVector,FVector::ZeroVector,1.,ESplinePointType::Linear));
+    TestTrue(TEXT("Cubic collinear chord"),StraightSplineChord(A0,B0,FVector(100,0,0),FVector(100,0,0),1.,ESplinePointType::Curve));
+    TestTrue(TEXT("Cubic zero endpoint tangents"),StraightSplineChord(A0,B0,FVector::ZeroVector,FVector::ZeroVector,1.,ESplinePointType::CurveClamped));
+    TestFalse(TEXT("Reject bent curve"),StraightSplineChord(A0,B0,FVector(100,1,0),FVector(100,0,0),1.,ESplinePointType::Curve));
+    TestFalse(TEXT("Reject backtracking controls"),StraightSplineChord(A0,B0,FVector(250,0,0),FVector(250,0,0),1.,ESplinePointType::CurveCustomTangent));
+    TestFalse(TEXT("Reject constant interpolation"),StraightSplineChord(A0,B0,FVector::ZeroVector,FVector::ZeroVector,1.,ESplinePointType::Constant));
+    TestFalse(TEXT("Reject zero length"),StraightSplineChord(A0,A0,FVector::ZeroVector,FVector::ZeroVector,1.,ESplinePointType::Linear));
     auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserUndergroundPOIs.DT_UserUndergroundPOIs"));
     if(!TestNotNull(TEXT("Real published POI catalog"),Table))return false;
     const FName Row(TEXT("L_Pushable_U_247625_Pushable_U_02_Background_Layer1"));
