@@ -33,11 +33,12 @@ struct Event{
     bool operator==(const Event&)const=default;
     bool operator<(const Event& x)const{return std::tie(frame,a,b)<std::tie(x.frame,x.a,x.b);}
 };
-namespace terrain::j3::traversalwire {class NativeFrontStep;}
+namespace terrain::j3::traversalwire {class NativeFrontStep;class NativeGripCutoverProof;}
 // Local capability minted exclusively by the independently validated
 // native owner step. Not part of RPC, topology wire or POI generation.
 class NativePOIMotorBinding final {
     friend class terrain::j3::traversalwire::NativeFrontStep;
+    friend class terrain::j3::traversalwire::NativeGripCutoverProof;
     pwg::traversal::Scope scope_;
     pwg::traversal::Ref ref_;
     uint64_t action_,tick_,receipt_,profile_;

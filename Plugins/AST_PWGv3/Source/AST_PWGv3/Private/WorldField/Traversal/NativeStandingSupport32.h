@@ -3,7 +3,6 @@
 #pragma once
 #include "WorldField/ActiveSetA.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
-#include "Physics2D/GP020Terrain/J3ReplicaDomain32.h"
 #include <cmath>
 
 namespace pwg::field::traversal32 {

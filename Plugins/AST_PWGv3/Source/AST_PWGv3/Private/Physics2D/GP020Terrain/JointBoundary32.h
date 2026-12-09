@@ -8,6 +8,7 @@
 #include "WorldField/Persistence/F5CommitContract.h"
 #include "../GP020Wire/TopologyWire32.h"
 #include "Traversal/BoundFieldTraversal.h"
+#include "J3TraversalDependency32.h"
 
 namespace d32::terrain::j3 { template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease> class ReplicaDomain; }
 namespace pwg::j1 {
@@ -34,8 +35,10 @@ struct ActiveBundle {
 // until the paired transport is ready. This is not a request from a peer.
 using StaticGripProfile=std::function<std::optional<tr::LedgeProfile>(Key,const tr::ActionState&)>;
 struct StaticGripCutover {Key pawn;tr::StaticGripContinuation proof;};
+using NativeGripProof=j3::traversalwire::NativeGripCutoverProof;
+using NativeGripPolicy=std::function<std::optional<NativeGripProof>(Key,const tr::ActionState&,const j::BoundLease&)>;
 struct JointStep {j::Code code=j::Code::NotReady;bool stepped=false,committed=false,interactive=false;
-    std::vector<StaticGripCutover> grips{};};
+    std::vector<StaticGripCutover> grips{};std::vector<NativeGripProof> nativeGrips{};};
 class JointRuntime;
 class JointBoundary final {
     friend class JointRuntime;
@@ -47,6 +50,7 @@ class JointBoundary final {
     std::shared_ptr<const ActiveBundle> active_;
     // Bounded proof identities only. No extra clock, drive or field owner.
     std::array<std::optional<StaticGripCutover>,2> retainedGrips_{};
+    std::array<std::optional<NativeGripProof>,2> retainedNativeGrips_{};
 
     j::FixtureLimits limits;
     const field::a2::ActiveSet activeSet;
@@ -382,6 +386,52 @@ class JointBoundary final {
         const auto anchor=cm(b2Body_GetWorldPoint(w.nativeBody(d.support),meters(d.localAnchor)));
         return std::hypot(double(anchor.x)-proof.anchor.x,double(anchor.z)-proof.anchor.z)<=.01;
     }
+    struct StagedNativeGrip {NativeGripProof proof;tr::ActionState base;NativeTraversalDrive baseDrive;Input input;};
+    bool retainedNativeGrip(Key pawn,const tr::ActionState& state)const{
+        if(!healthy()||staging||!active_||clock.structuralOccupied()||clock.admissionPending()||!clock.departures.empty())return false;
+        const auto grant=std::find_if(retainedNativeGrips_.begin(),retainedNativeGrips_.end(),[&](const auto& g){
+            return g&&g->pawn()==pawn&&g->retains(state,active_->bound,w.frame);
+        });
+        if(grant==retainedNativeGrips_.end()||!w.bindingValid((*grant)->next().nativeFront->body))return false;
+        const auto i=std::find_if(w.intents.begin(),w.intents.end(),[&](const auto& v){return v.pawn==pawn;});
+        return i!=w.intents.end()&&i->action&&sameAction(*i->action,state)&&i->traversal&&!i->traversalGripLost&&
+            (*grant)->matchesDrive(*i->traversal)&&validAcceptedTraversal({state,i->traversal},pawn,w.frame);
+    }
+    bool retainedNativeGripInput(const Input& in)const{
+        if(!in.traversal||in.active||in.jump!=0||in.targetX!=0)return false;
+        const auto old=w.traversalAction(in.pawn);
+        if(!old||!retainedNativeGrip(in.pawn,*old)||
+           !validTraversalInput(in,w.frame+1)||!continuesTraversal(*old,in.traversal->state)||
+           old->ticket.plan.sequence!=in.traversal->state.ticket.plan.sequence)return false;
+        const auto& next=in.traversal->state;
+        if(!next.ticket.active)return !in.traversal->drive&&sameAction(next,abortTraversal(*old,w.frame+1).state);
+        const auto grant=std::find_if(retainedNativeGrips_.begin(),retainedNativeGrips_.end(),[&](const auto& g){
+            return g&&g->pawn()==in.pawn&&g->retains(next,active_->bound,w.frame+1);
+        });
+        if(grant==retainedNativeGrips_.end()||!in.traversal->drive||!(*grant)->matchesDrive(*in.traversal->drive))return false;
+        const auto& d=*in.traversal->drive;const auto body=w.nativeBody(d.support);
+        if(!b2Body_IsValid(body))return false;
+        const auto pos=cm(b2Body_GetWorldPoint(body,meters(d.localAnchor)));
+        const auto vel=cm(b2Body_GetWorldPointVelocity(body,b2Body_GetWorldPoint(body,meters(d.localAnchor))));
+        return std::hypot(double(pos.x)-d.command.anchor.x,double(pos.z)-d.command.anchor.z)<=.01&&
+            std::hypot(double(vel.x)-d.command.anchor.vx,double(vel.z)-d.command.anchor.vz)<=.02;
+    }
+    std::optional<StagedNativeGrip> stageNativeGrip(const Intent& i,const Input& input,const j::BoundLease& next,const NativeGripPolicy& policy)const{
+        if(!policy||!active_||!i.action||!i.traversal||i.traversalGripLost||!input.traversal||
+           !input.traversal->drive||input.pawn!=i.pawn||input.active||input.targetX!=0||input.jump!=0||
+           i.active||i.relativeSpeedCm!=0||i.jumpCm!=0||
+           (i.action->ticket.plan.targets[0].source!=tr::Source::Body&&i.action->ticket.plan.targets[0].source!=tr::Source::POI))return {};
+        const auto& old=*i.action;const auto& accepted=*input.traversal;
+        const auto proof=policy(i.pawn,old,next);
+        if(!proof||proof->pawn()!=i.pawn||!sameAction(proof->held(),old)||
+           proof->previous().nativeFront->activation!=active_->bound->id||proof->next().nativeFront->activation!=next->id||
+           !w.bindingValid(proof->next().nativeFront->body))return {};
+        const auto prior=proof->rebind(old,*i.traversal),drive=proof->rebind(accepted.state,*accepted.drive);
+        if(!prior||!drive)return {};
+        auto rewritten=input;rewritten.traversal->drive=*drive;
+        if(!validTraversalInput(rewritten,w.frame+1))return {};
+        return StagedNativeGrip{*proof,old,*prior,std::move(rewritten)};
+    }
     std::optional<StagedGrip> stageGrip(const Intent& i,const Input& input,const j::BoundLease& next,
                 const std::vector<Planned>& planned,const StaticGripProfile& policy)const{
         if(!policy||!active_||!i.action||!i.traversal||i.traversalGripLost||!input.traversal||
@@ -452,7 +502,8 @@ class JointBoundary final {
             validTraversalInput(s.input,w.frame+1)&&continuesTraversal(s.base,s.input.traversal->state);
     }
     j::Code transact(const j::ContentLease& candidate,j::RenderToken& render,int64_t native,std::vector<Event>& events,bool inject,bool& didCommit,const AnchorLoss* loss,
-                     const StaticGripProfile& policy,std::vector<StaticGripCutover>& carried){
+                     const StaticGripProfile& policy,std::vector<StaticGripCutover>& carried,
+                     const NativeGripPolicy& nativePolicy,std::vector<NativeGripProof>& carriedNative){
         std::vector<Planned> planned;std::vector<Key> retired;
         if(!clock.departures.empty()||render.owner()!=&renderOwner||render.source()!=candidate||!plan(candidate,planned,retired))return j::Code::Invalid;
         if(loss&&(!exactAnchorLoss(*loss,candidate,retired)||w.revision>UINT64_MAX-retired.size()-planned.size()-1))
@@ -493,11 +544,15 @@ class JointBoundary final {
             // Capture the exact already accepted next command, while old
             // native support is still valid. No missing-input continuation.
             std::vector<StagedGrip> stagedGrips;
-            if(active_&&policy&&!loss&&!clock.structuralOccupied()&&!clock.admissionPending()){
+            std::vector<StagedNativeGrip> stagedNative;
+            if(active_&&(policy||nativePolicy)&&!loss&&!clock.structuralOccupied()&&!clock.admissionPending()){
                 const auto queued=clock.inbox.find(native);
                 if(queued!=clock.inbox.end())for(const auto& i:w.intents){
                     const auto input=std::find_if(queued->second.begin(),queued->second.end(),[&](const auto& v){return v.pawn==i.pawn;});
-                    if(input!=queued->second.end())if(auto s=stageGrip(i,*input,b,planned,policy))stagedGrips.push_back(std::move(*s));
+                    if(input!=queued->second.end()){
+                        if(auto s=stageGrip(i,*input,b,planned,policy))stagedGrips.push_back(std::move(*s));
+                        else if(auto nativeGrip=stageNativeGrip(i,*input,b,nativePolicy))stagedNative.push_back(std::move(*nativeGrip));
+                    }
                 }
             }
             mutated=true;
@@ -514,6 +569,7 @@ class JointBoundary final {
             // keys. A failure falls back to CP70 release. Rollback restores
             // the entire old intent/drive, including its original target.
             std::erase_if(stagedGrips,[&](auto& s){return !bindGrip(s,planned,b);});
+            std::erase_if(stagedNative,[&](const auto& s){return !w.bindingValid(s.proof.next().nativeFront->body);});
             std::vector<Key> traversalRetired;
             for(auto& i:w.intents){
                 if(!active_||!i.action||!fieldDependentTraversal(*i.action))continue;
@@ -524,7 +580,11 @@ class JointBoundary final {
                     // frame is confirmed and not exposed as a new receipt;
                     // the first playable frame is activationTick.
                     i.action=grip->base;i.traversal=grip->baseDrive;
-                }else{i.action.reset();i.traversal.reset();}
+                }else{
+                    const auto nativeGrip=std::find_if(stagedNative.begin(),stagedNative.end(),[&](const auto& s){return s.proof.pawn()==i.pawn;});
+                    if(nativeGrip!=stagedNative.end()){i.action=nativeGrip->base;i.traversal=nativeGrip->baseDrive;}
+                    else{i.action.reset();i.traversal.reset();}
+                }
                 i.traversalGripLost=false;i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;
             }
             // Preallocate the replacement queue before canonical CAS, so
@@ -540,6 +600,8 @@ class JointBoundary final {
                 });
             }
             for(const auto& s:stagedGrips){inbox[native].push_back(s.input);transfers.push_back(s.cutover);}
+            std::vector<NativeGripProof> nativeTransfers;
+            for(const auto& s:stagedNative){inbox[native].push_back(s.input);nativeTransfers.push_back(s.proof);}
             auto after=snapshot();if(!after)return reject(j::Code::Backpressure);
             auto next=std::make_shared<ActiveBundle>();next->bound=b;next->render=rr;
             next->features.reserve(planned.size());next->keys.reserve(planned.size());
@@ -583,7 +645,7 @@ class JointBoundary final {
             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
             if(durability&&!durability->published(b,b->finalRoot))return reject(j::Code::Poisoned);
             durableArmed=false;reserved_.reset();
-            carried.swap(transfers);
+            carried.swap(transfers);carriedNative.swap(nativeTransfers);
             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
         }catch(...){return reject(j::Code::Invalid);}
     }
@@ -649,17 +711,17 @@ public:
     // is mandatory before the first playable step. No retry of a native tick.
     JointStep step(int64_t native,const j::ContentLease& candidate,j::RenderToken* render,std::vector<Event>& events,
                    std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,bool neutralWhenHidden=false,const AnchorLoss* loss=nullptr,
-                   const StaticGripProfile& policy={}){
+                   const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={}){
         if(!ready()||native!=clock.nextNative()||(clock.attachedOccupied()&&(candidate||render)&&
            !(clock.attachedPending()&&!active_&&w.frame==0&&candidate&&render&&!candidate->id.request.id)&&
            !(loss&&candidate&&render&&exactOwnerForLoss(*loss))))return {j::Code::Invalid};
         j::Code code=j::Code::Pending;bool changed=false;
-        std::vector<StaticGripCutover> carried;
+        std::vector<StaticGripCutover> carried;std::vector<NativeGripProof> carriedNative;
         try{
             if(candidate&&render){
                 auto status=renderOwner.pollReady(*render);
                 if(status==j::Code::Ok){
-                    code=transact(candidate,*render,native,events,inject,changed,loss,policy,carried);
+                    code=transact(candidate,*render,native,events,inject,changed,loss,policy,carried,nativePolicy,carriedNative);
                     if(!changed){renderOwner.discard(*render);if(!closed)fieldOwner.cancel(candidate->id.request);
                         if(code==j::Code::Pending||code==j::Code::NotReady)code=j::Code::Cancelled;}
                 }else if(status!=j::Code::Pending&&status!=j::Code::NotReady){code=status;renderOwner.discard(*render);fieldOwner.cancel(candidate->id.request);}
@@ -667,9 +729,11 @@ public:
             if(closed)return {j::Code::Poisoned,false,changed,false};
             if(!active_)return {code,false,false,false};
             if(changed){
-                retainedGrips_={};
+                retainedGrips_={};retainedNativeGrips_={};
                 if(carried.size()>retainedGrips_.size()){poison();return {j::Code::Poisoned,false,true,false};}
                 for(size_t i=0;i<carried.size();++i)retainedGrips_[i]=carried[i];
+                if(carriedNative.size()>retainedNativeGrips_.size()){poison();return {j::Code::Poisoned,false,true,false};}
+                for(size_t i=0;i<carriedNative.size();++i)retainedNativeGrips_[i]=carriedNative[i];
             }
             if(probes)std::erase_if(*probes,[&](const auto& p){return !w.valid(p.a)||!w.valid(p.b);});
             // A previously admitted command may have been queued before a
@@ -680,12 +744,13 @@ public:
                 // No other input or new action is authorized by this proof.
                 auto at=clock.inbox.find(native);
                 if(at!=clock.inbox.end())std::erase_if(at->second,[&](const auto& in){
-                    if(changed)return std::none_of(carried.begin(),carried.end(),[&](const auto& c){return c.pawn==in.pawn;});
-                    return !retainedGripInput(in);
+                    if(changed)return std::none_of(carried.begin(),carried.end(),[&](const auto& c){return c.pawn==in.pawn;})&&
+                        std::none_of(carriedNative.begin(),carriedNative.end(),[&](const auto& c){return c.pawn()==in.pawn;});
+                    return !retainedGripInput(in)&&!retainedNativeGripInput(in);
                 });
             }
             if(!clock.advance(native,events,samples,probes)){poison();return {j::Code::Poisoned,false,changed,false};}
-            return {code,true,changed,bool(activeForGameplay()),std::move(carried)};
+            return {code,true,changed,bool(activeForGameplay()),std::move(carried),std::move(carriedNative)};
         }catch(...){poison();return {j::Code::Poisoned,false,changed,false};}
     }
 };

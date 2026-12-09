@@ -208,6 +208,7 @@ public:
             auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
             if(!next)return j::Code::Invalid;
             std::optional<gripcutover::Envelope> envelope;
+            std::optional<gripcutover::NativeEnvelope> nativeEnvelope;
             std::shared_ptr<traversalwire::Dependencies> gripCandidate;
             wire::ActionResolver candidateResolve;
             if(gripcutover::isEnvelope(topologyBytes)){
@@ -219,6 +220,15 @@ public:
                 if(!gripCandidate)return j::Code::Stale;
                 candidateResolve=[candidate=gripCandidate](const auto& g,const auto& m,uint64_t tick,const auto& a){return candidate->resolve(g,m,tick,a);};
                 topologyBytes=envelope->topology;
+            }else if(gripcutover::isNativeEnvelope(topologyBytes)){
+                if(!gripIndex_||!gripIndex_->current||!closure_||!active_->authority()||!active_->objectContract()||
+                   active_->traversalReceipt()!=wire::TraversalReceipt::Version2Owners)return j::Code::Stale;
+                nativeEnvelope=gripcutover::decodeNative(topologyBytes,active_->profile(),transportProfile(),active_->traversalReceipt());
+                if(!nativeEnvelope)return j::Code::Invalid;
+                gripCandidate=gripcutover::stageNative(*nativeEnvelope,*gripIndex_->current,*closure_,*next,*active_->authority(),*active_->objectContract(),roster,recipient_);
+                if(!gripCandidate)return j::Code::Stale;
+                candidateResolve=[candidate=gripCandidate](const auto& g,const auto& m,uint64_t tick,const auto& a){return candidate->resolve(g,m,tick,a);};
+                topologyBytes=nativeEnvelope->topology;
             }
             if(topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
             auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind,std::move(candidateResolve));

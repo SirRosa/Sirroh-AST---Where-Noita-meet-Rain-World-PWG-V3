@@ -78,7 +78,7 @@ inline std::optional<tr::Anchor> nativeFrontVisualAnchor(
     if(!offer.nativeFront||!action.ticket.active||action.suspended||
        !tr::visible(action.clip.phase)||!closure.matches(packet)||
        !contract.descriptor(packet,roster,recipient)||!binding)return {};
-    const auto plan=bindNativeFront(offer,trusted,closure);
+    const auto plan=bindNativeFront(offer,trusted,closure,offer.start<closure.bound()->id.activationTick);
     if(!plan)return {};
     auto exact=action;exact.ticket.plan=plan->plan;exact.definition=plan->definition;
     if(!sameAction(exact,action))return {};
@@ -196,7 +196,7 @@ public:
         auto stage=[&](const char* s){if(failure)*failure=s;};
         stage("bind_offer");
         namespace N=pwg::field::traversal32;
-        const auto action=bindNativeFront(offer,trusted,closure);
+        const auto action=bindNativeFront(offer,trusted,closure,old&&offer.start<closure.bound()->id.activationTick);
         if(!action||!offer.nativeFront||!field.field||field.field->lease()!=closure.bound()||
            !closure.matches(packet)||!contract.descriptor(packet,roster,recipient)||!binding)return {};
         stage("receipt_tick");
@@ -320,4 +320,99 @@ public:
         stage("ready");return frame;
     }
 };
+// Compare the exact material footprint of the complete capsule/hand
+// corridor and the actual support AABB. A nearby edit is conservatively
+// denied even if the remaining silhouette happens to look equivalent.
+// The extra single-step motion margin comes from the admitted definition,
+// not a new movement parameter.
+inline bool unchangedNativeGripFootprint(const j::BoundLease& old,const j::BoundLease& next,
+        tr::Vec2 center,tr::Vec2 hang,const tr::Anchor& anchor,const topology::Body& support,
+        const tr::CapsuleProfile& cap,double motionMargin){
+    if(!old||!next||!old->finalRoot||!next->finalRoot||
+       !center.finite()||!hang.finite()||!anchor.valid()||!cap.valid()||
+       !std::isfinite(motionMargin)||motionMargin<0||motionMargin>100)return false;
+    const auto& cfg=old->finalRoot->config();const auto& nc=next->finalRoot->config();
+    if(cfg.side!=nc.side||cfg.cellCmNumerator!=nc.cellCmNumerator||
+       cfg.cellCmDenominator!=nc.cellCmDenominator||!cfg.cellCmDenominator||
+       old->id.content.origin!=next->id.content.origin||
+       &old->finalRoot->registry()!=&next->finalRoot->registry())return false;
+    const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+    if(cell<=0||!std::isfinite(cell))return false;
+    const double c=std::abs(std::cos(support.pose.angle)),s=std::abs(std::sin(support.pose.angle));
+    const double hx=c*support.half.x+s*support.half.z,hz=s*support.half.x+c*support.half.z;
+    const double pad=motionMargin+cell;
+    const double loX=std::min({center.x-cap.radiusCm,hang.x-cap.radiusCm,anchor.x,support.pose.p.x-hx})-pad;
+    const double hiX=std::max({center.x+cap.radiusCm,hang.x+cap.radiusCm,anchor.x,support.pose.p.x+hx})+pad;
+    const double loZ=std::min({center.z-cap.halfHeightCm,hang.z-cap.halfHeightCm,anchor.z,support.pose.p.z-hz})-pad;
+    const double hiZ=std::max({center.z+cap.halfHeightCm,hang.z+cap.halfHeightCm,anchor.z,support.pose.p.z+hz})+pad;
+    if(!std::isfinite(loX)||!std::isfinite(hiX)||!std::isfinite(loZ)||!std::isfinite(hiZ)||
+       loX/cell<INT32_MIN||loZ/cell<INT32_MIN||hiX/cell>INT32_MAX-1||hiZ/cell>INT32_MAX-1)return false;
+    const int64_t x0=int64_t(std::floor(loX/cell)),x1=int64_t(std::floor(hiX/cell));
+    const int64_t z0=int64_t(std::floor(loZ/cell)),z1=int64_t(std::floor(hiZ/cell));
+    if(x1<x0||z1<z0||x1-x0>=65536||z1-z0>=65536||(x1-x0+1)*(z1-z0+1)>65536)return false;
+    const auto& origin=old->id.content.origin;
+    for(int64_t z=z0;z<=z1;++z)for(int64_t x=x0;x<=x1;++x){
+        const auto a=f::offset(f::Address{origin.chunk,0,0},int32_t(x),int32_t(z),cfg.side);
+        if(!a)return false;
+        const auto read=[&](const j::Root& root)->std::optional<f::MaterialId>{
+            const auto it=root->chunks().find(a->chunk);
+            if(it==root->chunks().end()||!it->second||!root->derivedReady(a->chunk))return {};
+            const auto m=it->second->at(a->x,a->z);
+            return root->registry().find(m)?std::optional<f::MaterialId>(m):std::nullopt;
+        };
+        const auto before=read(old->finalRoot),after=read(next->finalRoot);
+        if(!before||!after||*before!=*after)return false;
+    }
+    return true;
+}
+inline std::optional<NativeGripCutoverProof> NativeGripCutoverProof::prove(
+        const TerrainActionDependency& offer,const Definition& trusted,const GeometryClosure& oldClosure,
+        const GeometryClosure& nextClosure,const ObjectAdmission& contract,const wire::Packet& completed,
+        const Roster& roster,uint64_t recipient,Key pawn,const std::function<bool(Key)>& binding){
+    namespace N=pwg::field::traversal32;
+    const auto old=oldClosure.bound(),next=nextClosure.bound();
+    if(!offer.nativeFront||!old||!next||!oldClosure.matches(completed)||!binding||
+       !contract.descriptor(completed,roster,recipient)||!nativeFrontDefinition(trusted)||
+       offer.nativeFront->activation!=old->id||completed.seed.frame!=next->id.completedDomainTick||
+       completed.seed.frame==UINT64_MAX||next->id.activationTick!=completed.seed.frame+1||
+       next->id.content.baseTx!=old->id.content.nextTx||
+       old->id.content.geometryRevision==UINT64_MAX||next->id.content.geometryRevision!=old->id.content.geometryRevision+1||
+       next->id.content.origin!=old->id.content.origin||
+       next->id.content.request.fieldEpoch!=old->id.content.request.fieldEpoch||
+       next->id.content.request.world!=old->id.content.request.world||
+       next->id.content.request.domainEpoch!=old->id.content.request.domainEpoch||
+       next->source->base!=old->finalRoot||next->id.nativeOutputFrame<=old->id.nativeOutputFrame||
+       oldClosure.transportProfile()!=wire::transport::Profile::Scaled||nextClosure.transportProfile()!=oldClosure.transportProfile())return {};
+    const auto tick=completed.seed.frame;
+    const auto member=std::find_if(completed.seed.members.begin(),completed.seed.members.end(),[&](const auto& m){return m.capsule==pawn;});
+    if(member==completed.seed.members.end()||!member->action)return {};
+    const auto& held=*member->action;
+    if(!validActionState(held,pawn,tick)||!held.ticket.active||held.suspended||
+       held.ticket.phase!=tr::Phase::Attached||held.ticket.held!=tr::bit(tr::Role::Front)||
+       held.ticket.plan.predecessor||tick+1>=offer.expires)return {};
+    const auto body=std::find_if(completed.seed.bodies.begin(),completed.seed.bodies.end(),[&](const auto& b){return b.key==pawn;});
+    const auto support=std::find_if(completed.seed.bodies.begin(),completed.seed.bodies.end(),[&](const auto& b){return b.key==offer.nativeFront->body;});
+    if(body==completed.seed.bodies.end()||support==completed.seed.bodies.end()||
+       body->shape!=topology::Shape::Capsule||
+       (support->shape!=topology::Shape::Box&&support->shape!=topology::Shape::StaticBox))return {};
+    const tr::Vec2 center{body->pose.p.x,body->pose.p.z};
+    const tr::FeatureCoverage coverage{{center.x-300,center.z-300},{center.x+300,center.z+300}};
+    const tr::CapsuleProfile cap{offer.profile,body->half.x,body->half.z,.01};
+    const auto materials=[](const f::Material& m){return m.solid?uint64_t(m.traversal):0;};
+    const auto field=N::seedField({old,oldClosure.stamp(),tick},old,completed.seed,pawn,offer.scope,cap,coverage,materials,binding);
+    const auto frame=NativeFrontStep::prepare(offer,trusted,oldClosure,contract,completed,roster,recipient,pawn,field,coverage,&held,binding);
+    if(!frame)return {};
+    auto rebound=offer;rebound.nativeFront->activation=next->id;
+    const auto plan=bindNativeFront(rebound,trusted,nextClosure,true);
+    if(!plan)return {};
+    auto exact=held;exact.ticket.plan=plan->plan;exact.definition=plan->definition;
+    if(!sameAction(exact,held))return {};
+    const auto& limits=held.definition.limits[unsigned(tr::Phase::Attached)];
+    const double margin=(limits.maxSpeedCmS+std::hypot(frame->anchor().vx,frame->anchor().vz))/60.;
+    if(!unchangedNativeGripFootprint(old,next,center,frame->hang(),frame->anchor(),*support,cap,margin))return {};
+    const tr::View view{offer.scope,tick+1,offer.profile,next->id.content.job,true};
+    const auto newField=tr::BoundFieldTraversal::build(view,next,next,tick+1,coverage,materials);
+    if(!newField||tr::sweepCapsulePath(view,cap,{{center,0},{frame->hang(),0}},newField->geometry(),1).evidence.status!=tr::Availability::Valid)return {};
+    return NativeGripCutoverProof(offer,std::move(rebound),held,pawn,frame->anchor(),support->half);
+}
 }

@@ -46,7 +46,7 @@ inline constexpr uint32_t CutoverValueMagic=0x31435450u; // PTC1, never ordinary
 inline constexpr uint32_t ReachPreviewMagic=0x31525050u; // PPR1, presentation only
 inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover,bool preview=false,bool allowNative=false){
     const bool native=bool(d.nativeFront);
-    if(native&&(!allowNative||cutover||preview||!d.initial||d.predecessor||
+    if(native&&(!allowNative||preview||!d.initial||d.predecessor||
        !d.nativeFront->valid()||d.nativeFront->body.epoch!=d.scope.domainEpoch||
        std::any_of(d.targets.begin(),d.targets.end(),[](const auto& t){return bool(t);})||
        tr::nativeExplicitSuccessorAsset(d.asset)||tr::nativeLowerDropAsset(d.asset)||
@@ -73,7 +73,8 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     if(tr::nativeVerticalSuccessAsset(d.asset)&&mask!=(tr::bit(tr::Role::Front)|tr::bit(tr::Role::Support)))return {};
     if(tr::nativeVerticalStartAsset(d.asset)&&(d.definition/2!=d.asset||
        d.targets[0]->run.direction!=(d.definition%2?1:3)))return {};
-    if(!activation||!validActivation(*activation,d.scope)||(!cutover&&d.start<activation->activationTick))return {};
+    if(!activation||!validActivation(*activation,d.scope)||(!cutover&&d.start<activation->activationTick)||
+       (native&&cutover&&d.start>activation->completedDomainTick))return {};
     wire::Writer w(MaxBytes);
     auto i32=[&](int32_t n){w.u(std::bit_cast<uint32_t>(n),4);};
     auto i64=[&](int64_t n){w.u(std::bit_cast<uint64_t>(n),8);};
@@ -118,7 +119,7 @@ inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_
     wire::Reader r(bytes);
     if(r.u(4)!=(preview?ReachPreviewMagic:cutover?CutoverValueMagic:Magic))return {};
     const auto version=r.u(1);const bool native=version==VersionNativeFront;
-    if(native?(!allowNative||cutover||preview):(version!=Version&&version!=VersionWithStart&&version!=VersionWithHop))return {};
+    if(native?(!allowNative||preview):(version!=Version&&version!=VersionWithStart&&version!=VersionWithHop))return {};
     const bool hop=version==VersionWithHop;
     if(hop&&cutover)return {};
     auto i32=[&](){return std::bit_cast<int32_t>(uint32_t(r.u(4)));};
@@ -282,10 +283,10 @@ inline bool nativeFrontDefinition(const Definition& trusted){
 // the independently trusted catalogue and verified native binding, not
 // supplied by the packet. No new action type or successor is enabled.
 inline std::optional<wire::ActionDependency> bindNativeFront(const TerrainActionDependency& d,
-        const Definition& trusted,const GeometryClosure& closure){
+        const Definition& trusted,const GeometryClosure& closure,bool continued=false){
     const auto& a=trusted.action;
     if(!nativeFrontDefinition(trusted)||!d.nativeFront||!d.nativeFront->valid()||d.nativeFront->activation!=closure.bound()->id||
-       !encode(d,wire::TraversalReceipt::Version2Owners)||
+       !(continued?detail::encodeValue(d,true,false,true):encode(d,wire::TraversalReceipt::Version2Owners))||
        d.definition!=a.id||d.definitionRevision!=a.revision||d.asset!=a.asset||
        d.assetRevision!=a.assetRevision||d.profile!=a.profile||!d.initial||d.initial->position>=a.length||
        d.expires-d.start>300)return {};
@@ -322,6 +323,60 @@ public:
         const GeometryClosure&,const ObjectAdmission&,const wire::Packet&,const Roster&,uint64_t,
         const pwg::field::traversal32::FieldFrame&,tr::FeatureCoverage,
         const std::function<bool(Key)>&);
+};
+// Exact native-grip cutover proof is locally minted from completed native
+// owner evidence and the two independently reconstructed field leases.
+// It is not a request, a wire capability or a new clock.
+class NativeGripCutoverProof final {
+    TerrainActionDependency previous_,next_;
+    tr::ActionState held_;
+    Key pawn_;
+    tr::Anchor anchor_;
+    XZ half_;
+    NativeGripCutoverProof(TerrainActionDependency previous,TerrainActionDependency next,
+        tr::ActionState held,Key pawn,tr::Anchor anchor,XZ half):
+        previous_(std::move(previous)),next_(std::move(next)),held_(std::move(held)),pawn_(pawn),anchor_(anchor),half_(half){}
+public:
+    const TerrainActionDependency& previous()const{return previous_;}
+    const TerrainActionDependency& next()const{return next_;}
+    const tr::ActionState& held()const{return held_;}
+    Key pawn()const{return pawn_;}
+    const tr::Anchor& anchor()const{return anchor_;}
+    bool retains(const tr::ActionState& action,const j::BoundLease& lease,uint64_t tick)const{
+        if(!lease||lease->id!=next_.nativeFront->activation||tick<lease->id.activationTick||
+           !validActionState(action,pawn_,tick)||!action.ticket.active||action.suspended||
+           action.ticket.phase!=tr::Phase::Attached||action.ticket.held!=tr::bit(tr::Role::Front))return false;
+        auto exact=action;exact.ticket.plan=held_.ticket.plan;exact.definition=held_.definition;
+        return sameAction(exact,action);
+    }
+    bool matchesDrive(const NativeTraversalDrive& drive)const{
+        const auto& t=*next_.nativeFront;
+        return drive.support==t.body&&sameRef(drive.command.support,t.ref)&&
+            drive.command.receipt==t.activation.content.job&&drive.localAnchor.x==float(t.localAnchor.x)&&
+            drive.localAnchor.z==float(t.localAnchor.z);
+    }
+    static std::optional<NativeGripCutoverProof> prove(const TerrainActionDependency&,const Definition&,
+        const GeometryClosure&,const GeometryClosure&,const ObjectAdmission&,const wire::Packet&,
+        const Roster&,uint64_t,Key,const std::function<bool(Key)>&);
+    // Only the already accepted old completed base or its exact next
+    // Attached frame can cross the CAS. No new action, input or transform.
+    std::optional<NativeTraversalDrive> rebind(const tr::ActionState& state,const NativeTraversalDrive& drive)const{
+        const auto& old=*previous_.nativeFront;const auto& now=*next_.nativeFront;
+        const auto tick=held_.ticket.lastTick;
+        const bool base=state.ticket.lastTick==tick;
+        if(!state.ticket.active||state.suspended||state.ticket.phase!=tr::Phase::Attached||
+           state.ticket.held!=tr::bit(tr::Role::Front)||
+           !validAcceptedTraversal({state,drive},pawn_,state.ticket.lastTick)||
+           (base?!sameAction(state,held_):
+               (state.ticket.lastTick!=tick+1||!continuesTraversal(held_,state)||
+                state.ticket.plan.sequence!=held_.ticket.plan.sequence||!sameAnchor(drive.command.anchor,anchor_)))||
+           drive.support!=old.body||!sameRef(drive.command.support,old.ref)||
+           drive.command.receipt!=old.activation.content.job||
+           drive.localAnchor.x!=float(old.localAnchor.x)||drive.localAnchor.z!=float(old.localAnchor.z))return {};
+        auto out=drive;out.command.receipt=now.activation.content.job;
+        if(drive.poi)out.poi=NativePOIMotorBinding(out.command,out.support,out.localAnchor,half_);
+        return validAcceptedTraversal({state,out},pawn_,state.ticket.lastTick)?std::optional<NativeTraversalDrive>(out):std::nullopt;
+    }
 };
 class Dependencies final {
     const wire::TraversalReceipt mode_;
@@ -532,7 +587,7 @@ public:
     std::optional<TerrainActionDependency> canonicalTerrain(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
         const auto* e=matching(g,m,tick,a);
-        return e?(e->continuation?detail::decodeValue(e->canonical,true):decode(e->canonical,mode_)):std::nullopt;
+        return e?(e->continuation?detail::decodeValue(e->canonical,true,false,mode_==wire::TraversalReceipt::Version2Owners):decode(e->canonical,mode_)):std::nullopt;
     }
     // Build an isolated dependency candidate, never mutate the active index.
     // Caller must supply the actual authenticated old completed-tick state
@@ -578,6 +633,29 @@ public:
         if(!bound.plan.valid())return {};
         auto staged=std::make_unique<Dependencies>(*this);
         staged->entries_.push_back({nextClosure.stamp(),m.capsule,std::move(bound),std::move(*canonical),t.next.initial,true});
+        return staged;
+    }
+    std::unique_ptr<Dependencies> stageNativeGrip(const NativeGripCutoverProof& proof,
+            const GeometryClosure& oldClosure,const GeometryClosure& nextClosure,const topology::Member& member)const{
+        if(mode_!=wire::TraversalReceipt::Version2Owners||proof.pawn()!=member.capsule||
+           !member.action||!sameAction(*member.action,proof.held())||
+           proof.previous().nativeFront->activation!=oldClosure.bound()->id||
+           proof.next().nativeFront->activation!=nextClosure.bound()->id||
+           proof.held().ticket.lastTick!=nextClosure.bound()->id.completedDomainTick)return {};
+        const auto* old=matching(oldClosure.stamp(),member,proof.held().ticket.lastTick,wire::actionStamp(proof.held()));
+        if(!old||entries_.size()>=MaxEntries||std::any_of(entries_.begin(),entries_.end(),[&](const auto& e){
+            return e.geometry==nextClosure.stamp()&&e.capsule==member.capsule&&e.bound.plan.sequence==proof.next().sequence;
+        }))return {};
+        const auto previous=old->continuation?detail::encodeValue(proof.previous(),true,false,true):encode(proof.previous(),mode_);
+        if(!previous||*previous!=old->canonical)return {};
+        const Definition trusted{old->bound.definition,old->bound.plan.required,old->bound.plan.grips};
+        const auto rebound=bindNativeFront(proof.next(),trusted,nextClosure,true);
+        const auto bytes=detail::encodeValue(proof.next(),true,false,true);
+        if(!rebound||!bytes)return {};
+        auto exact=proof.held();exact.ticket.plan=rebound->plan;exact.definition=rebound->definition;
+        if(!sameAction(exact,proof.held()))return {};
+        auto staged=std::make_unique<Dependencies>(*this);
+        staged->entries_.push_back({nextClosure.stamp(),member.capsule,*rebound,*bytes,proof.next().initial,true});
         return staged;
     }
     // Owner passes the oldest still-replayable frame, never wall time or

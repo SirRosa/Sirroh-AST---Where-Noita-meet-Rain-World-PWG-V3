@@ -43,6 +43,13 @@ public:
                 auto parsed=wire::detail::parseEnvelope(e->topology,profile_,transport_,traversal_);
                 if(!parsed)return false;
                 p=std::move(parsed->topology);
+            }else if(gripcutover::isNativeEnvelope(receipt)){
+                if(attached_||!objects_||traversal_!=wire::TraversalReceipt::Version2Owners)return false;
+                const auto e=gripcutover::decodeNative(receipt,profile_,transport_,traversal_);if(!e)return false;
+                const auto old=wire::detail::parseEnvelope(e->completed,profile_,transport_,traversal_);
+                auto next=wire::detail::parseEnvelope(e->topology,profile_,transport_,traversal_);
+                if(!old||!next||!objects_->descriptor(old->topology,roster,h.id.player))return false;
+                p=std::move(next->topology);
             }else p=wire::decode(receipt,profile_,transport_,traversal_);
             if(!p||p->geometry.world!=h.id.world||p->geometry.fieldEpoch!=h.id.fieldEpoch||
                p->geometry.transaction!=h.id.transaction||p->seed.epoch!=h.id.domainEpoch||

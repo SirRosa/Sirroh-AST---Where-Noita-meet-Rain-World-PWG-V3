@@ -661,6 +661,7 @@ public:
            bool(objects_)!=(traversal_==wire::TraversalReceipt::Version2Owners)||(objects_&&(!objects_->valid()||attached_||!wire::profileCap(selected,tp,traversal_))))
             throw std::invalid_argument("topology profile negotiation");
     }
+    const ObjectAdmission* objectContract()const noexcept{return objects_.get();}
     wire::Profile profile()const noexcept{return profile_;}
     wire::TraversalReceipt traversalReceipt()const noexcept{return traversal_;}
     std::optional<wire::Packet> decodeReceipt(std::span<const uint8_t> data)const{

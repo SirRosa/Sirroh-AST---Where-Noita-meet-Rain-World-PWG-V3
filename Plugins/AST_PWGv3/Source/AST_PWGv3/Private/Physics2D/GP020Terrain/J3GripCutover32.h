@@ -1,6 +1,7 @@
 // Existing J3 cutover attachment, not a second RPC, input or correction.
 #pragma once
 #include "J3TraversalDependency32.h"
+#include "WorldField/Traversal/NativeDependencyAdmission32.h"
 namespace d32::terrain::j3::gripcutover {
 namespace tw=traversalwire;
 inline constexpr uint32_t Magic=0x31434750u; // PGC1
@@ -93,6 +94,57 @@ inline std::optional<Envelope> decode(std::span<const uint8_t> bytes,wire::Profi
     if(!rest.empty()||!matches(value,p,tp,trv))return {};
     return value;
 }
+inline constexpr uint32_t NativeMagic=0x32434750u; // PGC2, NP10 only
+inline constexpr size_t NativeHeader=13;
+struct NativeEnvelope {wire::Bytes completed,topology;};
+inline bool isNativeEnvelope(std::span<const uint8_t> bytes){
+    if(bytes.size()<4)return false;wire::Reader r(bytes.first(4));return r.u(4)==NativeMagic;
+}
+inline bool nativeMatches(const NativeEnvelope& e,wire::Profile p,transport::Profile tp,wire::TraversalReceipt trv){
+    if(p!=wire::Profile::Legacy||tp!=transport::Profile::Scaled||trv!=wire::TraversalReceipt::Version2Owners||
+       e.completed.empty()||e.topology.empty()||NativeHeader+e.completed.size()+e.topology.size()>transport::cutover(tp))return false;
+    const auto old=wire::detail::parseEnvelope(e.completed,p,tp,trv),next=wire::detail::parseEnvelope(e.topology,p,tp,trv);
+    if(!old||!next)return false;
+    const auto& a=old->topology;const auto& b=next->topology;
+    if(a.seed.members.size()!=2||b.seed.members.size()!=2||a.seed.epoch!=b.seed.epoch||
+       a.seed.frame==UINT64_MAX||b.seed.frame!=a.seed.frame+1||b.geometry.activationTick!=b.seed.frame||
+       a.geometry.transaction==UINT64_MAX||b.geometry.transaction!=a.geometry.transaction+1||
+       b.geometry.job<=a.geometry.job||a.seed.geometryRevision==UINT64_MAX||b.seed.geometryRevision!=a.seed.geometryRevision+1||
+       a.geometry.world!=b.geometry.world||a.geometry.fieldEpoch!=b.geometry.fieldEpoch||
+       a.geometry.originChunkX!=b.geometry.originChunkX||a.geometry.originChunkZ!=b.geometry.originChunkZ||
+       a.seed.originId!=b.seed.originId||a.seed.nativeOrigin!=b.seed.nativeOrigin||
+       a.seed.ownPlayer!=b.seed.ownPlayer||a.seed.objectOwners!=b.seed.objectOwners)return false;
+    bool any=false;
+    for(size_t i=0;i<2;++i){
+        const auto& x=a.seed.members[i];const auto& y=b.seed.members[i];
+        if(x.player!=y.player||x.generation!=y.generation||x.capsule!=y.capsule||x.rig||y.rig)return false;
+        if(!next->actions[i])continue;
+        if(!old->actions[i])return false;
+        const auto& u=*old->actions[i];const auto& v=*next->actions[i];
+        if(!u.active||u.suspended||u.phase!=tr::Phase::Attached||u.held!=tr::bit(tr::Role::Front)||
+           v.suspended||v.phase!=tr::Phase::Attached||
+           (v.active?v.held!=tr::bit(tr::Role::Front):v.held||v.clip!=tr::ClipPhase::Finished)||
+           std::tie(u.sequence,u.start,u.expires,u.definition,u.definitionRevision,u.asset,u.assetRevision,u.profile)!=
+           std::tie(v.sequence,v.start,v.expires,v.definition,v.definitionRevision,v.asset,v.assetRevision,v.profile))return false;
+        any=true;
+    }
+    return any;
+}
+inline std::optional<wire::Bytes> encodeNative(const NativeEnvelope& e,wire::Profile p,transport::Profile tp,wire::TraversalReceipt trv){
+    if(!nativeMatches(e,p,tp,trv))return {};
+    wire::Writer w(NativeHeader+e.completed.size()+e.topology.size());
+    w.u(NativeMagic,4);w.u(1,1);w.u(e.completed.size(),4);w.u(e.topology.size(),4);
+    w.b.insert(w.b.end(),e.completed.begin(),e.completed.end());w.b.insert(w.b.end(),e.topology.begin(),e.topology.end());return std::move(w.b);
+}
+inline std::optional<NativeEnvelope> decodeNative(std::span<const uint8_t> bytes,wire::Profile p,transport::Profile tp,wire::TraversalReceipt trv){
+    if(bytes.size()<NativeHeader||bytes.size()>transport::cutover(tp))return {};
+    wire::Reader h(bytes.first(NativeHeader));if(h.u(4)!=NativeMagic||h.u(1)!=1)return {};
+    const auto a=h.u(4),b=h.u(4);
+    if(!h.done()||!a||!b||a+b!=bytes.size()-NativeHeader)return {};
+    auto completed=bytes.subspan(NativeHeader,size_t(a)),topology=bytes.subspan(NativeHeader+size_t(a));
+    NativeEnvelope e{{completed.begin(),completed.end()},{topology.begin(),topology.end()}};
+    return nativeMatches(e,p,tp,trv)?std::optional<NativeEnvelope>(std::move(e)):std::nullopt;
+}
 // A stable owner slot; candidate is private to the replica transaction.
 // Existing NP/admission callers read current, never a speculative entry.
 // Authority retains only the exact completed activation-frame receipt. Retry
@@ -116,6 +168,19 @@ public:
         auto encoded=encode({std::move(*raw),grips},wire::Profile::Legacy,tp,wire::TraversalReceipt::Version1);
         if(!encoded)return false;
         bytes_=std::move(*encoded);id_=id;recipient_=recipient;return true;
+    }
+    bool pinNative(const j::BoundLease& b,const wire::Packet& completed,const wire::Packet& packet,
+             const ObjectAdmission& contract,const Roster& roster,uint64_t recipient,transport::Profile tp){
+        constexpr auto mode=wire::TraversalReceipt::Version2Owners;
+        if(!b||!recipient||id_||!contract.descriptor(completed,roster,recipient)||!contract.descriptor(packet,roster,recipient)||
+           completed.seed.frame!=b->id.completedDomainTick||packet.seed.frame!=b->id.activationTick||
+           packet.geometry.transaction!=b->id.content.nextTx||packet.geometry.digest!=b->id.content.digest||
+           packet.geometry.job!=b->id.content.job||packet.seed.geometryRevision!=b->id.content.geometryRevision||
+           packet.geometry.activationTick!=b->id.activationTick||packet.seed.ownPlayer!=recipient)return false;
+        auto old=wire::encode(completed,wire::Profile::Legacy,tp,mode),next=wire::encode(packet,wire::Profile::Legacy,tp,mode);
+        if(!old||!next)return false;
+        auto encoded=encodeNative({std::move(*old),std::move(*next)},wire::Profile::Legacy,tp,mode);if(!encoded)return false;
+        bytes_=std::move(*encoded);id_=b->id;recipient_=recipient;return true;
     }
     bool pending()const noexcept{return bool(id_);}
     uint64_t frame()const noexcept{return id_?id_->activationTick:0;}
@@ -195,4 +260,43 @@ inline std::shared_ptr<tw::Dependencies> stage(const Envelope& value,const tw::D
     }
     return candidate;
 }
+inline std::shared_ptr<tw::Dependencies> stageNative(const NativeEnvelope& e,const tw::Dependencies& current,
+        const GeometryClosure& oldClosure,const GeometryClosure& nextClosure,const wire::Packet& prior,
+        const ObjectAdmission& contract,const Roster& roster,uint64_t recipient){
+    constexpr auto p=wire::Profile::Legacy;constexpr auto mode=wire::TraversalReceipt::Version2Owners;
+    const auto tp=nextClosure.transportProfile();
+    if(current.receiptMode()!=mode||!nativeMatches(e,p,tp,mode)||!oldClosure.matches(prior)||
+       !contract.descriptor(prior,roster,recipient))return {};
+    const auto resolve=[&](const auto& g,const auto& m,uint64_t t,const auto& a){return current.resolve(g,m,t,a);};
+    const auto old=wire::decode(e.completed,p,tp,mode,resolve);
+    const auto next=wire::detail::parseEnvelope(e.topology,p,tp,mode);
+    if(!old||!next||!oldClosure.matches(*old)||!nextClosure.matches(next->topology)||
+       !contract.descriptor(*old,roster,recipient)||!contract.descriptor(next->topology,roster,recipient)||
+       old->seed.frame!=nextClosure.bound()->id.completedDomainTick||prior.seed.frame>old->seed.frame)return {};
+    if(prior.seed.frame==old->seed.frame){
+        const auto known=wire::encode(prior,p,tp,mode);if(!known||*known!=e.completed)return {};
+    }
+    const auto domain=topology::FrozenDomain::fromAuthority(old->seed);
+    if(!domain)return {};
+    const auto binding=[&](Key k){return domain->binding(k);};
+    auto candidate=std::make_shared<tw::Dependencies>(current);
+    for(size_t i=0;i<2;++i){
+        if(!next->actions[i])continue;
+        const auto& member=old->seed.members[i];
+        if(!member.action)return {};
+        const auto stamp=wire::actionStamp(*member.action);
+        const auto offer=current.canonicalTerrain(oldClosure.stamp(),member,old->seed.frame,stamp);
+        if(!offer||!offer->nativeFront)return {};
+        const auto& held=*member.action;
+        const tw::Definition trusted{held.definition,held.ticket.plan.required,held.ticket.plan.grips};
+        const auto proof=tw::NativeGripCutoverProof::prove(*offer,trusted,oldClosure,nextClosure,contract,*old,roster,recipient,member.capsule,binding);
+        if(!proof)return {};
+        auto staged=candidate->stageNativeGrip(*proof,oldClosure,nextClosure,member);if(!staged)return {};
+        candidate=std::move(staged);
+        const auto action=wire::hydrateAction(next->topology.geometry,next->topology.seed.members[i],next->topology.seed.frame,*next->actions[i],
+            [&](const auto& g,const auto& m,uint64_t t,const auto& a){return candidate->resolve(g,m,t,a);});
+        if(!action||!continuesTraversal(held,*action))return {};
+    }
+    return candidate;
 }
+} // namespace d32::terrain::j3::gripcutover
