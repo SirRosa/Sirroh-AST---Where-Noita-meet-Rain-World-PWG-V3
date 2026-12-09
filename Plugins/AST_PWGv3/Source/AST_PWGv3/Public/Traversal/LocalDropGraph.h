@@ -200,4 +200,34 @@ public:
         return fullWitness(row_,actual,*q.target,frame);
     }
 };
+// Exact stand sample projected onto the already selected terrain support
+// (no nearest-run search). The owner separately verifies its actual native
+// contact key, normal and velocity. No snapping of the physical capsule.
+struct LocalDropRoute {
+    LocalDropGraph graph;
+    StandSample stand;
+    template<class FullWitness>
+    Availability revalidate(const BoundFieldTraversal& frame,FullWitness&& witness)const{
+        return graph.revalidate(0,frame,stand,std::forward<FullWitness>(witness));
+    }
+};
+inline std::optional<LocalDropRoute> localDropRoute(const BoundFieldTraversal& frame,
+        const LedgeCapability& row,const TerrainTargetDescriptor& expected,
+        Vec2 actualCenter,double supportZ){
+    if(!row.valid()||!nativeLowerDropAsset(row.definition.asset)||!actualCenter.finite()||!std::isfinite(supportZ))return {};
+    auto right=expected,left=expected;right.parameter=0;left.parameter=ParameterOne;
+    const auto er=frame.resolve(right),el=frame.resolve(left);
+    if(er.status!=Availability::Valid||el.status!=Availability::Valid||
+       er.anchor.nz!=1.||el.anchor.nz!=1.||er.anchor.z!=el.anchor.z||er.anchor.x<=el.anchor.x||
+       std::abs(supportZ-er.anchor.z)>3.)return {};
+    auto sample=expected;
+    const auto parameter=encodeParameter((er.anchor.x-actualCenter.x)/(er.anchor.x-el.anchor.x));
+    if(!parameter)return {};
+    sample.parameter=*parameter;
+    StandSample stand{sample,actualCenter};
+    auto graph=LocalDropGraph::build(frame,row,{stand},1);
+    if(!graph||graph->edges().size()!=1||graph->nodes().size()!=2||
+       !exactTerrainTarget(graph->nodes()[graph->edges()[0].to].feature,expected))return {};
+    return LocalDropRoute{std::move(*graph),stand};
+}
 }

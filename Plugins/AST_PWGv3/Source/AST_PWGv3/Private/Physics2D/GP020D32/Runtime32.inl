@@ -157,16 +157,16 @@ using d32::catchmotor::HopRootWitness32;
 // Lower Drop is a fresh Ground action, never a held successor.
 // Scoped stationary terrain pilot: exact same top support, authored
 // Mantle-depth classification and destination style.
-bool LowerDropTarget32(const pwg::traversal::BoundFieldTraversal& Field,
+std::optional<pwg::traversal::LocalDropRoute> LowerDropTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     const pwg::traversal::TerrainTargetDescriptor& Target,const pwg::traversal::CapsuleProfile& Capsule,
     const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
     const d32::ContactView& Ground,d32::Key Support){
     namespace T=pwg::traversal;
     const T::Vec2 Center{Pose.p.x,Pose.p.z};
     if(!T::NativeAstLowerDropAsset(Def.Definition.asset)||!Ground.support.id||Ground.support!=Support||
-       Ground.nz<.9f||std::hypot(Pose.v.x,Pose.v.z)>20.||!Center.finite())return false;
+       Ground.nz<.9f||std::hypot(Pose.v.x,Pose.v.z)>20.||!Center.finite())return {};
     const auto Row=T::ledgeCapabilityForShape(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle,Def.RadiusCm,Def.HalfHeightCm);
-    return Row&&T::lowerDropTargetGeometry(Field,*Row,Target,Center,Ground.point.z);
+    return Row?T::localDropRoute(Field,*Row,Target,Center,Ground.point.z):std::nullopt;
 }
 
 // Exact canonical top corridor and capsule-sized landing. A valid
@@ -2025,7 +2025,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
             const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,SelectedCapsule,Coverage,Materials);
             const auto Support=Selected.field?F::hostFieldSupport(*Selected.field,Target.descriptor,*Joint):std::nullopt;
-            if(!Support||!LowerDropTarget32(*Selected.field,Target.descriptor,SelectedCapsule,*Def,Pose,Ground,*Support)){Deny(TEXT("ground_target"));return;}
+            const auto Route=Support?LowerDropTarget32(*Selected.field,Target.descriptor,SelectedCapsule,*Def,Pose,Ground,*Support):std::nullopt;
+            if(!Route){Deny(TEXT("ground_graph_target"));return;}
             const auto Ref=Selected.field->localRef(Target.descriptor);
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
@@ -2056,8 +2057,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             T::ClipSample Clip;auto* Asset=Def->Candidate.Montage.Get();
             if(!T::MakeAcceptedAstAirClip(Checked,Def->Definition,Asset,Plan,View,Clip))return;
             const auto Start=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
-            if(!d32::catchmotor::LowerDropRootWitness32(Start,*Def,Pose,View,Params,Asset,*Scratch,
-                {Target.anchor.x,Target.anchor.z},Selected.field->geometry(),Clear)){
+            if(Route->revalidate(*Selected.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal& Frame){
+                return d32::catchmotor::LowerDropRootWitness32(Start,*Def,Pose,View,Params,Asset,*Scratch,
+                    {Edge.anchor.x,Edge.anchor.z},Frame.geometry(),Clear)?T::Availability::Valid:T::Availability::Removed;
+            })!=T::Availability::Valid){
                 UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_INGRESS_DENY player=%d tick=%llu reason=full_root"),V.PlayerId,(unsigned long long)Tick);return;
             }
             if(Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
@@ -2543,9 +2546,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool HangUp=T::NativeAstHangUpAsset(Offer.asset);
         const bool Hop=T::NativeAstLedgeHopAsset(Offer.asset);
         const bool Drop=T::NativeAstLowerDropAsset(Offer.asset);
-        if(Drop&&Starting&&!LowerDropTarget32(*Current.field,*Offer.targets[0],Capsule,*Def,Pose,Ground,*Support)){
-            Refuse(TEXT("lower_drop_ground_or_target"));return;
-        }
+        const auto DropRoute=Drop&&Starting?LowerDropTarget32(*Current.field,*Offer.targets[0],Capsule,*Def,Pose,Ground,*Support):std::nullopt;
+        if(Drop&&Starting&&!DropRoute){Refuse(TEXT("lower_drop_ground_or_graph_target"));return;}
         const auto SourceRole=unsigned(T::Role::Support);
         const auto SourceRef=Hop&&Offer.targets[SourceRole]?Field->localRef(*Offer.targets[SourceRole]):std::nullopt;
         if(Hop&&(!SourceRef||!Offer.targets[SourceRole]||Offer.targets[SourceRole]->activation!=B->bound->id||
@@ -2607,7 +2609,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween)){
                 Refuse(TEXT("hop_full_root_clearance"));return;
             }
-            if(Drop&&!d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{A.x,A.z},Field->geometry(),ClearBetween)){
+            if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
+                return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
+            })!=T::Availability::Valid)){
                 Refuse(TEXT("lower_drop_full_root_clearance"));return;
             }
         }else{
@@ -6973,7 +6977,8 @@ struct FPWGv3J3Client {
         const bool HangUp=T::NativeAstHangUpAsset(Offer->asset);
         const bool Hop=T::NativeAstLedgeHopAsset(Offer->asset);
         const bool Drop=T::NativeAstLowerDropAsset(Offer->asset);
-        if(Drop&&Start&&!LowerDropTarget32(*Current.field,*Offer->targets[0],Capsule,*Def,Pose,Replica->Ground(In.pawn,Roster),*Support))return false;
+        const auto DropRoute=Drop&&Start?LowerDropTarget32(*Current.field,*Offer->targets[0],Capsule,*Def,Pose,Replica->Ground(In.pawn,Roster),*Support):std::nullopt;
+        if(Drop&&Start&&!DropRoute)return false;
         const auto SourceRole=unsigned(T::Role::Support);
         const auto SourceRef=Hop&&Offer->targets[SourceRole]?Field->localRef(*Offer->targets[SourceRole]):std::nullopt;
         if(Hop&&(!SourceRef||!Offer->targets[SourceRole]||Offer->targets[SourceRole]->activation!=Bound->id||
@@ -7022,7 +7027,9 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
             if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween))return false;
-            if(Drop&&!d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},Field->geometry(),ClearBetween))return false;
+            if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
+                return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
+            })!=T::Availability::Valid))return false;
         }else Step=HangUp?ContinueHangUp32(*Old,*Def,Pose,View,Provider,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},*Landing,
             Replica->Ground(In.pawn,Roster),*Support):Drop?d32::catchmotor::ContinueLowerDrop32(*Old,*Def,Pose,{Anchor.x,Anchor.z},View,Provider,Field->geometry(),Params,Asset,*Blackboard):ContinueCatch32(*Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
         if(HangUp&&Step.status==T::ActionStatus::Ended&&Step.decision.outcome==T::Outcome::Complete){
