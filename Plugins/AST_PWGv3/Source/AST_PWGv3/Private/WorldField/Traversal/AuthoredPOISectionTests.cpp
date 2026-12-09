@@ -32,6 +32,42 @@ bool FGP040AuthoredPOISectionTest::RunTest(const FString&){
         TestTrue(TEXT("Original spline is at authored top"),FMath::IsNearlyEqual(E.LocalA.Z,100.,.01)&&FMath::IsNearlyEqual(E.LocalB.Z,100.,.01));
         AddInfo(FString::Printf(TEXT("Authored POI %s %s localA=%s localB=%s kind=%u"),*A->LocalId.ToString(),*E.ComponentId.ToString(),*E.LocalA.ToString(),*E.LocalB.ToString(),uint32(E.Kind)));
     }
+    // Actual published side splines intersect the lane in exactly two
+    // points. No projected front/back edges or invented top span.
+    TArray<FLaneAnchor> Anchors;
+    for(const auto& E:A->Edges){
+        auto X=IntersectLane(E,A->PlacedTransform,0.);
+        if(X)Anchors.Add(*X);
+    }
+    TestEqual(TEXT("Two transverse authored lane points"),Anchors.Num(),2);
+    if(Anchors.Num()==2){
+        TestEqual(TEXT("Negative X side component"),Anchors[0].ComponentId,FName(TEXT("ParkourActor2")));
+        TestEqual(TEXT("Positive X side component"),Anchors[1].ComponentId,FName(TEXT("ParkourActor3")));
+        TestTrue(TEXT("Preserve left actual XZ"),Anchors[0].LocalPoint.Equals(FVector(-100,0,100),.001));
+        TestTrue(TEXT("Preserve right actual XZ without snapping"),Anchors[1].LocalPoint.Equals(FVector(99.6,0,100),.001));
+        TestTrue(TEXT("Placed world point"),Anchors[0].WorldPoint.Equals(FVector(720,0,-400),.001));
+        TestTrue(TEXT("Both retain original Mantle"),Anchors[0].Kind==EFeatureKind::Mantle&&Anchors[1].Kind==EFeatureKind::Mantle);
+    }
+    TestFalse(TEXT("Reject lane outside original spline"),IntersectLane(A->Edges[1],A->PlacedTransform,1000.).IsSet());
+    FEdge Coplanar{TEXT("Coplanar"),EFeatureKind::Ledge,0,FVector(0,0,0),FVector(100,0,0)};
+    TestFalse(TEXT("Coplanar segment is not a unique point"),IntersectLane(Coplanar,FTransform::Identity,0.).IsSet());
+    FEdge Crossing{TEXT("Crossing"),EFeatureKind::Vault,1,FVector(0,-10,20),FVector(40,30,20)};
+    auto Cross=IntersectLane(Crossing,FTransform(FQuat::Identity,FVector(10,5,0)),0.);
+    TestTrue(TEXT("Translated lane intersection exact"),Cross&&Cross->LocalPoint.Equals(FVector(5,-5,20),.001)&&Cross->WorldPoint.Equals(FVector(15,0,20),.001));
+    TestTrue(TEXT("Actual crate authored collision projection"),A->CrateCollision.IsSet());
+    if(A->CrateCollision){
+        const auto& P=A->CrateCollision->Projection;
+        AddInfo(FString::Printf(TEXT("Authored collision half=(%.9f,%.9f,%.9f) center=(%.9f,%.9f,%.9f) mass=%.9f inertia=%.9f"),
+            P.half.x,P.half.y,P.half.z,P.center.x,P.center.y,P.center.z,P.authoredMass,P.planarInertia));
+        for(const auto& X:Anchors){
+            const bool Top=OnProjectedTop(X,P);
+            AddInfo(FString::Printf(TEXT("Authored lane point %s local=%s exact projected top=%d"),*X.ComponentId.ToString(),*X.LocalPoint.ToString(),int32(Top)));
+        }
+        // Verify bounds guard independently of the actual asset outcome.
+        auto Outside=Anchors.Num()?Anchors[0]:FLaneAnchor{};
+        Outside.LocalPoint=FVector(P.center.x+P.half.x+10,0,P.center.z+P.half.z);
+        TestFalse(TEXT("Reject off-surface anchor"),OnProjectedTop(Outside,P));
+    }
     const auto B=DescribeSectionObject(*Table,Row,TEXT("test-placement-B"),Actor,FTransform::Identity);
     TestTrue(TEXT("Distinct placement retains local identity"),B&&B->InstanceId!=A->InstanceId&&B->LocalId==A->LocalId&&B->Section==A->Section);
     TestFalse(TEXT("Unknown row is denied"),DescribeSectionObject(*Table,TEXT("nonexistent"),TEXT("valid"),Actor,Placement).IsSet());
