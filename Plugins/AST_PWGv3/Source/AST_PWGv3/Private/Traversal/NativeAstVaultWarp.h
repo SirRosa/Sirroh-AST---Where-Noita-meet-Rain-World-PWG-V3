@@ -130,19 +130,21 @@ inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-
 // CP127: independently captured editor asset/mesh content revision and
 // full three-window profile. This is a trusted local definition, not an
 // identity inferred from a wire packet. No new catalogue registration.
+inline constexpr TCHAR AssetPath8[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot");
 template<unsigned Type=11>
 inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profile& p,int side,
     double radius,double half,double mass,ActionDefinition& out){
-    static_assert(Type==11||Type==6||Type==14||Type==15||Type==12||Type==13);
+    static_assert(Type==11||Type==6||Type==8||Type==14||Type==15||Type==12||Type==13);
     out={};
 #if !WITH_EDITOR
     return false;
 #else
     auto* m=p.asset.Get();auto* mesh=p.meshAsset.Get();
     if(!IsInGameThread()||!IsValid(m)||!IsValid(mesh)||candidate.Montage.Get()!=m||
-       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==13?AssetPath13:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
+       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==13?AssetPath13:Type==8?AssetPath8:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
        (side!=-1&&side!=1)||radius!=30.||half!=86.||mass!=80.||
        !rigid(p.visual)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
+    if constexpr(Type==8){if(!p.windows[1].rootRelative.Equals(FTransform::Identity,1.e-8)||!p.windows[2].rootRelative.Equals(FTransform::Identity,1.e-8))return false;}
     uint64 assetRevision=14695981039346656037ULL;
     auto hashText=[&](const FString& s){
         FTCHARToUTF8 utf8(*s);pwg::field::hashWord(assetRevision,uint64(utf8.Length()));
@@ -158,7 +160,7 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     uint64 revision=14695981039346656037ULL;
     // Motion policy is part of the trusted definition identity. Old peers must not
     // accept a new retimed trajectory under the former revision.
-    for(auto n:{uint64(Type==13?630:Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(Type==8?634:Type==13?630:Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
@@ -291,7 +293,7 @@ inline bool terminalTravel6(const Profile& p,int side,double& out){
 inline const TCHAR* legacyHurdlePath(unsigned type){
     switch(type){
     case 7:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Lfoot");
-    case 8:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_Rfoot");
+    case 8:return AssetPath8;
     case 9:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Lfoot");
     case 10:return TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Rfoot");
     default:return nullptr;

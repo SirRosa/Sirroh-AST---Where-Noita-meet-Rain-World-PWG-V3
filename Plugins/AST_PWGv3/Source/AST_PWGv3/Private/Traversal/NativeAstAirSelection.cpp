@@ -6958,8 +6958,9 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
     auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
     unsigned Cases=0,Passed=0;
     constexpr float Speed=165.f;
+    constexpr double Width=Type==8?20.:50.;
     for(double StartPosition:{double(.4f),double(.5f)}){
-        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=Width;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
         TArray<FNativeAstAirCandidate> Candidates;
         if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return false;
         const auto* C=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==Type;});
@@ -6971,7 +6972,11 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
         auto* Mesh=Visual->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
         Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
         vault11::Profile P;
-        if constexpr(Type==13){
+        if constexpr(Type==8){
+            vault11::LegacyHurdleProfile Legacy;
+            if(!Test.TestTrue(TEXT("exact self-contained legacy Walk8 profile"),vault11::captureLegacyHurdle(Asset,Mesh,8,Legacy)&&Legacy.backCurve.has_value()&&Legacy.warp.windows[2].rootRelative.Equals(FTransform::Identity,1.e-8)))return false;
+            P=MoveTemp(Legacy.warp);
+        }else if constexpr(Type==13){
             vault11::Profile Strict;
             if(!Test.TestFalse(TEXT("strict capture rejects overlapping Walk13"),vault11::captureThreeWindow(Asset,Mesh,Strict,vault11::AssetPath13)))return false;
             if(!Test.TestTrue(TEXT("explicit original Walk13 overlap capture"),vault11::captureThreeWindow<true>(Asset,Mesh,P,vault11::AssetPath13)))return false;
@@ -6982,7 +6987,7 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
             const Scope S{17,9,1,1};
             const d32::Key Floor{9,1},Wall{9,2},Pawn{9,3};
             d32::World Physics(9);
-            if(!Physics.box(Floor,{0,-50},{2000,50},0)||!Physics.box(Wall,{float(-Side*25),45},{25,45},0)||
+            if(!Physics.box(Floor,{0,-50},{2000,50},0)||!Physics.box(Wall,{float(-Side*Width/2.),45},{float(Width/2.),45},0)||
                !Physics.capsule(Pawn,{float(Side*350),88},30,86,80)||!Physics.setPawn(Pawn)||!Physics.capture())return false;
             uint64 Base=0;for(;Base<30;)if(!Physics.step(++Base,{})||!Physics.capture())return false;
             d32::Command Run;Run.type=d32::Command::Drive;Run.key=Pawn;Run.active=true;Run.value=-Side*Speed;
@@ -6995,15 +7000,15 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
             ActionDefinition Def;
             if(!vault11::buildDefinition<Type>(*C,P,Side,30,86,80,Def))return false;
             vault11::Targets Targets;
-            if(!vault11::targets(P,{0,0,90},{-Side*50.,0,90},0.,Side,Targets))return false;
+            if(!vault11::targets(P,{0,0,90},{-Side*Width,0,90},0.,Side,Targets))return false;
             const Vec2 Landing{Targets.feet[2].GetLocation().X,86.02};
-            const d32::vaultmotor::Binding11 Binding{{0,90},{-Side*50.,90},Landing,Side};
-            const auto Grid=d32::vaultmotor::CaptureRunTail<Type==12,Type==13>(P,Binding,0.);if(!Grid)return false;
+            const d32::vaultmotor::Binding11 Binding{{0,90},{-Side*Width,90},Landing,Side};
+            const auto Grid=d32::vaultmotor::CaptureRunTail<Type==12,Type==13,Type==8>(P,Binding,0.);if(!Grid)return false;
             const double TailBegin=Grid->begin,EndX=Grid->endX,ExitV=Grid->exitV;
             Fixture F;F.Cap={Def.profile,30,86,.01};F.Center={Initial.p.x,Initial.p.z};
             F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77},Ref{Source::Terrain,2,1,1,77}};
-            F.Anchors={Anchor{0,90,0,1,0,0},Anchor{-Side*50.,90,0,1,0,0},Anchor{Landing.x,0,0,1,0,0}};
-            F.Obstacle={{Side>0?-50.:0.,0},{Side>0?0.:50.,90}};
+            F.Anchors={Anchor{0,90,0,1,0,0},Anchor{-Side*Width,90,0,1,0,0},Anchor{Landing.x,0,0,1,0,0}};
+            F.Obstacle={{Side>0?-Width:0.,0},{Side>0?0.:Width,90}};
             const auto Lo=F.Obstacle.min.x,Hi=F.Obstacle.max.x;
             F.E={{{2000,0},{Hi,0}},{{Hi,0},{Hi,90}},{{Hi,90},{Lo,90}},{{Lo,90},{Lo,0}},{{Lo,0},{-2000,0}}};
             Plan Ticket;Ticket.scope=S;Ticket.sequence=1;Ticket.startTick=101+Base;Ticket.expiresTick=Ticket.startTick+300;Ticket.profile=Def.profile;
@@ -7040,7 +7045,7 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
                 const auto Pose=Physics.pose(Pawn);F.Center={Pose.p.x,Pose.p.z};
                 const auto Ground=Physics.ground(Pawn);const View V{S,100+Frame,Def.profile,77,true};
                 auto Inventory=[&](Vec2 A,Vec2 B,const View& W){return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&W.scope==S&&W.profile==Def.profile;};
-                return d32::vaultmotor::ContinueRunAudit<Type==12,Type==13>(*Old,P,Binding,*Grid,Speed,Pose,Ground,Floor,V,F,F,F.Cap,Inventory);
+                return d32::vaultmotor::ContinueRunAudit<Type==12,Type==13,Type==8>(*Old,P,Binding,*Grid,Speed,Pose,Ground,Floor,V,F,F,F.Cap,Inventory);
             };
             struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
             auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Pawn),*Physics.traversalAction(Pawn)});};
@@ -7096,6 +7101,9 @@ bool FGP040Vault12PhysicalProof::RunTest(const FString&){return RunVaultWalkPhys
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault13PhysicalProof,"PWGv3.GP040.C05.Vault13PhysicalProof",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault13PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysicalProof<13>(*this);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault8PhysicalProof,"PWGv3.GP040.C05.Vault8PhysicalProof",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault8PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysicalProof<8>(*this);}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12Catalogue,"PWGv3.GP040.C05.Vault12Catalogue",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
