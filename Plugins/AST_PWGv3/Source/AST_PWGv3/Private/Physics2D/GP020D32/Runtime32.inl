@@ -2631,6 +2631,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         }
         if(Offer.nativeFront){
             const auto B=Joint?Joint->bundle():nullptr;
+            // The immutable action lifetime is not extended by a field cutover.
+            // Report the actual expiry separately from lost admission/support.
+            if(Active&&Next>=Offer.expires){Refuse(TEXT("native_expired"));return;}
             const bool PrepareHeld=!Starting&&Active&&B&&ExactHeldNativeOffer32(*Prior,Offer,B->bound,V.Key,Tick);
             const bool Migrated=PrepareHeld&&Joint&&J3Peer&&J3Peer->AllowsMigratedGrip(B->bound)&&Joint->retainedNativeGrip(V.Key,*Prior);
             if(Successor||!NativeObjectContract||!B||(!JointInteractive()&&!Migrated)||(Joint->busy()&&!PrepareHeld)||!J3Peer||!J3NativeMatches(V)||
@@ -2916,12 +2919,22 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
         namespace T=pwg::traversal;
         namespace F=pwg::field::traversal32;
-        const bool Ready=Solver&&Clock&&JointInteractive()&&Joint;
+        const bool HasWorld=Solver&&Clock&&Joint;
+        const bool Ready=HasWorld&&JointInteractive();
         for(auto& V:Pawns){
             auto* Pawn=V.Pawn.Get();
-            if(!Ready||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
+            if(!HasWorld||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
             const auto State=Solver->traversalAction(V.Key);
             const auto B=Joint->bundle();
+            // The exact *already visible* native Front grip may remain on
+            // the authoritative new geometry while ACK/presentation is closed.
+            // Same retained proof as the motor; no fresh montage or stale anchor.
+            const bool Migrated=!Ready&&State&&B&&V.CatchOffer&&V.CatchOffer->Dependency.nativeFront&&
+                NativeObjectContract&&J3Peer&&V.CatchVisual&&V.CatchVisual->bVisible&&
+                V.CatchVisual->LastSequence==State->ticket.plan.sequence&&
+                ExactHeldNativeOffer32(*State,V.CatchOffer->Dependency,B->bound,V.Key,Clock->tick())&&
+                J3Peer->AllowsMigratedGrip(B->bound)&&Joint->retainedNativeGrip(V.Key,*State);
+            if(!Ready&&!Migrated){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
             if(Joint->busy()){
                 // No montage start or successor admission during PREPARE.
                 // Keep presentation only for the already visible exact old
@@ -2959,9 +2972,14 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     {Def->Definition,Def->Required,Def->Grips},*State,*Closure,*NativeObjectContract,*Packet,J3Roster(),uint64(V.PlayerId),
                     [&](d32::Key K){return Solver->bindingValid(K);});
             }
+            if(Migrated&&!NativeAnchor){V.CatchVisual->Clear();continue;}
             if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
             V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter,
                 V.CatchOffer?&V.CatchOffer->Dependency:nullptr,B?B->bound:pwg::j1::BoundLease{},Solver->pose(V.Key).p,NativeAnchor);
+            if(Migrated&&V.CatchVisual->bVisible&&Clock->tick()%30==0)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_VISUAL_MIGRATED player=%d sequence=%llu tick=%llu tx=%llu ik=%d"),
+                    V.PlayerId,(unsigned long long)State->ticket.plan.sequence,(unsigned long long)Clock->tick(),
+                    (unsigned long long)B->bound->id.content.nextTx,int32(V.CatchVisual->NativeVisual.bValid));
             V.CatchVisual->RefreshNativeReach(V.ReachOffer?&V.ReachOffer->Dependency:nullptr,
                 B?B->bound:pwg::j1::BoundLease{},Clock->tick());
         }
