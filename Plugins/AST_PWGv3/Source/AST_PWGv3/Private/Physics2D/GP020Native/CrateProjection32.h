@@ -33,7 +33,13 @@ inline std::optional<Projection> crate(const std::vector<XYZ>& box,const std::ve
     // contains the full rectangle. Check the same single convex, never combine
     // extrema from disconnected shapes.
     for(double x:{c->min.x,c->max.x})for(double z:{c->min.z,c->max.z}){
-        if(std::none_of(convex.begin(),convex.end(),[&](XYZ p){return std::abs(p.x-x)<=E&&std::abs(p.z-z)<=E;}))return {};
+        // Prove the actual XZ corner intersects Y=0 inside this convex.
+        // Projection alone is not sufficient for an off-lane obstacle.
+        bool below=false,above=false;
+        for(auto p:convex)if(std::abs(p.x-x)<=E&&std::abs(p.z-z)<=E){
+            below|=p.y<=0.;above|=p.y>=0.;
+        }
+        if(!below||!above)return {};
     }
     // Box's projected union is already contained by that convex rectangle.
     if(b->min.x<c->min.x-E||b->max.x>c->max.x+E||b->min.z<c->min.z-E||b->max.z>c->max.z+E)return {};
