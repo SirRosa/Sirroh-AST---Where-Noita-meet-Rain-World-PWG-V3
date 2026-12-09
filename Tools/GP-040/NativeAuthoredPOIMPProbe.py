@@ -1,4 +1,4 @@
-"""CP433 actual NP10 128/256 host-client bootstrap, native owner activation; no UI gameplay input."""
+"""CP434 actual NP10 128/256 host-client bootstrap, native owner activation; no UI gameplay input."""
 import struct,zlib,pathlib,hashlib,json,shutil,os,stat,subprocess,datetime,time,ctypes as C,ctypes.wintypes as W,msvcrt,re,uuid,traceback,sys
 P=pathlib.Path
 p=P('D:/PWG');base=p
@@ -23,9 +23,9 @@ assert sys.argv[1:] in (['128'],['256'])
 side=int(sys.argv[1])
 package=P(r'D:/0 Sirro/Reports/GP-040-A')
 DLL=p/'Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll';GAME=p/'Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll'
-pins=readjson(package/'CP433-build-pins.json')
+pins=readjson(package/'CP434-build-pins.json')
 source=pins['source']
-assert source=='3add6b802e98bbe345a05541688fb4a33ffcbd2d' and pins['exit']==0
+assert source=='cf7df8ab6e3196d6de7c6790007090807d169efa' and pins['exit']==0
 for k,v in pins['blobs'].items():
  data=(p/'Plugins/AST_PWGv3/Source/AST_PWGv3'/k).read_bytes()
  assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==v,k
@@ -59,10 +59,10 @@ def guard():
  assert {x.relative_to(p).as_posix():sha(x) for k in ('Saved/SaveGames','Saved/PWGv3Persistence') for x in (p/k).rglob('*') if x.is_file()}==candidate['protectedSaveFingerprint'],'protected saves changed'
 for x in (p,base):safe(x)
 assert readjson(p/'Binaries/Win64/UnrealEditor.modules')['BuildId']==readjson(p/'Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules')['BuildId']
-buildLog=package/'CP433/build.log'
+buildLog=package/'CP434/build.log'
 assert sha(buildLog)==pins['logSHA256'] and b'Result: Succeeded' in buildLog.read_bytes()
 guard();assert census()==0,'UE/BUILD slot not free'
-run='20261209-GP040-CP433-NP10-MP-'+str(side)+'-R02';out=package/('CP433-NP10-MP-'+str(side)+'-R02');out.mkdir(exist_ok=False)
+run='20261209-GP040-CP434-NP10-MP-'+str(side)+'-R02';out=package/('CP434-NP10-MP-'+str(side)+'-R02');out.mkdir(exist_ok=False)
 (out/'physical-inputs.json').write_text(json.dumps(currentPins,indent=2))
 assert shutil.disk_usage(p).free>=23*1024**3
 root=p/'Saved/ChatGPT/PWGv3/GP-010'/run;safe(root);assert not root.exists()
