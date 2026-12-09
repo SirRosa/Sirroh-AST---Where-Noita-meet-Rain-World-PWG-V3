@@ -384,6 +384,13 @@ struct ObjectAdmission {
         Key body;
         uint64_t shapeRevision=0,capabilities=0;
         tr::Vec2 a,b,normal;
+        // Exact source spline anchor, distinct from physical contact.
+        struct LaneSource {
+            std::string componentId;
+            uint8_t kind=0,style=0;
+            tr::Vec2 authoredPoint;
+        };
+        std::optional<LaneSource> lane{};
     };
     std::vector<POIFeature> poiFeatures;
     const POIFeature* poiFeature(const tr::Ref& ref)const noexcept{
@@ -437,13 +444,25 @@ struct ObjectAdmission {
                        (n.x==0&&n.z==-1&&std::abs(v.z+hz)<.001);
             };
             if(!surface(p.a)||!surface(p.b))return false;
+            const bool point=p.a.x==p.b.x&&p.a.z==p.b.z;
+            // A point must identify its actual authored source and capability.
+            if(point!=bool(p.lane))return false;
+            if(p.lane){
+                const auto& l=*p.lane;
+                if(l.componentId.empty()||l.componentId.size()>128||l.componentId.find('\0')!=std::string::npos||
+                   l.kind>2||l.style>1||p.capabilities!=(uint64_t(1)<<l.kind)||
+                   !l.authoredPoint.finite()||p.normal.x!=0.||p.normal.z!=1.||
+                   l.authoredPoint.x!=p.a.x||p.a.z-l.authoredPoint.z<0.||
+                   p.a.z-l.authoredPoint.z>.25)return false;
+            }
             for(size_t j=0;j<i;++j){
                 const auto& q=poiFeatures[j];
                 const bool names=p.instanceId==q.instanceId&&p.localId==q.localId;
                 const bool owner=r.owner==q.ref.owner;
                 if(names!=owner||(p.body==q.body)!=owner)return false;
                 if(owner&&(p.body!=q.body||r.generation!=q.ref.generation||r.bundle!=q.ref.bundle||
-                           r.feature==q.ref.feature))return false;
+                           r.feature==q.ref.feature||
+                           (p.lane&&q.lane&&p.lane->componentId==q.lane->componentId)))return false;
             }
         }
         return true;
