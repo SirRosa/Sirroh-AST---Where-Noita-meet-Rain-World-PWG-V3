@@ -291,11 +291,11 @@ std::optional<d32::AcceptedTraversalFrame> PrepareNativeFront32(
     const d32::wire::Packet& Packet,const d32::terrain::j3::Roster& Roster,uint64 Recipient,d32::Key Pawn,
     const pwg::field::traversal32::FieldFrame& Field,pwg::traversal::FeatureCoverage Coverage,
     const pwg::traversal::ActionState* Old,const FSimulationTickParams& Params,UMoverBlackboard& Scratch,
-    const std::function<bool(d32::Key)>& Binding){
+    const std::function<bool(d32::Key)>& Binding,const d32::ContactView& Ground){
     namespace T=pwg::traversal;namespace W=d32::terrain::j3::traversalwire;
     const char* Failure="prepare";
     const auto Frame=W::NativeFrontStep::prepare(Offer,{Def.Definition,Def.Required,Def.Grips},Closure,Contract,
-        Packet,Roster,Recipient,Pawn,Field,Coverage,Old,Binding,&Failure);
+        Packet,Roster,Recipient,Pawn,Field,Coverage,Old,Binding,&Failure,&Ground);
     auto* Asset=Def.Candidate.Montage.Get();
     const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"));
     if(!Frame||!Asset){
@@ -2485,7 +2485,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Offer.scope,Cap,Coverage,
                 [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
             const auto Frame=PrepareNativeFront32(Offer,*Def,*Closure,*NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),V.Key,Field,Coverage,
-                Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);});
+                Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);},Ground);
             if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
             In={V.Key,0,0,false,*Frame};
             if(Starting||Next%15==0)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_CATCH_MOTOR role=authority player=%d tick=%llu body=%llu"),V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.nativeFront->body.id);
@@ -7013,7 +7013,7 @@ struct FPWGv3J3Client {
             const auto& Contract=Replica->ProfileContract().objects();auto* Scratch=M.GetSimBlackboard_Mutable();
             if(!Contract||!Scratch||Successor)return false;
             const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
-            const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding);
+            const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding,Replica->Ground(In.pawn,Roster));
             if(NativeDetail)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_AP_PREPARE player=%llu tick=%llu keys=%u batch_ms=%.3f total_ms=%.3f accepted=%d replay=%d"),
                 (unsigned long long)Member->player,(unsigned long long)Next,unsigned(VaultKeys->size()),NativeBatchMs,
                 (FPlatformTime::Seconds()-NativeBegin)*1000.,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating));

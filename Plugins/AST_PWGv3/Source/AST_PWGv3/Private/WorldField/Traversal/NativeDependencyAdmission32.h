@@ -118,6 +118,38 @@ class NativeFrontStep final:public tr::Provider{
     tr::Evidence evidence_;
     tr::View view_;
     tr::Vec2 center_,hang_;
+    std::optional<tr::CollisionEdge> floor_;
+    tr::Availability terrainClear(tr::Vec2 end)const{
+        return tr::sweepCapsulePath(field_.field->view(),cap_,{{center_,0},{end,0}},
+            field_.field->geometry(),1,65536,1.e7,floor_?&*floor_:nullptr).evidence.status;
+    }
+    // Actual historical ground contact must resolve to the exact admitted
+    // upward segment. Do not select by proximity or reuse a previous tick.
+    static std::optional<tr::CollisionEdge> floorWitness(const pwg::field::traversal32::FieldFrame& field,
+        const wire::Packet& packet,Key pawn,const tr::CapsuleProfile& cap,const ContactView& contact,
+        const std::function<bool(Key)>& binding){
+        namespace N=pwg::field::traversal32;
+        const auto lease=field.field->lease();
+        const auto ground=N::clientView({lease,N::stampOf(lease),packet.seed.frame},lease,packet.seed,
+            contact,pawn,{cap.radiusCm,cap.halfHeightCm},binding);
+        if(ground.status!=N::Status::Ready||!ground.handle||ground.space!=N::Space::Clear)return {};
+        const auto& k=ground.handle->feature;const auto& run=ground.handle->run;
+        const auto& cfg=lease->finalRoot->config();const auto& origin=lease->id.content.origin;
+        const auto x=pwg::field::relativeAxis(k.owner.x,origin.chunk.x,0,cfg.side,origin.radius);
+        const auto z=pwg::field::relativeAxis(k.owner.z,origin.chunk.z,0,cfg.side,origin.radius);
+        if(!x||!z)return {};
+        const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+        tr::CollisionEdge edge{{double(*x+run.a.x)*cell,double(*z+run.a.z)*cell},
+                               {double(*x+run.b.x)*cell,double(*z+run.b.z)*cell}};
+        const auto center=field.capsuleCenter;
+        if(edge.a.z!=edge.b.z||edge.a.x<=edge.b.x||center.x<edge.b.x||center.x>edge.a.x||
+           std::abs(center.z-cap.halfHeightCm-edge.a.z)>.05)return {};
+        const auto& edges=field.field->geometry().edges();
+        if(std::count_if(edges.begin(),edges.end(),[&](const auto& e){
+            return e.a.x==edge.a.x&&e.a.z==edge.a.z&&e.b.x==edge.b.x&&e.b.z==edge.b.z;
+        })!=1)return {};
+        return edge;
+    }
     NativeFrontStep(wire::ActionDependency action,pwg::field::traversal32::FieldFrame field,
         pwg::field::traversal32::NativeMovingFrame moving,NativeActionTarget32 target,Key pawn,
         Pose pose,tr::CapsuleProfile cap,tr::Evidence evidence,tr::View view,tr::Vec2 center,tr::Vec2 hang):
@@ -144,7 +176,7 @@ public:
     const tr::Anchor& anchor()const{return evidence_.anchor;}
     bool clear(tr::Vec2 end)const{
         return moving_.sweepAtFrame(cap_,center_,end)==tr::Availability::Valid&&
-            tr::sweepCapsulePath(field_.field->view(),cap_,{{center_,0},{end,0}},field_.field->geometry(),1).evidence.status==tr::Availability::Valid;
+            terrainClear(end)==tr::Availability::Valid;
     }
     tr::Evidence resolve(const tr::Ref& ref,const tr::View& v)const override{
         if(!sameView(v)||!sameRef(ref,target_.ref))return {};
@@ -160,7 +192,7 @@ public:
         const GeometryClosure& closure,const ObjectAdmission& contract,const wire::Packet& packet,
         const Roster& roster,uint64_t recipient,Key pawn,
         const pwg::field::traversal32::FieldFrame& field,tr::FeatureCoverage coverage,
-        const tr::ActionState* old,const std::function<bool(Key)>& binding,const char** failure=nullptr){
+        const tr::ActionState* old,const std::function<bool(Key)>& binding,const char** failure=nullptr,const ContactView* ground=nullptr){
         auto stage=[&](const char* s){if(failure)*failure=s;};
         stage("bind_offer");
         namespace N=pwg::field::traversal32;
@@ -218,10 +250,12 @@ public:
         if(!old&&std::hypot(hang.x-center.x,hang.z-center.z)>120.)return {};
         const tr::View view{offer.scope,tick+1,offer.profile,fv.receipt,true};
         NativeFrontStep out(*action,field,std::move(*moving),target,pawn,body->pose,cap,*evidence,view,center,hang);
+        if(ground&&target.ref.source==tr::Source::POI&&(!old||old->ticket.phase==tr::Phase::Approach))
+            out.floor_=floorWitness(field,packet,pawn,cap,*ground,binding);
         stage("hang_moving_sweep");
         if(out.moving_.sweepAtFrame(cap,center,hang)!=tr::Availability::Valid)return {};
         stage("hang_terrain_sweep");
-        if(tr::sweepCapsulePath(field.field->view(),cap,{{center,0},{hang,0}},field.field->geometry(),1).evidence.status!=tr::Availability::Valid)return {};
+        if(out.terrainClear(hang)!=tr::Availability::Valid)return {};
         stage("ready");
         return out;
     }
@@ -244,11 +278,9 @@ public:
         auto delta=wanted*(1./60.);
         const auto& fieldView=field_.field->view();
         const auto& geometry=field_.field->geometry();
-        auto terrainClear=[&](tr::Vec2 movement){
-            return tr::sweepCapsulePath(fieldView,cap_,{{center_,0},{center_+movement,0}},geometry,1).evidence.status;
-        };
+        auto terrainClearDelta=[&](tr::Vec2 movement){return terrainClear(center_+movement);};
         stage("intended_terrain_sweep");
-        auto terrain=terrainClear(delta);
+        auto terrain=terrainClearDelta(delta);
         // Original ground Mantle may first request inward floor motion.
         // Reuse the already verified AST ground contact projection; only
         // a real canonical upward floor can remove the downward component.
@@ -260,11 +292,14 @@ public:
             const int side=action_.definition.id%2?1:-1;
             const auto floor=tr::constrainGroundApproach(fieldView,cap_,geometry,center_,delta,
                 {evidence_.anchor.x,evidence_.anchor.z},side);
-            if(floor.status==tr::Availability::Valid&&floor.blocked==2&&
-               floor.delta.x==delta.x&&floor.delta.z==0.){
-                delta=floor.delta;
+            // At a proven current floor, only remove inward Z. Still sweep
+            // the entire tangent against all terrain and moving obstacles.
+            const tr::Vec2 tangent{delta.x,0.};
+            if((floor_|| (floor.status==tr::Availability::Valid&&floor.blocked==2&&
+                floor.delta.x==delta.x&&floor.delta.z==0.))&&terrainClearDelta(tangent)==tr::Availability::Valid){
+                delta=tangent;
                 drive.relativeVelocity=delta*60.;
-                terrain=terrainClear(delta);
+                terrain=tr::Availability::Valid;
             }
         }
         if(terrain!=tr::Availability::Valid)return {};

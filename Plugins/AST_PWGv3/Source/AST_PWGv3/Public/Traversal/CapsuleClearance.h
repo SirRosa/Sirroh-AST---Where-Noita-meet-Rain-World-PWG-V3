@@ -58,7 +58,12 @@ inline bool insideQuad(Vec2 p,const std::array<Vec2,4>& q){
 // caller data. All coordinates must be bounded domain-relative centimeters.
 inline PathClearance sweepCapsulePath(const View& v,const CapsuleProfile& capsule,
     const std::vector<PathPoint>& path,const ClearanceGeometry& geometry,
-    size_t maxIntervals=128,size_t maxEdgeVisits=65536,double coordinateLimitCm=1.e7){
+    size_t maxIntervals=128,size_t maxEdgeVisits=65536,double coordinateLimitCm=1.e7,
+    const CollisionEdge* witnessedFloor=nullptr){
+    // Optional single-interval escape from an existing, owner-witnessed
+    // upward floor contact. Never grant a new or deeper penetration.
+    // The owner supplies the exact canonical edge, not an arbitrary normal.
+    // At most .05 cm of initial solver contact error on that one edge.
     PathClearance out;out.evidence={Availability::Invalid,v.tick,v.receipt};
     if(!v.scope.valid()||!v.coherent||!v.receipt){out.evidence.status=Availability::Unavailable;return out;}
     if(!capsule.valid()||capsule.revision!=v.profile||path.empty()||!maxIntervals||maxIntervals>4096||!maxEdgeVisits||
@@ -91,7 +96,17 @@ inline PathClearance sweepCapsulePath(const View& v,const CapsuleProfile& capsul
             double distance=std::numeric_limits<double>::infinity();
             if(detail::insideQuad(edge.a,q)||detail::insideQuad(edge.b,q))distance=0;
             else for(unsigned k=0;k<4;++k)distance=std::min(distance,detail::segmentDistance(edge.a,edge.b,q[k],q[(k+1)%4]));
-            if(distance<radius-capsule.contactToleranceCm){out.evidence.status=Availability::Removed;return out;}
+            double tolerance=capsule.contactToleranceCm;
+            if(witnessedFloor&&count==1&&path[i].errorToNextCm==0.&&
+               edge.a.x==witnessedFloor->a.x&&edge.a.z==witnessedFloor->a.z&&
+               edge.b.x==witnessedFloor->b.x&&edge.b.z==witnessedFloor->b.z&&
+               edge.a.z==edge.b.z&&edge.a.x>edge.b.x&&
+               a.x>=edge.b.x&&a.x<=edge.a.x&&b.z>=a.z){
+                const double overlap=edge.a.z+capsule.halfHeightCm-a.z;
+                if(overlap>tolerance&&overlap<=.05)
+                    tolerance=overlap+1.e-7;
+            }
+            if(distance<radius-tolerance){out.evidence.status=Availability::Removed;return out;}
         }
     }
     out.evidence.status=Availability::Valid;return out;
