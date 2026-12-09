@@ -379,19 +379,32 @@ bool APWGv3DynamicPlayground::J1Interactive()const{
 bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Reason)const{
     auto Result=[&](int32 Gate){if(Reason)*Reason=Gate;return Gate==0;};
 #if PWGV3_WITH_BOX2D32
-    if(!IsInGameThread()||!TraversalNPRequested()||!Pawn.IsLocallyControlled()||
+    const uint8 Protocol=TraversalNPProtocolRequested();
+    if(!IsInGameThread()||!Protocol||!Pawn.IsLocallyControlled()||
        Pawn.GetWorld()!=GetWorld())return Result(1);
     if(!J1Interactive())return Result(2);
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return Result(3);
     if(HasAuthority()){
-        if(!Physics||Physics->Pawns.Num()!=2||Physics->Objects.Num()!=0)return Result(4);
+        if(!Physics||Physics->Pawns.Num()!=2||
+           Physics->SelectedTraversalReceipt32()!=d32::terrain::j3::npTraversal(Protocol))return Result(4);
+        // NP9 has no object owners; NP10 requires the exact pinned native owner ledger.
+        if(Protocol==10){
+            const auto& Contract=Physics->NativeObjectContract;
+            if(!Contract||Contract->objects.empty()||Contract->objects.size()!=size_t(Physics->Objects.Num()))return Result(4);
+            for(int32 I=0;I<Physics->Objects.Num();++I){
+                const auto& O=Physics->Objects[I];const auto& Expected=Contract->objects[size_t(I)].owner;
+                if(!O.Owner||O.Key!=Expected.key||!(*O.Owner==Expected))return Result(4);
+            }
+        }else if(Physics->NativeObjectContract||Physics->Objects.Num()!=0)return Result(4);
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn;});
         if(!V||!V->bLocal)return Result(5);
         if(!pwg::traversal::NativeAstCatchCatalogueValid(V->CatchCatalogue))return Result(6);
         return Result(Physics->J3NativeMatches(*V)?0:7);
     }
-    if(!J3Client||J3Client->TraversalProtocol!=9||J3Client->LocalPawn.Get()!=&Pawn)return Result(8);
+    if(!J3Client||J3Client->TraversalProtocol!=Protocol||!J3Client->Replica||
+       bool(J3Client->Replica->ProfileContract().objects())!=(Protocol==10)||
+       J3Client->LocalPawn.Get()!=&Pawn)return Result(8);
     for(const auto& Entry:J3Client->TraversalCatalogue)
         if(Entry.Player==uint64(PS->GetPlayerId())&&Entry.Generation==uint64(PS->PawnEpoch))
             return Result(Entry.Attempted&&pwg::traversal::NativeAstCatchCatalogueValid(Entry.Entries)?0:9);
@@ -411,7 +424,7 @@ bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual&
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
         if(!V||!Physics->J3NativeMatches(*V))return false;
         Consumer=V->CatchVisual.Get();
-    }else if(J3Client&&J3Client->TraversalProtocol==9&&J3Client->CurrentRoster()){
+    }else if(J3Client&&J3Client->TraversalProtocol==TraversalNPProtocolRequested()&&J3Client->CurrentRoster()){
         for(const auto& E:J3Client->TraversalCatalogue)
             if(E.Player==uint64(PS->GetPlayerId())&&E.Generation==uint64(PS->PawnEpoch)){
                 Consumer=E.CatchVisual.Get();break;
