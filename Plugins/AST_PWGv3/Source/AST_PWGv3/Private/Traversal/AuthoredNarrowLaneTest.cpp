@@ -94,6 +94,10 @@ bool FPWGv3AuthoredNarrowLaneTest::RunTest(const FString& Parameters){
             for(int Direction:{-1,1}){
                 d32::World Native(1);
                 const d32::Key Pawn{1,1};
+                const auto Initial=Direction>0?EntryA:EntryB;
+                // World::newKey requires strictly increasing IDs.
+                if(!Initial||!TestTrue(TEXT("actual native capsule in original entry region"),
+                    Native.capsule(Pawn,{float(Initial->X),float(Initial->Z+86.)},30,86,80)))return false;
                 uint64_t NextKey=2;
                 std::vector<d32::Key> FloorEdges,RoofEdges;
                 double MaxQuantizationError=0.;
@@ -119,9 +123,7 @@ bool FPWGv3AuthoredNarrowLaneTest::RunTest(const FString& Parameters){
                     }
                     if(!TestTrue(TEXT("convex contour exterior winding"),TwiceArea>0.))return false;
                 }
-                const auto Initial=Direction>0?EntryA:EntryB;
-                if(!Initial||!TestTrue(TEXT("actual native capsule in original entry region"),
-                    Native.capsule(Pawn,{float(Initial->X),float(Initial->Z+86.)},30,86,80)&&Native.setPawn(Pawn)&&Native.capture()))return false;
+                if(!TestTrue(TEXT("register original capsule owner and initial capture"),Native.setPawn(Pawn)&&Native.capture()))return false;
                 auto Step=[&](float Speed){
                     d32::Command Drive;Drive.type=d32::Command::Drive;Drive.key=Pawn;Drive.value=Speed;Drive.active=Speed!=0;
                     return Native.step(Native.tick()+1,{Drive})&&Native.capture();
