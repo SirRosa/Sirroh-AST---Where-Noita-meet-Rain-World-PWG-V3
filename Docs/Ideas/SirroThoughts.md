@@ -46,3 +46,11 @@ Luźny pomysł: wykorzystać fundament Material Field i wielomateriałowych bry�
 - Podniesienie, noszenie, atak i upuszczenie mogłyby zmieniać reprezentację i sposób obsługi ruchu, zachowując tożsamość, materiały i uszkodzenia tego samego przedmiotu. Broń leżąca lub rzucona korzystałaby z fizyki brył X/Z. Kontakty broni podczas zamachów 3D wymagają spójnego odwzorowania na lokalne komórki broni i gameplayową płaszczyznę świata, bez fałszywych trafień i utraty materii podczas zmiany reprezentacji. Rozważyć wykorzystanie istniejących interakcji AST zamiast dublowania ich.
 
 Nie jest to decyzja o przebudowie, zatwierdzony plan techniczny ani nowy przydział. Astra oceni istniejący system, sposób integracji proceduralnego generatora mieczy, kompromisy między 2D i 3D oraz wydajność, a następnie przygotuje szczegółowy plan do decyzji użytkownika. Nie zmieniać teraz harmonogramu ani kodu.
+
+## 2026-12-09 — Eksperymentalna hipoteza: postacie z segmentów materii (ODŁOŻONE)
+
+**UWAGA DLA ASTRY: NIE UWZGLĘDNIAĆ TEGO POMYSŁU W OBECNYCH ANI PRZYGOTOWYWANYCH PLANACH.** Jest to wyłącznie swobodne gdybanie użytkownika, nie wymaganie, decyzja techniczna, zależność etapów ani przydział. Nie planować pod tę hipotezę zmian fundamentów, systemu płynów, postaci, animacji ani potworów. Powrócić do dyskusji dopiero po ukończeniu GP-110 i po osobnej decyzji Pawła.
+
+Hipoteza: potwory, a być może również postać gracza, mogłyby mieć wizualną reprezentację z lokalnych sztywnych brył materiałowych, rysowanych podobnie jak przedmioty. Stopa, łydka, udo, ręka, przedramię, tułów itd. podążałyby za odpowiadającymi im kośćmi istniejącego szkieletu, bez konieczności deformowania całej siatki materii podczas animacji. Zachować istniejące mechanizmy Mover/GASP, IK, animacji i Ragdoll; ewentualna lokalna destrukcja segmentów pozostaje hipotezą.
+
+Pomysł na wizualne połączenie sztywnych segmentów: niewielka porcja płynu (np. jedna komórka) w obszarze stawu, która dzięki odpowiedniemu zachowaniu wizualnie wypełniałaby szczeliny podczas ruchu. Nie wiadomo, czy rzeczywisty system płynów zapewni potrzebne zachowanie, stabilność, wygląd i wydajność; możliwe byłoby również rozwiązanie czysto kosmetyczne. Nie rozszerzać zakresu GP-110 specjalnie w tym celu. Pomysł pozostaje zamrożony do czasu ponownej decyzji użytkownika.
