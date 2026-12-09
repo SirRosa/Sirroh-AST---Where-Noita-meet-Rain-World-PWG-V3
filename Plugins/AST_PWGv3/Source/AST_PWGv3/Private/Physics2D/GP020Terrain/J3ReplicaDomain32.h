@@ -315,10 +315,16 @@ public:
             auto seal=renderer_->seal(*token_,permit,b);
             if(seal.code!=j::Code::Ok){j::CoordinatorAccess::close(permit);return reject(seal.code);}
             const auto& seed=packet->seed;
+            // admits() above proves the exact field/authored geometry bijection.
+            // FieldOwner counts only canonical field runs, not authored static edges.
+            const size_t fieldRuns=b->source->totalRuns;
+            if(seed.segments.size()!=fieldRuns+authoredSegments_.size()){
+                j::CoordinatorAccess::close(permit);return reject(j::Code::Stale);
+            }
             auto receipts=j::CoordinatorAccess::ready(b,seal.receipt,
-                {b,serial_,seed.epoch,seed.revision,seed.high,seed.segments.size(),
+                {b,serial_,seed.epoch,seed.revision,seed.high,fieldRuns,
                     seed.segments.size()+seed.bodies.size()+seed.joints.size()},
-                {b,serial_,seed.segments.size(),b->source->invalidated.size()});
+                {b,serial_,fieldRuns,b->source->invalidated.size()});
             auto c=field_->seal(permit,receipts);
             if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);return reject(c);}
             c=field_->commit(permit);
