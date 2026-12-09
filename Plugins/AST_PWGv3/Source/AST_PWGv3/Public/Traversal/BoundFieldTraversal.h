@@ -121,6 +121,21 @@ class BoundFieldTraversal final {
         if(a.nx*p.query.desiredNormal.x+a.nz*p.query.desiredNormal.z<p.query.minNormalDot)return LedgeStatus::NoTarget;
         const double dist=std::hypot(a.x-hand.x,a.z-hand.z);
         if(!std::isfinite(dist)||dist>p.query.reachCm)return LedgeStatus::NoTarget;
+        // A contour ghost can describe a top corner even at a diagonal
+        // solid/solid touch. Require all four actual cell quadrants: the
+        // interior below must be solid, and the other three must be air.
+        // Sample cell centers on the exact immutable admitted view; missing
+        // coverage is unknown, never evidence of a free corner.
+        const double halfCell=cell*.5;
+        const double inside=a.x-side*halfCell,outside=a.x+side*halfCell;
+        const auto belowIn=field_->interior({inside,a.z-halfCell},view_);
+        const auto aboveIn=field_->interior({inside,a.z+halfCell},view_);
+        const auto belowOut=field_->interior({outside,a.z-halfCell},view_);
+        const auto aboveOut=field_->interior({outside,a.z+halfCell},view_);
+        if(belowIn==Interior::Unknown||aboveIn==Interior::Unknown||
+           belowOut==Interior::Unknown||aboveOut==Interior::Unknown)return LedgeStatus::Unavailable;
+        if(belowIn!=Interior::Solid||aboveIn!=Interior::Air||
+           belowOut!=Interior::Air||aboveOut!=Interior::Air)return LedgeStatus::NoTarget;
         const Vec2 hang{a.x+side*p.hangOutwardCm,a.z-p.hangDownCm};
         // Exact linear approach witness; a nonlinear authored path must also
         // pass sweepCapsulePath with verified chord error before admission.
