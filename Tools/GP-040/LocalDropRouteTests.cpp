@@ -63,6 +63,8 @@ int main(){
         CHECK(step.stepped&&step.committed&&runtime.pump()==J::Code::Ok);
         for(int i=0;i<60;++i){CHECK(runtime.step(clock.nextNative(),events).stepped);CHECK(runtime.healthy());}
         const auto b=runtime.bundle()->bound;
+        std::optional<LocalDropRoute> oldRoute;
+        std::optional<LedgeCapability> oldRow;
         for(int side:{-1,1}){
             const auto pawn=side<0?p1:p2;const auto player=side<0?1u:2u;
             const auto pose=world.pose(pawn);const auto ground=world.ground(pawn);
@@ -88,6 +90,16 @@ int main(){
             CHECK(support&&*support==ground.support);
             const auto route=localDropRoute(*field.field,*row,query.target->descriptor,center,ground.point.z);
             CHECK(route&&route->graph.edges().size()==1&&route->graph.nodes().size()==2);
+            if(side<0){oldRoute=*route;oldRow=*row;}
+            std::vector<double> timings;timings.reserve(100);
+            for(int trial=0;trial<100;++trial){
+                const auto start=std::chrono::steady_clock::now();
+                const auto measured=localDropRoute(*field.field,*row,query.target->descriptor,center,ground.point.z);
+                const auto finish=std::chrono::steady_clock::now();CHECK(measured);
+                timings.push_back(std::chrono::duration<double,std::micro>(finish-start).count());
+            }
+            std::sort(timings.begin(),timings.end());
+            std::cout<<"DROP_GRAPH_COST resolution="<<resolution<<" style="<<style<<" side="<<side<<" p95_us="<<timings[94]<<"\n";
             CHECK(route->graph.nodes()[0].kind==LocalNodeKind::Stand&&route->graph.nodes()[1].kind==LocalNodeKind::Hang);
             CHECK(route->graph.edges()[0].from==0&&route->graph.edges()[0].to==1);
             // Real support and current snapshot witness only; no AST root
@@ -106,6 +118,30 @@ int main(){
             CHECK(!localDropRoute(*field.field,*row,wrong,center,ground.point.z));
             CHECK(!localDropRoute(*field.field,*row,query.target->descriptor,{center.x+side*400,center.z},ground.point.z));
         }
+        CHECK(oldRoute&&oldRow);
+        const auto address=A::addressFromLocalCm(b->finalRoot->config(),b->id.content.origin,-325.,235.);
+        CHECK(address);
+        const auto chunk=b->finalRoot->chunks().find(address->chunk);CHECK(chunk!=b->finalRoot->chunks().end());
+        const auto material=chunk->second->at(address->x,address->z);
+        CHECK(b->finalRoot->registry().find(material)&&b->finalRoot->registry().find(material)->solid);
+        J::Request req;req.key=b->id.content.request;req.key.id=1;req.authorityPlayer=1;
+        req.intentTick=clock.tick();req.baseTransaction=1;req.cells.push_back({*address,chunk->second->stamp(),material});
+        CHECK(runtime.submit(req).code==J::Code::Pending);task.join();
+        CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
+        const auto changed=runtime.step(clock.nextNative(),events);
+        CHECK(changed.stepped&&changed.committed&&runtime.healthy()&&runtime.pump()==J::Code::Ok);
+        const auto next=runtime.bundle()->bound;CHECK(next->id.content.nextTx==2);
+        const auto after=N::hostField({next,N::stampOf(next),world.tick()},runtime,p1,{17,9,1,1},oldRow->capsule,
+            {{-900,-300},{900,650}},[](const F::Material& m){return uint64_t(m.traversal);});
+        CHECK(after.field);
+        CHECK(oldRoute->graph.edgeFreshness(0,*after.field)==GraphFreshness::Dirty);
+        bool ran=false;
+        CHECK(oldRoute->revalidate(*after.field,[&](const LedgeCapability&,const StandSample&,const LedgeTarget&,const BoundFieldTraversal&){
+            ran=true;return Availability::Valid;
+        })==Availability::Stale);
+        CHECK(!ran);
+        std::cout<<"DROP_GRAPH_DIRTY resolution="<<resolution<<" style="<<style<<" tx2 PASS\n";
+
     }
     std::cout<<"PASS "<<checks<<" actual standing graph checks (portable, no AST root permission)\n";
 }
