@@ -12,6 +12,7 @@
 #include "GameFramework/Actor.h"
 #include "UObject/UnrealType.h"
 #include "Physics2D/GP020Native/AuthoredCrateReview.h"
+#include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 
 namespace pwg::field::traversal32::authored {
 enum class EFeatureKind:uint8 { Ledge=0,Vault=1,Mantle=2 };
@@ -188,4 +189,53 @@ inline TOptional<FObject> DescribeSectionObject(const UDataTable& Table,FName Ro
     Out.Edges.Sort([](const FEdge& A,const FEdge& B){return A.ComponentId.LexicalLess(B.ComponentId);});
     return Out;
 }
+// Independently placed actual published crate; domain retains all native
+// spawn, receipt, mutation and simulation authority. Showcase scope only.
+inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredCrateContract(
+    uint64_t WorldId,uint64_t Epoch,const d32::terrain::j3::Roster& Roster){
+    namespace C=d32::terrain::j3;namespace T=pwg::traversal;
+    auto Out=C::authoredNativeBodyAdmission32(WorldId,Epoch,Roster);
+    if(!Out||!IsInGameThread())return {};
+    const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserUndergroundPOIs.DT_UserUndergroundPOIs"));
+    if(!Table)return {};
+    const FString Instance=FString::Printf(TEXT("GP040/Showcase/%llu/%llu/Crate02"),
+        (unsigned long long)WorldId,(unsigned long long)Epoch);
+    // Independent showcase placement. Source actor is at (-180,0,100).
+    const FTransform Placement(FQuat::Identity,FVector(180,0,50));
+    const auto Source=DescribeSectionObject(*Table,TEXT("L_Pushable_U_247625_Pushable_U_02_Background_Layer1"),
+        Instance,TEXT("BP_Pushable_U_Crate_C_0"),Placement);
+    if(!Source||!Source->CrateCollision||
+       Source->Section.GetLongPackageName()!=TEXT("/Game/POIKit/Published/L_Pushable_U_247625_Pushable_U_02_Background_e32138287ef6")||
+       !Source->PlacedTransform.GetLocation().Equals(FVector(0,0,150),1.e-6)||
+       !Source->PlacedTransform.GetRotation().IsIdentity(1.e-6))return {};
+    const auto& P=Source->CrateCollision->Projection;
+    const auto Half=d32::cm(d32::meters({float(P.half.x),float(P.half.z)}));
+    const d32::Key BodyKey{Epoch,5};
+    d32::topology::Body Body;Body.key=BodyKey;Body.shape=d32::topology::Shape::Box;
+    Body.half=Half;Body.mass=float(P.authoredMass);Body.friction=.25f;Body.lock=false;
+    Body.pose.p=d32::cm(d32::meters({0,150}));
+    // Do not grant the crate a generic Body Catch capability.
+    Out->objects.push_back({{BodyKey,Body.shape,Half,1,0},Body});
+    for(const auto& E:Source->Edges){
+        const auto A=IntersectLane(E,Source->PlacedTransform,0.);
+        if(!A)continue;
+        // Exact source component names map to stable feature IDs; the POI
+        // owner is assigned by the placement, not inferred from body ID.
+        const uint64_t Id=E.ComponentId==TEXT("ParkourActor2")?1:E.ComponentId==TEXT("ParkourActor3")?2:0;
+        if(!Id||A->Kind!=EFeatureKind::Mantle||A->ClimbStyle!=0||
+           FMath::Abs(A->LocalPoint.Y)>1.e-6||
+           FMath::Abs(A->LocalPoint.X)>Half.x||
+           double(Half.z)-A->LocalPoint.Z<0.||double(Half.z)-A->LocalPoint.Z>.25)return {};
+        const T::Vec2 Physical{A->LocalPoint.X,Half.z},Authored{A->LocalPoint.X,A->LocalPoint.Z};
+        C::ObjectAdmission::POIFeature Feature{TCHAR_TO_UTF8(*Instance),TCHAR_TO_UTF8(*Source->LocalId.ToString()),
+            {T::Source::POI,0x4750343043524154ULL,Epoch,Id,0xe32138287ef6ULL,0},
+            BodyKey,1,uint64_t(1)<<uint8(A->Kind),Physical,Physical,{0,1}};
+        Feature.lane=C::ObjectAdmission::POIFeature::LaneSource{TCHAR_TO_UTF8(*E.ComponentId.ToString()),
+            uint8(A->Kind),A->ClimbStyle,Authored};
+        Out->poiFeatures.push_back(std::move(Feature));
+    }
+    if(Out->poiFeatures.size()!=2||!Out->valid())return {};
+    return Out;
+}
+
 }
