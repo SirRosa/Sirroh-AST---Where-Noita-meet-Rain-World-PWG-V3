@@ -740,9 +740,15 @@ public:
         if(!b2Shape_IsValid(sh)){b2DestroyBody(id);return false;}
         add({k,id,sh});return true;
     }
-    bool initialMotion(Key k,XZ v,float angle=0,float omega=0){
+    bool initialMotion(Key k,XZ v,float angle=0,float omega=0,bool exactReceiptRotation=false){
         auto b=nativeBody(k);if(poisoned||frame!=0||!b2Body_IsValid(b)||!finite(v)||!std::isfinite(angle)||!std::isfinite(omega))return false;
-        b2Body_SetTransform(b,b2Body_GetPosition(b),b2MakeRot(angle));b2Body_SetLinearVelocity(b,meters(v));b2Body_SetAngularVelocity(b,omega);return true;
+        // NP10 receipt carries atan2 of the actual native rotation. The
+        // pinned b2MakeRot polynomial is not its inverse (e.g. -0.08 rad
+        // restores as -0.0811058), invalidating the exact local anchor.
+        // Reconstruct that admitted unit rotation, not an approximate
+        // angle. Legacy callers keep the original initialization path.
+        const auto rotation=exactReceiptRotation?b2Rot{std::cos(angle),std::sin(angle)}:b2MakeRot(angle);
+        b2Body_SetTransform(b,b2Body_GetPosition(b),rotation);b2Body_SetLinearVelocity(b,meters(v));b2Body_SetAngularVelocity(b,omega);return true;
     }
     PairContact pair(Key a,Key b)const{
         PairContact r;auto ba=nativeBody(a),bb=nativeBody(b);if(!b2Body_IsValid(ba)||!b2Body_IsValid(bb))return r;

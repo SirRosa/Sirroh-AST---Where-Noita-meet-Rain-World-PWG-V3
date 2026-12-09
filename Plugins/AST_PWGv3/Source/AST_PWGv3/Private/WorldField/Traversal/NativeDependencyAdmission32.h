@@ -48,6 +48,8 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
        !(target.capabilities&uint64_t(1))||target.ref.parameter!=(side>0?1.:0.)||
        evidence->anchor.nz<=0.)return {};
     const tr::CapsuleProfile cap{d.profile,m->radius,m->half,.01};
+    const auto style=N::nativeCatchStyle(field,*moving,target,cap.halfHeightCm,side);
+    if(!style||d.asset!=uint64_t(94+*style))return {};
     const auto offset=trusted.action.gripOffsets[unsigned(tr::Phase::Attached)];
     if(!cap.valid()||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
     const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
@@ -193,6 +195,10 @@ public:
         if(!evidence||!cap.valid()||target.ref.source!=tr::Source::Body||target.ref.feature!=1||
            !(target.capabilities&uint64_t(1))||target.ref.parameter!=(side>0?1.:0.)||
            evidence->anchor.nz<=0.||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
+        if(!old){
+            const auto style=N::nativeCatchStyle(field,*moving,target,cap.halfHeightCm,side);
+            if(!style||offer.asset!=uint64_t(94+*style))return {};
+        }
         const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
         if(!old&&std::hypot(hang.x-center.x,hang.z-center.z)>120.)return {};
         const tr::View view{offer.scope,tick+1,offer.profile,fv.receipt,true};

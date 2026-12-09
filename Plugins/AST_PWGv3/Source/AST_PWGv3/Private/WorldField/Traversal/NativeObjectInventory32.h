@@ -65,4 +65,51 @@ inline std::optional<T::Evidence> historicalNativeTarget(
     if(evidence.status!=T::Availability::Valid)return {};
     return evidence;
 }
+// Project the existing AST Catch foot probe into the actual support
+// body. An upright pawn tests a world-down point, even when the box
+// is rotated. Do not equate box height with Braced or infer Free from
+// unavailable occupancy. Ambiguous contact/another body is denied.
+inline std::optional<int> nativeCatchStyle(const FieldFrame& field,const NativeMovingFrame& frame,
+        const d::terrain::j3::NativeActionTarget32& target,double halfHeight,int side){
+    if(!field.field||!frame.targets||field.field->lease()!=frame.lease||
+       field.field->view().scope!=frame.view.scope||field.field->view().tick!=frame.view.tick||
+       field.field->view().profile!=frame.view.profile||field.field->view().receipt!=frame.view.receipt||
+       !frame.view.coherent||!target.valid()||target.activation!=frame.lease->id||
+       target.ref.source!=T::Source::Body||target.ref.feature!=1||
+       (side!=-1&&side!=1)||target.ref.parameter!=(side>0?1.:0.)||
+       !std::isfinite(halfHeight)||halfHeight<=0.)return {};
+    const auto evidence=frame.targets->resolve(target.ref,frame.view);
+    const auto local=frame.support(target.ref,frame.view);
+    if(evidence.status!=T::Availability::Valid||!local||local->first!=target.body||
+       local->second.x!=target.localAnchor.x||local->second.z!=target.localAnchor.z)return {};
+    const T::Vec2 probe{evidence.anchor.x-side,evidence.anchor.z-halfHeight};
+    // Terrain covering the probe is not part of this independently
+    // admitted native support. Never grant a Body grip from that material.
+    if(field.field->geometry().interior(probe,frame.view)!=T::Interior::Air)return {};
+    constexpr double tolerance=.001; // boundary ambiguity, not gameplay reach
+    std::optional<int> style;
+    for(const auto& body:frame.obstacles){
+        const auto delta=probe-T::Vec2{body.pose.p.x,body.pose.p.z};
+        const double c=std::cos(body.pose.angle),s=std::sin(body.pose.angle);
+        const T::Vec2 localPoint{c*delta.x+s*delta.z,-s*delta.x+c*delta.z};
+        double margin=0.;
+        switch(body.shape){
+        case d::topology::Shape::Box:case d::topology::Shape::StaticBox:
+            margin=std::min(double(body.half.x)-std::abs(localPoint.x),double(body.half.z)-std::abs(localPoint.z));break;
+        case d::topology::Shape::Circle:
+            margin=body.half.x-std::hypot(localPoint.x,localPoint.z);break;
+        case d::topology::Shape::Capsule:{
+            const double stem=double(body.half.z)-body.half.x;
+            margin=body.half.x-std::hypot(localPoint.x,std::max(0.,std::abs(localPoint.z)-stem));break;
+        }
+        default:return {};
+        }
+        if(!std::isfinite(margin)||std::abs(margin)<=tolerance)return {};
+        if(body.key==target.body){
+            if(style||(body.shape!=d::topology::Shape::Box&&body.shape!=d::topology::Shape::StaticBox))return {};
+            style=margin>0.?0:1;
+        }else if(margin>0.)return {};
+    }
+    return style;
+}
 }

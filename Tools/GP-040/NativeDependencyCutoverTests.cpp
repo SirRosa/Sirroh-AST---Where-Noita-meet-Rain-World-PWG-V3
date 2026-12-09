@@ -88,6 +88,35 @@ int main(){
     a.gripOffsets[0]={60,-60};a.gripOffsets[1]={60,-60};
     a.limits[0]={600.,235440.,20.,12.};a.limits[1]=a.limits[0];
     const auto front=bit(Role::Front);def.required={front,front,0,0};def.grips={0,front,0,0};
+    CHECK(N::nativeCatchStyle(frame,*moving,t,cap.halfHeightCm,1)==std::optional<int>(0));
+    CHECK(!N::nativeCatchStyle(frame,*moving,t,cap.halfHeightCm,-1));
+    // Independent fixture of the same actual native body with a different
+    // initial rotation. The world-down foot probe is now outside its top
+    // corner: the correct native AST row is Free (95), not Braced (94).
+    auto angled=*p;
+    auto rotated=std::find_if(angled.seed.bodies.begin(),angled.seed.bodies.end(),[&](const auto& x){return x.key==t.body;});
+    CHECK(rotated!=angled.seed.bodies.end());rotated->pose.angle=-.08f;
+    const auto angledDomain=D::topology::FrozenDomain::fromAuthority(angled.seed);CHECK(angledDomain);
+    const auto angledBinding=[&](D::Key k){return angledDomain->binding(k);};
+    angled.seed=angledDomain->receipt();
+    const auto angledField=N::seedField({b,N::stampOf(b),angled.seed.frame},b,angled.seed,p1,scope,cap,coverage,
+        [](const F::Material& x){return uint64_t(x.traversal);},angledBinding);
+    const auto angledMoving=N::movingFrame(angledField,angled.seed,p1,coverage,*inventory,true,angledBinding);
+    CHECK(angledMoving);
+    CHECK(N::nativeCatchStyle(angledField,*angledMoving,t,cap.halfHeightCm,1)==std::optional<int>(1));
+    auto freeOffer=offer;freeOffer.asset=95;freeOffer.definition=191;
+    auto freeDef=def;freeDef.action.asset=95;freeDef.action.id=191;
+    CHECK(!TW::NativeFrontWitness::prove(freeOffer,freeDef,*closure,*admission,*p,roster,1,frame,coverage,[&](D::Key k){return world.bindingValid(k);}));
+    CHECK(!TW::NativeFrontWitness::prove(offer,def,*closure,*admission,angled,roster,1,angledField,coverage,angledBinding));
+    CHECK(TW::NativeFrontWitness::prove(freeOffer,freeDef,*closure,*admission,angled,roster,1,angledField,coverage,angledBinding));
+    CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,angled,roster,1,p1,angledField,coverage,nullptr,angledBinding));
+    const auto freeStep=TW::NativeFrontStep::prepare(freeOffer,freeDef,*closure,*admission,angled,roster,1,p1,angledField,coverage,nullptr,angledBinding);
+    CHECK(freeStep);
+    const ClipSample freeClip{scope,freeOffer.sequence,95,freeOffer.assetRevision,1,0,freeOffer.start,0.,1.,1.,0.,ClipPhase::Playing};
+    const auto freeCommand=freeStep->accept(beginAction(freeStep->plan(),freeStep->definition(),freeClip,freeStep->view(),*freeStep));
+    CHECK(freeCommand);
+    CHECK(angledDomain->step(freeOffer.start,{{p1,0,0,false,*freeCommand},{p2,0,0,false}}));
+    CHECK(angledDomain->receipt().members.front().action&&angledDomain->receipt().members.front().action->ticket.active);
     const auto bytes=TW::encode(offer,Mode);CHECK(bytes);
     TW::Dependencies legacy;
     TW::Dependencies index(Mode);

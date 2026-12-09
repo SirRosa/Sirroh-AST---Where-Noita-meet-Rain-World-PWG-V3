@@ -1877,41 +1877,50 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         V.CatchLastRequest=Tick;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
         const int Side=Params.ProposedMove.DirectionIntent.X>0?-1:1;
-        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==94;});
-        if(!Def)return;
+        const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==94;});
+        if(!Profile)return;
         auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Closure=VaultGeometry(B->bound);
         if(!Receipt||!Closure||!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId)))return;
         const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z},Probe{Pose.p.x-70*Side,Pose.p.z+20};
         const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
-        const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Def,Center);
+        const T::CapsuleProfile Cap{Profile->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Profile,Center);
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
         const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
             [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
         const auto Moving=AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
         if(!Moving)return;
         for(const auto& Item:Moving->bindings){
-            // Exact authored rectangular Braced case. Free/POI classification
-            // needs independent owner capability, not a guessed style.
-            if(Item.ref.source!=T::Source::Body||2*Item.half.z<Def->HalfHeightCm)continue;
+            // The existing authored body ledger exposes only rectangular
+            // top edges. Choose Braced/Free using the actual foot probe.
+            if(Item.ref.source!=T::Source::Body)continue;
             auto Ref=Item.ref;Ref.parameter=Side>0?1.:0.;
             const auto E=Moving->targets->resolve(Ref,Moving->view);
             const auto Local=Moving->support(Ref,Moving->view);
             if(!Local||E.status!=T::Availability::Valid||E.anchor.nz<.99||
                std::hypot(E.anchor.x-Probe.x,E.anchor.z-Probe.z)>50.||Side*(Center.x-E.anchor.x)<=0)continue;
+            const C::NativeActionTarget32 Target{B->bound->id,Ref,Local->first,Ref.bundle,Item.capabilities,Local->second};
+            const auto Style=F::nativeCatchStyle(Field,*Moving,Target,Profile->HalfHeightCm,Side);if(!Style)continue;
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==uint64(94+*Style)&&X.Candidate.ClimbStyle==uint8(*Style);});
+            if(!Def||!FMath::IsNearlyEqual(Def->HalfHeightCm,Profile->HalfHeightCm,.01)||
+               !FMath::IsNearlyEqual(Def->RadiusCm,Profile->RadiusCm,.01))continue;
+            const T::CapsuleProfile SelectedCap{Def->Definition.profile,V.HX,V.HZ,.01};
+            const auto SelectedCoverage=CatchCoverage32(*Def,Center);
+            const auto SelectedField=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,SelectedCap,SelectedCoverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
             C::TerrainActionDependency Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
             Offer.start=Tick+12;Offer.expires=Offer.start+300;
             Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
             Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
-            Offer.nativeFront=C::NativeActionTarget32{B->bound->id,Ref,Local->first,Ref.bundle,Item.capabilities,Local->second};
+            Offer.nativeFront=Target;
             T::FNativeAstAirSelection Selection;
-            if(T::CaptureNativeAstCatchSelection(*Pawn,FVector(E.anchor.x,0,E.anchor.z),FVector(Side,0,0),0,Selection)!=T::EAstAirCapture::Captured||
-               Selection.Montage!=Def->Candidate.Montage||Selection.ParkourType!=94)continue;
+            if(T::CaptureNativeAstCatchSelection(*Pawn,FVector(E.anchor.x,0,E.anchor.z),FVector(Side,0,0),uint8(*Style),Selection)!=T::EAstAirCapture::Captured||
+               Selection.Montage!=Def->Candidate.Montage||Selection.ParkourType!=Def->Candidate.ParkourType)continue;
             Offer.initial=C::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
             T::FNativeAstAirSelection Checked;
             if(!CatchStartSelection32(Offer,*Def,Checked))continue;
             const auto Witness=W::NativeFrontWitness::prove(Offer,{Def->Definition,Def->Required,Def->Grips},*Closure,
-                *NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),Field,Coverage,Binding);
+                *NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),SelectedField,SelectedCoverage,Binding);
             if(!Witness||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick,&*Witness))continue;
             V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
             UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_CATCH_OFFER player=%d sequence=%llu body=%llu start=%llu"),V.PlayerId,

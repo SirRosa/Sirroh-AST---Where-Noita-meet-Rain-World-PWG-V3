@@ -204,7 +204,8 @@ public:
                 case Shape::Circle:ok=w->circle(b.key,b.pose.p,b.half.x,b.mass);break;
                 case Shape::Capsule:ok=w->capsule(b.key,b.pose.p,b.half.x,b.half.z,b.mass);break;
                 }
-                if(!ok||(b.shape!=Shape::StaticBox&&!w->initialMotion(b.key,b.pose.v,b.pose.angle,b.pose.omega)))return {};
+                const bool exactOwnerRotation=std::any_of(seed.objectOwners.begin(),seed.objectOwners.end(),[&](const auto& owner){return owner.key==b.key;});
+                if(!ok||(b.shape!=Shape::StaticBox&&!w->initialMotion(b.key,b.pose.v,b.pose.angle,b.pose.omega,exactOwnerRotation)))return {};
             }else if(jid!=std::numeric_limits<uint64_t>::max()){
                 const auto& j=seed.joints[ji++];if(!w->hinge(j.key,j.a,j.b,j.localA,j.localB))return {};
             }else return {};
