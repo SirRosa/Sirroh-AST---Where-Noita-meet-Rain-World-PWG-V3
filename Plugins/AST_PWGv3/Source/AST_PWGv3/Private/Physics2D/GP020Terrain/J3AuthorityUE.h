@@ -287,7 +287,7 @@ public:
         PC->ClientJ3TraversalDependency(Offer);return true;
     }
     bool QueueTraversal(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick,
-        const d32::terrain::j3::traversalwire::NativeFrontWitness* Witness=nullptr){
+        const d32::terrain::j3::traversalwire::NativeFrontWitness* Witness=nullptr,const d32::terrain::j3::traversalwire::StaticVaultWitness* VaultWitness=nullptr){
         namespace W=d32::terrain::j3::traversalwire;
         auto* PC=Owner.Get();
         if(!IsInGameThread()||!d32::wire::hasActions(Traversal)||!PC||!Owns(*PC)||!B||
@@ -299,8 +299,10 @@ public:
         for(const auto& T:D.targets)if(T&&T->activation!=B->id)return false;
         const auto Bytes=W::encode(D,Traversal);if(!Bytes)return false;
         if(Traversal==d32::wire::TraversalReceipt::Version2Owners){
-            if(!ObjectContract||!D.nativeFront||!Witness||!Witness->authorizes(*Bytes,B,CurrentTick))return false;
-        }else if(Witness||D.nativeFront)return false;
+            if(!ObjectContract)return false;
+            if(D.nativeFront){if(VaultWitness||!Witness||!Witness->authorizes(*Bytes,B,CurrentTick))return false;}
+            else if(Witness||D.asset!=12||!VaultWitness||!VaultWitness->authorizes(*Bytes,B,CurrentTick))return false;
+        }else if(Witness||VaultWitness||D.nativeFront)return false;
         const auto Tag=TraversalAck(D,*Bytes);if(!Tag.Valid())return false;
         auto& Old=TraversalTransfers[I];
         if(Old&&Old->Tag==Tag)return true;

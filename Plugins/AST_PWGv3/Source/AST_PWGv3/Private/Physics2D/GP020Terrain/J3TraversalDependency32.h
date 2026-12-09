@@ -6,6 +6,7 @@
 #include "J3ClientDomain32.h"
 
 namespace pwg::field::traversal32 {struct FieldFrame;}
+namespace d32::vaultowner {struct DefinitionRun;}
 namespace d32::terrain::j3::traversalwire {
 inline constexpr uint32_t Magic=0x31445450u; // PTD1
 inline constexpr uint8_t Version=1,VersionWithStart=2,VersionWithHop=3,VersionNativeFront=4;
@@ -324,6 +325,29 @@ public:
         const pwg::field::traversal32::FieldFrame&,tr::FeatureCoverage,
         const std::function<bool(Key)>&);
 };
+// Static terrain Vault12 in NP10 requires a separate local physical
+// witness; native-front and other static actions retain existing policy.
+class StaticVaultWitness final {
+    wire::GeometryStamp geometry_;Key capsule_;uint64_t frame_;
+    wire::Bytes canonical_;wire::ActionDependency bound_;
+    StaticVaultWitness(wire::GeometryStamp geometry,Key capsule,uint64_t frame,
+            wire::Bytes bytes,wire::ActionDependency bound):
+        geometry_(geometry),capsule_(capsule),frame_(frame),canonical_(std::move(bytes)),bound_(std::move(bound)){}
+    friend class Dependencies;
+public:
+    bool authorizes(std::span<const uint8_t> bytes,const j::BoundLease& lease,uint64_t tick)const{
+        const auto d=decode(bytes,wire::TraversalReceipt::Version2Owners);
+        return lease&&d&&!d->nativeFront&&d->asset==12&&d->targets[0]&&d->targets[0]->activation==lease->id&&
+            geometry_.world==lease->id.content.request.world&&geometry_.fieldEpoch==lease->id.content.request.fieldEpoch&&
+            geometry_.transaction==lease->id.content.nextTx&&geometry_.job==lease->id.content.job&&
+            geometry_.activationTick==lease->id.activationTick&&geometry_.digest==lease->id.content.digest&&
+            frame_==tick&&canonical_.size()==bytes.size()&&std::equal(bytes.begin(),bytes.end(),canonical_.begin());
+    }
+    static std::optional<StaticVaultWitness> prove(const TerrainActionDependency&,const d32::vaultowner::DefinitionRun&,
+        const GeometryClosure&,const ObjectAdmission&,const wire::Packet&,const Roster&,uint64_t,
+        const pwg::field::traversal32::FieldFrame&,tr::FeatureCoverage,const ContactView&,
+        const std::function<bool(Key)>&,bool confirmedAckHistory=false);
+};
 // Exact native-grip cutover proof is locally minted from completed native
 // owner evidence and the two independently reconstructed field leases.
 // It is not a request, a wire capability or a new clock.
@@ -426,7 +450,7 @@ public:
     // Called only by the authenticated server-RPC receiver, with the
     // actual roster, current installed closure and locally trusted catalogue.
     Admission admit(std::span<const uint8_t> bytes,const Roster& roster,
-                    const GeometryClosure& closure,const Definition& trusted,const NativeFrontWitness* native=nullptr){
+                    const GeometryClosure& closure,const Definition& trusted,const NativeFrontWitness* native=nullptr,const StaticVaultWitness* vault=nullptr){
         auto d=decode(bytes,mode_);if(!d||d->start<floor_)return Admission::Rejected;
         const auto m=std::find_if(roster.begin(),roster.end(),[&](const auto& member){
             return member.player==d->scope.pawn&&member.generation==d->scope.pawnEpoch&&
@@ -434,6 +458,10 @@ public:
         });
         if(m==roster.end()||m->player!=roster[size_t(m-roster.begin())].player)return Admission::Rejected;
         std::optional<wire::ActionDependency> bound;
+        const bool needsVault=mode_==wire::TraversalReceipt::Version2Owners&&!d->nativeFront&&d->asset==12;
+        if(bool(vault)!=needsVault)return Admission::Rejected;
+        if(vault&&(vault->frame_<floor_||vault->geometry_!=closure.stamp()||vault->capsule_!=m->capsule||
+           vault->canonical_.size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),vault->canonical_.begin())))return Admission::Rejected;
         if(d->nativeFront){
             if(mode_!=wire::TraversalReceipt::Version2Owners||!native||native->frame_<floor_||
                native->geometry_!=closure.stamp()||native->capsule_!=m->capsule||
@@ -449,6 +477,11 @@ public:
             bound=bindTerrainAction(*d,trusted.action,trusted.required,trusted.grips,closure);
         }
         if(!bound)return Admission::Rejected;
+        if(vault){
+            tr::ActionState a,b;a.ticket.plan=bound->plan;b.ticket.plan=vault->bound_.plan;
+            a.definition=bound->definition;b.definition=vault->bound_.definition;
+            if(!sameAction(a,b))return Admission::Rejected;
+        }
         for(const auto& e:entries_)if(e.bound.plan.scope==d->scope&&e.bound.plan.sequence==d->sequence){
             if(e.geometry!=closure.stamp()||e.capsule!=m->capsule||
                e.canonical.size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),e.canonical.begin()))

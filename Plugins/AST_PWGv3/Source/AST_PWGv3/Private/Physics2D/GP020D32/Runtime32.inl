@@ -1784,7 +1784,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
     // No alternative chooser, synthetic request, pose or clip substitution.
     bool CaptureVaultIngress(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,
                             const d32::ContactView& Ground,int Side){
-        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace O=d32::vaultowner;
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace O=d32::vaultowner;namespace W=d32::terrain::j3::traversalwire;
         const bool Vault11=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
         const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
         const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
@@ -1797,6 +1797,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
         const auto Pose=Solver->pose(V.Key);
         const bool Walk=VaultRun&&std::abs(-Side*Pose.v.x-165.)<5.;
+        const bool StaticVault=SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners;
+        if(StaticVault&&(!Walk||!NativeObjectContract))return false;
+        const auto VaultRoster=J3Roster();
+        const O::VaultInventoryAdmission VaultAdmission=StaticVault?O::VaultInventoryAdmission{NativeObjectContract.get(),&VaultRoster}:O::VaultInventoryAdmission{};
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&
             (VaultRun?bool(X.VaultRun)&&X.Definition.asset==(Walk?12:14):bool(X.Vault11)&&X.Definition.asset==(Vault6?6:11));});
         if(!Def||V.CatchSequence==MAX_uint64)return false;
@@ -1811,9 +1815,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Closure=VaultGeometry(B->bound);
-        if(!Field.field||!Receipt||!Closure||!Closure->matches(*Receipt))return false;
+        if(!Field.field||!Receipt||!Closure||!Closure->matches(*Receipt)||(StaticVault&&!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId))))return false;
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
-        const auto Inventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding);
+        const auto Inventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding,VaultAdmission);
         if(!Inventory)return false;
         auto Probe=Walk?O::Probe11<12>(*Field.field,*Inventory,Cap,Side):GaitAudit?O::Probe11<14,true>(*Field.field,*Inventory,Cap,Side):
             VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
@@ -1839,7 +1843,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 Side*(Center.x-M.frontPoint.x),M.wallHeightCm,M.wallDepthCm);
             return true;
         }
-        if(Status!=T::EAstAirCapture::Captured)return true;
+        if(Status!=T::EAstAirCapture::Captured||(StaticVault&&S.ParkourType!=12))return true;
         if(VaultRun){
             Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.VaultRun&&X.Definition.asset==S.ParkourType;});
             if(!Def||!O::SelectionRun(*Def->VaultRun,S)){
@@ -1854,7 +1858,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,
                     [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
                 if(!Field.field||Joint->bundle()!=B||Clock->tick()!=Tick)return true;
-                const auto SelectedInventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding);
+                const auto SelectedInventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding,VaultAdmission);
                 if(!SelectedInventory)return true;
                 Probe=S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
                 if(!Probe||Probe->style!=S.ClimbStyle)return true;
@@ -1862,17 +1866,21 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         }else if(!O::SelectionVault(*Def->Vault11,S))return true;
         const auto Start=Tick+T::NativeAstGroundOfferLeadTicks;
         const auto Offer=VaultRun?O::OfferRun(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
-            Receipt->seed,V.Key,Ground,Cap,Coverage,Binding):O::OfferVault(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
+            Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,VaultAdmission):O::OfferVault(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
             Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
         if(VaultRun&&!Offer){
             const auto draft=O::RunDependency(*Def->VaultRun,*Field.field,Probe->front,Field.capsuleCenter,Cap,
                 V.CatchSequence+1,Start,Start+300,S.StartTime);
             const TCHAR* Why=TEXT("draft");
-            if(draft)O::ProveRun(*Def->VaultRun,*draft,*Closure,Field,Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,&Why);
+            if(draft)O::ProveRun(*Def->VaultRun,*draft,*Closure,Field,Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,&Why,false,VaultAdmission);
             UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_OFFER_DENY player=%d tick=%llu reason=%s pose=%.17g reach=%.6f"),
                 V.PlayerId,(unsigned long long)Tick,Why,S.StartTime,Side*(Center.x-Probe->measured.frontPoint.x));
         }
-        if(!Offer||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(*Offer,B->bound,Tick)){
+        std::optional<W::StaticVaultWitness> VaultWitness;
+        if(Offer&&StaticVault)VaultWitness=W::StaticVaultWitness::prove(*Offer,*Def->VaultRun,*Closure,*NativeObjectContract,
+            *Receipt,VaultRoster,uint64(V.PlayerId),Field,Coverage,Ground,Binding);
+        if(!Offer||(StaticVault&&!VaultWitness)||Joint->bundle()!=B||Clock->tick()!=Tick||
+           !J3Peer->QueueTraversal(*Offer,B->bound,Tick,nullptr,VaultWitness?&*VaultWitness:nullptr)){
             UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_INGRESS_DENY player=%d tick=%llu reason=proof_or_queue"),V.PlayerId,(unsigned long long)Tick);
             return true;
         }
@@ -2063,6 +2071,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         V.CatchLastRequest=Tick;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
         const int Side=Params.ProposedMove.DirectionIntent.X>0?-1:1;
+        if(Grounded&&CaptureVaultIngress(V,Params,In,Ground,Side))return;
         auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Closure=VaultGeometry(B->bound);
         if(!Receipt||!Closure||!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId)))return;
@@ -2736,7 +2745,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto& D=X.Definition;return D.id==Offer.definition&&D.revision==Offer.definitionRevision&&
                 D.asset==Offer.asset&&D.assetRevision==Offer.assetRevision&&D.profile==Offer.profile;
         });
-        if(!Def||Objects.Num()!=0||Pawns.Num()!=2){Refuse(TEXT("catalogue_or_inventory"));return;}
+        const bool StaticVault=Def&&Def->VaultRun&&Offer.asset==12&&SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners;
+        if(!Def||(!StaticVault&&Objects.Num()!=0)||Pawns.Num()!=2){Refuse(TEXT("catalogue_or_inventory"));return;}
         auto* Asset=Def->Candidate.Montage.Get();
         auto* Blackboard=M.GetSimBlackboard_Mutable();
         if(!Asset||!Blackboard){Refuse(TEXT("asset_or_blackboard"));return;}
@@ -2793,10 +2803,13 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
             const auto Closure=VaultGeometry(B->bound);
-            if(!Receipt||!Closure||!Closure->matches(*Receipt)){Refuse(TEXT("vault_receipt"));return;}
+            if(!Receipt||!Closure||!Closure->matches(*Receipt)||(StaticVault&&!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId)))){Refuse(TEXT("vault_receipt"));return;}
             auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+            const auto VaultRoster=J3Roster();
+            const d32::vaultowner::VaultInventoryAdmission VaultAdmission=StaticVault?
+                d32::vaultowner::VaultInventoryAdmission{NativeObjectContract.get(),&VaultRoster}:d32::vaultowner::VaultInventoryAdmission{};
             const auto P=Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
-                Active?&*Prior:nullptr,Binding):d32::vaultowner::StepVault(*Def->Vault11,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
+                Active?&*Prior:nullptr,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
                 Active?&*Prior:nullptr,Binding);
             if(!P||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("vault_step"));return;}
             d32::AcceptedTraversalFrame Frame{P->step.next,{}};
@@ -6822,7 +6835,8 @@ struct FPWGv3J3Client {
         const auto Preview=W::decodeReachPreview(Bytes);
         if(Preview&&TraversalProtocol!=9)return false;
         const auto D=Preview?Preview:W::decode(Bytes,Mode);
-        if(D&&bool(D->nativeFront)!=(TraversalProtocol==10))return false;
+        const bool StaticVault=D&&TraversalProtocol==10&&!D->nativeFront&&D->asset==12;
+        if(D&&!StaticVault&&bool(D->nativeFront)!=(TraversalProtocol==10))return false;
         if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
            D->expires<=Replica->ConfirmedFrame())return false;
         const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
@@ -6843,6 +6857,7 @@ struct FPWGv3J3Client {
             return true; // never admitted or ACKed as an action
         }
         std::optional<W::NativeFrontWitness> NativeWitness;
+        std::optional<W::StaticVaultWitness> VaultWitness;
         if(D->nativeFront){
             namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
             const auto* Seed=Replica->Gameplay(*R);
@@ -6886,7 +6901,15 @@ struct FPWGv3J3Client {
                 [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},Binding);
             const auto Ground=Remote?Remote->ground:Replica->Ground(MemberSeed->capsule,*R);
             const TCHAR* Why=TEXT("stationary");
-            const bool Proven=Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding,&Why,true)):
+            if(StaticVault){
+                const auto& Contract=Replica->ProfileContract().objects();
+                if(!Contract||!Def->VaultRun)return false;
+                const d32::wire::Packet Historical{Closure->stamp(),*Seed,{}};
+                VaultWitness=W::StaticVaultWitness::prove(*D,*Def->VaultRun,*Closure,*Contract,Historical,*R,
+                    uint64(Admission.Recipient),Field,Coverage,Ground,Binding,true);
+                Why=VaultWitness?TEXT("pass"):TEXT("static_vault_witness");
+            }
+            const bool Proven=StaticVault?bool(VaultWitness):Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding,&Why,true)):
                 bool(d32::vaultowner::ProveVault(*Def->Vault11,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding));
             if(Proven&&Remote)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_REMOTE_ACK_PROOF player=%llu confirmed=%llu frame=%llu start=%llu vx=%.6f support=%llu"),
                 (unsigned long long)D->scope.pawn,(unsigned long long)Replica->ConfirmedFrame(),(unsigned long long)Seed->frame,(unsigned long long)D->start,Body->pose.v.x,(unsigned long long)Ground.support.id);
@@ -6901,7 +6924,7 @@ struct FPWGv3J3Client {
         const auto Frame=Replica->ConfirmedFrame();
         if(Frame>121&&!TraversalDependencies->current->retireBefore(Frame-121))return false;
         const auto Accepted=TraversalDependencies->current->admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips},
-            NativeWitness?&*NativeWitness:nullptr);
+            NativeWitness?&*NativeWitness:nullptr,VaultWitness?&*VaultWitness:nullptr);
         if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
         const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
         // Fault injection is fenced to an explicitly opted-in test-only
@@ -7294,7 +7317,8 @@ struct FPWGv3J3Client {
         const auto Offer=Successor?Successor:Start?TraversalDependencies->current->canonicalStart(Packet.geometry,*Member,Next):
             TraversalDependencies->current->canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(*Old));
         const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
-        if(!Offer||!Def||bool(Offer->nativeFront)!=(TraversalProtocol==10)||
+        const bool StaticVault=Offer&&Def&&TraversalProtocol==10&&!Offer->nativeFront&&Offer->asset==12&&Def->VaultRun;
+        if(!Offer||!Def||(!StaticVault&&bool(Offer->nativeFront)!=(TraversalProtocol==10))||
            (Offer->nativeFront?Offer->nativeFront->activation!=Bound->id:(!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id))||
            (Old&&(Offer->scope!=Old->ticket.plan.scope||(!Successor&&Offer->sequence!=Old->ticket.plan.sequence))))return false;
         if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=T::NativeAstGroundStartAsset(Offer->asset)))return false;
@@ -7328,7 +7352,7 @@ struct FPWGv3J3Client {
         const double VaultBatchBegin=VaultDetail?FPlatformTime::Seconds():0.;
         const bool NativeDetail=Offer->nativeFront&&FieldPerf;
         const double NativeBegin=NativeDetail?FPlatformTime::Seconds():0.;
-        const auto VaultKeys=Offer->nativeFront?Replica->NativeObjectBindings(*Restored,Packet.geometry,Roster):
+        const auto VaultKeys=(Offer->nativeFront||StaticVault)?Replica->NativeObjectBindings(*Restored,Packet.geometry,Roster):
             (Def->Vault11||Def->VaultRun)?Replica->TerrainPairBindings(*Restored,Packet.geometry,Roster):std::nullopt;
         const double NativeBatchMs=NativeDetail?(FPlatformTime::Seconds()-NativeBegin)*1000.:0.;
         const double VaultBatchMs=VaultDetail?(FPlatformTime::Seconds()-VaultBatchBegin)*1000.:0.;
@@ -7405,8 +7429,10 @@ struct FPWGv3J3Client {
             const auto Ground=Replica->Ground(In.pawn,Roster);
             const double GroundEnd=VaultDetail?FPlatformTime::Seconds():0.;
             if(VaultDetail)GroundMs=(GroundEnd-FieldEnd)*1000.;
+            const d32::vaultowner::VaultInventoryAdmission VaultAdmission=StaticVault?
+                d32::vaultowner::VaultInventoryAdmission{Replica->ProfileContract().objects().get(),&Roster}:d32::vaultowner::VaultInventoryAdmission{};
             const auto P=Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,*Offer,*Closure,Current,*Restored,In.pawn,
-                Ground,Capsule,Coverage,Old,Binding):d32::vaultowner::StepVault(*Def->Vault11,*Offer,*Closure,Current,*Restored,In.pawn,
+                Ground,Capsule,Coverage,Old,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,*Offer,*Closure,Current,*Restored,In.pawn,
                 Ground,Capsule,Coverage,Old,Binding);
             if(VaultDetail)StepMs=(FPlatformTime::Seconds()-GroundEnd)*1000.;
             if(!P||Replica->Bound()!=Bound){Detail(TEXT("step"),false);return false;}

@@ -5878,7 +5878,14 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     const auto decoded=TW::decode(*encoded,Mode);RUN_OWNER_CHECK(decoded&&TW::encode(*decoded,Mode)==encoded);
     if(WithObjects){
         TW::Dependencies deps(Mode);
-        RUN_OWNER_CHECK(deps.admit(*encoded,roster,*closure,def.trusted)==TW::Admission::Accepted);
+        const auto witness=TW::StaticVaultWitness::prove(*offer,*run,*closure,contract,*packet,roster,1,current,coverage,world.ground(p1),binding);
+        RUN_OWNER_CHECK(witness&&witness->authorizes(*encoded,b,packet->seed.frame));
+        RUN_OWNER_CHECK(!witness->authorizes(*encoded,b,packet->seed.frame+1));
+        RUN_OWNER_CHECK(deps.admit(*encoded,roster,*closure,def.trusted)==TW::Admission::Rejected);
+        auto other=*offer;++other.sequence;const auto otherBytes=TW::encode(other,Mode);RUN_OWNER_CHECK(otherBytes);
+        RUN_OWNER_CHECK(!witness->authorizes(*otherBytes,b,packet->seed.frame)&&deps.admit(*otherBytes,roster,*closure,def.trusted,nullptr,&*witness)==TW::Admission::Rejected);
+        RUN_OWNER_CHECK(deps.admit(*encoded,roster,*closure,def.trusted,nullptr,&*witness)==TW::Admission::Accepted);
+        RUN_OWNER_CHECK(deps.admit(*encoded,roster,*closure,def.trusted,nullptr,&*witness)==TW::Admission::Duplicate);
         const auto nativeBytes=W::encode(*packet,W::Profile::Legacy,closure->transportProfile(),Mode);RUN_OWNER_CHECK(nativeBytes);
         C::ClientDomain domain(1,{},W::Profile::Legacy,W::Profile::Legacy,closure->transportProfile(),Mode,Mode,
             [&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return deps.resolve(g,m,tick,action);},
@@ -5889,6 +5896,26 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
         const auto keys=domain.nativeObjectBindings(*localSeed,packet->geometry,roster,installed);
         RUN_OWNER_CHECK(keys&&keys->size()==localSeed->bodies.size()+localSeed->segments.size());
         RUN_OWNER_CHECK(!domain.terrainPairBindings(*localSeed,packet->geometry,roster,installed));
+        const auto remotePacket=receipt(2);RUN_OWNER_CHECK(remotePacket);
+        const auto remoteBytes=W::encode(*remotePacket,W::Profile::Legacy,closure->transportProfile(),Mode);RUN_OWNER_CHECK(remoteBytes);
+        C::ClientDomain observer(2,{},W::Profile::Legacy,W::Profile::Legacy,closure->transportProfile(),Mode,Mode,
+            [&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return deps.resolve(g,m,tick,action);},
+            std::make_shared<const C::ObjectAdmission>(contract));
+        RUN_OWNER_CHECK(observer.receive(*remoteBytes,roster,installed)==C::Receive::Reseeded);
+        for(int i=0;i<8;++i)RUN_OWNER_CHECK(observer.advance({p2,0,0,false},roster,installed));
+        const auto historic=observer.remoteGroundFrame(1,1,start,roster,installed);
+        RUN_OWNER_CHECK(historic&&historic->seed->frame==remotePacket->seed.frame+2&&historic->ground.support.id);
+        RUN_OWNER_CHECK(!observer.remoteGroundFrame(2,1,start,roster,installed)&&!observer.remoteGroundFrame(1,2,start,roster,installed));
+        const auto& historicalSeed=*historic->seed;
+        auto historicBinding=[&](D::Key k){return observer.supportBinding(k,roster,installed);};
+        const auto historicalField=F::traversal32::seedField({b,F::traversal32::stampOf(b),historicalSeed.frame},b,historicalSeed,p1,scope,cap,coverage,materials,historicBinding);
+        const auto latest=observer.gameplay(roster,installed);
+        const auto remoteWitness=TW::StaticVaultWitness::prove(*offer,*run,*closure,contract,{closure->stamp(),historicalSeed,{}},roster,2,
+            historicalField,coverage,historic->ground,historicBinding,true);
+        RUN_OWNER_CHECK(remoteWitness&&observer.gameplay(roster,installed)==latest&&world.stateHash()==before);
+        TW::Dependencies remoteDeps(Mode);
+        RUN_OWNER_CHECK(remoteDeps.admit(*encoded,roster,*closure,def.trusted,nullptr,&*remoteWitness)==TW::Admission::Accepted);
+        Test.AddInfo(FString::Printf(TEXT("VAULT12_NP10_ACK_WITNESS side=%d profile=%u frame=%llu historical=%llu PASS"),side,unsigned(resolution),(unsigned long long)packet->seed.frame,(unsigned long long)historicalSeed.frame));
     }
     // Detached predictor reconstructed from actual authority receipt. No
     // raw solver snapshot is copied across worlds.

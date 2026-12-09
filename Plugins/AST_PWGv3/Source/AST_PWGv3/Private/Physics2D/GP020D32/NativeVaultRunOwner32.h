@@ -282,3 +282,27 @@ std::optional<PreparedStep11> StepRun(const DefinitionRun& run,const J::TerrainA
     return PreparedStep11{step,x.floor,x.floorPoint};
 }
 } // namespace d32::vaultowner
+
+namespace d32::terrain::j3::traversalwire {
+inline std::optional<StaticVaultWitness> StaticVaultWitness::prove(
+        const TerrainActionDependency& d,const d32::vaultowner::DefinitionRun& run,
+        const GeometryClosure& closure,const ObjectAdmission& contract,const wire::Packet& historical,
+        const Roster& roster,uint64_t recipient,const pwg::field::traversal32::FieldFrame& field,
+        tr::FeatureCoverage coverage,const ContactView& contact,const std::function<bool(Key)>& binding,
+        bool confirmedAckHistory){
+    namespace O=d32::vaultowner;
+    if(d.nativeFront||d.asset!=12||!field.field||field.field->lease()!=closure.bound()||
+       !closure.matches(historical)||!contract.descriptor(historical,roster,recipient)||!binding||
+       field.field->view().tick!=historical.seed.frame||historical.seed.frame>=d.start)return {};
+    const auto member=std::find_if(roster.begin(),roster.end(),[&](const auto& m){
+        return m.player==d.scope.pawn&&m.generation==d.scope.pawnEpoch&&m.capsule.epoch==d.scope.domainEpoch;
+    });
+    if(member==roster.end())return {};
+    const tr::CapsuleProfile cap{d.profile,member->radius,member->half,.01};
+    const auto proof=O::ProveRun(run,d,closure,field,historical.seed,member->capsule,contact,cap,coverage,binding,
+        nullptr,confirmedAckHistory,O::VaultInventoryAdmission{&contract,&roster});
+    const auto bytes=encode(d,wire::TraversalReceipt::Version2Owners);
+    if(!proof||!bytes)return {};
+    return StaticVaultWitness(closure.stamp(),member->capsule,historical.seed.frame,*bytes,proof->bound);
+}
+}

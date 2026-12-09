@@ -750,7 +750,8 @@ public:
     // No restore, extra step, altered input or changed simulation owner.
     std::optional<RemoteGroundFrame> remoteGroundFrame(uint64_t player,uint64_t generation,uint64_t start,
             const Roster& roster,const InstalledField& installed){
-        if(player==recipient_||traversal_!=wire::TraversalReceipt::Version1||!checkLocal(roster,installed))return {};
+        if(player==recipient_||(traversal_!=wire::TraversalReceipt::Version1&&
+           (traversal_!=wire::TraversalReceipt::Version2Owners||!objects_))||!checkLocal(roster,installed))return {};
         const auto& auth=gate_.receipt()->seed;
         if(start<=auth.frame||start-auth.frame>31+RemoteHold||auth.frame==UINT64_MAX)return {};
         const auto m=std::find_if(auth.members.begin(),auth.members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&!x.rig;});
@@ -763,6 +764,7 @@ public:
             if(!at||!contact||!contact->support.id||contact->nz<.9f||!world_->binding(contact->support))continue;
             const auto held=std::find_if(at->members.begin(),at->members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&x.capsule==m->capsule;});
             if(held==at->members.end()||held->lastCommand!=frame||held->last.targetX!=m->last.targetX||held->last.active!=m->last.active||held->last.jump!=0||held->last.traversal)continue;
+            if(objects_&&!objects_->descriptor({geometry_->stamp(),*at,{}},roster,recipient_))continue;
             return RemoteGroundFrame{at,*contact};
         }
         return {};
