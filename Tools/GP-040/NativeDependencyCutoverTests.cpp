@@ -31,12 +31,24 @@ struct Backend:A::J1RenderOwner::Backend {
 namespace C=D::terrain::j3;namespace W=D::wire;namespace N=F::traversal32;
 int main(){
  constexpr auto Mode=W::TraversalReceipt::Version2Owners;
- for(uint16_t side:{uint16_t(128),uint16_t(256)}){
+ for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true}){
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
     auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});CHECK(reg);
     const auto factor=uint16_t(10/cfg.cellCmNumerator);
     auto chunks=F::visual::showcase::chunks(cfg,*reg,9,*active,uint16_t(2*factor),factor,uint16_t(12*factor));CHECK(chunks.size()==16);
+    if(dense){
+        auto k=F::Key{0,0};const auto it=chunks.find(k);CHECK(it!=chunks.end());
+        std::vector<F::MaterialId> cells(size_t(side)*side);
+        const int cm=int(cfg.cellCmNumerator);
+        for(int z=0;z<side;++z)for(int x=0;x<side;++x){
+            int xx=x*cm,zz=z*cm;
+            const bool extra=xx>=200&&xx<1000&&zz>=800&&zz<1200&&xx%100<40&&zz%100<40;
+            cells[size_t(z)*side+x]=extra?7:it->second->at(uint16_t(x),uint16_t(z));
+        }
+        auto ch=F::Chunk::create({k,9,1},side,std::move(cells),*reg);CHECK(ch);
+        chunks[k]=std::move(ch);
+    }
     std::thread task;
     auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),9,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
     CHECK(owner);auto initial=owner->diagnosticRoot();
@@ -132,6 +144,26 @@ int main(){
     const auto hydrated=W::hydrateAction(p->geometry,member,offer.start,stamp,
         [&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return index.resolve(g,m,tick,action);});
     CHECK(hydrated);
+    const auto center=frame.capsuleCenter;
+    const FeatureCoverage localCoverage{{center.x-300,center.z-300},{center.x+300,center.z+300}};
+    std::vector<double> viewUs,motorUs;
+    const auto mat=[](const F::Material& x){return x.solid?uint64_t(x.traversal):0;};
+    for(int trial=0;trial<100;++trial){
+        auto start=std::chrono::steady_clock::now();
+        auto f=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,localCoverage,mat);
+        auto v=N::movingFrame(f,p->seed,p1,localCoverage,*inventory,true,binding);
+        auto end=std::chrono::steady_clock::now();CHECK(v);
+        viewUs.push_back(std::chrono::duration<double,std::micro>(end-start).count());
+        start=std::chrono::steady_clock::now();
+        auto ff=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,localCoverage,mat);
+        auto measuredStep=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p1,ff,localCoverage,nullptr,binding);
+        end=std::chrono::steady_clock::now();CHECK(measuredStep);
+        motorUs.push_back(std::chrono::duration<double,std::micro>(end-start).count());
+    }
+    std::sort(viewUs.begin(),viewUs.end());std::sort(motorUs.begin(),motorUs.end());
+    std::cout<<"NP10_COST profile="<<side<<" dense="<<dense<<" segments="<<p->seed.segments.size()
+        <<" bodies="<<p->seed.bodies.size()<<" shape_comparisons="<<moving->terrainIndexComparisons
+        <<" view_p95_us="<<viewUs[94]<<" full_prepare_p95_us="<<motorUs[94]<<"\n";
     const auto prepared=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p1,frame,coverage,nullptr,binding);
     CHECK(prepared);
     CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p2,frame,coverage,nullptr,binding));
@@ -213,6 +245,7 @@ int main(){
     };
     CHECK(speculate());
     const auto predicted=W::encode({p->geometry,*ap.receipt(),{}},W::Profile::Legacy,tp,Mode);CHECK(predicted);
+    std::cout<<"NP10_HISTORY profile="<<side<<" dense="<<dense<<" speculative_frames="<<ap.frames()<<" bytes="<<ap.historyBytes()<<"\n";
     CHECK(ap.restoreLocal(offer.start,p->geometry,roster,installed));
     CHECK(speculate());
     const auto replay=W::encode({p->geometry,*ap.receipt(),{}},W::Profile::Legacy,tp,Mode);CHECK(replay&&*replay==*predicted);
@@ -328,6 +361,7 @@ int main(){
     C::InstalledField installed2{nextClosure,nextBound->finalRoot,nextBound,C::FieldInstall::Delta};
     CHECK(ap.receive(*newBytes,roster,installed2)==C::Receive::Reseeded);
     CHECK(ap.ready()&&ap.receipt()->frame==nextPacket->seed.frame&&!ap.receipt()->members.front().action);
+    std::cout<<"NP10_HISTORY profile="<<side<<" dense="<<dense<<" after_cutover_frames="<<ap.frames()<<" bytes="<<ap.historyBytes()<<"\n";
     CHECK(!ap.restoreLocal(offer.start,p->geometry,roster,installed2));
     CHECK(ap.advance({p1,0,0,false},roster,installed2));
 
