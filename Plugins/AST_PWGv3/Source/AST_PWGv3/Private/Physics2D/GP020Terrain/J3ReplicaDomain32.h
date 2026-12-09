@@ -373,6 +373,9 @@ public:
         if(!healthy()||busy()||!npAuthorized())return nullptr;
         return active_->gameplay(roster,installed());
     }
+    std::optional<ClientDomain::RemoteGroundFrame> remoteGroundFrame(uint64_t player,uint64_t generation,uint64_t start,const Roster& roster){
+        return interactive()&&!busy()&&healthy()?active_->remoteGroundFrame(player,generation,start,roster,installed()):std::nullopt;
+    }
     bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->advance(input,roster,installed());}
     uint64_t confirmedFrame()const noexcept{const auto* p=active_->authority();return p?p->seed.frame:0;}
     bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->confirmExact(bytes,roster,installed());}
