@@ -1,4 +1,5 @@
 #include "WorldField/Traversal/AuthoredBeamLaneUE.h"
+#include "Physics2D/GP020D32/World32.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
@@ -60,6 +61,65 @@ bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
         Ahead&&Behind&&Beam->HasAuthoredSupport(*Ahead)&&Beam->HasAuthoredSupport(*Behind));
     TestFalse(TEXT("distant probe is not supported"),Beam->HasAuthoredSupport(Mid+FVector(100000,0,0)));
     TestFalse(TEXT("off-lane probe cannot be snapped"),Beam->HasAuthoredSupport(Mid+FVector(0,1,0)));
+    const auto Section=Beam->ExactStaticSection();
+    if(!TestTrue(TEXT("entire original deformed collision union is a rectangular planar section"),bool(Section)))return false;
+    AddInfo(FString::Printf(TEXT("GP040_BEAM_EXACT_SECTION x=(%.9f,%.9f) z=(%.9f,%.9f)"),
+        Section->MinX,Section->MaxX,Section->BottomZ,Section->TopZ));
+    // Cold isolated native physics review, never a new live writer.
+    // The box is the proved exact union of this loaded authored asset.
+    // Walk intents go through the existing native ground motor only.
+    for(int Direction:{-1,1}){
+        d32::World World(1);const d32::Key Pawn{1,1},Support{1,2};
+        const d32::XZ Center{float((Section->MinX+Section->MaxX)*.5),float((Section->BottomZ+Section->TopZ)*.5)};
+        const d32::XZ Half{float((Section->MaxX-Section->MinX)*.5),float((Section->TopZ-Section->BottomZ)*.5)};
+        if(!TestTrue(TEXT("native exact source registration and real capsule"),
+            World.capsule(Pawn,{Center.x-float(Direction*20),float(Section->TopZ+87)},30,86,80)&&
+            World.box(Support,Center,Half,0,true,.7f)&&World.setPawn(Pawn)&&World.capture()))return false;
+        auto Step=[&](float Speed){
+            d32::Command Drive;Drive.type=d32::Command::Drive;Drive.key=Pawn;Drive.value=Speed;Drive.active=Speed!=0;
+            return World.step(World.tick()+1,{Drive})&&World.capture();
+        };
+        for(int I=0;I<25;++I)if(!Step(0.))return false;
+        if(!TestTrue(TEXT("real native ground contact is the authored support key"),
+            World.ground(Pawn).support==Support&&World.ground(Pawn).nz>.9f))return false;
+        const auto Entry=World.pose(Pawn);
+        const uint64 Before=World.tick();
+        std::vector<uint64> Hashes;std::vector<float> Speeds;
+        auto Advance=[&](int Value){
+            const auto Pose=World.pose(Pawn);
+            const FVector P(Pose.p.x,0,Pose.p.z);
+            const auto Probe=Beam->DesiredProbe(P,Value);
+            const auto Move=Beam->WalkInput(P,Value);
+            if(!Probe||!Move||World.ground(Pawn).support!=Support||
+               Move->bEndOfBeam||!Beam->HasAuthoredSupport(*Probe))return false;
+            const float Speed=float(Move->AxisX*60.);
+            if(!Step(Speed))return false;
+            Speeds.push_back(Speed);Hashes.push_back(World.stateHash());return true;
+        };
+        for(int I=0;I<38;++I)if(!Advance(Direction))return false;
+        for(int I=0;I<20;++I)if(!Advance(0))return false;
+        const auto End=World.pose(Pawn);
+        if(!TestTrue(TEXT("native beam walk stays supported, moves and stops"),
+            World.ground(Pawn).support==Support&&Direction*(End.p.x-Entry.p.x)>10.f&&std::abs(End.v.x)<1.f))return false;
+        if(!TestTrue(TEXT("restore exact native entry"),World.restore(Before)))return false;
+        for(size_t I=0;I<Speeds.size();++I)
+            if(!TestTrue(TEXT("native beam forward/replay state equality"),Step(Speeds[I])&&World.stateHash()==Hashes[I]))return false;
+        // Continue ordinary native movement to the original 5cm
+        // directional support boundary; stop issuing beam intent there.
+        bool Exited=false;
+        for(int I=0;I<160;++I){
+            const auto Pose=World.pose(Pawn);const FVector P(Pose.p.x,0,Pose.p.z);
+            const auto Probe=Beam->DesiredProbe(P,Direction);const auto Move=Beam->WalkInput(P,Direction);
+            if(!Probe||!Move)return false;
+            if(Move->bEndOfBeam||!Beam->HasAuthoredSupport(*Probe)){
+                Exited=true;break;
+            }
+            if(World.ground(Pawn).support!=Support||!Step(float(Move->AxisX*60.)))return false;
+        }
+        if(!TestTrue(TEXT("original forward probe releases beam intent at endpoint"),Exited))return false;
+        AddInfo(FString::Printf(TEXT("GP040_BEAM_NATIVE direction=%d source=%llu entry=%.6f end=%.6f exit=%.6f replay=%d"),
+            Direction,(unsigned long long)Support.id,Entry.p.x,End.p.x,World.pose(Pawn).p.x,int32(Hashes.size())));
+    }
     return true;
 }
 #endif
