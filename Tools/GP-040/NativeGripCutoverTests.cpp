@@ -250,6 +250,34 @@ int main(){
     auto correction=D::topology::FrozenDomain::fromAuthority(corrected->seed);CHECK(correction);
     const auto correctedBytes=W::encode({authority->geometry,correction->receipt(),{}},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);
     CHECK(correctedBytes&&*correctedBytes==*aBytes);
+    // Real accepted release on the migrated action. Duplicate delivery
+    // must not apply another motor, detach impulse or advance the clock.
+    const auto live=world.traversalAction(p1);CHECK(live&&live->ticket.active);
+    const auto releaseTick=authority->seed.frame+1;
+    const auto released=D::abortTraversal(*live,releaseTick);
+    CHECK(!released.state.ticket.active&&!released.drive&&D::validAcceptedTraversal(released,p1,releaseTick));
+    const D::Input release{p1,0,0,false,released};
+    CHECK(clock.submit(clock.nextNative(),release)==D::SubmitResult::Accepted);
+    CHECK(clock.submit(clock.nextNative(),release)==D::SubmitResult::Duplicate);
+    CHECK(clock.submit(clock.nextNative(),{p2,0,0,false})==D::SubmitResult::Accepted);
+    CHECK(runtime.step(clock.nextNative(),events).stepped);
+    CHECK(correction->step(releaseTick,{release,{p2,0,0,false}}));
+    const auto hostReleased=capture();CHECK(hostReleased&&hostReleased->seed.frame==releaseTick);
+    const auto& apReleased=correction->receipt();
+    const auto hAction=world.traversalAction(p1);CHECK(hAction&&!hAction->ticket.active);
+    CHECK(apReleased.members.front().action&&D::sameAction(*apReleased.members.front().action,*hAction));
+    const auto releaseBytes=W::encode({hostReleased->geometry,apReleased,{}},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(releaseBytes);
+    CHECK(!correction->step(releaseTick,{release,{p2,0,0,false}}));
+    const auto duplicateBytes=W::encode({hostReleased->geometry,correction->receipt(),{}},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);
+    CHECK(duplicateBytes&&*duplicateBytes==*releaseBytes);
+    CHECK(clock.submit(clock.nextNative()-1,release)==D::SubmitResult::Late);
+    CHECK(clock.submit(clock.nextNative(),{p1,0,0,false})==D::SubmitResult::Accepted);
+    CHECK(clock.submit(clock.nextNative(),{p2,0,0,false})==D::SubmitResult::Accepted);
+    CHECK(runtime.step(clock.nextNative(),events).stepped);
+    CHECK(correction->step(releaseTick+1,{{p1,0,0,false},{p2,0,0,false}}));
+    CHECK(!world.traversalAction(p1)&&!correction->receipt().members.front().action);
+    std::cout<<"MIGRATED_RELEASE_ONCE profile="<<side<<" PASS\\n";
+
     std::cout<<"FAR_CONTINUATION_REPLAY profile="<<side<<" PASS\n";
  }
  std::cout<<"PASS "<<checks<<" focused native cutover checks\n";
