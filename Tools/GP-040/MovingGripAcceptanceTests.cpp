@@ -46,18 +46,21 @@ struct Trial {
     }
 };
 int main(){
-    for(float mass:{40.f,160.f}){
+    for(float mass:{40.f,160.f})for(int side:{-1,1}){
         Trial tr;World w(9,4);
+        tr.local.x*=side;tr.offset.x*=side;
+        tr.plan.targets[0].parameter=side>0?1.:0.;
+        tr.def.gripOffsets[0]=tr.def.gripOffsets[1]=tr.offset;
         CHECK(w.box(tr.support,{0,500},{60,15},mass,false));
-        CHECK(w.initialMotion(tr.support,{80,20},.25f,1.3f));
+        CHECK(w.initialMotion(tr.support,{80.f*side,20},.25f*side,1.3f*side));
         const auto initial=w.pose(tr.support);
-        const auto local=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.6f,.15f});
+        const auto local=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.6f*side,.15f});
         const T::Anchor top{0,0,-std::sin(initial.angle),std::cos(initial.angle),0,0};
         const auto relative=T::nativeRelativeOffset(top,tr.offset);
         CHECK(w.capsule(tr.pawn,{float(local.x*100.f+relative.x),float(local.y*100.f+relative.z)},20,45,80));
         CHECK(w.setPawn(tr.pawn)&&w.capture());
         std::vector<DriveSample> samples;
-        const double px=mass*80.,pz=mass*20.;
+        const double px=mass*80.*side,pz=mass*20.;
         for(uint64_t t=1;t<=30;++t){
             CHECK(tr.step(w,t,samples));
             if(w.traversalGripLost(tr.pawn))std::cerr<<"GRIP_LOST mass="<<mass<<" tick="<<t<<" angle="<<w.pose(tr.support).angle<<std::endl;
@@ -69,7 +72,7 @@ int main(){
             CHECK(std::abs(80*a.v.z+mass*b.v.z-pz+(80+mass)*981.*t/60.)<10.);
         }
         const auto a=w.pose(tr.pawn),b=w.pose(tr.support);
-        const auto target=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.6f,.15f});
+        const auto target=b2Body_GetWorldPoint(w.nativeBody(tr.support),{.6f*side,.15f});
         const auto rel=T::nativeRelativeOffset({0,0,-std::sin(b.angle),std::cos(b.angle),0,0},tr.offset);
         const double error=std::hypot(a.p.x-target.x*100.-rel.x,a.p.z-target.y*100.-rel.z);
         CHECK(error<25.);
@@ -85,7 +88,7 @@ int main(){
         for(const auto& sample:samples)if(sample.pawn==tr.pawn)CHECK(sample.impulse==0.);
         const auto after=w.pose(tr.pawn);
         CHECK(std::abs(after.v.x-a.v.x)<.01&&std::abs(after.v.z-a.v.z+981./60.)<.05);
-        std::cout<<"ROTATING_ACCEPTED_GRIP mass="<<mass<<" error_cm="<<error
+        std::cout<<"ROTATING_ACCEPTED_GRIP mass="<<mass<<" side="<<side<<" error_cm="<<error
                  <<" omega="<<b.omega<<" release_once_replay PASS"<<std::endl;
     }
     // A real colliding wall is between the supported target and capsule.
