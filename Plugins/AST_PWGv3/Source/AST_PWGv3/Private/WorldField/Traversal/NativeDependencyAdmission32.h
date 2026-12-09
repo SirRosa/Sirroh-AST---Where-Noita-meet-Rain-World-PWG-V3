@@ -1,6 +1,7 @@
 // NP10 local historical dependency admission. No network, motor or clock owner.
 #pragma once
 #include "NativeObjectInventory32.h"
+#include "Traversal/GroundObstacleMeasure.h"
 #include "Physics2D/GP020Terrain/J3TraversalDependency32.h"
 
 namespace d32::terrain::j3::traversalwire {
@@ -233,15 +234,42 @@ public:
         auto exact=step.next;exact.definition=action_.definition;
         if(!sameAction(exact,step.next))return {};
         stage("drive_anchor");
-        const auto& drive=step.drive.command;
+        auto drive=step.drive.command;
         if(!sameAnchor(drive.anchor,evidence_.anchor)||drive.receipt!=view_.receipt)return {};
         auto wanted=drive.relativeVelocity;
         if(drive.mode==tr::DriveMode::Grip)wanted=wanted+(hang_-center_)*drive.limits.gripGainPerS;
         const double speed=std::hypot(wanted.x,wanted.z);
         if(!std::isfinite(speed))return {};
         if(speed>drive.limits.maxSpeedCmS)wanted=wanted*(drive.limits.maxSpeedCmS/speed);
-        stage("intended_clearance");
-        if(!clear(center_+wanted*(1./60.)))return {};
+        auto delta=wanted*(1./60.);
+        const auto& fieldView=field_.field->view();
+        const auto& geometry=field_.field->geometry();
+        auto terrainClear=[&](tr::Vec2 movement){
+            return tr::sweepCapsulePath(fieldView,cap_,{{center_,0},{center_+movement,0}},geometry,1).evidence.status;
+        };
+        stage("intended_terrain_sweep");
+        auto terrain=terrainClear(delta);
+        // Original ground Mantle may first request inward floor motion.
+        // Reuse the already verified AST ground contact projection; only
+        // a real canonical upward floor can remove the downward component.
+        // No projection onto a native obstacle, no clearance bypass, and
+        // no relaxation for airborne Body Catch or attached Grip.
+        if(terrain==tr::Availability::Removed&&target_.ref.source==tr::Source::POI&&
+           drive.mode==tr::DriveMode::Supported&&step.next.ticket.phase==tr::Phase::Approach&&
+           (action_.definition.asset==1||action_.definition.asset==2)&&delta.z<0.){
+            const int side=action_.definition.id%2?1:-1;
+            const auto floor=tr::constrainGroundApproach(fieldView,cap_,geometry,center_,delta,
+                {evidence_.anchor.x,evidence_.anchor.z},side);
+            if(floor.status==tr::Availability::Valid&&floor.blocked==2&&
+               floor.delta.x==delta.x&&floor.delta.z==0.){
+                delta=floor.delta;
+                drive.relativeVelocity=delta*60.;
+                terrain=terrainClear(delta);
+            }
+        }
+        if(terrain!=tr::Availability::Valid)return {};
+        stage("intended_moving_sweep");
+        if(moving_.sweepAtFrame(cap_,center_,center_+delta)!=tr::Availability::Valid)return {};
         stage("native_binding");
         AcceptedTraversalFrame frame{step.next,NativeTraversalDrive{drive,target_.body,
             {float(target_.localAnchor.x),float(target_.localAnchor.z)}}};
