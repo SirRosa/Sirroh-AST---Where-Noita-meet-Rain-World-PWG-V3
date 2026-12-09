@@ -1375,6 +1375,8 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 #endif
 #endif
 #include "Misc/AutomationTest.h"
+#include "Traversal/NativeMontagePresentation.h"
+#include "Engine/Engine.h"
 #include "Misc/ScopeExit.h"
 #include "GameFramework/Character.h"
 #include "Traversal/NativeRootMotion.h"
@@ -1502,6 +1504,98 @@ bool FGP040NarrowMontageAudit::RunTest(const FString&){
     TestEqual(TEXT("six original entry/turn/exit montage assets"),Seen.Num(),6);
     return true;
 }
+// C16: authored asset correction, ownership and teardown in an isolated
+// animation consumer. This does not start a pawn action or test live MP.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040AuthoredClipCorrection,"PWGv3.GP040.C16.AuthoredClipCorrection",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040AuthoredClipCorrection::RunTest(const FString&){
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    if(!Library||!GIClass||!PawnClass||!GEngine)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);GEngine->DestroyWorldContext(World);};
+    World->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=World->SpawnActor<APawn>(PawnClass,FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    if(!Pawn||Pawn->HasActorBegunPlay())return false;
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    auto* Mesh=Mover?Mover->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr;
+    if(!Mesh||!Mesh->GetSkeletalMeshAsset()||Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE){
+        TInlineComponentArray<USkeletalMeshComponent*> Candidates(Pawn);Mesh=nullptr;
+        for(auto* Candidate:Candidates){
+            if(!IsValid(Candidate)||!Candidate->GetSkeletalMeshAsset()||Candidate->GetBoneIndex(TEXT("attach"))==INDEX_NONE)continue;
+            if(Mesh)return false;Mesh=Candidate;
+        }
+    }
+    if(!TestTrue(TEXT("actual authored pawn skeletal mesh"),Mesh&&Mesh->GetOwner()==Pawn&&Mesh->GetSkeletalMeshAsset()))return false;
+    TArray<UAnimMontage*> Catalogue;
+    if(!OriginalCatalogue(Library,World,Catalogue))return false;
+    // Use the real mesh asset but a private, unlinked native AnimInstance.
+    // No original ABP update callbacks, no arbitrary notifies, no actor writes.
+    auto* TestMesh=NewObject<USkeletalMeshComponent>(GetTransientPackage(),NAME_None,RF_Transient);
+    TestMesh->SetSkeletalMesh(Mesh->GetSkeletalMeshAsset(),false);
+    auto* Anim=NewObject<UAnimInstance>(TestMesh);Anim->InitializeAnimation();
+    if(!TestTrue(TEXT("private native animation owner initialized"),Anim->IsInitialized()))return false;
+    uint64 Count=0;
+    for(uint64 Type:{1,2,3,4,14,15,78,79,84,85,86,87,94,95}){
+        if(!Catalogue.IsValidIndex(int32(Type)-1))return false;
+        auto* Asset=Catalogue[int32(Type)-1];
+        if(!TestTrue(TEXT("original montage compatible with actual mesh"),Asset&&Asset->GetSkeleton()&&
+            Asset->GetSkeleton()->IsCompatibleMesh(TestMesh->GetSkeletalMeshAsset())&&Asset->GetPlayLength()>0))return false;
+        FNativeMontagePresentation Consumer;ClipUpdate Update;ClipSample S;
+        S.scope={1,2,3,4};S.action=Type;S.asset=Type;S.assetRevision=1;S.section=1;
+        S.length=Asset->GetPlayLength();S.position=.2*S.length;S.simTick=100;
+        uint64 Serial=1;bool Ended=false;
+        if(!TestTrue(TEXT("actual authored owned publication"),Consumer.Publish(Anim,Asset,Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published))return false;
+        const int32 Id=Consumer.InstanceId();auto* I=Anim->GetMontageInstanceForID(Id);
+        if(!I)return false;
+        I->OnMontageEnded.BindLambda([&](UAnimMontage*,bool){Ended=true;});
+        const auto Verify=[&](){return Consumer.IsCurrent(Anim,Asset,S,1.f)&&!I->IsPlaying()&&I->IsRootMotionDisabled();};
+        if(!TestTrue(TEXT("owned clip paused and root disabled"),Verify()))return false;
+        S.simTick=110;S.position=.8*S.length;
+        if(!TestTrue(TEXT("forward only cosmetic range"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Forward,1.f,Update)==EClipPublish::Published&&
+            Update.command==ClipCommand::AdvanceCosmeticRange&&Verify()))return false;
+        // Rewind across actual authored warp and notify intervals, without
+        // evaluating gameplay. No forward event range from correction.
+        S.simTick=104;S.position=.3*S.length;
+        if(!TestTrue(TEXT("rewind same owned instance"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&
+            Update.command==ClipCommand::Seek&&Update.from==Update.to&&Consumer.InstanceId()==Id&&Verify()))return false;
+        S.position=.45*S.length;
+        if(!TestTrue(TEXT("same-tick authoritative correction"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&Verify()))return false;
+        const auto Before=I->GetPosition();I->Advance(.5f,nullptr,false);
+        if(!TestTrue(TEXT("no independent authored playback clock"),I->GetPosition()==Before&&!Ended))return false;
+        auto* Foreign=new FAnimMontageInstance();Foreign->Initialize(Asset);Anim->MontageInstances.Add(Foreign);
+        const auto ForeignId=Foreign->GetInstanceID();
+        const auto OldSerial=Consumer.Cursor().serial;
+        auto Next=S;++Next.action;
+        const auto Conflict=Consumer.Publish(Anim,Asset,++Serial,Next,SampleKind::Correction,1.f,Update);
+        const bool ForeignIntact=Anim->GetMontageInstanceForID(ForeignId)==Foreign;
+        Anim->MontageInstances.RemoveSingle(Foreign);delete Foreign;
+        if(!TestTrue(TEXT("foreign group conflict leaves old owner and serial untouched"),Conflict==EClipPublish::Conflict&&ForeignIntact&&
+            Consumer.Cursor().serial==OldSerial&&Consumer.InstanceId()==Id&&Verify()))return false;
+        const auto Generation=Consumer.Cursor().generation;S=Next;
+        if(!TestTrue(TEXT("action replacement retires old montage only"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&
+            Consumer.Cursor().generation>Generation&&Consumer.InstanceId()!=Id&&!Anim->GetMontageInstanceForID(Id)&&!Ended))return false;
+        const auto ReinitGeneration=Consumer.Cursor().generation;
+        Anim->UninitializeAnimation();Anim->InitializeAnimation();
+        if(!TestFalse(TEXT("old publication invalid after reinit"),Consumer.IsCurrent(Anim,Asset,S,1.f)))return false;
+        if(!TestTrue(TEXT("reinitialized owner correction"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&
+            Consumer.Cursor().generation>ReinitGeneration&&Consumer.IsCurrent(Anim,Asset,S,1.f)))return false;
+        S.phase=ClipPhase::Finished;
+        if(!TestTrue(TEXT("terminal cleanup"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&
+            !Consumer.Cursor().hasInstance&&Anim->MontageInstances.IsEmpty()&&!Ended))return false;
+        S.phase=ClipPhase::Playing;
+        if(!TestTrue(TEXT("stale packet cannot resurrect"),Consumer.Publish(Anim,Asset,Serial-1,S,SampleKind::Correction,1.f,Update)==EClipPublish::Stale&&Anim->MontageInstances.IsEmpty()))return false;
+        TArray<FMotionWarpingWindowData> Windows;UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Asset,Windows);
+        AddInfo(FString::Printf(TEXT("GP040_AUTHORED_CORRECTION type=%llu asset=%s length=%.6f notifies=%d warp_windows=%d generations=%llu"),
+            (unsigned long long)Type,*Asset->GetPathName(),S.length,Asset->Notifies.Num(),Windows.Num(),(unsigned long long)Consumer.Cursor().generation));
+        ++Count;
+    }
+    return TestEqual(TEXT("all selected original authored assets"),Count,uint64(14));
+}
+
 // C08: read-only audit of the actual original corner chooser, catalogue and
 // lateral locomotion. No pose publication, input, new action ID or motor.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040CornerPlaneAudit,"PWGv3.GP040.C08.CornerPlaneAudit",
