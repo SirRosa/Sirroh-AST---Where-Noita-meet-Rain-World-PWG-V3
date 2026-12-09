@@ -1436,6 +1436,136 @@ void PWGv3PhysicsRuntime::Observe(APawn* Pawn,UMoverComponent& Mover,FJsonObject
 #include "Misc/AutomationTest.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"
+// C20: regression of the original pawn, AST ownership gates and native
+// Mover based-space contract when PWG is not opted in. Isolated editor
+// world only; no BeginPlay, input generation, network command or save.
+#include "Misc/ScopeExit.h"
+#include "Engine/World.h"
+#include "Engine/Engine.h"
+#include "Components/PrimitiveComponent.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LegacyOptOff,"PWGv3.GP040.C20.LegacyOptOff",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LegacyOptOff::RunTest(const FString&){
+    if(!TestTrue(TEXT("explicit non-opted-in process"),
+        !PWGv3PhysicsRuntime::IsRequested()&&!PWGv3PhysicsRuntime::NativeAstInputRequested()&&
+        !APWGv3DynamicPlayground::Requested()&&!APWGv3DynamicPlayground::TraversalNPRequested()))return false;
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    auto* PoiClass=LoadObject<UClass>(nullptr,TEXT("/Game/POIKit/BP_ClimbPlatform.BP_ClimbPlatform_C"));
+    auto* PlatformClass=LoadObject<UClass>(nullptr,TEXT("/Game/Levels/LevelPrototyping/Obstacles/BP_PhysicsObstacle_MovingPlatform.BP_PhysicsObstacle_MovingPlatform_C"));
+    if(!TestTrue(TEXT("actual authored pawn and both legacy platform classes"),PawnClass&&PoiClass&&PlatformClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    if(!GEngine){World->DestroyWorld(false);return false;}
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT {World->DestroyWorld(false);GEngine->DestroyWorldContext(World);};
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=World->SpawnActor<APawn>(PawnClass,FVector(0,0,500),FRotator::ZeroRotator,Spawn);
+    if(!TestTrue(TEXT("isolated original pawn before BeginPlay"),Pawn&&!Pawn->HasActorBegunPlay()))return false;
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    if(!TestNotNull(TEXT("original Mover"),Mover))return false;
+    TArray<UActorComponent*> Components;Pawn->GetComponents(Components);
+    UActorComponent* Parkour=nullptr;
+    for(auto* Component:Components)for(const auto* Class=Component->GetClass();Class;Class=Class->GetSuperClass()){
+        if(Class->GetPathName()!=TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))continue;
+        if(!TestNull(TEXT("one original BPC"),Parkour))return false;
+        Parkour=Component;break;
+    }
+    if(!TestNotNull(TEXT("original BPC"),Parkour))return false;
+    const auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb"));
+    const auto* Doing=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("DoingTraversalAction"));
+    if(!Can||!Doing)return false;
+    const bool BeforeCan=Can->GetPropertyValue_InContainer(Parkour),BeforeDoing=Doing->GetPropertyValue_InContainer(Parkour);
+    const auto BeforePose=Pawn->GetActorTransform();
+    const auto BeforeProducers=Mover->InputProducers;
+    const int32 BeforePersistent=Mover->PersistentSyncStateDataTypes.Num();
+    TArray<UBaseMovementMode*> Original;
+    for(FName Name:{Walk,Fall,Slide}){
+        auto* Mode=Mover->FindMovementModeByName(Name);
+        if(!TestTrue(TEXT("original mode exists"),Mode&&!Mode->IsA<UPWGv3PlanarMode>()))return false;
+        Original.Add(Mode);
+        AddInfo(FString::Printf(TEXT("GP040_LEGACY_MODE name=%s class=%s"),*Name.ToString(),*Mode->GetClass()->GetPathName()));
+    }
+    // Exercise actual opt-out install and decision guards, not the BPC
+    // action itself. None of these branches may produce a gameplay event.
+    if(!TestTrue(TEXT("opt-out installation is a no-op"),PWGv3PhysicsRuntime::Install(Pawn,*Mover)&&!PWGv3PhysicsRuntime::IsInstalled(*Mover)))return false;
+    if(!TestFalse(TEXT("legacy BPC not owned"),UPWGv3AstBlueprintBridge::IsNativeAstOwned(Parkour)))return false;
+    for(auto Intent:{EPWGv3AstInput::CheckParkour,EPWGv3AstInput::CheckParkourDrop,EPWGv3AstInput::AirParkourCheck}){
+        bool Success=false;
+        if(!TestFalse(TEXT("actual BPC guard returns to original caller"),UPWGv3AstBlueprintBridge::RouteNativeAstInput(Parkour,Intent,Success)))return false;
+    }
+    if(!TestFalse(TEXT("legacy ledge guard returns to original caller"),UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(Parkour,0.,0.,false,true)))return false;
+    if(!TestTrue(TEXT("no legacy BPC state, pawn transform or producer mutation"),
+        BeforeCan==Can->GetPropertyValue_InContainer(Parkour)&&BeforeDoing==Doing->GetPropertyValue_InContainer(Parkour)&&
+        Pawn->GetActorTransform().Equals(BeforePose)&&BeforeProducers==Mover->InputProducers&&BeforePersistent==Mover->PersistentSyncStateDataTypes.Num()))return false;
+    int32 I=0;for(FName Name:{Walk,Fall,Slide})if(!TestTrue(TEXT("exact original mode pointer retained"),Original[I++]==Mover->FindMovementModeByName(Name)))return false;
+    // Load both original actors and exercise the engine's own based sync
+    // state, preserving an immutable captured base pose until refresh.
+    for(auto* Class:{PoiClass,PlatformClass}){
+        auto* Actor=World->SpawnActor<AActor>(Class,FVector(0,0,100),FRotator::ZeroRotator,Spawn);
+        if(!TestTrue(TEXT("actual original platform spawned"),Actor&&!Actor->HasActorBegunPlay()))return false;
+        TInlineComponentArray<UPrimitiveComponent*> Primitives(Actor);
+        int32 Checked=0,DynamicChecked=0,PhysicsChecked=0;
+        const FName Expected(Class==PoiClass?TEXT("PhysicalBody"):TEXT("Platform"));
+        for(auto* Base:Primitives){
+            if(!IsValid(Base)||Base->GetFName()!=Expected||!Base->IsRegistered()||Base->GetCollisionEnabled()==ECollisionEnabled::NoCollision||
+               Base->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)continue;
+            FVector Pos;FQuat Rot;
+            if(!TestTrue(TEXT("native base transform available"),UBasedMovementUtils::GetMovementBaseTransform(Base,NAME_None,Pos,Rot)))return false;
+            const FVector Local(23,0,86),WorldPos=Pos+Rot.RotateVector(Local),WorldVel(41,0,0);
+            FMoverDefaultSyncState State;
+            State.SetTransforms_WorldSpace(WorldPos,FRotator::ZeroRotator,WorldVel,FVector::ZeroVector,Base);
+            if(!TestTrue(TEXT("native based sync captures exact source component and roundtrips"),
+                State.GetMovementBase()==Base&&State.GetLocation_BaseSpace().Equals(Local,.001)&&
+                State.GetLocation_WorldSpace().Equals(WorldPos,.001)&&State.GetVelocity_WorldSpace().Equals(WorldVel,.001)))return false;
+            ++Checked;
+            const bool DynamicBase=UBasedMovementUtils::IsADynamicBase(Base);
+            AddInfo(FString::Printf(TEXT("GP040_LEGACY_BASE class=%s component=%s dynamic=%d local=%s world=%s"),
+                *Class->GetPathName(),*Base->GetName(),int32(DynamicBase),*Local.ToString(),*WorldPos.ToString()));
+            if(DynamicBase&&!Base->IsSimulatingPhysics()){
+                // Move only the disposable isolated platform, never the
+                // actual game pawn. Verify the native historical snapshot,
+                // refresh and detach with no second displacement.
+                const FTransform Old=Base->GetComponentTransform();
+                const FVector Shift(17,0,13);
+                Base->SetWorldLocation(Old.GetLocation()+Shift,false,nullptr,ETeleportType::None);
+                if(!TestTrue(TEXT("captured base remains historical until refresh"),State.GetLocation_WorldSpace().Equals(WorldPos,.001)))return false;
+                if(!TestTrue(TEXT("native refresh follows isolated base translation once"),State.UpdateCurrentMovementBase()&&
+                    State.GetLocation_WorldSpace().Equals(WorldPos+Shift,.001)&&State.GetLocation_BaseSpace().Equals(Local,.001)))return false;
+                const auto Current=State.GetLocation_WorldSpace(),Velocity=State.GetVelocity_WorldSpace();
+                State.SetTransforms_WorldSpace(Current,State.GetOrientation_WorldSpace(),Velocity,State.GetAngularVelocityDegrees_WorldSpace(),nullptr);
+                Base->SetWorldTransform(Old,false,nullptr,ETeleportType::None);
+                if(!TestTrue(TEXT("detached sync retains world pose and velocity without following old base"),!State.GetMovementBase()&&
+                    State.GetLocation_WorldSpace().Equals(Current,.001)&&State.GetVelocity_WorldSpace().Equals(Velocity,.001)))return false;
+                ++DynamicChecked;
+            }else if(DynamicBase&&Base->IsSimulatingPhysics()){
+                // Real isolated legacy physics body; test the native engine
+                // point-velocity reader against independent rigid-body math.
+                // No player input, no support movement or gameplay carry.
+                const auto OldV=Base->GetPhysicsLinearVelocity();
+                const auto OldW=Base->GetPhysicsAngularVelocityInRadians();
+                ON_SCOPE_EXIT {Base->SetPhysicsLinearVelocity(OldV);Base->SetPhysicsAngularVelocityInRadians(OldW);};
+                const FVector V(41,0,13),W(0,.5,0);
+                Base->SetPhysicsLinearVelocity(V);
+                Base->SetPhysicsAngularVelocityInRadians(W);
+                const FVector ActualV=Base->GetPhysicsLinearVelocity(),ActualW=Base->GetPhysicsAngularVelocityInRadians();
+                if(!TestTrue(TEXT("actual native test body velocity established"),ActualV.Equals(V,.1)&&ActualW.Equals(W,.01)))return false;
+                const auto COM=Base->GetCenterOfMass();
+                for(const FVector& Offset:{FVector(30,0,0),FVector(-30,0,0),FVector(0,0,20)}){
+                    FVector Got;
+                    const auto ExpectedVelocity=ActualV+FVector::CrossProduct(ActualW,Offset);
+                    if(!TestTrue(TEXT("actual legacy point velocity includes angular contribution exactly once"),
+                        UBasedMovementUtils::GetMovementBaseVelocityAtPoint(Base,COM+Offset,Got)&&Got.Equals(ExpectedVelocity,.1)))return false;
+                    AddInfo(FString::Printf(TEXT("GP040_LEGACY_POINT_VELOCITY component=%s offset=%s got=%s expected=%s"),
+                        *Base->GetName(),*Offset.ToString(),*Got.ToString(),*ExpectedVelocity.ToString()));
+                }
+                ++PhysicsChecked;
+            }
+        }
+        AddInfo(FString::Printf(TEXT("GP040_LEGACY_PLATFORM class=%s exact_support=%d translated=%d physics=%d"),*Class->GetPathName(),Checked,DynamicChecked,PhysicsChecked));
+        if(!TestTrue(TEXT("one exact authored physical support, no debug component"),Checked==1&&
+            (Class==PoiClass?DynamicChecked==1:PhysicsChecked==1)))return false;
+    }
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NP10FastArchive,"PWGv3.GP040.C13.NP10PaletteArchive",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040NP10FastArchive::RunTest(const FString&){
