@@ -6,7 +6,8 @@ namespace C=d32::terrain::j3;
 namespace TW=C::traversalwire;
 namespace W=d32::wire;
 namespace T=pwg::traversal;
-#define CHECK(x) do{if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<" "<<#x<<std::endl;return EXIT_FAILURE;}}while(false)
+#define CHECK(x) do{++checks;if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<" "<<#x<<std::endl;return EXIT_FAILURE;}}while(false)
+static unsigned checks=0;
 int main(){
     C::TerrainActionDependency d;
     d.scope={17,9,1,1};d.sequence=2;d.start=10;d.expires=20;
@@ -42,6 +43,49 @@ int main(){
     const auto poi=TW::encode(bad,Mode);CHECK(poi);
     CHECK(!TW::decode(*poi));
     CHECK(TW::decode(*poi,Mode)->nativeFront->ref.owner==42);
-    std::cout<<"NP10 native dependency wire focused checks passed\n";
+    // Syntax-only fixture. The real terrain/physical owner is independently
+    // tested by Vault12OwnerSeam; never infer reach or clearance from these bytes.
+    auto target=[&](int left,int right,int z,uint64_t parameter){
+        T::TerrainTargetDescriptor t;
+        t.activation=a;
+        t.run.a={right,z};t.run.b={left,z};t.run.ghostBefore={right,z-3};t.run.ghostAfter={left,z-3};t.run.direction=2;
+        t.feature.fieldEpoch=c.request.fieldEpoch;t.feature.owner={0,0};t.feature.start=t.run.a;t.feature.direction=2;t.feature.originRevision=c.origin.revision;
+        for(int zoff=-1;zoff<=1;++zoff)for(int xoff=-1;xoff<=1;++xoff){
+            auto& h=t.feature.halo[size_t((zoff+1)*3+xoff+1)];h.key={xoff,zoff};h.epoch=c.request.fieldEpoch;h.revision=1;
+        }
+        t.parameter=parameter;return t;
+    };
+    for(int side:{-1,1})for(double pos:{double(.4f),double(.5f)}){
+        auto v=d;v.nativeFront.reset();v.asset=12;v.definition=24+uint64_t(side>0);v.expires=v.start+300;
+        v.initial=C::TerrainStartClip{1,pos,1.};
+        v.targets[0]=target(0,5,9,side>0?0:T::ParameterOne);
+        v.targets[1]=target(0,5,9,side>0?T::ParameterOne:0);
+        v.targets[2]=target(-120,120,0,T::ParameterOne/2);
+        CHECK(C::vaultRunDependencyShape(v));CHECK(C::vaultRunStartSpeed(pos,12)==165.);
+        const auto legacy=TW::encode(v),modern=TW::encode(v,Mode);CHECK(legacy&&modern&&legacy==modern);
+        CHECK(TW::decode(*legacy)&&TW::decode(*modern,Mode));
+        CHECK(TW::encode(*TW::decode(*legacy))==legacy&&TW::encode(*TW::decode(*modern,Mode),Mode)==modern);
+        CHECK(!TW::decodeReachPreview(*legacy)&&!TW::encodeReachPreview(v));
+        auto wrong=v;wrong.initial->position=std::nextafter(pos,1.);CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));
+        wrong=v;wrong.initial->position=0.;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.initial->rate=.5;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.initial->section=2;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.expires=wrong.start+299;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.expires=wrong.start+301;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.definition=24+uint64_t(side<0);CHECK(!TW::encode(wrong));
+        wrong=v;wrong.targets[1]=wrong.targets[0];CHECK(!TW::encode(wrong));
+        wrong=v;wrong.targets[2].reset();CHECK(!TW::encode(wrong));
+        wrong=v;wrong.targets[2]->parameter=0;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.targets[3]=wrong.targets[2];CHECK(!TW::encode(wrong));
+        wrong=v;wrong.targets[0]->run.ghostBefore.z+=1;
+        wrong.targets[0]->run.ghostAfter.z+=1;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
+        wrong=v;wrong.targets={};wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
+        wrong=v;wrong.asset=14;CHECK(!TW::encode(wrong));
+        // New type must not widen the original run variant's start policy.
+        CHECK(!C::vaultRunStartSpeed(pos,15));
+        std::cout<<"VAULT12_WIRE side="<<side<<" start="<<pos<<" bytes="<<legacy->size()<<" PASS\n";
+    }
+    std::cout<<"PASS "<<checks<<" native dependency wire checks\n";
     return EXIT_SUCCESS;
 }

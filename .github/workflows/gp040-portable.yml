@@ -4,6 +4,9 @@ on:
     branches: [work/gp-040-a]
     paths:
       - 'Tools/GP-040/CMakeLists.txt'
+      - 'Tools/GP-040/NativeDependencyWireTests.cpp'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TraversalDependency32.h'
       - 'Tools/GP-040/C14NativeBoundaryTests.cpp'
       - 'Tools/GP-040/HopCornerProofTests.cpp'
       - 'Tools/GP-040/BackHopSourceProofTests.cpp'

@@ -47,3 +47,5 @@ gp040_native_test(native_boundary C14NativeBoundaryTests.cpp GP040NativeBoundary
 gp040_native_test(hop_corner HopCornerProofTests.cpp GP040HopCorner)
 gp040_native_test(backhop_source BackHopSourceProofTests.cpp GP040BackHopSource)
 gp040_native_test(beam_prediction BeamOwnerPredictionTests.cpp GP040BeamPrediction)
+
+gp040_native_test(dependency_wire NativeDependencyWireTests.cpp GP040DependencyWire)
