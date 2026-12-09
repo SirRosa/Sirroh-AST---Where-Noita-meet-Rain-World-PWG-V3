@@ -1454,6 +1454,54 @@ bool FGP040GroundChooserTest::RunTest(const FString&){
     TestEqual(TEXT("no ABI/schema rejection for valid fixture inputs"),Rejected,0);
     return true;
 }
+// CP529: read the actual six original NarrowPassage BPC array indices.
+// The authored GetParkourMontages array is zero based; do not infer
+// ParkourType wire IDs from these indices or inject a traversal action.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NarrowMontageAudit,"PWGv3.GP040.C10.NarrowMontageAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NarrowMontageAudit::RunTest(const FString&){
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("actual AST library"),Library)||!TestNotNull(TEXT("actual AST game instance"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated source audit world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);
+    if(!GI)return false;
+    World->SetGameInstance(GI);
+    TArray<UAnimMontage*> Catalogue;
+    if(!TestTrue(TEXT("actual original catalogue"),OriginalCatalogue(Library,World,Catalogue)&&Catalogue.IsValidIndex(92)))return false;
+    TSet<FString> Seen;
+    for(int32 Index=87;Index<=92;++Index){
+        auto* M=Catalogue[Index];
+        if(!TestTrue(TEXT("actual distinct authored montage"),IsValid(M)&&M->GetSkeleton()&&
+            !Seen.Contains(M->GetPathName())&&M->GetPlayLength()>0&&M->RateScale>0))return false;
+        Seen.Add(M->GetPathName());
+        const auto Root=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(M,0.f,M->GetPlayLength());
+        TestTrue(TEXT("finite native root motion"),TransformValid(Root));
+        TArray<FMotionWarpingWindowData> Windows;
+        UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+        const TCHAR* Phase=Index<89?TEXT("entry"):Index<91?TEXT("turn"):TEXT("exit");
+        AddInfo(FString::Printf(TEXT("GP040_NARROW_MONTAGE index=%d phase=%s length=%.9f rate=%.6f root=%s windows=%d sections=%d tracks=%d asset=%s"),
+            Index,Phase,M->GetPlayLength(),M->RateScale,*Root.ToString(),Windows.Num(),M->CompositeSections.Num(),M->SlotAnimTracks.Num(),*M->GetPathName()));
+        if(Index<89)TestTrue(TEXT("original mapped entry clip lies within montage"),M->GetPlayLength()>=1.035043);
+        for(const auto& W:Windows){
+            const auto* Mod=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+            TestTrue(TEXT("finite authored motion warp interval"),W.StartTime>=0&&W.EndTime>W.StartTime&&W.EndTime<=M->GetPlayLength());
+            AddInfo(FString::Printf(TEXT("GP040_NARROW_WINDOW index=%d from=%.9f to=%.9f target=%s bone=%s feet=%d provider=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                Index,W.StartTime,W.EndTime,Mod?*Mod->WarpTargetName.ToString():TEXT("unsupported"),
+                Mod?*Mod->WarpPointAnimBoneName.ToString():TEXT("none"),int32(Mod&&Mod->bWarpToFeetLocation),
+                Mod?int32(Mod->WarpPointAnimProvider):-1,int32(Mod&&Mod->bWarpTranslation),int32(Mod&&Mod->bWarpRotation),
+                int32(Mod&&Mod->bIgnoreZAxis),int32(Mod&&Mod->bSubtractRemainingRootMotion)));
+        }
+        for(const auto& N:M->Notifies)AddInfo(FString::Printf(TEXT("GP040_NARROW_NOTIFY index=%d name=%s at=%.9f end=%.9f"),
+            Index,*N.NotifyName.ToString(),N.GetTriggerTime(),N.GetEndTriggerTime()));
+        for(const auto& Track:M->SlotAnimTracks)AddInfo(FString::Printf(TEXT("GP040_NARROW_SLOT index=%d slot=%s segments=%d"),
+            Index,*Track.SlotName.ToString(),Track.AnimTrack.AnimSegments.Num()));
+    }
+    TestEqual(TEXT("six original entry/turn/exit montage assets"),Seen.Num(),6);
+    return true;
+}
 // CP442: exercise the original Ground chooser with the actual independently
 // measured CP441 authored 60kg crate width/height. Selection-only: no input
 // injection, no gameplay or PoseSearch/physics acceptance claim.
