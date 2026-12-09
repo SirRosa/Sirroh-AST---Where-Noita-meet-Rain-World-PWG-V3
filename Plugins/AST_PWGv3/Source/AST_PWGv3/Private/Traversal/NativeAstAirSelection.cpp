@@ -765,7 +765,7 @@ bool NativeAstBackHopPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile& 
 }
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
-    if(Entries.Num()<4||Entries.Num()>76||Entries.Num()%2)return false;
+    if(Entries.Num()<4||Entries.Num()>78||Entries.Num()%2)return false;
     const bool Vault=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
     const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
     const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
@@ -779,7 +779,7 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     uint64 Mask=0;uint16 DownMask=0;uint8 WalkMask=0;
     for(const auto& X:Entries){
         const auto Type=X.Candidate.ParkourType;
-        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:Type==6?26:Type==14?28:Type==15?30:NativeAstBackHopAsset(Type)?32+2*(Type-80):(nativeVerticalStartAsset(Type)||nativeVerticalSuccessAsset(Type))?40+2*(Type-84):Type==37?48:Type==39?50:Type==56?52:Type==57?54:Type==12?72:Type==13?74:nativeDownHopAsset(Type)?56+2*(Type<44?Type-40:Type-54):-1;
+        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:Type==6?26:Type==14?28:Type==15?30:NativeAstBackHopAsset(Type)?32+2*(Type-80):(nativeVerticalStartAsset(Type)||nativeVerticalSuccessAsset(Type))?40+2*(Type-84):Type==37?48:Type==39?50:Type==56?52:Type==57?54:Type==12?72:Type==13?74:Type==8?76:nativeDownHopAsset(Type)?56+2*(Type<44?Type-40:Type-54):-1;
         if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
            X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
            !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79||Type==82||Type==83||Type==87||nativeVerticalHopDestinationStyle(Type)==1||NativeAstVaultRunAsset(Type)))return false;
@@ -793,7 +793,7 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
         if(NativeAstBackHopAsset(Type)!=X.Warp.bPlanarBackHop||
            (NativeAstBackHopAsset(Type)&&!NativeAstBackHopMontage(X.Candidate.Montage.Get(),Type)))return false;
         const int Index=Base+(X.OutwardSide>0?1:0);
-        if(Type==12||Type==13){const uint8 Bit=uint8(1)<<(Index-72);if(WalkMask&Bit)return false;WalkMask|=Bit;}
+        if(Type==8||Type==12||Type==13){const uint8 Bit=uint8(1)<<(Index-72);if(WalkMask&Bit)return false;WalkMask|=Bit;}
         else if(Base>=56){const uint16 Bit=uint16(1)<<(Index-56);if(DownMask&Bit)return false;DownMask|=Bit;}
         else {const uint64 Bit=uint64(1)<<Index;if(Mask&Bit)return false;Mask|=Bit;}
     }
@@ -814,7 +814,7 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     if(Vault?(VaultMask!=0&&VaultMask!=0x03000000):VaultMask!=0)return false;
     const auto Vault6Mask=Mask&0x0c000000;
     if(Vault6?(Vault6Mask!=0&&Vault6Mask!=0x0c000000):Vault6Mask!=0)return false;
-    if((Mask&0xf0000000u)!=(VaultRun?0xf0000000u:0u)||WalkMask!=(VaultRun?15:0))return false;
+    if((Mask&0xf0000000u)!=(VaultRun?0xf0000000u:0u)||WalkMask!=(VaultRun?63:0))return false;
     const auto GroundMask=Mask&0x0ff0;
     return Ground? (GroundMask==0||GroundMask==0x00f0||GroundMask==0x0f00||GroundMask==0x0ff0):GroundMask==0;
 }
@@ -853,8 +853,17 @@ static EAstAirCapture AppendNativeAstMovingVaultCatalogue(UWorld* World,UClass* 
             Rows.Add(*Row);
         }
     }
+    // CP636: thin self-contained Walk8, independent exact width and actual row.
+    {
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=20;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=165;
+        TArray<FNativeAstAirCandidate> Candidates;
+        if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return EAstAirCapture::SchemaChanged;
+        const auto* Row=Candidates.FindByPredicate([](const auto& X){return X.ParkourType==8;});
+        if(!Row||Candidates.FilterByPredicate([](const auto& X){return X.ParkourType==8;}).Num()!=1||Row->InState!=1||Row->OutState!=0||Row->ClimbStyle!=1)return EAstAirCapture::SchemaChanged;
+        Rows.Add(*Row);
+    }
     for(const auto& Row:Rows)for(int Side:{-1,1}){
-        auto Run=Row.ParkourType==12?d32::vaultowner::CaptureRun<12>(Row,Mesh,Side,Radius,Half,Mass):Row.ParkourType==13?d32::vaultowner::CaptureRun<13>(Row,Mesh,Side,Radius,Half,Mass):Row.ParkourType==14?d32::vaultowner::CaptureRun<14>(Row,Mesh,Side,Radius,Half,Mass):d32::vaultowner::CaptureRun<15>(Row,Mesh,Side,Radius,Half,Mass);
+        auto Run=Row.ParkourType==8?d32::vaultowner::CaptureRun<8>(Row,Mesh,Side,Radius,Half,Mass):Row.ParkourType==12?d32::vaultowner::CaptureRun<12>(Row,Mesh,Side,Radius,Half,Mass):Row.ParkourType==13?d32::vaultowner::CaptureRun<13>(Row,Mesh,Side,Radius,Half,Mass):Row.ParkourType==14?d32::vaultowner::CaptureRun<14>(Row,Mesh,Side,Radius,Half,Mass):d32::vaultowner::CaptureRun<15>(Row,Mesh,Side,Radius,Half,Mass);
         if(!Run)return EAstAirCapture::SchemaChanged;
         const auto& Captured=Run->captured;
         if(Adapter&&(!Captured.warp.visual.GetLocation().Equals(Adapter->GetBaseVisualTranslationOffset(),1.e-5)||
@@ -1532,7 +1541,8 @@ bool FGP040NarrowMontageAudit::RunTest(const FString&){
 }
 // C16: authored asset correction, ownership and teardown in an isolated
 // animation consumer. This does not start a pawn action or test live MP.
-static bool RunAuthoredClipCorrection(FAutomationTestBase& Test,bool Walk13){
+static bool RunAuthoredClipCorrection(FAutomationTestBase& Test,uint8 WalkType){
+    const bool Walk13=WalkType==13;
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
     auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
@@ -1563,7 +1573,7 @@ static bool RunAuthoredClipCorrection(FAutomationTestBase& Test,bool Walk13){
     auto* Anim=NewObject<UAnimInstance>(TestMesh);Anim->InitializeAnimation();
     if(!Test.TestTrue(TEXT("private native animation owner initialized"),Anim->IsInitialized()))return false;
     uint64 Count=0;
-    const TArray<uint64> Types=Walk13?TArray<uint64>{13}:TArray<uint64>{1,2,3,4,14,15,78,79,84,85,86,87,94,95};
+    const TArray<uint64> Types=WalkType?TArray<uint64>{WalkType}:TArray<uint64>{1,2,3,4,14,15,78,79,84,85,86,87,94,95};
     for(uint64 Type:Types){
         if(!Catalogue.IsValidIndex(int32(Type)-1))return false;
         auto* Asset=Catalogue[int32(Type)-1];
@@ -1633,10 +1643,13 @@ static bool RunAuthoredClipCorrection(FAutomationTestBase& Test,bool Walk13){
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040AuthoredClipCorrection,"PWGv3.GP040.C16.AuthoredClipCorrection",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FGP040AuthoredClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,false);}
+bool FGP040AuthoredClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,0);}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault13ClipCorrection,"PWGv3.GP040.C16.Vault13ClipCorrection",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FGP040Vault13ClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,true);}
+bool FGP040Vault13ClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,13);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault8ClipCorrection,"PWGv3.GP040.C16.Vault8ClipCorrection",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault8ClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,8);}
 
 // C08: read-only audit of the actual original corner chooser, catalogue and
 // lateral locomotion. No pose publication, input, new action ID or motor.
@@ -7157,18 +7170,18 @@ bool FGP040Vault12Catalogue::RunTest(const FString&){
         }
     }
     WALK_CAT_CHECK(AppendNativeAstMovingVaultCatalogue(World,Library,Mesh,nullptr,30.,86.,80.,Entries)==EAstAirCapture::Captured);
-    WALK_CAT_CHECK(Entries.Num()==12&&NativeAstCatchCatalogueValid(Entries));
+    WALK_CAT_CHECK(Entries.Num()==14&&NativeAstCatchCatalogueValid(Entries));
     for(int Side:{-1,1}){
-        for(uint8 Type:{uint8(12),uint8(13),uint8(14),uint8(15)}){
+        for(uint8 Type:{uint8(8),uint8(12),uint8(13),uint8(14),uint8(15)}){
             const auto* D=Entries.FindByPredicate([&](const auto& X){return X.Definition.asset==Type&&X.OutwardSide==Side;});
             WALK_CAT_CHECK(D&&D->VaultRun&&D->Candidate.Montage.IsValid()&&NativeAstVaultRunAsset(Type));
             WALK_CAT_CHECK(D->Definition.id==2*Type+uint64(Side>0));
             FNativeAstAirSelection Selected;Selected.Montage=D->Candidate.Montage;
             Selected.ParkourType=Type;Selected.ClimbStyle=D->Candidate.ClimbStyle;Selected.InState=D->Candidate.InState;
             Selected.OutState=D->Candidate.OutState;Selected.Section=1;Selected.Rate=1.;
-            Selected.StartTime=(Type==12||Type==13)?double(.4f):0.;
+            Selected.StartTime=(Type==8||Type==12||Type==13)?double(.4f):0.;
             WALK_CAT_CHECK(O::SelectionRun(*D->VaultRun,Selected));
-            if(Type==12||Type==13){
+            if(Type==8||Type==12||Type==13){
                 Selected.StartTime=double(.5f);WALK_CAT_CHECK(O::SelectionRun(*D->VaultRun,Selected));
                 Selected.StartTime=std::nextafter(double(.4f),1.);WALK_CAT_CHECK(!O::SelectionRun(*D->VaultRun,Selected));
                 Selected.StartTime=0.;WALK_CAT_CHECK(!O::SelectionRun(*D->VaultRun,Selected));
@@ -7192,6 +7205,10 @@ bool FGP040Vault12Catalogue::RunTest(const FString&){
     Partial=Entries;Partial.RemoveAll([](const auto& X){return X.Definition.asset==13&&X.OutwardSide==-1;});
     WALK_CAT_CHECK(!NativeAstCatchCatalogueValid(Partial));
     Partial=Entries;Partial.RemoveAll([](const auto& X){return X.Definition.asset==13;});
+    WALK_CAT_CHECK(!NativeAstCatchCatalogueValid(Partial));
+    Partial=Entries;Partial.RemoveAll([](const auto& X){return X.Definition.asset==8&&X.OutwardSide==1;});
+    WALK_CAT_CHECK(!NativeAstCatchCatalogueValid(Partial));
+    Partial=Entries;Partial.RemoveAll([](const auto& X){return X.Definition.asset==8;});
     WALK_CAT_CHECK(!NativeAstCatchCatalogueValid(Partial));
 #undef WALK_CAT_CHECK
     return true;

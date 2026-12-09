@@ -1821,6 +1821,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Inventory)return false;
         auto Probe=Walk?O::Probe11<12>(*Field.field,*Inventory,Cap,Side):GaitAudit?O::Probe11<14,true>(*Field.field,*Inventory,Cap,Side):
             VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
+        // Width is measured by the same native probe, not guessed from the selected clip.
+        if(Walk&&!Probe)Probe=O::Probe11<8>(*Field.field,*Inventory,Cap,Side);
         if(!Probe){
             if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
                 V.PlayerId,(unsigned long long)Tick,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX);
@@ -1863,7 +1865,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(!Field.field||Joint->bundle()!=B||Clock->tick()!=Tick)return true;
                 const auto SelectedInventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding,VaultAdmission);
                 if(!SelectedInventory)return true;
-                Probe=S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==13?O::Probe11<13>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
+                Probe=S.ParkourType==8?O::Probe11<8>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==13?O::Probe11<13>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
                 if(!Probe||Probe->style!=S.ClimbStyle)return true;
             }
         }else if(!O::SelectionVault(*Def->Vault11,S))return true;

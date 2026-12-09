@@ -55,11 +55,11 @@ int main(){
         }
         t.parameter=parameter;return t;
     };
-    for(uint64_t type:{12u,13u})for(int side:{-1,1})for(double pos:{double(.4f),double(.5f)}){
+    for(uint64_t type:{8u,12u,13u})for(int side:{-1,1})for(double pos:{double(.4f),double(.5f)}){
         auto v=d;v.nativeFront.reset();v.asset=type;v.definition=2*type+uint64_t(side>0);v.expires=v.start+300;
         v.initial=C::TerrainStartClip{1,pos,1.};
-        v.targets[0]=target(0,5,9,side>0?0:T::ParameterOne);
-        v.targets[1]=target(0,5,9,side>0?T::ParameterOne:0);
+        v.targets[0]=target(0,type==8?2:5,9,side>0?0:T::ParameterOne);
+        v.targets[1]=target(0,type==8?2:5,9,side>0?T::ParameterOne:0);
         v.targets[2]=target(-120,120,0,T::ParameterOne/2);
         CHECK(C::vaultRunDependencyShape(v));CHECK(C::vaultRunStartSpeed(pos,type)==165.);
         const auto legacy=TW::encode(v),modern=TW::encode(v,Mode);CHECK(legacy&&modern&&legacy==modern);
@@ -82,7 +82,7 @@ int main(){
         wrong=v;wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
         wrong=v;wrong.targets={};wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
         wrong=v;wrong.asset=14;CHECK(!TW::encode(wrong));
-        wrong=v;wrong.asset=type==12?13:12;CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));
+        for(uint64_t other:{8u,12u,13u})if(other!=type){wrong=v;wrong.asset=other;CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));}
         // New type must not widen the original run variant's start policy.
         CHECK(!C::vaultRunStartSpeed(pos,15));
         std::cout<<"VAULT_WIRE type="<<type<<" side="<<side<<" start="<<pos<<" bytes="<<legacy->size()<<" PASS\n";
