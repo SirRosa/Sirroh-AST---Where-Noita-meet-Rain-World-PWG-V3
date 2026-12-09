@@ -465,10 +465,21 @@ public:
             auto packed=d32::terrain::j3::packRepairField(*bytes,
                 d32::terrain::j3::fieldPackingAllowed(kind==Kind::Snapshot,id.nextTx,attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
             if(!packed)return false;
+            namespace Compact=d32::terrain::j3::npcompact;
+            if(Compact::transferScope(Profile,TransportProfile(),Traversal,id.nextTx)&&kind==Kind::Delta){
+                auto local=Compact::packTransfer(*bytes,Compact::FieldMagic,8,Compact::LocalCap);
+                if(local&&local->size()<packed->size())packed=std::move(local);
+                auto receipt=Compact::packTransfer(Cutover,Compact::CutoverMagic,d32::wire::HeaderBytes,pwg::j3transport::cutover(TransportProfile()));
+                if(receipt){
+                    UE_LOG(LogTemp,Display,TEXT("GP040_CUTOVER_COMPACT tx=%llu raw=%d packed=%d"),
+                        (unsigned long long)id.nextTx,int32(Cutover.size()),int32(receipt->size()));
+                    Cutover=std::move(*receipt);
+                }
+            }
             Payload=std::move(*packed);Digest=d32::terrain::j3::payloadHash(Payload);
             if(repair)UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_PACK tx=%lld raw=%d wire=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()));
             if(!Active.isLegacy())UE_LOG(LogTemp,Display,TEXT("GP031_SCALED_FIELD_PACK tx=%lld kind=%d raw=%d wire=%d version=%d"),
-                int64(id.nextTx),int32(kind),int32(rawSize),int32(Payload.size()),d32::terrain::j3::packedRepairField(Payload)?int32(Payload[3]):0);
+                int64(id.nextTx),int32(kind),int32(rawSize),int32(Payload.size()),(d32::terrain::j3::packedRepairField(Payload)||Compact::hasMagic(Payload,Compact::FieldMagic))?int32(Payload[3]):0);
             if(initialPacked)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_PACK tx=%lld raw=%d packed=%d envelope=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()),int32(d32::terrain::j3::packedRepairField(Payload)));
             SentTx=int64(id.nextTx);++Serial;
             bPacedInitial=!Active.isLegacy()||(initialPacked&&pwg::j3pace::scope(attached||ordinaryLegacyInitial,bool(PreparedOffer),bResetProof,Serial,SentTx));

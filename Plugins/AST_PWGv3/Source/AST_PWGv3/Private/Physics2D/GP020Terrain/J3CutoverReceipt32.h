@@ -4,6 +4,7 @@
 #include "J3ClientDomain32.h"
 #include "J3FieldFraming32.h"
 #include "J3GripCutover32.h"
+#include "J3NPCompact32.h"
 namespace d32::terrain::j3 {
 inline constexpr size_t CutoverReceiptMax=8192;
 static_assert(wire::HeaderBytes+128*wire::SegmentBytes+2*wire::BodyBytes+2*wire::MemberBytes<=CutoverReceiptMax);
@@ -33,6 +34,13 @@ public:
         if(h.index)return receipt.empty()&&id_&&*id_==h.id;
         if(receipt.size()<wire::HeaderBytes||receipt.size()>transport::cutover(transport_))return false;
         try{
+            wire::Bytes expanded;
+            if(npcompact::hasMagic(receipt,npcompact::CutoverMagic)){
+                if(!npcompact::transferScope(profile_,transport_,traversal_,h.id.transaction))return false;
+                auto decoded=npcompact::unpackTransfer(receipt,npcompact::CutoverMagic,wire::HeaderBytes,transport::cutover(transport_));
+                if(!decoded)return false;
+                expanded=std::move(*decoded);receipt=expanded;
+            }
             std::optional<wire::Packet> p;
             if(gripcutover::isEnvelope(receipt)){
                 // Syntactic admission only; stage() must independently bind

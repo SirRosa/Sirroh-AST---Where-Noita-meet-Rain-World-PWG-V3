@@ -78,9 +78,9 @@ inline std::optional<Bytes> unpack(std::span<const uint8_t> in,size_t rawSize,Mo
 // 192..255 copy length 4..67, followed by LE uint16 backward distance.
 // Most recent 4-byte hash slot only; bounded linear scan, fixed scratch.
 inline constexpr uint8_t OwnersVersion=2;
-inline std::optional<Bytes> packOwners(std::span<const uint8_t> in){
-    constexpr auto mode=Mode::TraversalOwnersScaled;
-    if(in.size()<wire::HeaderBytes||in.size()>rawCap(mode)||in.size()>65535)return {};
+inline constexpr size_t LocalCap=65535;
+inline std::optional<Bytes> packLocal(std::span<const uint8_t> in,size_t minSize,size_t maxSize){
+    if(!minSize||minSize>maxSize||maxSize>LocalCap||in.size()<minSize||in.size()>maxSize)return {};
     try{
         std::array<uint32_t,4096> last{};
         Bytes out;out.reserve(in.size()+(in.size()+127)/128);
@@ -128,10 +128,9 @@ inline std::optional<Bytes> packOwners(std::span<const uint8_t> in){
         return out;
     }catch(...){return {};}
 }
-inline std::optional<Bytes> unpackOwners(std::span<const uint8_t> in,size_t rawSize){
-    constexpr auto mode=Mode::TraversalOwnersScaled;
-    if(rawSize<wire::HeaderBytes||rawSize>rawCap(mode)||rawSize>65535||in.empty()||
-       in.size()>encodedCap(mode)||in.size()>rawSize+(rawSize+127)/128)return {};
+inline std::optional<Bytes> unpackLocal(std::span<const uint8_t> in,size_t rawSize,size_t minSize,size_t maxSize){
+    if(!minSize||minSize>maxSize||maxSize>LocalCap||rawSize<minSize||rawSize>maxSize||
+       in.empty()||in.size()>rawSize+(rawSize+127)/128)return {};
     try{
         Bytes out;out.reserve(rawSize);
         for(size_t i=0;i<in.size();){
@@ -154,10 +153,44 @@ inline std::optional<Bytes> unpackOwners(std::span<const uint8_t> in,size_t rawS
         }
         if(out.size()!=rawSize)return {};
         // No alternate tokenization, trailing data or stale dictionary.
-        const auto canonical=packOwners(out);
+        const auto canonical=packLocal(out,minSize,maxSize);
         if(!canonical||canonical->size()!=in.size()||!std::equal(canonical->begin(),canonical->end(),in.begin()))return {};
         return out;
     }catch(...){return {};}
+}
+
+inline std::optional<Bytes> packOwners(std::span<const uint8_t> in){
+    return packLocal(in,wire::HeaderBytes,rawCap(Mode::TraversalOwnersScaled));
+}
+inline std::optional<Bytes> unpackOwners(std::span<const uint8_t> in,size_t rawSize){
+    return unpackLocal(in,rawSize,wire::HeaderBytes,rawCap(Mode::TraversalOwnersScaled));
+}
+// Separate transfer-local framing for NP10 successor deltas / receipts.
+// Only eligible at the negotiated owner channel, never inferred from size.
+// No transfer/NP dictionary shared across messages; canonical bytes are
+// still validated by FieldCodec and the existing exact cutover admission.
+using Magic=std::array<uint8_t,4>;
+inline constexpr Magic FieldMagic{'J','3','R',3}, CutoverMagic{'J','3','C',3};
+inline bool hasMagic(std::span<const uint8_t> bytes,const Magic& magic){
+    return bytes.size()>=magic.size()&&std::equal(magic.begin(),magic.end(),bytes.begin());
+}
+inline bool transferScope(wire::Profile p,wire::transport::Profile tp,wire::TraversalReceipt trv,uint64_t tx){
+    return p==wire::Profile::Legacy&&tp==wire::transport::Profile::Scaled&&trv==wire::TraversalReceipt::Version2Owners&&tx>1;
+}
+inline std::optional<Bytes> packTransfer(std::span<const uint8_t> in,const Magic& magic,size_t minSize,size_t maxSize){
+    auto packed=packLocal(in,minSize,maxSize);if(!packed||packed->size()+8>=in.size())return {};
+    try{
+        Bytes out;out.reserve(packed->size()+8);
+        out.insert(out.end(),magic.begin(),magic.end());
+        for(unsigned n=0;n<4;++n)out.push_back(uint8_t(in.size()>>(8*n)));
+        out.insert(out.end(),packed->begin(),packed->end());return out;
+    }catch(...){return {};}
+}
+inline std::optional<Bytes> unpackTransfer(std::span<const uint8_t> in,const Magic& magic,size_t minSize,size_t maxSize){
+    if(!hasMagic(in,magic)||in.size()<9)return {};
+    size_t n=0;for(unsigned i=0;i<4;++i)n|=size_t(in[4+i])<<(8*i);
+    if(in.size()>=n)return {};
+    return unpackLocal(in.subspan(8),n,minSize,maxSize);
 }
 inline bool archiveCodec(uint8_t codec,Mode mode)noexcept{
     return codec==Version||(codec==OwnersVersion&&mode==Mode::TraversalOwnersScaled);

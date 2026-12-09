@@ -236,10 +236,15 @@ public:
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         const auto wireSize=payload->size();
-        const bool packed=C::packedRepairField(*payload);
+        const bool compact=C::npcompact::hasMagic(*payload,C::npcompact::FieldMagic);
+        const bool packed=C::packedRepairField(*payload)||compact;
         const uint8_t packingVersion=packed?(*payload)[3]:0;
         const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
-        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
+        if(compact){
+            if(bSnapshot||!C::npcompact::transferScope(Contract.profile(),TransportProfile(),C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Rejected;
+            payload=C::npcompact::unpackTransfer(*payload,C::npcompact::FieldMagic,8,C::npcompact::LocalCap);
+            if(!payload||!C::hasFieldMagic(*payload,C::CanonicalMagic))return S::Rejected;
+        }else payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
         if(!payload)return S::Rejected;
         if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%llu serial=%llu phase=decode_input raw=%llu payload_capacity=%llu"),
             (unsigned long long)Header.id.transaction,(unsigned long long)Header.id.serial,
@@ -248,7 +253,7 @@ public:
         // Legacy v1 remains snapshot-only, and scaled deltas require v2.
         if(packed&&(payload->size()<8||
            (*payload)[6]!=uint8_t(bSnapshot?F::j3wire::Kind::Snapshot:F::j3wire::Kind::Delta)||
-           (!bSnapshot&&(packingVersion!=2||TransportProfile()!=pwg::j3transport::Profile::Scaled))))return S::Rejected;
+           (!bSnapshot&&((packingVersion!=2&&!(packingVersion==3&&compact))||TransportProfile()!=pwg::j3transport::Profile::Scaled))))return S::Rejected;
         if(TransportProfile()==pwg::j3transport::Profile::Scaled)
             UE_LOG(LogTemp,Display,TEXT("GP031_SCALED_FIELD_UNPACK tx=%lld snapshot=%d raw=%d wire=%d version=%d"),
                 int64(Header.id.transaction),int32(bSnapshot),int32(payload->size()),int32(wireSize),int32(packingVersion));
