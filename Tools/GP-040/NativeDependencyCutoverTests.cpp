@@ -103,12 +103,20 @@ int main(){
     const auto hydrated=W::hydrateAction(p->geometry,member,offer.start,stamp,
         [&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return index.resolve(g,m,tick,action);});
     CHECK(hydrated);
-    const auto ev=moving->targets->resolve(t.ref,moving->view);CHECK(ev.status==Availability::Valid);
-    DriveCommand cmd;cmd.scope=scope;cmd.action=offer.sequence;cmd.tick=offer.start;cmd.receipt=b->id.content.job;cmd.profile=6;
-    cmd.mode=DriveMode::Supported;cmd.supportRole=Role::Front;cmd.support=t.ref;cmd.anchor=ev.anchor;
-    cmd.limits=a.limits[0];cmd.gripOffset=a.gripOffsets[0];cmd.relativeVelocity={0,0};
-    D::AcceptedTraversalFrame motor{*hydrated,D::NativeTraversalDrive{cmd,t.body,{float(t.localAnchor.x),float(t.localAnchor.z)}}};
+    const auto prepared=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p1,frame,coverage,nullptr,binding);
+    CHECK(prepared);
+    CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p2,frame,coverage,nullptr,binding));
+    CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p1,frame,coverage,&*hydrated,binding));
+    auto wrongFrame=frame;wrongFrame.capsuleCenter.x+=1.;
+    CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*p,roster,1,p1,wrongFrame,coverage,nullptr,binding));
+    const auto begin=beginAction(prepared->plan(),prepared->definition(),hydrated->clip,prepared->view(),*prepared);
+    const auto accepted=prepared->accept(begin);CHECK(accepted);
+    auto motor=*accepted;
     CHECK(D::validAcceptedTraversal(motor,p1,offer.start));
+    auto badDrive=begin;badDrive.drive.command.anchor.x+=1.;
+    CHECK(!prepared->accept(badDrive));
+    auto badView=prepared->view();++badView.tick;
+    CHECK(prepared->resolve(t.ref,badView).status!=Availability::Valid);
     // The test directly injects an accepted domain fixture input, not UE/AST gameplay.
     CHECK(clock.submit(clock.nextNative(),{p1,0,0,false,motor})==D::SubmitResult::Accepted);
     CHECK(clock.submit(clock.nextNative(),{p2,0,0,false})==D::SubmitResult::Accepted);
@@ -124,6 +132,17 @@ int main(){
         return runtime.capture(ledger,1,Mode);
     };
     const auto visualPacket=captureVisual();CHECK(visualPacket);
+    const auto activeField=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+    const auto continuation=TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*visualPacket,roster,1,p1,activeField,coverage,&old,binding);
+    CHECK(continuation);
+    auto staleOld=old;staleOld.clip.position+=.01;
+    CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*visualPacket,roster,1,p1,activeField,coverage,&staleOld,binding));
+    CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*visualPacket,roster,1,p1,activeField,coverage,nullptr,binding));
+    auto nextClip=old.clip;++nextClip.simTick;nextClip.position+=1./60.;
+    const auto nextStep=advanceAction(old,continuation->view(),Phase::Approach,false,nextClip,*continuation,
+        [](const ClipSample&,const ClipSample&,const Decision&,Vec2& velocity){velocity={0,0};return true;});
+    const auto nextAccepted=continuation->accept(nextStep);CHECK(nextAccepted);
+
     const auto anchor=TW::nativeFrontVisualAnchor(offer,def,old,*closure,*admission,*visualPacket,roster,1,binding);
     CHECK(anchor);
     const auto point=b2Body_GetWorldPoint(world.nativeBody(t.body),D::meters({float(t.localAnchor.x),float(t.localAnchor.z)}));
@@ -159,9 +178,7 @@ int main(){
     CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
     // Queue the old activation's accepted active motor at cutover and the
     // old activation's fresh pending start for the other member one tick later.
-    auto next=motor;next.state=old;
-    ++next.state.ticket.lastTick;++next.state.clip.simTick;next.state.clip.position+=1./60.;
-    ++next.drive->command.tick;
+    auto next=*nextAccepted;
     CHECK(D::validAcceptedTraversal(next,p1,clock.tick()+1));
     CHECK(clock.submit(clock.nextNative(),{p1,0,0,false,next})==D::SubmitResult::Accepted);
     auto pendingMotor=motor;

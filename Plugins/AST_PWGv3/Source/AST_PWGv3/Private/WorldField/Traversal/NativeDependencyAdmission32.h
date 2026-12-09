@@ -100,4 +100,122 @@ inline std::optional<tr::Anchor> nativeFrontVisualAnchor(
     if(!evidence||evidence->anchor.nz<=0.)return {};
     return evidence->anchor;
 }
+// One read-only current/restored native motor frame shared by authority
+// and AP. The exact action and capsule are checked against the completed
+// domain receipt before restamping evidence for the next command. No
+// prediction of future support pose and no mutable state/clock owner.
+class NativeFrontStep final:public tr::Provider{
+    wire::ActionDependency action_;
+    pwg::field::traversal32::FieldFrame field_;
+    pwg::field::traversal32::NativeMovingFrame moving_;
+    NativeActionTarget32 target_;
+    Key pawn_;
+    Pose pose_;
+    tr::CapsuleProfile cap_;
+    tr::Evidence evidence_;
+    tr::View view_;
+    tr::Vec2 center_,hang_;
+    NativeFrontStep(wire::ActionDependency action,pwg::field::traversal32::FieldFrame field,
+        pwg::field::traversal32::NativeMovingFrame moving,NativeActionTarget32 target,Key pawn,
+        Pose pose,tr::CapsuleProfile cap,tr::Evidence evidence,tr::View view,tr::Vec2 center,tr::Vec2 hang):
+        action_(std::move(action)),field_(std::move(field)),moving_(std::move(moving)),
+        target_(std::move(target)),pawn_(pawn),pose_(pose),cap_(cap),evidence_(evidence),
+        view_(view),center_(center),hang_(hang){}
+    bool sameView(const tr::View& v)const{
+        return v.coherent&&v.scope==view_.scope&&v.tick==view_.tick&&
+            v.profile==view_.profile&&v.receipt==view_.receipt;
+    }
+    bool samePlan(const tr::Plan& p)const{
+        const auto& q=action_.plan;
+        if(p.scope!=q.scope||p.sequence!=q.sequence||p.startTick!=q.startTick||p.expiresTick!=q.expiresTick||
+           p.profile!=q.profile||p.required!=q.required||p.grips!=q.grips||p.predecessor!=q.predecessor)return false;
+        for(unsigned i=0;i<tr::RoleCount;++i)if(!sameRef(p.targets[i],q.targets[i]))return false;
+        return true;
+    }
+public:
+    const tr::Plan& plan()const{return action_.plan;}
+    const tr::ActionDefinition& definition()const{return action_.definition;}
+    const tr::View& view()const{return view_;}
+    const Pose& pose()const{return pose_;}
+    tr::Vec2 hang()const{return hang_;}
+    const tr::Anchor& anchor()const{return evidence_.anchor;}
+    bool clear(tr::Vec2 end)const{
+        return moving_.sweepAtFrame(cap_,center_,end)==tr::Availability::Valid&&
+            tr::sweepCapsulePath(field_.field->view(),cap_,{{center_,0},{end,0}},field_.field->geometry(),1).evidence.status==tr::Availability::Valid;
+    }
+    tr::Evidence resolve(const tr::Ref& ref,const tr::View& v)const override{
+        if(!sameView(v)||!sameRef(ref,target_.ref))return {};
+        auto e=evidence_;e.tick=v.tick;e.receipt=v.receipt;return e;
+    }
+    tr::Clearance clearance(const tr::Plan& p,tr::Phase phase,uint8_t required,
+        const std::array<tr::Anchor,tr::RoleCount>& anchors,const tr::View& v)const override{
+        if(!sameView(v)||!samePlan(p)||unsigned(phase)>unsigned(tr::Phase::Attached)||
+           required!=tr::bit(tr::Role::Front)||!sameAnchor(anchors[0],evidence_.anchor))return {};
+        return {clear(hang_)?tr::Availability::Valid:tr::Availability::Removed,v.tick,v.receipt};
+    }
+    static std::optional<NativeFrontStep> prepare(const TerrainActionDependency& offer,const Definition& trusted,
+        const GeometryClosure& closure,const ObjectAdmission& contract,const wire::Packet& packet,
+        const Roster& roster,uint64_t recipient,Key pawn,
+        const pwg::field::traversal32::FieldFrame& field,tr::FeatureCoverage coverage,
+        const tr::ActionState* old,const std::function<bool(Key)>& binding){
+        namespace N=pwg::field::traversal32;
+        const auto action=bindNativeFront(offer,trusted,closure);
+        if(!action||!offer.nativeFront||!field.field||field.field->lease()!=closure.bound()||
+           !closure.matches(packet)||!contract.descriptor(packet,roster,recipient)||!binding)return {};
+        const auto tick=packet.seed.frame;
+        if(tick==UINT64_MAX||tick+1>=offer.expires)return {};
+        const auto m=std::find_if(packet.seed.members.begin(),packet.seed.members.end(),[&](const auto& x){
+            return x.capsule==pawn&&x.player==offer.scope.pawn&&x.generation==offer.scope.pawnEpoch&&!x.rig;});
+        if(m==packet.seed.members.end())return {};
+        if(old){
+            auto exact=*old;exact.ticket.plan=action->plan;exact.definition=action->definition;
+            if(!m->action||!sameAction(*m->action,*old)||!old->ticket.active||old->suspended||
+               !validActionState(*old,pawn,tick)||!sameAction(exact,*old))return {};
+        }else if(tick+1!=offer.start||(m->action&&m->action->ticket.active))return {};
+        const auto body=std::find_if(packet.seed.bodies.begin(),packet.seed.bodies.end(),[&](const auto& x){
+            return x.key==pawn&&x.shape==topology::Shape::Capsule;});
+        if(body==packet.seed.bodies.end())return {};
+        const auto& fv=field.field->view();
+        const tr::Vec2 center{body->pose.p.x,body->pose.p.z};
+        if(fv.scope!=offer.scope||fv.tick!=tick||fv.profile!=offer.profile||
+           fv.receipt!=closure.bound()->id.content.job||!fv.coherent||
+           field.capsuleCenter.x!=center.x||field.capsuleCenter.z!=center.z)return {};
+        std::vector<N::NativeObjectOwnerRecord> records;records.reserve(contract.objects.size());
+        for(const auto& item:contract.objects)records.push_back(item.owner);
+        const auto inventory=N::nativeObjectInventory(packet.seed,records);
+        auto moving=inventory?N::movingFrame(field,packet.seed,pawn,coverage,*inventory,true,binding):std::nullopt;
+        if(!moving)return {};
+        const auto evidence=N::historicalNativeTarget(*offer.nativeFront,contract,packet,*moving,offer.scope,offer.profile);
+        const auto& target=*offer.nativeFront;
+        const int side=offer.definition%2?1:-1;
+        const tr::CapsuleProfile cap{offer.profile,body->half.x,body->half.z,.01};
+        const auto offset=trusted.action.gripOffsets[unsigned(tr::Phase::Attached)];
+        if(!evidence||!cap.valid()||target.ref.source!=tr::Source::Body||target.ref.feature!=1||
+           !(target.capabilities&uint64_t(1))||target.ref.parameter!=(side>0?1.:0.)||
+           evidence->anchor.nz<=0.||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
+        const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
+        if(!old&&std::hypot(hang.x-center.x,hang.z-center.z)>120.)return {};
+        const tr::View view{offer.scope,tick+1,offer.profile,fv.receipt,true};
+        NativeFrontStep out(*action,field,std::move(*moving),target,pawn,body->pose,cap,*evidence,view,center,hang);
+        if(!out.clear(hang))return {};
+        return out;
+    }
+    std::optional<AcceptedTraversalFrame> accept(const tr::ActionStep& step)const{
+        if(step.status!=tr::ActionStatus::Ready||step.recover||step.drive.status!=tr::DriveStatus::Ready||
+           !samePlan(step.next.ticket.plan))return {};
+        auto exact=step.next;exact.definition=action_.definition;
+        if(!sameAction(exact,step.next))return {};
+        const auto& drive=step.drive.command;
+        if(!sameAnchor(drive.anchor,evidence_.anchor)||drive.receipt!=view_.receipt)return {};
+        auto wanted=drive.relativeVelocity;
+        if(drive.mode==tr::DriveMode::Grip)wanted=wanted+(hang_-center_)*drive.limits.gripGainPerS;
+        const double speed=std::hypot(wanted.x,wanted.z);
+        if(!std::isfinite(speed))return {};
+        if(speed>drive.limits.maxSpeedCmS)wanted=wanted*(drive.limits.maxSpeedCmS/speed);
+        if(!clear(center_+wanted*(1./60.)))return {};
+        AcceptedTraversalFrame frame{step.next,NativeTraversalDrive{drive,target_.body,
+            {float(target_.localAnchor.x),float(target_.localAnchor.z)}}};
+        return validAcceptedTraversal(frame,pawn_,view_.tick)?std::optional<AcceptedTraversalFrame>(frame):std::nullopt;
+    }
+};
 }
