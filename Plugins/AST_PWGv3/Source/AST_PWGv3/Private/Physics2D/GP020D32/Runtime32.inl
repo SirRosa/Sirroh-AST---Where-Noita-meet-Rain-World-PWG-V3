@@ -1162,6 +1162,8 @@ struct FPWGv3DynamicWorld {
             const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
             const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
             const bool VerticalFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRunFixture"));
+            const bool HostVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultFixture"));
+            if(HostVaultFixture&&(!VaultRun||AP))return false;
             if(int(Vault11)+int(Vault6)+int(VaultRun)+int(VerticalFixture)>1)return false;
             if(VerticalFixture&&(Wide||Shallow||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
@@ -1176,7 +1178,9 @@ struct FPWGv3DynamicWorld {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
             const int Width=Vault6?20:Wide?120:(Shallow||Vault)?50:80;
             const int FixtureTop=Vault?120:240;
-            const int Left=VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
+            // Host starts at the proven -900 reset and runs left, away from
+            // the client; the complete run-out stays within the negative chunk.
+            const int Left=HostVaultFixture?-1400:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
 const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
@@ -1192,7 +1196,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 // still choose the original wall/ledge and prove it.
                 if(Hop||Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
                 const int Mid=AP?310:-310,WallLeft=Mid-100,WallRight=Mid+100;
-                const int Upper=260,Base=Free?160:Upper,Inset=Free?20:0;
+                // At the original 260cm top the normal ledge query won at
+                // actual authority gap310.595. Raise only the explicit test
+                // top by one 10cm cell; the authored successor trace still
+                // has to find the real contour (no query/owner change).
+                const int Upper=270,Base=Free?170:Upper,Inset=Free?20:0;
                 for(auto& [Key,Old]:Chunks){
                     if(!Old)return false;
                     std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
