@@ -5932,8 +5932,14 @@ bool FGP040VaultLandingMutation::RunTest(const FString&){
         RUN_OWNER_CHECK(b->finalRoot->registry().find(material)&&b->finalRoot->registry().find(material)->solid);
         req.cells.push_back({*address,chunk->second->stamp(),material});
     }
+    // Match the existing canonical request contract: owner, row, column.
+    std::sort(req.cells.begin(),req.cells.end(),[](const auto& a,const auto& b){return A::j1prep::addressLess(a.address,b.address);});
     RUN_OWNER_CHECK(!req.cells.empty()&&runtime.submit(req).code==J::Code::Pending);
-    task.join();RUN_OWNER_CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
+    task.join();
+    const auto preparation=runtime.pump();
+    AddInfo(FString::Printf(TEXT("VAULT_LANDING_PREPARE profile=%u status=%d ready=%d cells=%d"),
+        unsigned(resolution),int(preparation),int(runtime.readyForCommit()),int(req.cells.size())));
+    RUN_OWNER_CHECK(preparation==J::Code::Ok&&runtime.readyForCommit());
     RUN_OWNER_CHECK(clock.submit(clock.nextNative(),{p1,0,0,false,*queued})==D::SubmitResult::Accepted);
     const auto cut=runtime.step(clock.nextNative(),events);
     RUN_OWNER_CHECK(cut.stepped&&cut.committed&&cut.grips.empty()&&cut.nativeGrips.empty()&&runtime.healthy());
