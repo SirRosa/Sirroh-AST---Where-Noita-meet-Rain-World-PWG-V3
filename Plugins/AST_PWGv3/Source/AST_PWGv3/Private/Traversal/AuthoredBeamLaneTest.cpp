@@ -49,8 +49,13 @@ bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
     // missing/unsupported source is a real test failure, not a fake PASS.
     if(!TestTrue(TEXT("complete simple authored collision projection"),bool(Beam->SupportSpans)))return false;
     for(const auto& S:*Beam->SupportSpans)AddInfo(FString::Printf(
-        TEXT("GP040_BEAM_SPAN component=%s shape=%d x=(%.9f,%.9f) z=%.9f"),
-        *S.Component.ToString(),S.ShapeIndex,S.MinX,S.MaxX,S.TopZ));
+        TEXT("GP040_BEAM_SPAN component=%s shape=%d x=(%.9f,%.9f) z=%.9f collapsed=%d"),
+        *S.Component.ToString(),S.ShapeIndex,S.MinX,S.MaxX,S.TopZ,int32(S.bCollapsedEndpoint)));
+    TestTrue(TEXT("entire original chord supported by actual nondegenerate spans"),
+        Beam->HasAuthoredSupport(Beam->A)&&Beam->HasAuthoredSupport(Beam->B));
+    for(const auto& S:*Beam->SupportSpans)if(S.bCollapsedEndpoint)
+        TestTrue(TEXT("collapsed final component has no independent walking span"),
+            S.MinX==S.MaxX&&FMath::IsNearlyEqual(S.MinX,Beam->B.X,1.e-6));
     TestTrue(TEXT("actual tagged source supports both original directional probes"),
         Ahead&&Behind&&Beam->HasAuthoredSupport(*Ahead)&&Beam->HasAuthoredSupport(*Behind));
     TestFalse(TEXT("distant probe is not supported"),Beam->HasAuthoredSupport(Mid+FVector(100000,0,0)));
