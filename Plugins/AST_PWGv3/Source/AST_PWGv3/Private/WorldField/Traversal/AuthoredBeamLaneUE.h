@@ -340,4 +340,39 @@ inline TOptional<FBeamLane> DescribeSectionBeam(const UDataTable& Table,FName Ro
     }
     return Out;
 }
+// Independently loaded exact static object contract for the existing
+// NP10 harness. The actual published source is placed into the native
+// X/Z test lane at reachable jump height. Host and AP derive the same
+// immutable descriptor before accepting any receipt. No new writer.
+inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredBeamContract(
+        uint64_t WorldId,uint64_t Epoch,const d32::terrain::j3::Roster& Roster){
+    namespace C=d32::terrain::j3;
+    auto Out=C::authoredNativeBodyAdmission32(WorldId,Epoch,Roster);
+    if(!Out||!IsInGameThread())return {};
+    const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserShaftModules.DT_UserShaftModules"));
+    if(!Table)return {};
+    const FString Instance=FString::Printf(TEXT("GP040/Showcase/%llu/%llu/Beam"),
+        (unsigned long long)WorldId,(unsigned long long)Epoch);
+    const auto Lane=DescribeSectionBeam(*Table,TEXT("L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_Layer0"),
+        Instance,TEXT("BeamActor_C_2"),FTransform(FQuat::Identity,FVector(0,20,-160)),0.);
+    if(!Lane||Lane->Section.GetLongPackageName()!=TEXT("/Game/POIKit/Published/L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_730d2f3f1b00"))
+        return {};
+    const auto Section=Lane->ExactStaticSection();
+    if(!Section)return {};
+    // The independently proved projection is the *entire* solid section,
+    // not its top edge or a guessed box. No generic ledge capability.
+    const d32::Key Key{Epoch,3};
+    const auto Half=d32::cm(d32::meters({float((Section->MaxX-Section->MinX)*.5),float((Section->TopZ-Section->BottomZ)*.5)}));
+    d32::topology::Body Body;Body.key=Key;Body.shape=d32::topology::Shape::StaticBox;
+    Body.half=Half;Body.mass=0;Body.friction=.25f;Body.lock=true;
+    Body.pose.p=d32::cm(d32::meters({float((Section->MinX+Section->MaxX)*.5),float((Section->TopZ+Section->BottomZ)*.5)}));
+    Out->objects.clear();
+    Out->objects.push_back({{Key,Body.shape,Half,1,0},Body});
+    if(!Out->valid())return {};
+    UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_CONTRACT instance=%s local=%s component=%s key=%llu x=(%.6f,%.6f) z=(%.6f,%.6f)"),
+        *Lane->InstanceId,*Lane->LocalId.ToString(),*Lane->ComponentId.ToString(),(unsigned long long)Key.id,
+        Section->MinX,Section->MaxX,Section->BottomZ,Section->TopZ);
+    return Out;
+}
+
 }
