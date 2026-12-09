@@ -258,9 +258,17 @@ inline bool vaultRunAsset(uint64_t a){return a==14||a==15;}
 // ACK lead and actual start/sweep proof remain independent gates.
 inline constexpr double VaultRunObserved375=double(.4f);
 inline constexpr double VaultRunObserved375Early=double(1.f/3.f);
-// CP508 original host selector type15, free style, speed374.655518.
-// This exact float sample only; unknown type15 samples remain denied.
-inline constexpr double VaultRunObserved375Type15=double(.36666667f);
+// CP508/516 actual host selector type15 at measured 375 gait chose
+// 11/30 and 7/30 seconds. Certify the finite 30Hz float grid between
+// these two observed endpoints, not an arbitrary continuous interval.
+// Exact asset, first warp, native measured gait and full motor proof
+// remain independent authority and AP checks.
+inline constexpr double VaultRunObserved375Type15=double(11.f/30.f);
+inline constexpr double VaultRunObserved375Type15Early=double(7.f/30.f);
+inline bool vaultRunObservedPose375Type15(double p){
+    for(int sample=7;sample<=11;++sample)if(p==double(float(sample)/30.f))return true;
+    return false;
+}
 inline bool vaultRunObservedPose375(double p){
     return p>=double(.30f)&&p<=double(.42f)&&double(float(p))==p;
 }
@@ -268,7 +276,7 @@ inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     if(p==0.)return 150.;
     if(p==.45)return 300.;
     if(asset==14&&vaultRunObservedPose375(p))return 375.;
-    if(asset==15&&p==VaultRunObserved375Type15)return 375.;
+    if(asset==15&&vaultRunObservedPose375Type15(p))return 375.;
     return {};
 }
 template<unsigned Type=11>
