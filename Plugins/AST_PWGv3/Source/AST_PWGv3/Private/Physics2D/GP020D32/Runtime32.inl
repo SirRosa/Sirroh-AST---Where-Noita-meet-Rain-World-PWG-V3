@@ -2544,6 +2544,26 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         for(unsigned I=1;I<pwg::traversal::RoleCount;++I)if(Offer.targets[I])return false;
         return true;
     }
+    // PREPARE is not a geometry transition. Existing, independently admitted
+    // native Front grips may continue on the exact still-visible old lease.
+    // No new action, approach, successor, stale activation or hidden field.
+    static bool ExactHeldNativeOffer32(const pwg::traversal::ActionState& State,
+            const d32::terrain::j3::TerrainActionDependency& Offer,const pwg::j1::BoundLease& B,
+            d32::Key Pawn,uint64_t Tick){
+        namespace T=pwg::traversal;
+        const auto& P=State.ticket.plan;const auto& D=State.definition;
+        return B&&Offer.nativeFront&&Offer.nativeFront->valid()&&Offer.nativeFront->activation==B->id&&
+            !Offer.predecessor&&!P.predecessor&&
+            std::none_of(Offer.targets.begin(),Offer.targets.end(),[](const auto& X){return bool(X);})&&
+            d32::validActionState(State,Pawn,Tick)&&State.ticket.active&&!State.suspended&&
+            State.ticket.phase==T::Phase::Attached&&State.ticket.held==T::bit(T::Role::Front)&&
+            D.modes[unsigned(T::Phase::Attached)]==T::DriveMode::Grip&&
+            D.supportRoles[unsigned(T::Phase::Attached)]==T::Role::Front&&
+            P.scope==Offer.scope&&P.sequence==Offer.sequence&&P.startTick==Offer.start&&P.expiresTick==Offer.expires&&
+            P.profile==Offer.profile&&D.id==Offer.definition&&D.revision==Offer.definitionRevision&&
+            D.asset==Offer.asset&&D.assetRevision==Offer.assetRevision&&D.profile==Offer.profile&&
+            d32::sameRef(P.targets[0],Offer.nativeFront->ref)&&Tick+1<Offer.expires;
+    }
     void PrepareCatchMotor(FPawn32& V,UMoverComponent& M,const FSimulationTickParams& Params,d32::Input& In,
                             const d32::ContactView& Ground){
         namespace T=pwg::traversal;
@@ -2611,7 +2631,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         }
         if(Offer.nativeFront){
             const auto B=Joint?Joint->bundle():nullptr;
-            if(Successor||!NativeObjectContract||!B||!JointInteractive()||Joint->busy()||!J3Peer||!J3NativeMatches(V)||
+            const bool PrepareHeld=!Starting&&Active&&B&&ExactHeldNativeOffer32(*Prior,Offer,B->bound,V.Key,Tick);
+            if(Successor||!NativeObjectContract||!B||!JointInteractive()||(Joint->busy()&&!PrepareHeld)||!J3Peer||!J3NativeMatches(V)||
                Params.TimeStep.bIsResimulating||int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
                Offer.nativeFront->activation!=B->bound->id||
                (Starting&&(bool(Ground.support.id)!=T::NativeAstGroundStartAsset(Offer.asset)||
@@ -2630,6 +2651,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);},Ground);
             if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
             In={V.Key,0,0,false,*Frame};
+            if(Joint->busy()&&PrepareHeld)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_PREPARE_HOLD player=%d tick=%llu tx=%llu body=%llu"),V.PlayerId,
+                (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Offer.nativeFront->body.id);
             if(Starting||Next%15==0)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_CATCH_MOTOR role=authority player=%d tick=%llu body=%llu"),V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.nativeFront->body.id);
             return;
         }
@@ -2902,10 +2925,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 // action and its still admitted native static support.
                 if(!State||!V.CatchOffer||!B||!V.CatchVisual||!V.CatchVisual->bVisible||
                    V.CatchVisual->LastSequence!=State->ticket.plan.sequence||
-                   !ExactHeldOffer32(*State,V.CatchOffer->Dependency)){
+                   !(V.CatchOffer->Dependency.nativeFront?
+                     ExactHeldNativeOffer32(*State,V.CatchOffer->Dependency,B->bound,V.Key,Clock->tick()):
+                     ExactHeldOffer32(*State,V.CatchOffer->Dependency))){
                     if(V.CatchVisual)V.CatchVisual->Clear();continue;
                 }
                 const auto& Offer=V.CatchOffer->Dependency;
+                // Native Front uses the exact per-frame nativeFrontVisualAnchor
+                // proof below; it must not dereference a nonexistent terrain target.
+                if(!Offer.nativeFront){
                 const auto Pose=Solver->pose(V.Key).p;
                 const T::CapsuleProfile Capsule{Offer.profile,V.HX,V.HZ,.01};
                 const T::FeatureCoverage Coverage{{Pose.x-300,Pose.z-300},{Pose.x+300,Pose.z+300}};
@@ -2914,6 +2942,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(!Current.field||!Current.field->retainsStaticGrip(*State,*Offer.targets[0])||
                    !F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint)){
                     V.CatchVisual->Clear();continue;
+                }
                 }
             }
             if(!State&&!V.CatchVisual)continue;
