@@ -127,7 +127,30 @@ int main(){
     const ClipSample freeClip{scope,freeOffer.sequence,95,freeOffer.assetRevision,1,0,freeOffer.start,0.,1.,1.,0.,ClipPhase::Playing};
     const auto freeCommand=freeStep->accept(beginAction(freeStep->plan(),freeStep->definition(),freeClip,freeStep->view(),*freeStep));
     CHECK(freeCommand);
+    TW::Dependencies freeIndex(Mode);
+    const auto freeWitness=TW::NativeFrontWitness::prove(freeOffer,freeDef,*closure,*admission,angled,roster,1,angledField,coverage,angledBinding);
+    const auto freeBytes=TW::encode(freeOffer,Mode);CHECK(freeWitness&&freeBytes);
+    CHECK(freeIndex.admit(*freeBytes,roster,*closure,freeDef,&*freeWitness)==TW::Admission::Accepted);
+    const auto freeResolver=[&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return freeIndex.resolve(g,m,tick,action);};
+    C::ClientDomain rotatedAP(1,{},W::Profile::Legacy,W::Profile::Legacy,W::transport::Profile::Scaled,Mode,Mode,freeResolver,std::make_shared<const C::ObjectAdmission>(*admission));
+    C::InstalledField rotatedInstalled{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
+    const auto rotatedBytes=W::encode(angled,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(rotatedBytes);
+    CHECK(rotatedAP.receive(*rotatedBytes,roster,rotatedInstalled)==C::Receive::Reseeded);
+    const auto rotatedBinding=[&](D::Key k){return rotatedAP.supportBinding(k,roster,rotatedInstalled);};
+    const auto* rotatedSeed=rotatedAP.gameplay(roster,rotatedInstalled);CHECK(rotatedSeed);
+    const auto rotatedField=N::seedField({b,N::stampOf(b),rotatedSeed->frame},b,*rotatedSeed,p1,scope,cap,coverage,
+        [](const F::Material& x){return uint64_t(x.traversal);},rotatedBinding);
+    const auto rotatedFrame=TW::NativeFrontStep::prepare(freeOffer,freeDef,*closure,*admission,{angled.geometry,*rotatedSeed,{}},roster,1,p1,rotatedField,coverage,nullptr,rotatedBinding);
+    CHECK(rotatedFrame);
+    const auto rotatedCommand=rotatedFrame->accept(beginAction(rotatedFrame->plan(),rotatedFrame->definition(),freeClip,rotatedFrame->view(),*rotatedFrame));
+    CHECK(rotatedCommand&&*rotatedCommand==*freeCommand);
+    CHECK(rotatedAP.advance({p1,0,0,false,*rotatedCommand},roster,rotatedInstalled));
     CHECK(angledDomain->step(freeOffer.start,{{p1,0,0,false,*freeCommand},{p2,0,0,false}}));
+    const auto expectedRotated=W::encode({angled.geometry,angledDomain->receipt(),{}},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);
+    const auto actualRotated=W::encode({angled.geometry,*rotatedAP.receipt(),{}},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);
+    CHECK(expectedRotated&&actualRotated&&*expectedRotated==*actualRotated);
+    CHECK(rotatedAP.confirmExact(*expectedRotated,roster,rotatedInstalled));
+
     CHECK(angledDomain->receipt().members.front().action&&angledDomain->receipt().members.front().action->ticket.active);
     const auto bytes=TW::encode(offer,Mode);CHECK(bytes);
     TW::Dependencies legacy;
