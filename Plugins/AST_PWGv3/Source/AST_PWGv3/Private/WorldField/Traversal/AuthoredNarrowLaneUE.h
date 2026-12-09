@@ -258,4 +258,61 @@ inline TOptional<TArray<FNarrowSolid>> ReadNarrowSolids(const FNarrowLane& Lane,
     }
     return Out;
 }
+// Exact cold admission of the original contour using the existing native
+// Segment format. The same source is loaded independently by each role.
+// Explicit elevated placement avoids overlap with the canonical z<=30 floor.
+struct FNarrowNativeSection {
+    FNarrowLane Lane;
+    std::vector<d32::topology::Segment> Segments;
+};
+inline TOptional<FNarrowNativeSection> AuthoredNarrowSection(uint64_t WorldId,uint64_t Epoch,
+                    const d32::terrain::j3::Roster& Roster){
+    namespace C=d32::terrain::j3;
+    if(!WorldId||!Epoch||Roster[0].capsule!=d32::Key{Epoch,1}||Roster[1].capsule!=d32::Key{Epoch,2}||
+       !Roster[0].player||!Roster[1].player||Roster[0].player==Roster[1].player||
+       !Roster[0].generation||!Roster[1].generation)return {};
+    const FSoftObjectPath Path(TEXT("/Game/POIKit/L_AST_Showcase_PWG.L_AST_Showcase_PWG"));
+    const FString Instance=FString::Printf(TEXT("GP040/Showcase/%llu/%llu/Narrow"),
+        (unsigned long long)WorldId,(unsigned long long)Epoch);
+    const FName Local(TEXT("NarrowPassageActor_C_0"));
+    const auto Raw=DescribeNarrowSource(Path,Instance,Local,FTransform::Identity,3549.461433);
+    if(!Raw)return {};
+    const FTransform Placement(FQuat::Identity,FVector(100,0,110)-Raw->A);
+    const auto Lane=DescribeNarrowSource(Path,Instance,Local,Placement,0.);
+    if(!Lane)return {};
+    const auto Solids=ReadNarrowSolids(*Lane,Placement);
+    if(!Solids)return {};
+    FNarrowNativeSection Out{*Lane,{}};
+    uint64_t Next=3;
+    int32 Floor=0,Roof=0;
+    for(const auto& S:*Solids){
+        if(!S.bIntersectsLane)continue;
+        if(S.Actor==TEXT("StaticMeshActor_76"))++Floor;
+        else if(S.Actor==TEXT("StaticMeshActor_69"))++Roof;
+        else return {};
+        const int32 Count=S.Hull.Num();
+        if(Count<3||S.BottomZ<=30.)return {};
+        std::vector<d32::XZ> V;
+        for(const auto& P:S.Hull){
+            d32::XZ Q{float(P.X),float(P.Z)};
+            // Round-trip to the existing native float representation.
+            // Require a stable cm->m->cm value before putting it on wire.
+            for(int32 I=0;I<4;++I)Q=d32::cm(d32::meters(Q));
+            if(!d32::wire::eq(Q,d32::cm(d32::meters(Q)))||
+               FMath::Abs(double(Q.x)-P.X)>.001||FMath::Abs(double(Q.z)-P.Z)>.001)return {};
+            V.push_back(Q);
+        }
+        double Area=0.;
+        for(int32 I=0;I<Count;++I){
+            const auto A=V[I],B=V[(I+1)%Count];
+            Area+=double(A.x)*B.z-double(A.z)*B.x;
+            Out.Segments.push_back({{Epoch,Next++},A,B,true,V[(I+Count-1)%Count],V[(I+2)%Count],.7f});
+        }
+        if(!(Area>0.))return {};
+    }
+    if(Floor!=1||Roof!=1||!C::validAuthoredSegments(Out.Segments,Epoch))return {};
+    UE_LOG(LogTemp,Display,TEXT("GP040_NARROW_CONTRACT instance=%s edges=%d lane=(%.6f,%.6f,%.6f)"),
+        *Instance,int32(Out.Segments.size()),Lane->A.X,Lane->B.X,Lane->A.Z);
+    return Out;
+}
 } // namespace pwg::field::traversal32::authored

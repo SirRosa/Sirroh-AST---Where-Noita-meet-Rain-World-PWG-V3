@@ -45,6 +45,7 @@ class JointBoundary final {
     j::IFieldOwner& fieldOwner;j::IRenderOwner& renderOwner;
     j::Root initial;
     std::shared_ptr<const ActiveBundle> active_;
+    const std::vector<topology::Segment> authoredSegments_;
     // Bounded proof identities only. No extra clock, drive or field owner.
     std::array<std::optional<StaticGripCutover>,2> retainedGrips_{};
 
@@ -255,6 +256,20 @@ class JointBoundary final {
         if(w.records.size()-retired.size()+added>World::maxRecords||w.high>UINT64_MAX-added||w.revision>UINT64_MAX-added-retired.size())return false;
         return true;
     }
+    bool authoredNativeMatches(const topology::Segment& s)const{
+        auto* r=w.find(s.key);
+        if(!s.oneSided||!r||!w.bindingValid(s.key)||!b2Body_IsValid(r->body)||!b2Shape_IsValid(r->shape)||
+           b2Body_GetType(r->body)!=b2_staticBody||b2Shape_GetType(r->shape)!=b2_chainSegmentShape||
+           B2_IS_NON_NULL(b2Shape_GetParentChain(r->shape))||b2Shape_IsSensor(r->shape)||
+           b2Shape_GetFriction(r->shape)!=s.friction)return false;
+        const auto t=b2Body_GetTransform(r->body);
+        const auto g=b2Shape_GetChainSegment(r->shape);
+        auto eq=[](b2Vec2 a,XZ b){auto v=cm(a);return v.x==b.x&&v.z==b.z;};
+        const auto filter=b2Shape_GetFilter(r->shape),def=b2DefaultFilter();
+        return t.p.x==0&&t.p.y==0&&t.q.c==1&&t.q.s==0&&
+            filter.categoryBits==def.categoryBits&&filter.maskBits==def.maskBits&&filter.groupIndex==def.groupIndex&&
+            eq(g.ghost1,s.ghostBefore)&&eq(g.segment.point1,s.a)&&eq(g.segment.point2,s.b)&&eq(g.ghost2,s.ghostAfter);
+    }
     bool installNative(std::vector<Planned>& plan,const std::vector<Key>& retired,bool failAfterRemove){
         for(auto k:retired)if(!w.remove(k))return false;
         if(failAfterRemove)return false;
@@ -269,14 +284,16 @@ class JointBoundary final {
             }
             if(!nativeMatches(w,p))return false;
         }
+        for(const auto& s:authoredSegments_)if(!authoredNativeMatches(s))return false;
         auto counts=b2World_GetCounters(w.w);size_t bodies=0,joints=0;
         for(auto& r:w.records){
             if(B2_IS_NON_NULL(r.body)){if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||b2Body_GetShapeCount(r.body)!=1)return false;++bodies;}
             else {if(!b2Joint_IsValid(r.joint))return false;++joints;}
             if(!w.bindingValid(r.key))return false;
-            // No unknown/legacy floor in the joint fixture.
+            // No unknown/legacy floor. Only the exact independently admitted authored contour is allowed.
             if(B2_IS_NON_NULL(r.shape)&&(b2Shape_GetType(r.shape)==b2_chainSegmentShape||b2Shape_GetType(r.shape)==b2_segmentShape)&&
-               std::none_of(plan.begin(),plan.end(),[&](auto& p){return p.binding.key==r.key;}))return false;
+               std::none_of(plan.begin(),plan.end(),[&](auto& p){return p.binding.key==r.key;})&&
+               std::none_of(authoredSegments_.begin(),authoredSegments_.end(),[&](const auto& s){return s.key==r.key;}))return false;
         }
         return counts.bodyCount==int(bodies)&&counts.shapeCount==int(bodies)&&counts.jointCount==int(joints);
     }
@@ -588,11 +605,12 @@ class JointBoundary final {
         }catch(...){return reject(j::Code::Invalid);}
     }
 public:
-    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
-        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)),durability(gate){
+    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr,std::vector<topology::Segment> authored={}):
+        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),authoredSegments_(std::move(authored)),limits(l),activeSet(std::move(a)),durability(gate){
         if(!initial||initial->transaction()!=0||initial->tick()!=0||w.frame!=0||!ready()||
            !activeSet.accepts(initial->config())||!limits.maxRuns||limits.maxRuns>activeSet.maxRuns()||limits.maxOwners!=activeSet.owners().size()||limits.maxResidentChunks!=activeSet.resident().size()||limits.maxCells<activeSet.cells()||limits.maxCells>std::max(size_t(512*1024),activeSet.cells())||
-           limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");
+           limits.maxPendingRequests!=1||
+           !std::all_of(authoredSegments_.begin(),authoredSegments_.end(),[&](const auto& s){return authoredNativeMatches(s);}))throw std::invalid_argument("joint initial boundary");
     }
     bool healthy()const noexcept{return !closed&&clock.healthy();}
     void stop()noexcept{if(reserved_&&durability)durability->abandoned();poison();}

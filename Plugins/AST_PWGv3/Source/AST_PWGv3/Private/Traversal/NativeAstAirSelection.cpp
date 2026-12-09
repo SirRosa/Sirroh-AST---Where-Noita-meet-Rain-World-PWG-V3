@@ -4,6 +4,7 @@
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRunMotor32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
+#include "WorldField/Traversal/AuthoredNarrowLaneUE.h"
 #endif
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -4560,6 +4561,86 @@ static std::optional<TerrainTargetDescriptor> exactFront(const BoundFieldTravers
     return found;
 }
 
+}
+// CP531: actual authored static contour, existing joint owner and exact
+// topology receipt. Unlike CP530 this crosses the authority/AP seam.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NarrowReceipt,"PWGv3.GP040.C10.NarrowReceipt",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NarrowReceipt::RunTest(const FString&){
+    using namespace vault_owner_test;
+    namespace N=pwg::field::traversal32::authored;
+#define NARROW_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)}){
+        const C::Roster roster{{{1,1,{9,1},30,86,80},{2,1,{9,2},30,86,80}}};
+        const auto host=N::AuthoredNarrowSection(17,9,roster);
+        const auto ap=N::AuthoredNarrowSection(17,9,roster);
+        NARROW_CHECK(host&&ap&&host->Segments.size()==11&&ap->Segments.size()==11);
+        NARROW_CHECK(C::matchesAuthoredSegments(host->Segments,ap->Segments));
+        F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+        const auto active=A::scaledfixture::SelectFixture(cfg,resolution);NARROW_CHECK(active);
+        const auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        NARROW_CHECK(reg);
+        const auto factor=uint16_t(10/cfg.cellCmNumerator);
+        auto chunks=F::visual::showcase::chunks(cfg,*reg,1,*active,uint16_t(2*factor),factor,uint16_t(12*factor));
+        NARROW_CHECK(chunks.size()==16);
+        std::thread task;
+        auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+        NARROW_CHECK(owner);auto initial=owner->diagnosticRoot();
+        D::World world(9);const D::Key p1{9,1},p2{9,2};
+        NARROW_CHECK(world.capsule(p1,{-900,163},30,86,80)&&world.capsule(p2,{-700,163},30,86,80));
+        NARROW_CHECK(world.setPawn(p1)&&world.setPawn(p2));
+        for(const auto& s:host->Segments)
+            NARROW_CHECK(world.chainSegment(s.key,s.ghostBefore,s.a,s.b,s.ghostAfter,s.friction));
+        D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+        auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+        D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+            [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+            A::scaledfixture::FixtureLimits(*active),*active);
+        NARROW_CHECK(runtime.begin(9,1,{{0,0},1,2}));task.join();
+        NARROW_CHECK(runtime.pump()==J::Code::Ok&&runtime.initialReady());
+        NARROW_CHECK(runtime.attach(clock,host->Segments));
+        std::vector<D::Event> events;
+        const auto first=runtime.step(clock.nextNative(),events);
+        AddInfo(FString::Printf(TEXT("NARROW_INITIAL profile=%u code=%d stepped=%d committed=%d healthy=%d"),unsigned(resolution),int(first.code),int(first.stepped),int(first.committed),int(runtime.healthy())));
+        NARROW_CHECK(first.stepped&&first.committed&&runtime.healthy());
+        NARROW_CHECK(runtime.pump()==J::Code::Ok&&runtime.interactive());
+        const auto bundle=runtime.bundle();NARROW_CHECK(bundle);
+        const auto closure=C::GeometryClosure::deriveVerified(bundle->bound,*active,ap->Segments);
+        const auto ordinary=C::GeometryClosure::deriveVerified(bundle->bound,*active);
+        NARROW_CHECK(closure&&ordinary);
+        D::topology::Registry registry;registry.bodies={p1,p2};
+        for(const auto& item:clock.lastUsed()){
+            const auto& input=item.input;
+            NARROW_CHECK(input.pawn==p1||input.pawn==p2);
+            registry.members.push_back({input.pawn==p1?1u:2u,1,input.pawn,0,input,world.tick()});
+        }
+        NARROW_CHECK(registry.members.size()==2);
+        for(uint64_t recipient:{1u,2u}){
+            const auto packet=runtime.capture(registry,recipient,W::TraversalReceipt::Version1);
+            NARROW_CHECK(packet&&closure->matches(*packet)&&!ordinary->matches(*packet));
+            const auto encoded=W::encode(*packet,W::Profile::Legacy,W::transport::Profile::Scaled,W::TraversalReceipt::Version1);
+            NARROW_CHECK(encoded);
+            const auto decoded=W::decode(*encoded,W::Profile::Legacy,W::transport::Profile::Scaled,W::TraversalReceipt::Version1);
+            NARROW_CHECK(decoded&&closure->matches(*decoded));
+            C::ClientDomain replica(recipient,{},W::Profile::Legacy,W::Profile::Legacy,W::transport::Profile::Scaled,
+                W::TraversalReceipt::Version1,W::TraversalReceipt::Version1,
+                [](const auto&,const auto&,uint64_t,const auto&)->std::optional<W::ActionDependency>{return {};});
+            NARROW_CHECK(replica.admits(*decoded,roster,*closure));
+            const auto prepared=replica.prepareCutover(*encoded,roster,closure,C::FieldInstall::Snapshot);
+            NARROW_CHECK(prepared);
+            auto changed=*decoded;
+            const auto i=std::find_if(changed.seed.segments.begin(),changed.seed.segments.end(),[&](const auto& s){return s.key==ap->Segments.front().key;});
+            NARROW_CHECK(i!=changed.seed.segments.end());i->ghostBefore.x+=1.f;
+            NARROW_CHECK(!closure->matches(changed)&&!replica.admits(changed,roster,*closure));
+            changed=*decoded;
+            std::erase_if(changed.seed.segments,[&](const auto& s){return s.key==ap->Segments.front().key;});
+            NARROW_CHECK(!closure->matches(changed));
+            AddInfo(FString::Printf(TEXT("GP040_NARROW_RECEIPT profile=%u recipient=%llu edges=%d bytes=%d frame=%llu"),
+                unsigned(resolution),(unsigned long long)recipient,int32(ap->Segments.size()),int32(encoded->size()),(unsigned long long)decoded->seed.frame));
+        }
+    }
+#undef NARROW_CHECK
+    return true;
 }
 // CP257: bridge the read-only local graph to the original 78/79 montage
 // full-root witness on admitted J1 terrain and an actual native pawn.

@@ -42,6 +42,7 @@ class JointRuntime final {
     j::FixtureLimits limits_;
     const field::a2::ActiveSet activeSet_;
     std::unique_ptr<JointBoundary> boundary_;
+    std::vector<topology::Segment> authoredSegments_;
     Coordinator* clock_=nullptr;
     std::optional<j::RequestKey> request_;
     j::ContentLease content_;
@@ -160,10 +161,17 @@ public:
     }
     j::ContentLease initialContent()const noexcept{return initialReady()?content_:j::ContentLease{};}
     bool initialReady()const noexcept{return healthy()&&!boundary_&&renderReady_&&request_&&request_->id==0&&content_&&token_;}
-    bool attach(Coordinator& clock){
+    bool attach(Coordinator& clock,std::vector<topology::Segment> authored={}){
         if(!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
+        if(!authored.empty()){
+            const auto& w=clock.session.world;
+            if(durability_||activeSet_.isLegacy()||!j3::validAuthoredSegments(authored,clock.session.epoch)||
+               clock.session.players!=std::vector<Key>{{clock.session.epoch,1},{clock.session.epoch,2}}||
+               w.highWater()!=authored.back().key.id||
+               !std::all_of(authored.begin(),authored.end(),[&](const auto& s){return w.bindingValid(s.key);}))return false;
+        }
         if(replayExpected_&&replayExpected_->nativeOutputFrame!=clock.nextNative()){fail();return false;}
-        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;
+        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_,authored);authoredSegments_=std::move(authored);clock_=&clock;clock.jointRuntimeClaimed_=true;
             if(durability_&&durability_->deferred()&&!boundary_->reserveDurable(content_,replayExpected_)){fail();return false;}
             return true;}
         catch(...){fail();return false;}
@@ -374,11 +382,12 @@ private:
         auto active=nativeOnly&&boundary_?boundary_->committed():bundle();if(!active||!clock_||!healthy())return {};
         auto geometry=boundary_->geometryStamp();if(!geometry)return {};
         registry.terrain=active->keys;
+        for(const auto& s:authoredSegments_)registry.terrain.push_back(s.key);
         registry.geometryRevision=active->bound->id.content.geometryRevision;
         registry.originId=active->bound->id.content.origin.revision;
         registry.transportProfile=transportProfile();
         auto seed=topology::AuthorityReceipt::capture(*clock_,registry,player);
-        if(!seed)return {};
+        if(!seed||!j3::matchesAuthoredSegments(seed->segments,authoredSegments_))return {};
         wire::Packet p{*geometry,std::move(*seed)};
         return p;
     }
