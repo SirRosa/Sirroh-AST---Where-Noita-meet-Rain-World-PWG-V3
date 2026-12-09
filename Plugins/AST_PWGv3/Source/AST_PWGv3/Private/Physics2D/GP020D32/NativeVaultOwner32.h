@@ -125,7 +125,9 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
     static_assert(!ObserveActualGait||Type==14||Type==15);
     const T::Vec2 center{inv.pose.p.x,inv.pose.p.z};
     constexpr double SpeedA=ObserveActualGait?165.:150.,SpeedB=ObserveActualGait?375.:300.;
-    const bool observed375=Type==14&&std::abs(-side*inv.pose.v.x-375.)<5.;
+    // CP508 original selector actually chose type15 at the same measured gait.
+    // The precise type15 clip, lead corridor and physical proof remain separate gates.
+    const bool observed375=(Type==14||Type==15)&&std::abs(-side*inv.pose.v.x-375.)<5.;
     if((side!=-1&&side!=1)||!center.finite()||!cap.valid()||cap.revision!=frame.view().profile||
        !inv.ground.support.id||inv.ground.nz<.9f||
        ((Type==14||Type==15)?(std::abs(inv.pose.v.z)>1.||
