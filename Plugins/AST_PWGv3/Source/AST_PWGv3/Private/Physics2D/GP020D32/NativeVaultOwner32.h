@@ -1,7 +1,7 @@
 #pragma once
 #include "NativeVaultMotor32.h"
 #include "WorldField/Traversal/NativeVaultDependency32.h"
-#include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "WorldField/Traversal/NativeObjectInventory32.h"
 
 // CP132: common exact-frame Vault11 owner adapter, intentionally not
 // registered until authority, RPC acknowledgement, AP and presentation
@@ -92,22 +92,39 @@ struct Frame11 {
     F::NativeMovingFrame inventory;
     Pose pose;
     ContactView ground;
+    bool nativeObjects=false;
 };
-// Reuse the same admitted terrain-only two-capsule inventory contract
-// as Catch. No dynamic POI or third body is silently ignored.
+// NP9 preserves the exact two-capsule contract. NP10 must prove every
+// independently admitted object on this frame, including non-targetable
+// physical obstacles. This context is local, never constructed from bytes.
+struct VaultInventoryAdmission {
+    const J::ObjectAdmission* objects=nullptr;
+    const J::Roster* roster=nullptr;
+};
 template<class Binding>
 std::optional<Frame11> Inventory11(const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
-        const ContactView& ground,T::FeatureCoverage coverage,Binding&& binding){
-    if(!field.field||seed.bodies.size()!=2||seed.members.size()!=2||!seed.joints.empty()||!seed.groups.empty())return {};
-    for(const auto& body:seed.bodies){
-        if(body.shape!=topology::Shape::Capsule||body.noContacts||
-           std::count_if(seed.members.begin(),seed.members.end(),[&](const auto& m){return m.capsule==body.key&&!m.rig;})!=1)return {};
+        const ContactView& ground,T::FeatureCoverage coverage,Binding&& binding,VaultInventoryAdmission admission={}){
+    if(!field.field||seed.members.size()!=2||!seed.joints.empty()||!seed.groups.empty()||
+       bool(admission.objects)!=bool(admission.roster))return {};
+    std::vector<F::MovingTargetBinding> targets;
+    if(admission.objects){
+        const wire::Packet historical{F::stampOf(field.field->lease()),seed,{}};
+        if(!admission.objects->descriptor(historical,*admission.roster,seed.ownPlayer))return {};
+        const auto admitted=F::nativeObjectInventory(seed,*admission.objects);
+        if(!admitted)return {};
+        targets=*admitted;
+    }else{
+        if(seed.bodies.size()!=2||!seed.objectOwners.empty())return {};
+        for(const auto& body:seed.bodies){
+            if(body.shape!=topology::Shape::Capsule||body.noContacts||
+               std::count_if(seed.members.begin(),seed.members.end(),[&](const auto& m){return m.capsule==body.key&&!m.rig;})!=1)return {};
+        }
     }
     const auto own=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& body){return body.key==pawn;});
     if(own==seed.bodies.end()||own->pose.p.x!=field.capsuleCenter.x||own->pose.p.z!=field.capsuleCenter.z)return {};
-    auto inv=F::movingFrame(field,seed,pawn,coverage,{},true,binding);
-    if(!inv||inv->obstacles.size()!=1)return {};
-    return Frame11{std::move(*inv),own->pose,ground};
+    auto inv=F::movingFrame(field,seed,pawn,coverage,targets,true,binding);
+    if(!inv||inv->obstacles.size()!=seed.bodies.size()-1)return {};
+    return Frame11{std::move(*inv),own->pose,ground,bool(admission.objects)};
 }
 // Original CheckParkour front capsule trace (+50 Z, radius35,
 // half120) against the full canonical contour and actual other capsule.
@@ -135,7 +152,7 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
        (Moving?(std::abs(inv.pose.v.z)>1.||
            (std::abs(-side*inv.pose.v.x-SpeedA)>=5.&&std::abs(-side*inv.pose.v.x-SpeedB)>=5.&&!observed375)):
            std::hypot(inv.pose.v.x,inv.pose.v.z)>1.)||
-       inv.inventory.obstacles.size()!=1)return {};
+       inv.inventory.obstacles.empty()||(!inv.nativeObjects&&inv.inventory.obstacles.size()!=1))return {};
     const auto& g=frame.geometry();const auto& v=frame.view();const auto& lease=frame.lease();
     const double reach=75.+225.*std::clamp(std::abs(double(inv.pose.v.x))/375.,0.,1.);
     const T::Vec2 from{center.x,center.z+50.},to{center.x-side*reach,center.z+50.};
@@ -199,10 +216,14 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
        std::hypot(path.impact.x-point.x,path.impact.z-point.z)>=25.)return {};
     // Complete actual two-capsule inventory for all original traces,
     // including the initial capsule sweep and the two vault spheres.
-    const auto& o=inv.inventory.obstacles.front();
-    const T::Vec2 oc{o.pose.p.x,o.pose.p.z};
-    const double stem=double(o.half.z)-double(o.half.x);
     auto clear=[&](T::Vec2 a,T::Vec2 b,double radius,double extra=0.){
+        if(inv.nativeObjects){
+            const T::CapsuleProfile trace{cap.revision,radius,radius+extra,cap.contactToleranceCm};
+            return inv.inventory.sweepAtFrame(trace,a,b)==T::Availability::Valid;
+        }
+        const auto& o=inv.inventory.obstacles.front();
+        const T::Vec2 oc{o.pose.p.x,o.pose.p.z};
+        const double stem=double(o.half.z)-double(o.half.x);
         return oc.finite()&&std::isfinite(stem)&&stem>=0.&&
           T::detail::segmentDistance(a,b,{oc.x,oc.z-stem-extra},{oc.x,oc.z+stem+extra})>radius+o.half.x;
     };
@@ -217,7 +238,8 @@ inline bool Clear11(const Frame11& frame,const T::CapsuleProfile& cap,T::Vec2 fr
     const auto& now=frame.inventory.view;
     return view.coherent&&now.coherent&&view.scope==now.scope&&view.profile==now.profile&&view.receipt==now.receipt&&
         (view.tick==now.tick||(now.tick!=UINT64_MAX&&view.tick==now.tick+1))&&
-        frame.inventory.sweepFrozenCapsulePair(cap,from,to)==T::Availability::Valid;
+        (frame.nativeObjects?frame.inventory.sweepAtFrame(cap,from,to):
+            frame.inventory.sweepFrozenCapsulePair(cap,from,to))==T::Availability::Valid;
 }
 struct Proof11 {
     wire::ActionDependency bound;
@@ -230,10 +252,10 @@ struct Proof11 {
 template<unsigned Type=11,class Binding>
 std::optional<Proof11> Prove11(const Definition11& def,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
-        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,VaultInventoryAdmission admission={}){
     if(!field.field||!contact.support.id||contact.support.epoch!=pawn.epoch||!binding(contact.support)||
        contact.pointVelocity.x!=0.||contact.pointVelocity.z!=0.)return {};
-    const auto frame=Inventory11(field,seed,pawn,contact,coverage,binding);
+    const auto frame=Inventory11(field,seed,pawn,contact,coverage,binding,admission);
     if(!frame)return {};
     const auto support=std::find_if(seed.segments.begin(),seed.segments.end(),[&](const auto& s){return s.key==contact.support;});
     if(support==seed.segments.end()||!support->oneSided||support->a.z!=support->b.z||
@@ -260,11 +282,11 @@ template<unsigned Type=11,class Binding>
 std::optional<J::TerrainActionDependency> Offer11(const Definition11& def,const T::FNativeAstAirSelection& selected,
         const T::TerrainTargetDescriptor& front,uint64_t sequence,uint64_t start,uint64_t expires,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
-        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,VaultInventoryAdmission admission={}){
     if(!field.field||!Selection11<Type>(def,selected))return {};
     auto offer=V11::dependency<Type>(*field.field,front,field.capsuleCenter,cap,
         def.warpTravel,def.terminalTravel,def.trusted,sequence,start,expires,selected.StartTime);
-    return offer&&Prove11<Type>(def,*offer,closure,field,seed,pawn,contact,cap,coverage,binding)?offer:std::nullopt;
+    return offer&&Prove11<Type>(def,*offer,closure,field,seed,pawn,contact,cap,coverage,binding,admission)?offer:std::nullopt;
 }
 struct PreparedStep11 {
     T::ActionStep step;
@@ -278,11 +300,11 @@ template<unsigned Type=11,class Binding>
 std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& current,const topology::Seed& seed,Key pawn,
         const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,
-        const T::ActionState* old,Binding&& binding){
+        const T::ActionState* old,Binding&& binding,VaultInventoryAdmission admission={}){
     if(!current.field||closure.bound()!=current.field->lease())return {};
     const auto& now=current.field->view();
     if(now.tick==UINT64_MAX||now.tick+1<offer.start||now.tick+1>=offer.expires)return {};
-    const auto frame=Inventory11(current,seed,pawn,contact,coverage,binding);
+    const auto frame=Inventory11(current,seed,pawn,contact,coverage,binding,admission);
     const auto exact=Resolve11<Type>(def,offer,*current.field,seed,cap,binding);
     if(!frame||!exact)return {};
     const auto next=current.field->nextSameLease(current.field->lease(),closure.bound(),now.tick+1);
@@ -300,7 +322,7 @@ std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainAct
     if(v.tick==offer.start){
         // No preexisting active action may be silently overwritten.
         if(old&&old->ticket.active)return {};
-        const auto proof=Prove11<Type>(def,offer,closure,current,seed,pawn,contact,cap,coverage,binding);
+        const auto proof=Prove11<Type>(def,offer,closure,current,seed,pawn,contact,cap,coverage,binding,admission);
         if(!proof)return {};
         const auto s=ReceivedSelection11(def,offer);
         T::ClipSample clip;

@@ -166,7 +166,7 @@ struct ProofRun {
 template<class Binding>
 std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
-        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,const TCHAR** why=nullptr,bool ConfirmedAckHistory=false){
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,const TCHAR** why=nullptr,bool ConfirmedAckHistory=false,VaultInventoryAdmission admission={}){
     auto deny=[&](const TCHAR* reason)->std::optional<ProofRun>{if(why)*why=reason;return {};};
     const auto& d=run.captured;
     if(!field.field||closure.bound()!=field.field->lease()||!J::vaultRunDependencyShape(offer)||
@@ -176,7 +176,7 @@ std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainAction
     const uint64_t maxLead=ConfirmedAckHistory?31:30;
     if(view.tick>=offer.start||offer.start-view.tick>maxLead)return deny(TEXT("time"));
     const auto speed=J::vaultRunStartSpeed(offer.initial->position,offer.asset);if(!speed)return deny(TEXT("speed"));
-    const auto inv=Inventory11(field,seed,pawn,contact,coverage,binding);if(!inv)return deny(TEXT("inventory"));
+    const auto inv=Inventory11(field,seed,pawn,contact,coverage,binding,admission);if(!inv)return deny(TEXT("inventory"));
     const auto source=std::find_if(seed.segments.begin(),seed.segments.end(),[&](const auto& s){return s.key==contact.support;});
     if(source==seed.segments.end()||!source->oneSided||source->a.z!=source->b.z||source->a.x<=source->b.x||
        std::abs(contact.point.z-source->a.z)>.05||contact.point.x<source->b.x-.05||contact.point.x>source->a.x+.05||
@@ -223,21 +223,21 @@ template<class Binding>
 std::optional<J::TerrainActionDependency> OfferRun(const DefinitionRun& run,const T::FNativeAstAirSelection& selected,
         const T::TerrainTargetDescriptor& front,uint64_t sequence,uint64_t start,uint64_t expires,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
-        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,VaultInventoryAdmission admission={}){
     if(!field.field||!SelectionRun(run,selected))return {};
     const auto offer=RunDependency(run,*field.field,front,field.capsuleCenter,cap,sequence,start,expires,selected.StartTime);
-    return offer&&ProveRun(run,*offer,closure,field,seed,pawn,contact,cap,coverage,binding)?offer:std::nullopt;
+    return offer&&ProveRun(run,*offer,closure,field,seed,pawn,contact,cap,coverage,binding,nullptr,false,admission)?offer:std::nullopt;
 }
 template<class Binding>
 std::optional<PreparedStep11> StepRun(const DefinitionRun& run,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& current,const topology::Seed& seed,Key pawn,
         const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,
-        const T::ActionState* old,Binding&& binding){
+        const T::ActionState* old,Binding&& binding,VaultInventoryAdmission admission={}){
     const auto& d=run.captured;
     if(!current.field||closure.bound()!=current.field->lease()||!J::vaultRunDependencyShape(offer))return {};
     const auto& now=current.field->view();
     if(now.tick==UINT64_MAX||now.tick+1<offer.start||now.tick+1>=offer.expires)return {};
-    const auto frame=Inventory11(current,seed,pawn,contact,coverage,binding);
+    const auto frame=Inventory11(current,seed,pawn,contact,coverage,binding,admission);
     const auto exact=ResolveRun(run,offer,*current.field,seed,cap,binding);
     const auto speed=J::vaultRunStartSpeed(offer.initial->position,offer.asset);
     if(!frame||!exact||!speed)return {};
@@ -255,7 +255,7 @@ std::optional<PreparedStep11> StepRun(const DefinitionRun& run,const J::TerrainA
     T::ActionStep step;
     if(v.tick==offer.start){
         if(old&&old->ticket.active)return {};
-        const auto proof=ProveRun(run,offer,closure,current,seed,pawn,contact,cap,coverage,binding);if(!proof)return {};
+        const auto proof=ProveRun(run,offer,closure,current,seed,pawn,contact,cap,coverage,binding,nullptr,false,admission);if(!proof)return {};
         const auto s=ReceivedSelection11(d,offer);T::ClipSample clip;
         if(!T::MakeAcceptedAstAirClip(s,d.trusted.action,d.warp.asset.Get(),proof->bound.plan,v,clip))return {};
         step=T::beginAction(proof->bound.plan,d.trusted.action,clip,v,provider);
