@@ -229,3 +229,9 @@ ntdll
 ```
 
 Nie analizowano przyczyny, nie uruchamiano testu ani nie zmieniano bieżących priorytetów DEC-040-038. Nie potwierdzono, czy to odrębne wystąpienie względem wcześniejszych raportów.
+
+## DEC-040-039 — C13 nadal P0, autonomia testowania (09.12.2026)
+
+Paweł poleca wrócić do C13 przy najbliższym bezpiecznym przejściu po rozliczeniu bieżącej pracy, bez przerywania aktywnej tury ani osobnego promptu. CP562 135a6633f37e75757e84808fd5d6317c7a8327ad: NOT_RUN_MANUAL, brak kwalifikującego chwytu, bez wykonanej mutacji; nie jest to dowód ogólnego blokera C13. Zachować postęp CP543/547/549/555/557/560. C13 live active continuation nadal otwarte. CP543 transfer 85.4s, CP557 zwykły TX2 17.28s vs CP536 63.62s: realny postęp, nie dowód synchronizacji aktywnego chwytu. Priorytet szybka, poprawna synchronizacja zmian terenu i rzeczywista kontynuacja/abort, bez sztucznego wydłużania lifetime, osłabiania gate ani rozszerzenia GP050. Nie wprowadzono nowego liczbowego kryterium odbioru.
+
+Zmiana metody testowania nie zatrzymuje całego zadania. Autonomia zgodnie z AGENTS.md i CONDUCTORS.md 15–16: samodzielna dopuszczona weryfikacja, pomoc operatora tylko dla konkretnego rzeczywistego braku. Nie ponawiać ani nie obchodzić odmówionej operacji CP518 ani innych odmów; nie odtwarzać jej inną metodą ani przez innego wykonawcę. Niezależne dozwolone prace C13 kontynuować; P1/P2 pomocniczo przy faktycznym blokerze danego kroku. Nie powtarzać nieobsadzonych manual run. Odbiór wizualny nadal Paweł. [Aktualizacja przydziału A27](Docs/Stages/GP-040/Tasks/GP-040-A27/Assignment.md) commit 114a9e1543bf26797aba2fe14730de831925a166. Nie uruchomiono testu, nie zmieniono kodu ani nie wysłano promptu do wykonawcy. Pozostałe decyzje i START/STOP bez zmian.
