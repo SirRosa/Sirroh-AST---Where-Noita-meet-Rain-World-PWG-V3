@@ -47,9 +47,23 @@ bool FPWGv3AuthoredNarrowLaneTest::RunTest(const FString& Parameters){
         const auto Left=Lane->EndpointIntent(Lane->A+D*20.5+FVector(0,0,86),-1);
         const auto Right=Lane->EndpointIntent(Lane->B-D*20.5+FVector(0,0,86),1);
         const auto Inside=Lane->EndpointIntent(Lane->A+D*21.5+FVector(0,0,86),-1);
-        TestTrue(TEXT("original endpoint threshold and planar axis decision"),
-            Go&&BackGo&&Stop&&Left&&Right&&Inside&&Go->AxisX==1.&&!Go->bEnd&&BackGo->AxisX==-1.&&!BackGo->bEnd&&
-            Stop->AxisX==0.&&!Stop->bEnd&&Left->bEnd&&Right->bEnd&&!Inside->bEnd);
+        // Original normalized input is scaled by .6; compare the actual
+        // scalar and decision independently rather than one composite.
+        auto Check=[&](const TCHAR* Name,const TOptional<FNarrowLane::FIntent>& V,double Axis,bool End){
+            if(!TestTrue(Name,bool(V)))return;
+            AddInfo(FString::Printf(TEXT("GP040_NARROW_INTENT %s axis=%.17g end=%d"),Name,V->AxisX,int32(V->bEnd)));
+            TestEqual(FString(Name)+TEXT(" axis"),V->AxisX,Axis);
+            TestEqual(FString(Name)+TEXT(" end"),V->bEnd,End);
+        };
+        Check(TEXT("interior forward"),Go,.6,false);
+        Check(TEXT("interior backward"),BackGo,-.6,false);
+        Check(TEXT("interior idle"),Stop,0.,false);
+        Check(TEXT("outward left"),Left,0.,true);
+        Check(TEXT("outward right"),Right,0.,true);
+        Check(TEXT("inside threshold"),Inside,-.6,false);
+        Check(TEXT("near left inward"),Lane->EndpointIntent(Lane->A+D*10.+FVector(0,0,86),1),.6,false);
+        Check(TEXT("near right inward"),Lane->EndpointIntent(Lane->B-D*10.+FVector(0,0,86),-1),-.6,false);
+        Check(TEXT("near left idle"),Lane->EndpointIntent(Lane->A+D*10.+FVector(0,0,86),0),0.,false);
         TestFalse(TEXT("off-lane pawn refused rather than centered by this reader"),
             bool(Lane->EndpointIntent(Center+FVector(0,1,0),1)));
         if(First)TestTrue(TEXT("both independently loaded original maps agree"),
