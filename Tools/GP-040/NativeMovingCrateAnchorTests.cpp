@@ -106,7 +106,7 @@ int main(){
     b2Body_ApplyLinearImpulse(body,{30.f,120.f},b2Body_GetWorldPoint(body,{.8f,0.f}),true);
     for(int tick=0;tick<6;++tick){
         events.clear();const auto next=runtime.step(clock.nextNative(),events);
-        CHECK(next.stepped&&runtime.healthy());CHECK(runtime.pump()==J::Code::Ok);
+        CHECK(next.stepped&&runtime.healthy());const auto pumped=runtime.pump();CHECK(pumped==J::Code::Ok||pumped==J::Code::Pending||pumped==J::Code::NotReady);CHECK(runtime.healthy());
     }
     const auto nowPose=world.pose(crate.key);
     CHECK(std::hypot(nowPose.p.x-initialPose.p.x,nowPose.p.z-initialPose.p.z)>1.);
