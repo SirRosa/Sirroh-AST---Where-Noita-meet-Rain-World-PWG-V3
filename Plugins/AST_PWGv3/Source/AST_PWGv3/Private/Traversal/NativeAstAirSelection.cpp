@@ -5659,10 +5659,10 @@ bool FGP040VaultRunActualGaitChooserAudit::RunTest(const FString&){
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunOwnerSeam,"PWGv3.GP040.VaultRunOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
+static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk){
     using namespace vault_owner_test;
     namespace O=d32::vaultowner;
-#define RUN_OWNER_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+#define RUN_OWNER_CHECK(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
     auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
@@ -5671,9 +5671,12 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
     Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
     unsigned Cases=0,Passed=0;
-    for(uint8 Type:{uint8(14),uint8(15)})for(double RunStart:{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375,
-        C::VaultRunObserved375Type15Early,double(8.f/30.f),double(9.f/30.f),C::VaultRunObserved375Type15}){
-    const float Speed=RunStart==0.?150.f:RunStart==.45?300.f:375.f;
+    const TArray<uint8> Types=Walk?TArray<uint8>{12}:TArray<uint8>{14,15};
+    const TArray<double> Starts=Walk?TArray<double>{double(.4f),double(.5f)}:
+        TArray<double>{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375,
+        C::VaultRunObserved375Type15Early,double(8.f/30.f),double(9.f/30.f),C::VaultRunObserved375Type15};
+    for(uint8 Type:Types)for(double RunStart:Starts){
+    const float Speed=Walk?165.f:RunStart==0.?150.f:RunStart==.45?300.f:375.f;
     if(Speed==375.f&&(Type==14?(RunStart!=C::VaultRunObserved375Early&&RunStart!=C::VaultRunObserved375):
         !C::vaultRunObservedPose375Type15(RunStart)))continue;
     FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
@@ -5689,7 +5692,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
     for(uint16_t resolution:{uint16_t(128),uint16_t(256)})for(int side:{-1,1}){
     ++Cases;
-    const auto run=Type==14?O::CaptureRun<14>(*Candidate,Mesh,side,30,86,80):O::CaptureRun<15>(*Candidate,Mesh,side,30,86,80);
+    const auto run=Walk?O::CaptureRun<12>(*Candidate,Mesh,side,30,86,80):Type==14?O::CaptureRun<14>(*Candidate,Mesh,side,30,86,80):O::CaptureRun<15>(*Candidate,Mesh,side,30,86,80);
     RUN_OWNER_CHECK(run);
     const auto& def=run->captured;
     const int frontX=-side*40,left=side<0?frontX:frontX-50,right=left+50;
@@ -5741,7 +5744,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         return (poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady)&&runtime.interactive()&&runtime.bundle()->bound==b;
     };
     for(int i=0;i<60;++i)RUN_OWNER_CHECK(advance({p1,0,0,false}));
-    const double requestReach=Speed==150.f?195.:Speed==375.f?280.:230.;
+    const double requestReach=Walk?195.:Speed==150.f?195.:Speed==375.f?280.:230.;
     for(unsigned i=0;i<240&&side*(world.pose(p1).p.x-frontX)>requestReach;++i)RUN_OWNER_CHECK(advance(drive));
     const auto sourcePose=world.pose(p1);
     RUN_OWNER_CHECK(std::abs(-side*sourcePose.v.x-Speed)<5.);
@@ -5762,9 +5765,9 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     auto current=field();RUN_OWNER_CHECK(current.field);auto packet=receipt();RUN_OWNER_CHECK(packet);
     const auto front=exactFront(*current.field,{double(frontX),120.},side);RUN_OWNER_CHECK(front);
     const auto inv=O::Inventory11(current,packet->seed,p1,world.ground(p1),coverage,binding);RUN_OWNER_CHECK(inv);
-    const auto probe=Type==14?O::Probe11<14>(*current.field,*inv,cap,side):O::Probe11<15>(*current.field,*inv,cap,side);
-    if(!TestTrue(TEXT("original moving ground traces"),bool(probe))){
-        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=probe type=%u speed=%.0f profile=%u side=%d reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX)));continue;}
+    const auto probe=Walk?O::Probe11<12>(*current.field,*inv,cap,side):Type==14?O::Probe11<14>(*current.field,*inv,cap,side):O::Probe11<15>(*current.field,*inv,cap,side);
+    if(!Test.TestTrue(TEXT("original moving ground traces"),bool(probe))){
+        Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=probe type=%u speed=%.0f profile=%u side=%d reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX)));continue;}
     RUN_OWNER_CHECK(F::traversal32::vault11::sameTarget(probe->front,*front));
     FNativeAstAirSelection selected;selected.Montage=Asset;selected.ParkourType=Type;
     selected.InState=Candidate->InState;selected.OutState=Candidate->OutState;selected.ClimbStyle=Candidate->ClimbStyle;
@@ -5773,13 +5776,13 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     const auto draft=O::RunDependency(*run,*current.field,*front,current.capsuleCenter,cap,1,start,start+300,selected.StartTime);
     RUN_OWNER_CHECK(draft&&C::vaultRunDependencyShape(*draft));
     const auto exact=O::ResolveRun(*run,*draft,*current.field,packet->seed,cap,binding);
-    if(!TestTrue(TEXT("exact canonical run-out corridor"),bool(exact))){
-        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=resolve type=%u speed=%.0f profile=%u side=%d"),unsigned(Type),Speed,unsigned(resolution),side));continue;}
+    if(!Test.TestTrue(TEXT("exact canonical run-out corridor"),bool(exact))){
+        Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=resolve type=%u speed=%.0f profile=%u side=%d"),unsigned(Type),Speed,unsigned(resolution),side));continue;}
     const auto offer=O::OfferRun(*run,selected,*front,1,start,start+300,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding);
-    if(!TestTrue(TEXT("actual source and lead corridor proof"),bool(offer))){
+    if(!Test.TestTrue(TEXT("actual source and lead corridor proof"),bool(offer))){
         const TCHAR* reason=TEXT("selection");
         const auto diag=O::ProveRun(*run,*draft,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,&reason);
-        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=offer reason=%s proof=%d selection=%d type=%u speed=%.0f profile=%u side=%d style=%u candidate_style=%u reach=%.6f"),reason,int32(bool(diag)),int32(O::SelectionRun(*run,selected)),unsigned(Type),Speed,unsigned(resolution),side,unsigned(probe->style),unsigned(Candidate->ClimbStyle),side*(sourcePose.p.x-frontX)));continue;}
+        Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=offer reason=%s proof=%d selection=%d type=%u speed=%.0f profile=%u side=%d style=%u candidate_style=%u reach=%.6f"),reason,int32(bool(diag)),int32(O::SelectionRun(*run,selected)),unsigned(Type),Speed,unsigned(resolution),side,unsigned(probe->style),unsigned(Candidate->ClimbStyle),side*(sourcePose.p.x-frontX)));continue;}
     RUN_OWNER_CHECK(world.stateHash()==before);
     // CP521 regression: remote command hold has expired in the latest
     // predictor state, but the original completed two-tick contact is
@@ -5809,7 +5812,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         const auto view=F::traversal32::seedField({b,F::traversal32::stampOf(b),seed.frame},b,seed,p1,scope,cap,coverage,materials,obsBinding);
         const auto proof=O::ProveRun(*run,*offer,*closure,view,seed,p1,historic->ground,cap,coverage,obsBinding,nullptr,true);
         RUN_OWNER_CHECK(proof&&observer.gameplay(roster,installed)==latest&&world.stateHash()==before);
-        AddInfo(FString::Printf(TEXT("VAULTRUN_REMOTE_ACK_HISTORY confirmed=%llu historical=%llu latest=%llu PASS"),
+        Test.AddInfo(FString::Printf(TEXT("VAULTRUN_REMOTE_ACK_HISTORY confirmed=%llu historical=%llu latest=%llu PASS"),
             (unsigned long long)remotePacket->seed.frame,(unsigned long long)seed.frame,(unsigned long long)latest->frame));
     }
     const auto encoded=TW::encode(*offer);RUN_OWNER_CHECK(encoded);
@@ -5846,7 +5849,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         const TCHAR* ackWhy=TEXT("unclassified");
         RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
         const auto oldAck=O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true);
-        AddInfo(FString::Printf(TEXT("VAULTRUN_ACK_HISTORY type=%u speed=%.0f profile=%u side=%d horizon=31 reason=%s ground=%llu proof=%d"),unsigned(Type),Speed,unsigned(resolution),side,ackWhy,(unsigned long long)ackAP->ground(p1).support.id,int32(bool(oldAck))));
+        Test.AddInfo(FString::Printf(TEXT("VAULTRUN_ACK_HISTORY type=%u speed=%.0f profile=%u side=%d horizon=31 reason=%s ground=%llu proof=%d"),unsigned(Type),Speed,unsigned(resolution),side,ackWhy,(unsigned long long)ackAP->ground(p1).support.id,int32(bool(oldAck))));
         RUN_OWNER_CHECK(oldAck&&ackAP->hash()==ackHash&&world.stateHash()==before);
         ++wrong.start;++wrong.expires;
         RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
@@ -5871,7 +5874,11 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         RUN_OWNER_CHECK(!C::vaultRunStartSpeed(double(6.f/30.f),15));
         RUN_OWNER_CHECK(!C::vaultRunStartSpeed(C::VaultRunObserved375,15));
     }
-    wrong=*offer;wrong.initial->position=Speed==150.f?.45:0.;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
+    wrong=*offer;wrong.initial->position=Speed==150.f?.45:0.;RUN_OWNER_CHECK((Walk?!TW::encode(wrong):bool(TW::encode(wrong)))&&deny(wrong));
+    if(Walk){
+        wrong=*offer;wrong.asset=14;RUN_OWNER_CHECK(!TW::encode(wrong)&&deny(wrong));
+        wrong=*offer;wrong.initial->position=std::nextafter(RunStart,1.);RUN_OWNER_CHECK(!TW::encode(wrong)&&deny(wrong));
+    }
     wrong=*offer;++wrong.definitionRevision;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
     wrong=*offer;++wrong.targets[2]->parameter;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
     RUN_OWNER_CHECK(!O::StepRun(*run,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,nullptr,binding));
@@ -5880,11 +5887,11 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     current=field();packet=receipt();RUN_OWNER_CHECK(current.field&&packet);
     const auto atStart=world.pose(p1);const auto beforeStart=world.stateHash();
     const auto prepared=O::StepRun(*run,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,nullptr,binding);
-    if(!TestTrue(TEXT("exact moving scheduled start"),bool(prepared))){
-        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=start type=%u speed=%.0f profile=%u side=%d reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,side*(atStart.p.x-frontX)));continue;}
+    if(!Test.TestTrue(TEXT("exact moving scheduled start"),bool(prepared))){
+        Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=start type=%u speed=%.0f profile=%u side=%d reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,side*(atStart.p.x-frontX)));continue;}
     RUN_OWNER_CHECK(prepared->step.status==ActionStatus::Ready&&prepared->step.drive.status==DriveStatus::Ready&&
         prepared->step.next.clip.position==selected.StartTime&&std::abs(prepared->step.drive.command.relativeVelocity.x-atStart.v.x)<.001&&world.stateHash()==beforeStart);
-    AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_SEAM type=%u speed=%.0f profile=%u side=%d request=%.6f start=%.6f end=%.6f floor=%llu PASS"),
+    Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_SEAM type=%u speed=%.0f profile=%u side=%d request=%.6f start=%.6f end=%.6f floor=%llu PASS"),
         unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX),side*(atStart.p.x-frontX),exact->grid.endX,(unsigned long long)prepared->floor.id));
     // Full native authority action through the existing coordinator. Fresh
     // canonical receipts/obstacle inventory before each actual solver step.
@@ -5899,7 +5906,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         auto step=O::StepRun(*run,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,old?&*old:nullptr,binding);
         maxPrepareMs=std::max(maxPrepareMs,1000.*(FPlatformTime::Seconds()-t));
         if(!step||hash!=world.stateHash()){
-            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=step type=%u speed=%.0f profile=%u side=%d tick=%u clip=%.6f x=%.6f z=%.6f vx=%.6f vz=%.6f support=%llu"),unsigned(Type),Speed,unsigned(resolution),side,i,old?old->clip.position:-1.,prev.p.x,prev.p.z,prev.v.x,prev.v.z,(unsigned long long)world.ground(p1).support.id));good=false;break;
+            Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=step type=%u speed=%.0f profile=%u side=%d tick=%u clip=%.6f x=%.6f z=%.6f vx=%.6f vz=%.6f support=%llu"),unsigned(Type),Speed,unsigned(resolution),side,i,old?old->clip.position:-1.,prev.p.x,prev.p.z,prev.v.x,prev.v.z,(unsigned long long)world.ground(p1).support.id));good=false;break;
         }
         D::AcceptedTraversalFrame accepted{step->step.next,{}};
         if(step->step.status==ActionStatus::Ready){
@@ -5909,12 +5916,12 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
             accepted.drive=D::NativeTraversalDrive{step->step.drive.command,step->floor,local};
         }
         if(!D::validAcceptedTraversal(accepted,p1,world.tick()+1)||!advance({p1,0,0,false,accepted})){
-            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=advance tick=%u"),i));good=false;break;
+            Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=advance tick=%u"),i));good=false;break;
         }
         ++frames;
         const auto now=world.pose(p1);const auto actual=world.traversalAction(p1);
         if(!actual||!D::sameAction(*actual,accepted.state)||world.traversalGripLost(p1)){
-            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=native_state tick=%u"),i));good=false;break;
+            Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=native_state tick=%u"),i));good=false;break;
         }
         const auto nextField=current.field->nextSameLease(b,b,world.tick());
         const auto v=nextField?nextField->view():View{};
@@ -5923,7 +5930,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         minSep=std::min(minSep,double(world.freshPair(p1,p2)));
         peak=std::max(peak,std::hypot(double(now.v.x),double(now.v.z)));
         if(!swept||minSep<-.05||peak>600.01){
-            AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=actual_sweep tick=%u swept=%d minsep=%.6f peak=%.6f"),i,int32(swept),minSep,peak));good=false;break;
+            Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=actual_sweep tick=%u swept=%d minsep=%.6f peak=%.6f"),i,int32(swept),minSep,peak));good=false;break;
         }
         if(old&&old->clip.position<def.warp.length&&actual->clip.position==old->clip.position)++holds;
         if(old&&old->clip.position<exact->grid.begin&&actual->clip.position>=exact->grid.begin)
@@ -5932,15 +5939,15 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
             tailError=std::abs(now.p.x-exact->grid.endX);
         ended=step->step.status==ActionStatus::Ended&&!actual->ticket.active;
         current=field();packet=receipt();
-        if(!current.field||!packet){AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=receipt tick=%u field=%d packet=%d"),i,int32(bool(current.field)),int32(bool(packet))));good=false;break;}
+        if(!current.field||!packet){Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON_DENY stage=receipt tick=%u field=%d packet=%d"),i,int32(bool(current.field)),int32(bool(packet))));good=false;break;}
     }
     const auto end=world.pose(p1);
     good=good&&ended&&holds<=12&&landingError<5.&&tailError<5.&&
         world.ground(p1).support==exact->anchors.floor&&world.ground(p1).nz>=.9f&&
         std::abs(end.v.x-exact->grid.exitV)<20.&&frames==world.tick()-base;
-    AddInfo(FString::Printf(TEXT("VAULTRUN_CANON type=%u speed=%.0f profile=%u side=%d frames=%u holds=%u landing_error=%.6f tail_error=%.6f peak=%.6f minsep=%.6f end=%.6f,%.6f exit=%.6f prep_max_ms=%.6f pass=%d"),
+    Test.AddInfo(FString::Printf(TEXT("VAULTRUN_CANON type=%u speed=%.0f profile=%u side=%d frames=%u holds=%u landing_error=%.6f tail_error=%.6f peak=%.6f minsep=%.6f end=%.6f,%.6f exit=%.6f prep_max_ms=%.6f pass=%d"),
         unsigned(Type),Speed,unsigned(resolution),side,frames,holds,landingError,tailError,peak,minSep,end.p.x,end.p.z,end.v.x,maxPrepareMs,int32(good)));
-    TestTrue(TEXT("full canonical native moving action and terminal release"),good);
+    Test.TestTrue(TEXT("full canonical native moving action and terminal release"),good);
     if(!good)continue;
     auto apBinding=[&](D::Key k){return ap->binding(k);};
     auto apField=[&](){const auto& seed=ap->receipt();
@@ -5989,7 +5996,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     uint64_t replayBase=start-1;double apLanding=999.,apTail=999.;
     for(uint64_t f=start;apGood&&f<start+299;++f){
         apGood=predict(f);
-        if(!apGood){AddInfo(FString::Printf(TEXT("VAULTRUN_AP_DENY type=%u speed=%.0f profile=%u side=%d tick=%llu"),unsigned(Type),Speed,unsigned(resolution),side,(unsigned long long)(f-start)));break;}
+        if(!apGood){Test.AddInfo(FString::Printf(TEXT("VAULTRUN_AP_DENY type=%u speed=%.0f profile=%u side=%d tick=%llu"),unsigned(Type),Speed,unsigned(resolution),side,(unsigned long long)(f-start)));break;}
         const auto row=record();if(!row){apGood=false;break;}
         if(!records.empty()){
             const auto& prev=records.back().action;
@@ -6017,16 +6024,20 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     const auto apFinal=apPose();const double divergence=std::hypot(apFinal.p.x-end.p.x,apFinal.p.z-end.p.z);
     apGood=apGood&&apEnd==world.tick()&&apFrames==apReplayed&&apHolds<=12&&apLanding<5.&&apTail<5.&&
         divergence<5.&&ap->ground(p1).support==exact->anchors.floor&&std::abs(apFinal.v.x-exact->grid.exitV)<20.;
-    AddInfo(FString::Printf(TEXT("VAULTRUN_AP type=%u speed=%.0f profile=%u side=%d frames=%u replayed=%u holds=%u start=%.6f landing=%.6f tail=%.6f divergence=%.6f exit=%.6f pass=%d"),
+    Test.AddInfo(FString::Printf(TEXT("VAULTRUN_AP type=%u speed=%.0f profile=%u side=%d frames=%u replayed=%u holds=%u start=%.6f landing=%.6f tail=%.6f divergence=%.6f exit=%.6f pass=%d"),
         unsigned(Type),Speed,unsigned(resolution),side,apFrames,apReplayed,apHolds,side*(apStart.p.x-frontX),apLanding,apTail,divergence,apFinal.v.x,int32(apGood)));
-    TestTrue(TEXT("independent cold predictor full native action and exact historical replay"),apGood);Passed+=unsigned(apGood);
+    Test.TestTrue(TEXT("independent cold predictor full native action and exact historical replay"),apGood);Passed+=unsigned(apGood);
     }
     }
 #undef RUN_OWNER_CHECK
-    TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,44u);
-    TestEqual(TEXT("canonical moving owner scoped cases"),Passed,44u);
+    Test.TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,Walk?8u:44u);
+    Test.TestEqual(TEXT("canonical moving owner scoped cases"),Passed,Walk?8u:44u);
     return true;
 }
+bool FGP040VaultRunOwnerSeam::RunTest(const FString&){return RunVaultOwnerSeam(*this,false);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12OwnerSeam,"PWGv3.GP040.C05.Vault12OwnerSeam",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault12OwnerSeam::RunTest(const FString&){return RunVaultOwnerSeam(*this,true);}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault15SourceSeam,"PWGv3.GP040.Vault15SourceSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault15SourceSeam::RunTest(const FString&){
