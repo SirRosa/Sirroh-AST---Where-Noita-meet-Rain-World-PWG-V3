@@ -7,7 +7,8 @@ namespace PWGv3J3UE::cutcompact {
 namespace K=d32::terrain::j3::npcompact;
 using Bytes=K::Bytes;
 inline constexpr K::Magic Magic{'J','3','C',4}, ProjectedMagic{'J','3','C',5}, ArchiveMagic{'N','P','Z',1};
-inline constexpr uint8_t ArchiveCodec=3;
+inline constexpr uint8_t ArchiveCodec=3, ShuffledArchiveCodec=4;
+inline constexpr K::Magic ShuffledArchiveMagic{'N','P','Z',2};
 inline std::optional<Bytes> Pack(std::span<const uint8_t> in,size_t cap,const K::Magic& magic=Magic,ECompressionFlags flags=COMPRESS_BiasSize){
     if(in.size()<d32::wire::HeaderBytes||in.size()>cap||cap>K::LocalCap)return {};
     try{
@@ -41,7 +42,36 @@ inline std::optional<Bytes> Unpack(std::span<const uint8_t> in,size_t cap,const 
 
 namespace PWGv3J3UE::cutcompact {
 inline bool ArchiveAllowed(uint8_t codec,K::Mode mode){
-    return K::archiveCodec(codec,mode)||(codec==ArchiveCodec&&mode==K::Mode::TraversalOwnersScaled);
+    return K::archiveCodec(codec,mode)||((codec==ArchiveCodec||codec==ShuffledArchiveCodec)&&mode==K::Mode::TraversalOwnersScaled);
+}
+// Byte-plane transpose of fixed-width segments only; exact inverse.
+// Header and all nonsegment bytes remain unchanged; no prior-packet state.
+inline std::optional<Bytes> ShuffleSegments(std::span<const uint8_t> raw,bool inverse){
+    namespace W=d32::wire;
+    if(raw.size()<W::HeaderBytes||raw.size()>K::rawCap(K::Mode::TraversalOwnersScaled))return {};
+    W::Reader r(raw.first(8));
+    if(r.u(4)!=W::Magic||r.u(4)!=W::wireTag(W::Profile::Legacy,W::transport::Profile::Scaled,W::TraversalReceipt::Version2Owners))return {};
+    static_assert(W::HeaderBytes==180&&W::SegmentBytes==53);
+    W::Reader count(raw.subspan(160,4));const size_t n=size_t(count.u(4));
+    if(!n||n>512||n>(raw.size()-W::HeaderBytes)/W::SegmentBytes)return {};
+    try{
+        Bytes out(raw.begin(),raw.end());
+        for(size_t i=0;i<n;++i)for(size_t j=0;j<W::SegmentBytes;++j){
+            const size_t a=W::HeaderBytes+i*W::SegmentBytes+j,b=W::HeaderBytes+j*n+i;
+            if(inverse)out[a]=raw[b];else out[b]=raw[a];
+        }
+        return out;
+    }catch(...){return {};}
+}
+inline std::optional<Bytes> PackShuffledArchive(std::span<const uint8_t> raw){
+    const auto shuffled=ShuffleSegments(raw,false);
+    return shuffled?Pack(*shuffled,K::rawCap(K::Mode::TraversalOwnersScaled),ShuffledArchiveMagic,COMPRESS_BiasSpeed):std::nullopt;
+}
+inline std::optional<Bytes> UnpackShuffledArchive(std::span<const uint8_t> encoded,size_t rawSize,K::Mode mode){
+    if(mode!=K::Mode::TraversalOwnersScaled||encoded.size()<9||rawSize<d32::wire::HeaderBytes||rawSize>K::rawCap(mode))return {};
+    const auto shuffled=Unpack(encoded,K::rawCap(mode),ShuffledArchiveMagic,COMPRESS_BiasSpeed);
+    if(!shuffled||shuffled->size()!=rawSize)return {};
+    return ShuffleSegments(*shuffled,true);
 }
 inline std::optional<Bytes> PackArchive(std::span<const uint8_t> raw){
     return Pack(raw,K::rawCap(K::Mode::TraversalOwnersScaled),ArchiveMagic,COMPRESS_BiasSpeed);
