@@ -4559,7 +4559,10 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int Success
             std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
             for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
                 const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
-                cells[size_t(z)*cfg.side+x]=((wx>=-100&&wx<100&&((wz>=30&&wz<BaseTop)||(SuccessStyle==1&&wz>=Upper-30&&wz<Upper)))||(wz>=20&&wz<30))?7:0;
+                const int LipInset=Far&&SuccessStyle==1?20:0;
+                const bool baseWall=wx>=-100&&wx<100&&wz>=30&&wz<BaseTop;
+                const bool freeLip=SuccessStyle==1&&wx>=-100+LipInset&&wx<100-LipInset&&wz>=Upper-30&&wz<Upper;
+                cells[size_t(z)*cfg.side+x]=(baseWall||freeLip||(wz>=20&&wz<30))?7:0;
             }
             auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);VERTICAL_OWNER_CHECK(ch);
             chunks.emplace(k,std::move(ch));
@@ -5474,13 +5477,26 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         // horizon. Verify it against independently restored native state;
         // the authority/motor must still reject this horizon.
         RUN_OWNER_CHECK(deny(wrong));
-        auto ackBinding=[&](D::Key k){return ap->binding(k);};
-        const auto ackView=F::traversal32::seedField({b,F::traversal32::stampOf(b),ap->receipt().frame},b,ap->receipt(),p1,scope,cap,coverage,materials,ackBinding);
-        const auto ackHash=ap->hash();
-        const auto oldAck=O::ProveRun(*run,wrong,*closure,ackView,ap->receipt(),p1,ap->ground(p1),cap,coverage,ackBinding,nullptr,true);
-        RUN_OWNER_CHECK(oldAck&&ap->hash()==ackHash&&world.stateHash()==before);
+        // A newly reconstructed FrozenDomain has no live contact until
+        // stepped. Use a separate predictor with a genuinely completed
+        // frame, not a copied contact or fabricated seed. Shift the
+        // proposed offer by two ticks so its horizon from that completed
+        // frame is exactly 31; its projected corridor must still pass.
+        auto ackAP=D::topology::FrozenDomain::fromAuthority(packet->seed);RUN_OWNER_CHECK(ackAP);
+        RUN_OWNER_CHECK(ackAP->step(requestTick+1,{drive,D::Input{p2,0,0,false}}));
+        auto ackBinding=[&](D::Key k){return ackAP->binding(k);};
+        const auto& ackSeed=ackAP->receipt();
+        const auto ackView=F::traversal32::seedField({b,F::traversal32::stampOf(b),ackSeed.frame},b,ackSeed,p1,scope,cap,coverage,materials,ackBinding);
+        const auto ackHash=ackAP->hash();
         ++wrong.start;++wrong.expires;
-        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,nullptr,true));
+        RUN_OWNER_CHECK(wrong.start-ackSeed.frame==31);
+        const TCHAR* ackWhy=TEXT("unclassified");
+        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
+        const auto oldAck=O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true);
+        AddInfo(FString::Printf(TEXT("VAULTRUN_ACK_HISTORY type=%u speed=%.0f profile=%u side=%d horizon=31 reason=%s ground=%llu proof=%d"),unsigned(Type),Speed,unsigned(resolution),side,ackWhy,(unsigned long long)ackAP->ground(p1).support.id,int32(bool(oldAck))));
+        RUN_OWNER_CHECK(oldAck&&ackAP->hash()==ackHash&&world.stateHash()==before);
+        ++wrong.start;++wrong.expires;
+        RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,ackView,ackSeed,p1,ackAP->ground(p1),cap,coverage,ackBinding,&ackWhy,true)&&FCString::Strcmp(ackWhy,TEXT("time"))==0);
         wrong=*offer;wrong.start+=20;wrong.expires+=20;RUN_OWNER_CHECK(deny(wrong));
         wrong=*offer;wrong.asset=15;RUN_OWNER_CHECK(!TW::encode(wrong));
         wrong=*offer;wrong.initial->position=.4;RUN_OWNER_CHECK(!TW::encode(wrong));
