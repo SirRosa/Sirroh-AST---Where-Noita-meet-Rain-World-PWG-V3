@@ -72,7 +72,7 @@ public:
         if(side*offset.x<=cap.radiusCm||offset.z>=0)return {};
         std::vector<N::NativeObjectOwnerRecord> records;records.reserve(contract.objects.size());
         for(const auto& item:contract.objects)records.push_back(item.owner);
-        const auto inventory=N::nativeObjectInventory(packet.seed,records);
+        const auto inventory=N::nativeObjectInventory(packet.seed,contract);
         const auto moving=inventory?N::movingFrame(field,packet.seed,m->capsule,coverage,*inventory,true,binding):std::nullopt;
         if(!moving)return {};
         NativeCatchGraph g;g.activation_=closure.bound()->id;g.scope_=v.scope;g.row_=row;
