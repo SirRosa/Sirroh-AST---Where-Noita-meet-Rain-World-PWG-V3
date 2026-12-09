@@ -37,6 +37,7 @@
 #include "WorldField/Visual/ShowcaseUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
+#include "WorldField/Traversal/AuthoredPOISectionUE.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "WorldField/Persistence/F5NativeAdapterUE.h"
@@ -2998,19 +2999,29 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                J1FloorBottom!=2*J1Scale||J1FloorThickness!=J1Scale||J1RemovalHalf!=12*J1Scale||
                !Objects.IsEmpty())return false;
-            auto Contract=C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster());
+            const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
+            auto Contract=AuthoredPOI?
+                pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
+                C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster());
             if(!Contract)return false;
-            for(size_t I=0;I<C::AuthoredNativeBoxes32.size();++I){
-                const auto& Spec=C::AuthoredNativeBoxes32[I];
-                const auto& Entry=Contract->objects[I];
+            // Validate every independent descriptor before allocating any
+            // native object. Keep the existing sole spawn/registry owner.
+            for(const auto& Entry:Contract->objects){
+                const auto& Body=Entry.body;
+                if(Body.shape!=d32::topology::Shape::Box||Body.lock||Body.friction!=.25f)return false;
                 for(const auto& V:Pawns){const auto Pos=Solver->pose(V.Key).p;
-                    if(std::abs(Pos.x-Spec.center.x)<V.HX+Spec.half.x&&
-                       std::abs(Pos.z-Spec.center.z)<V.HZ+Spec.half.z)return false;
+                    if(std::abs(Pos.x-Body.pose.p.x)<V.HX+Body.half.x&&
+                       std::abs(Pos.z-Body.pose.p.z)<V.HZ+Body.half.z)return false;
                 }
+            }
+            for(const auto& Entry:Contract->objects){
+                const auto& Body=Entry.body;
                 if(NewKey()!=Entry.owner.key||
-                   !SpawnBox(Spec.center.x,Spec.center.z,Spec.half.x,Spec.half.z,Spec.mass,Spec.capabilities,false)||
+                   !SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,false)||
                    !Objects.Last().Owner||!(*Objects.Last().Owner==Entry.owner))return false;
             }
+            if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_AUTHORED_POI role=authority body=5 points=%d"),
+                int32(Contract->poiFeatures.size()));
             NativeObjectContract=std::make_shared<const C::ObjectAdmission>(std::move(*Contract));
             UE_LOG(LogGP020C,Display,TEXT("GP040_NP10_NATIVE_OBJECTS role=authority epoch=%llu objects=%d"),
                 (unsigned long long)Epoch,Objects.Num());
@@ -6308,8 +6319,13 @@ struct FPWGv3J3Client {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
                 throw std::invalid_argument("J3 NP10 authored native object scope");
-            auto Contract=C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members);
+            const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
+            auto Contract=AuthoredPOI?
+                pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
+                C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members);
             if(!Contract)throw std::invalid_argument("J3 NP10 authored native object roster");
+            if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_AUTHORED_POI role=autonomous body=5 points=%d"),
+                int32(Contract->poiFeatures.size()));
             ObjectContract=std::make_shared<const C::ObjectAdmission>(std::move(*Contract));
         }
         Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
