@@ -6836,9 +6836,8 @@ bool FGP040VaultDistinctContract::RunTest(const FString&){
     TestEqual(TEXT("actual alias and first-row state cases"),AliasCases,8u);
     return AliasCases==8;
 }
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12PhysicalProof,"PWGv3.GP040.C05.Vault12PhysicalProof",
-    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FGP040Vault12PhysicalProof::RunTest(const FString&){
+template<uint8 Type>
+static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
     struct Fixture final:Provider,ClearanceGeometry{
         std::array<Ref,3> Refs;std::array<Anchor,3> Anchors;
         CapsuleProfile Cap;Vec2 Center;Bounds2 Obstacle;std::vector<CollisionEdge> E;
@@ -6862,13 +6861,12 @@ bool FGP040Vault12PhysicalProof::RunTest(const FString&){
     ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
     auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
     unsigned Cases=0,Passed=0;
-    constexpr uint8 Type=12;
     constexpr float Speed=165.f;
     for(double StartPosition:{double(.4f),double(.5f)}){
         FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
         TArray<FNativeAstAirCandidate> Candidates;
         if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return false;
-        const auto* C=Candidates.FindByPredicate([Type](const auto& Row){return Row.ParkourType==Type;});
+        const auto* C=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==Type;});
         if(!C||C->InState!=1||C->OutState!=0)return false;
         auto* Asset=C->Montage.Get();if(!Asset)return false;
         auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
@@ -6876,7 +6874,13 @@ bool FGP040Vault12PhysicalProof::RunTest(const FString&){
         auto* Visual=World->SpawnActor<ACharacter>();if(!Visual)return false;
         auto* Mesh=Visual->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
         Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
-        vault11::Profile P;if(!vault11::captureThreeWindow(Asset,Mesh,P,vault11::AssetPath12))return false;
+        vault11::Profile P;
+        if constexpr(Type==13){
+            vault11::Profile Strict;
+            if(!Test.TestFalse(TEXT("strict capture rejects overlapping Walk13"),vault11::captureThreeWindow(Asset,Mesh,Strict,vault11::AssetPath13)))return false;
+            if(!Test.TestTrue(TEXT("explicit original Walk13 overlap capture"),vault11::captureThreeWindow<true>(Asset,Mesh,P,vault11::AssetPath13)))return false;
+            Test.AddInfo(FString::Printf(TEXT("VAULT13_OVERLAP seconds=%.9f length=%.6f"),P.windows[1].end-P.windows[2].begin,P.length));
+        }else if(!vault11::captureThreeWindow(Asset,Mesh,P,vault11::AssetPath12))return false;
         for(int Side:{-1,1}){
             ++Cases;
             const Scope S{17,9,1,1};
@@ -6890,15 +6894,15 @@ bool FGP040Vault12PhysicalProof::RunTest(const FString&){
                 if(!Physics.step(++Base,{Run})||!Physics.capture())return false;
             for(unsigned I=0;I<30;++I)if(!Physics.step(++Base,{Run})||!Physics.capture())return false;
             const auto Initial=Physics.pose(Pawn);
-            if(!TestTrue(TEXT("native moving entry after exact 30-tick lead"),Physics.ground(Pawn).support==Floor&&
+            if(!Test.TestTrue(TEXT("native moving entry after exact 30-tick lead"),Physics.ground(Pawn).support==Floor&&
                 Side*Initial.p.x>70.&&std::abs(-Side*Initial.v.x-Speed)<5.))continue;
             ActionDefinition Def;
-            if(!vault11::buildDefinition<12>(*C,P,Side,30,86,80,Def))return false;
+            if(!vault11::buildDefinition<Type>(*C,P,Side,30,86,80,Def))return false;
             vault11::Targets Targets;
             if(!vault11::targets(P,{0,0,90},{-Side*50.,0,90},0.,Side,Targets))return false;
             const Vec2 Landing{Targets.feet[2].GetLocation().X,86.02};
             const d32::vaultmotor::Binding11 Binding{{0,90},{-Side*50.,90},Landing,Side};
-            const auto Grid=d32::vaultmotor::CaptureRunTail<true>(P,Binding,0.);if(!Grid)return false;
+            const auto Grid=d32::vaultmotor::CaptureRunTail<Type==12,Type==13>(P,Binding,0.);if(!Grid)return false;
             const double TailBegin=Grid->begin,EndX=Grid->endX,ExitV=Grid->exitV;
             Fixture F;F.Cap={Def.profile,30,86,.01};F.Center={Initial.p.x,Initial.p.z};
             F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77},Ref{Source::Terrain,2,1,1,77}};
@@ -6940,7 +6944,7 @@ bool FGP040Vault12PhysicalProof::RunTest(const FString&){
                 const auto Pose=Physics.pose(Pawn);F.Center={Pose.p.x,Pose.p.z};
                 const auto Ground=Physics.ground(Pawn);const View V{S,100+Frame,Def.profile,77,true};
                 auto Inventory=[&](Vec2 A,Vec2 B,const View& W){return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&W.scope==S&&W.profile==Def.profile;};
-                return d32::vaultmotor::ContinueRunAudit<true>(*Old,P,Binding,*Grid,Speed,Pose,Ground,Floor,V,F,F,F.Cap,Inventory);
+                return d32::vaultmotor::ContinueRunAudit<Type==12,Type==13>(*Old,P,Binding,*Grid,Speed,Pose,Ground,Floor,V,F,F,F.Cap,Inventory);
             };
             struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
             auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Pawn),*Physics.traversalAction(Pawn)});};
@@ -6959,7 +6963,7 @@ bool FGP040Vault12PhysicalProof::RunTest(const FString&){
             for(uint64 I=Base+2;Good&&I<=Base+299;++I){
                 const auto Old=Physics.traversalAction(Pawn);const auto Before=Physics.pose(Pawn);const auto Next=Step(I);
                 Good=Apply(Next,I);
-                if(!Good){AddInfo(FString::Printf(TEXT("VAULT12_PHYSICAL_DENY type=%u speed=%.0f side=%d tick=%llu clip=%.6f x=%.6f z=%.6f vx=%.6f vz=%.6f status=%d proposed=%.6f"),unsigned(Type),Speed,Side,(unsigned long long)(I-Base),Old?Old->clip.position:-1.,Before.p.x,Before.p.z,Before.v.x,Before.v.z,int32(Next.status),Next.next.clip.position));break;}
+                if(!Good){Test.AddInfo(FString::Printf(TEXT("VAULTWALK_PHYSICAL_DENY type=%u speed=%.0f side=%d tick=%llu clip=%.6f x=%.6f z=%.6f vx=%.6f vz=%.6f status=%d proposed=%.6f"),unsigned(Type),Speed,Side,(unsigned long long)(I-Base),Old?Old->clip.position:-1.,Before.p.x,Before.p.z,Before.v.x,Before.v.z,int32(Next.status),Next.next.clip.position));break;}
                 if(Old){
                     const double Pos=Old->clip.position;
                     if(Pos<P.windows[2].begin)++CrossTicks;
@@ -6981,14 +6985,21 @@ bool FGP040Vault12PhysicalProof::RunTest(const FString&){
             Good=Good&&Complete&&Holds<=12&&LandingError<5.&&TailError<5.&&
                 Physics.ground(Pawn).support==Floor&&Physics.traversalAction(Pawn)&&!Physics.traversalAction(Pawn)->ticket.active&&std::abs(Physics.pose(Pawn).v.x-ExitV)<20.;
             const auto End=Physics.pose(Pawn);
-            AddInfo(FString::Printf(TEXT("VAULT12_PHYSICAL type=%u speed=%.0f side=%d entry=%.6f,%.6f clip_start=%.6f complete=%llu frames=%d holds=%u cross_holds=%u land_holds=%u tail_holds=%u cross_ticks=%u land_ticks=%u landing_error=%.6f tail_error=%.6f end=%.6f,%.6f exit=%.6f expected_exit=%.6f pass=%d"),unsigned(Type),Speed,Side,Initial.p.x,Initial.v.x,Selection.StartTime,(unsigned long long)(Complete?Complete-Base:0),int32(History.size()),Holds,CrossHolds,LandHolds,TailHolds,CrossTicks,LandTicks,LandingError,TailError,End.p.x,End.p.z,End.v.x,ExitV,int32(Good)));
-            TestTrue(TEXT("moving source, full capsule crossing and run-out, bounded holds, exact replay"),Good);Passed+=unsigned(Good);
+            Test.AddInfo(FString::Printf(TEXT("VAULTWALK_PHYSICAL type=%u speed=%.0f side=%d entry=%.6f,%.6f clip_start=%.6f complete=%llu frames=%d holds=%u cross_holds=%u land_holds=%u tail_holds=%u cross_ticks=%u land_ticks=%u landing_error=%.6f tail_error=%.6f end=%.6f,%.6f exit=%.6f expected_exit=%.6f pass=%d"),unsigned(Type),Speed,Side,Initial.p.x,Initial.v.x,Selection.StartTime,(unsigned long long)(Complete?Complete-Base:0),int32(History.size()),Holds,CrossHolds,LandHolds,TailHolds,CrossTicks,LandTicks,LandingError,TailError,End.p.x,End.p.z,End.v.x,ExitV,int32(Good)));
+            Test.TestTrue(TEXT("moving source, full capsule crossing and run-out, bounded holds, exact replay"),Good);Passed+=unsigned(Good);
         }
     }
-    TestEqual(TEXT("actual walk12 fixture starts and directions"),Cases,4u);
-    TestEqual(TEXT("scoped walk12 physical acceptance"),Passed,4u);
+    Test.TestEqual(TEXT("actual walk fixture starts and directions"),Cases,4u);
+    Test.TestEqual(TEXT("scoped walk physical acceptance"),Passed,4u);
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12PhysicalProof,"PWGv3.GP040.C05.Vault12PhysicalProof",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault12PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysicalProof<12>(*this);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault13PhysicalProof,"PWGv3.GP040.C05.Vault13PhysicalProof",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault13PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysicalProof<13>(*this);}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12Catalogue,"PWGv3.GP040.C05.Vault12Catalogue",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

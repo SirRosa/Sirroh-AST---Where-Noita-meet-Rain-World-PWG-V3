@@ -54,8 +54,14 @@ inline bool distanceCurve(UAnimMontage* m,float time,double& value){
     return FMath::IsFinite(value);
 }
 // Exact authored three-window extraction. Callers must pin the original asset path.
+// Type13's overlapping BackLedge/BackFloor is only admitted by the explicit
+// physical-proof template. The live catalogue and all other assets retain
+// the original strictly non-overlapping gate.
+inline constexpr TCHAR AssetPath13[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_V2_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_walk_F_V2_Rfoot");
+template<bool Walk13Proof=false>
 inline bool captureThreeWindow(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out,const TCHAR* expectedPath){
     out={};
+    if constexpr(Walk13Proof){if(FString(expectedPath)!=AssetPath13)return false;}
     if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=expectedPath||
        !IsValid(mesh)||!mesh->GetSkeletalMeshAsset()||m->SlotAnimTracks.Num()!=1||
        m->CompositeSections.Num()!=1||m->RateScale!=1.)return false;
@@ -77,7 +83,8 @@ inline bool captureThreeWindow(UAnimMontage* m,USkeletalMeshComponent* mesh,Prof
            !mod->bWarpToFeetLocation||mod->bIgnoreZAxis||mod->bSubtractRemainingRootMotion||
            !clamp||clamp->GetPropertyValue_InContainer(mod)!=0||
            !(w.StartTime>=0&&w.EndTime>w.StartTime&&w.EndTime<=p.length)||
-           (i>0&&w.StartTime<windows[i-1].EndTime))return false;
+           (i>0&&w.StartTime<windows[i-1].EndTime&&!(Walk13Proof&&i==2&&
+                w.StartTime>windows[i-1].StartTime&&w.EndTime>windows[i-1].EndTime)))return false;
         Window spec;spec.begin=w.StartTime;spec.end=w.EndTime;spec.target=names[i];spec.rotation=i==0;
         if(i==0){
             if(mod->WarpPointAnimProvider!=EWarpPointAnimProvider::Bone||mod->WarpPointAnimBoneName!=TEXT("attach")||
@@ -102,6 +109,7 @@ inline bool captureThreeWindow(UAnimMontage* m,USkeletalMeshComponent* mesh,Prof
         if(!rigid(total)||total.GetTranslation().IsNearlyZero(2.e-4))return false;
         p.windows.Add(spec);
     }
+    if constexpr(Walk13Proof){if(!(p.windows[2].begin<p.windows[1].end))return false;}
     if(!distanceCurve(m,p.windows[1].end,p.backDistance)||!distanceCurve(m,p.windows[2].end,p.floorDistance)||
        !FMath::IsFinite(p.floorDistance-p.backDistance))return false;
     out=MoveTemp(p);return true;
@@ -124,14 +132,14 @@ inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-
 template<unsigned Type=11>
 inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profile& p,int side,
     double radius,double half,double mass,ActionDefinition& out){
-    static_assert(Type==11||Type==6||Type==14||Type==15||Type==12);
+    static_assert(Type==11||Type==6||Type==14||Type==15||Type==12||Type==13);
     out={};
 #if !WITH_EDITOR
     return false;
 #else
     auto* m=p.asset.Get();auto* mesh=p.meshAsset.Get();
     if(!IsInGameThread()||!IsValid(m)||!IsValid(mesh)||candidate.Montage.Get()!=m||
-       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
+       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==13?AssetPath13:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
        (side!=-1&&side!=1)||radius!=30.||half!=86.||mass!=80.||
        !rigid(p.visual)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
     uint64 assetRevision=14695981039346656037ULL;
@@ -149,7 +157,7 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     uint64 revision=14695981039346656037ULL;
     // Motion policy is part of the trusted definition identity. Old peers must not
     // accept a new retimed trajectory under the former revision.
-    for(auto n:{uint64(Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(Type==13?630:Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
@@ -169,11 +177,13 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     for(int32 i=0;i<3;++i){
         const auto& w=p.windows[i];
         if(w.target!=names[i]||w.rotation!=(i==0)||!(w.end>w.begin&&w.end<=p.length)||
-           (i>0&&w.begin<p.windows[i-1].end)||
+           (i>0&&w.begin<p.windows[i-1].end&&!(Type==13&&i==2&&
+                w.begin>p.windows[i-1].begin&&w.end>p.windows[i-1].end))||
            !hashNumber(w.begin)||!hashNumber(w.end)||!hashNumber(w.rotationMultiplier)||
            !hashTransform(w.rootRelative)||!hashQuat(w.additional))return false;
         pwg::field::hashWord(revision,uint64(w.rotation));
     }
+    if constexpr(Type==13){if(!(p.windows[2].begin<p.windows[1].end))return false;}
     def.revision=revision;def.profile=revision;def.length=p.length;
     def.velocitySpace=RootVelocitySpace::World;
     def.modes.fill(DriveMode::Supported);def.supportRoles.fill(Role::Landing);
@@ -206,6 +216,10 @@ inline bool step(const Profile& p,const Targets& t,float from,float to,FTransfor
     auto* m=p.asset.Get();
     if(!IsInGameThread()||!IsValid(m)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||
        !FMath::IsFinite(from)||!FMath::IsFinite(to)||from<0||to<from||to>p.length||!rigid(actor))return false;
+    // This evaluator does not model concurrent modifiers. The Type13
+    // physical proof may use the exact non-overlapping tail only; refuse
+    // any requested interval that actually intersects its overlap.
+    if(p.windows[2].begin<p.windows[1].end&&from<p.windows[1].end&&to>p.windows[2].begin)return false;
     FTransform current=actor;
     auto advance=[&](float f,float end,int32 index){
         if(f==end)return true;
