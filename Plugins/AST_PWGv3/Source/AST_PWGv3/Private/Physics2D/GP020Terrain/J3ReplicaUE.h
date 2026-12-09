@@ -11,6 +11,7 @@
 #include "J3RecoveredInitial32.h"
 #include "F6MetricsUE.h"
 #include "J3RepairPacking32.h"
+#include "J3CutoverCompressionUE.h"
 #include "J2ViewportUE.h"
 #include "Components/SceneComponent.h"
 #include "WorldField/PWGv3J1RenderUE.h"
@@ -208,6 +209,14 @@ public:
             if(Contract.attached()&&!Contract.acceptsFirst(Header,Receipt,Roster))return S::Conflict;
             if(Header.index!=0||!Recovery.start(Header.id.serial))return S::Rejected;
             Cutover.discard();Domain->suspend();
+        }
+        d32::wire::Bytes expandedCutover;
+        if(C::npcompact::hasMagic(Receipt,cutcompact::Magic)){
+            if(bSnapshot||Header.index!=0||!C::npcompact::transferScope(Contract.profile(),TransportProfile(),
+                C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Conflict;
+            auto decoded=cutcompact::Unpack(Receipt,pwg::j3transport::cutover(TransportProfile()));
+            if(!decoded)return S::Conflict;
+            expandedCutover=std::move(*decoded);Receipt=expandedCutover;
         }
         if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
         if(admission==Admit::New)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_RECEIVED serial=%llu tx=%llu bytes=%d"),

@@ -7,6 +7,7 @@
 #include "F6MetricsUE.h"
 #include "J3AttachedAgreement32.h"
 #include "J3RepairPacking32.h"
+#include "J3CutoverCompressionUE.h"
 #include "WorldField/J3FieldWireA.h"
 #include "PWGv3SandboxGameMode.h"
 #include "J3NativeRegistryUE.h"
@@ -477,6 +478,12 @@ public:
                     packed=std::move(derived);
                 }
                 auto receipt=Compact::packTransfer(Cutover,Compact::CutoverMagic,d32::wire::HeaderBytes,pwg::j3transport::cutover(TransportProfile()));
+                auto zlib=cutcompact::Pack(Cutover,pwg::j3transport::cutover(TransportProfile()));
+                if(zlib&&(!receipt||zlib->size()<receipt->size())){
+                    UE_LOG(LogTemp,Display,TEXT("GP040_CUTOVER_ZLIB tx=%llu raw=%d packed=%d"),
+                        (unsigned long long)id.nextTx,int32(Cutover.size()),int32(zlib->size()));
+                    receipt=std::move(zlib);
+                }
                 if(receipt){
                     UE_LOG(LogTemp,Display,TEXT("GP040_CUTOVER_COMPACT tx=%llu raw=%d packed=%d"),
                         (unsigned long long)id.nextTx,int32(Cutover.size()),int32(receipt->size()));

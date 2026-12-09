@@ -2189,3 +2189,49 @@ bool FGP040RetainedGripVisualPublication::RunTest(const FString&){
     return true;
 }
 #endif
+
+#if PWGV3_WITH_BOX2D32 && WITH_DEV_AUTOMATION_TESTS
+#include "Physics2D/GP020Terrain/J3CutoverCompressionUE.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040CutoverZlibFixture,"PWGv3.GP040.C13.CutoverZlibFixture",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040CutoverZlibFixture::RunTest(const FString&){
+    namespace C=d32::terrain::j3;namespace W=d32::wire;namespace Z=PWGv3J3UE::cutcompact;
+    constexpr auto Mode=W::TraversalReceipt::Version2Owners;
+    constexpr auto Transport=W::transport::Profile::Scaled;
+    constexpr auto Profile=W::Profile::Legacy;
+#define ZCHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    FString Dir;
+    ZCHECK(FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP040CutoverFixtureDir="),Dir)&&!Dir.IsEmpty());
+    unsigned Passed=0;
+    for(int Side:{128,256}){
+        TArray<uint8> Data;
+        const FString Name=FPaths::Combine(Dir,FString::Printf(TEXT("%d-cutover.bin"),Side));
+        ZCHECK(FFileHelper::LoadFileToArray(Data,*Name));
+        const auto Raw=std::span<const uint8_t>(Data.GetData(),size_t(Data.Num()));
+        const auto Hash=C::payloadHash(Raw);FString Hex;
+        for(auto Byte:Hash)Hex+=FString::Printf(TEXT("%02x"),uint32(Byte));
+        ZCHECK(Hex==(Side==128?TEXT("3050f4e52cc9aa76544b32a13c05687d59c78d82735b762a41981c81b517ec55"):
+            TEXT("8b3ea8d90f2ddd5553243245cf2ed075ef765f404b7fd8e64923728befbaded8")));
+        const auto Native=C::gripcutover::decodeNative(Raw,Profile,Transport,Mode);ZCHECK(Native);
+        const auto Cap=W::transport::cutover(Transport);
+        const auto V3=C::npcompact::packTransfer(Raw,C::npcompact::CutoverMagic,W::HeaderBytes,Cap);ZCHECK(V3);
+        const auto Packed=Z::Pack(Raw,Cap);ZCHECK(Packed&&Packed->size()<V3->size());
+        const auto Back=Z::Unpack(*Packed,Cap);ZCHECK(Back&&Back->size()==Raw.size()&&std::equal(Raw.begin(),Raw.end(),Back->begin()));
+        const auto Decoded=C::gripcutover::decodeNative(*Back,Profile,Transport,Mode);
+        ZCHECK(Decoded&&Decoded->completed==Native->completed&&Decoded->topology==Native->topology);
+        auto Bad=*Packed;Bad[7]=255;ZCHECK(!Z::Unpack(Bad,Cap));
+        Bad=*Packed;Bad[3]=3;ZCHECK(!Z::Unpack(Bad,Cap));
+        Bad=*Packed;Bad.push_back(0);ZCHECK(!Z::Unpack(Bad,Cap));
+        ZCHECK(!Z::Unpack(*Packed,Raw.size()-1));
+        ZCHECK(!Z::Pack(Raw,Raw.size()-1));
+        AddInfo(FString::Printf(TEXT("CUTOVER_ZLIB profile=%d raw=%d v3=%d v4=%d PASS"),
+            Side,int32(Raw.size()),int32(V3->size()),int32(Packed->size())));
+        ++Passed;
+    }
+#undef ZCHECK
+    TestEqual(TEXT("both exact archived native cutover receipts"),Passed,2u);
+    return true;
+}
+#endif
