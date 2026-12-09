@@ -15,6 +15,7 @@
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
 #include "WorldField/Traversal/NativeObjectInventory32.h"
 #include "WorldField/Traversal/NativeCatchGraph32.h"
+#include "WorldField/BackHopFixtureA.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -1211,7 +1212,32 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if((Hop&&(Free||Shallow||Vault))||(Vault&&Free)||(FarHop&&(!Hop||!Wide)))return false;
             const int HopTop=FarHop?370:340;
             const int FixtureBottom=Free?180:VaultRun?50:30;
-            if(VerticalFixture){
+            const bool BackFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopFixture"));
+            if(BackFixture){
+                // Explicit isolated CP230 canonical source and destination
+                // columns, translated for the actual host/AP reset spawns.
+                // Neither a target nor an action/pose is injected.
+                if(Wide||Free||Hop||Shallow||Vault||VerticalFixture||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"))||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"))||
+                    Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
+                const auto Layout=F::backhopfixture::select(AP);
+                for(auto& [Key,Old]:Chunks){
+                    if(!Old)return false;
+                    std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                    const int Cell=C.cellCmNumerator;
+                    for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                        const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
+                        Cells[size_t(Z)*C.side+X]=F::MaterialId(Layout.material(Wx,Wz));
+                    }
+                    auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
+                    if(!New)return false;Old=std::move(New);
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP040_BACKHOP_FIXTURE center=%d source_left=%d source_right=%d target_left=%d target_right=%d top=240 ap=%d"),
+                    Layout.center,Layout.sourceLeft(),Layout.sourceRight(),Layout.center-300,Layout.center+300,int32(AP));
+            }else if(VerticalFixture){
                 // Explicit harness-only translation of CP482 native Far
                 // Success fixture (actual canonical contour, no target
                 // or action injection). Independent live ingress must
