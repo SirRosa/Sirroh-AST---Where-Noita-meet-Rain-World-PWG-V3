@@ -49,9 +49,9 @@ bool FGP040AuthoredPOISectionTest::RunTest(const FString&){
         TestTrue(TEXT("Both retain original Mantle"),Anchors[0].Kind==EFeatureKind::Mantle&&Anchors[1].Kind==EFeatureKind::Mantle);
     }
     TestFalse(TEXT("Reject lane outside original spline"),IntersectLane(A->Edges[1],A->PlacedTransform,1000.).IsSet());
-    FEdge Coplanar{TEXT("Coplanar"),EFeatureKind::Ledge,0,FVector(0,0,0),FVector(100,0,0)};
+    pwg::field::traversal32::authored::FEdge Coplanar{TEXT("Coplanar"),EFeatureKind::Ledge,0,FVector(0,0,0),FVector(100,0,0)};
     TestFalse(TEXT("Coplanar segment is not a unique point"),IntersectLane(Coplanar,FTransform::Identity,0.).IsSet());
-    FEdge Crossing{TEXT("Crossing"),EFeatureKind::Vault,1,FVector(0,-10,20),FVector(40,30,20)};
+    pwg::field::traversal32::authored::FEdge Crossing{TEXT("Crossing"),EFeatureKind::Vault,1,FVector(0,-10,20),FVector(40,30,20)};
     auto Cross=IntersectLane(Crossing,FTransform(FQuat::Identity,FVector(10,5,0)),0.);
     TestTrue(TEXT("Translated lane intersection exact"),Cross&&Cross->LocalPoint.Equals(FVector(5,-5,20),.001)&&Cross->WorldPoint.Equals(FVector(15,0,20),.001));
     TestTrue(TEXT("Actual crate authored collision projection"),A->CrateCollision.IsSet());
