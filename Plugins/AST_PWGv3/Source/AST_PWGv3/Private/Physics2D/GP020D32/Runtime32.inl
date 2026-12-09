@@ -23,6 +23,9 @@
 #include "SandboxPanel/PWGv3FixtureCore.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
 #include "DefaultMovementSet/MovementModifiers/StanceModifier.h"
+#include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
+#include "EngineUtils.h"
+#include "HAL/PlatformMemory.h"
 #include "Physics2D/GP020P3/RigPrepareUE.h"
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
@@ -60,6 +63,46 @@
 #include "UObject/StructOnScope.h"
 #include "Components/PrimitiveComponent.h"
 namespace {
+// Opt-in evidence from the admitted pawn's actual Mover settings and
+// captured catalogue, never from defaults or terrain resolution. No state
+// is written, no profile ID is minted here, no persistent graph is retained.
+void TraceGP040Capability32(APawn& Pawn,uint64 Player,uint64 Generation,
+    const TArray<pwg::traversal::FNativeAstCatchDefinition>& Entries){
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CapabilityMetrics")))return;
+    const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    const auto* Settings=M?M->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
+    const auto* Cap=Pawn.FindComponentByClass<UCapsuleComponent>();
+    const bool Valid=Settings&&Cap&&FMath::IsFinite(Settings->MaxSpeed)&&FMath::IsFinite(Settings->JumpUpwardsSpeed);
+    if(!Valid){
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CAPABILITY_UNAVAILABLE player=%llu generation=%llu role=%d"),Player,Generation,int32(Pawn.GetLocalRole()));
+        return;
+    }
+    UE_LOG(LogGP020C,Display,TEXT("GP040_CAPABILITY pawn=%s player=%llu generation=%llu role=%d settings=%s radius_cm=%.6f half_cm=%.6f max_speed=%.6f jump=%.6f slope_cos=%.6f step_cm=%.6f floor_cm=%.6f perch_cm=%.6f accel=%.6f decel=%.6f friction=%.6f upright=%d base_rotation_ignored=%d"),
+        *Pawn.GetName(),Player,Generation,int32(Pawn.GetLocalRole()),*Settings->GetClass()->GetPathName(),
+        Cap->GetScaledCapsuleRadius(),Cap->GetScaledCapsuleHalfHeight(),Settings->MaxSpeed,Settings->JumpUpwardsSpeed,
+        Settings->MaxWalkSlopeCosine,Settings->MaxStepHeight,Settings->FloorSweepDistance,Settings->PerchRadiusThreshold,
+        Settings->Acceleration,Settings->Deceleration,Settings->GroundFriction,int32(Settings->bShouldRemainVertical),int32(Settings->bIgnoreBaseRotation));
+    for(const auto& Row:Entries){
+        const auto& D=Row.Definition;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CAPABILITY_ROW player=%llu role=%d id=%llu profile=%llu revision=%llu asset=%llu asset_rev=%llu side=%d style=%u radius_cm=%.6f half_cm=%.6f reach_x=%.6f reach_z=%.6f clip_length=%.6f warp_start=%.6f warp_end=%.6f force=%.6f max_error=%.6f"),
+            Player,int32(Pawn.GetLocalRole()),D.id,D.profile,D.revision,D.asset,D.assetRevision,Row.OutwardSide,
+            unsigned(Row.Candidate.ClimbStyle),Row.RadiusCm,Row.HalfHeightCm,D.gripOffsets[1].x,D.gripOffsets[1].z,
+            D.length,Row.Warp.WindowStart,Row.Warp.WindowEnd,D.limits[1].maxForceKgCmS2,D.limits[1].maxGripErrorCm);
+    }
+    uint64 Actors=0,Components=0,Primitives=0,Registered=0;
+    for(TActorIterator<AActor> It(Pawn.GetWorld());It;++It){
+        if(!IsValid(*It)||It->IsActorBeingDestroyed())continue;
+        ++Actors;TInlineComponentArray<UActorComponent*> All(*It);
+        for(const auto* C:All)if(IsValid(C)){
+            ++Components;Registered+=uint64(C->IsRegistered());
+            Primitives+=uint64(C->IsA<UPrimitiveComponent>());
+        }
+    }
+    const auto Mem=FPlatformMemory::GetStats();
+    UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_CENSUS player=%llu role=%d actors=%llu components=%llu primitives=%llu registered=%llu used_physical=%llu peak_physical=%llu used_virtual=%llu"),
+        Player,int32(Pawn.GetLocalRole()),Actors,Components,Primitives,Registered,
+        (unsigned long long)Mem.UsedPhysical,(unsigned long long)Mem.PeakUsedPhysical,(unsigned long long)Mem.UsedVirtual);
+}
 // Same exact obstacle inventory for authority and restored AP. The caller
 // supplies immutable owner records independent of the seed being checked.
 // An empty ledger is legal only for the existing two-capsule terrain scope.
@@ -1346,6 +1389,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Status=pwg::traversal::CaptureNativeAstCatchCatalogue(*Pawn,V.HX,V.HZ,80,V.CatchCatalogue);
         if(Status==pwg::traversal::EAstAirCapture::Busy)return;
         V.CatchCaptureAttempted=true;
+        TraceGP040Capability32(*Pawn,uint64(V.PlayerId),uint64(V.PawnEpoch),V.CatchCatalogue);
         UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CATALOGUE role=authority player=%d generation=%d status=%d count=%d"),
             V.PlayerId,V.PawnEpoch,int32(Status),V.CatchCatalogue.Num());
         for(const auto& X:V.CatchCatalogue)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_DEFINITION role=authority player=%d id=%llu revision=%llu asset=%llu assetrev=%llu side=%d offset_x=%.4f offset_z=%.4f"),
@@ -1909,6 +1953,19 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
         const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        const bool Metrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CapabilityMetrics"));
+        auto TraceGraph=[&](const std::optional<W::NativeCatchGraph>& Graph,const T::ActionDefinition& Def,double Start){
+            if(!Metrics)return;
+            uint64 Nodes=0,Edges=0,Deps=0,VisibleBytes=0;
+            if(Graph){
+                Nodes=Graph->nodes().size();Edges=Graph->edges().size();
+                VisibleBytes=Graph->nodes().capacity()*sizeof(W::NativeCatchGraph::Node)+Graph->edges().capacity()*sizeof(W::NativeCatchGraph::Edge);
+                for(const auto& Edge:Graph->edges()){Deps+=Edge.dependencies.size();VisibleBytes+=Edge.dependencies.capacity()*sizeof(pwg::j1::OwnerManifest);}
+            }
+            UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRAPH_COST player=%d tick=%llu profile=%llu asset=%llu segments=%u bodies=%u nodes=%llu edges=%llu deps=%llu graph_visible_bytes=%llu query_ms=%.6f valid=%d"),
+                V.PlayerId,Tick,Def.profile,Def.asset,unsigned(Receipt->seed.segments.size()),unsigned(Receipt->seed.bodies.size()),
+                Nodes,Edges,Deps,VisibleBytes,(FPlatformTime::Seconds()-Start)*1000.,int32(bool(Graph)));
+        };
         if(Grounded){
             for(const auto& Row:V.CatchCatalogue){
                 if(Row.OutwardSide!=Side||(Row.Definition.asset!=1&&Row.Definition.asset!=2)||
@@ -1918,8 +1975,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const auto Coverage=CatchCoverage32(Row,Center);
                 const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
                     [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                const double Start=Metrics?FPlatformTime::Seconds():0.;
                 const auto Graph=W::NativeCatchGraph::build({Row.Definition,Row.Required,Row.Grips},*Closure,
                     *NativeObjectContract,*Receipt,Roster,uint64(V.PlayerId),Field,Coverage,Binding,Ground.support);
+                TraceGraph(Graph,Row.Definition,Start);
                 if(!Graph)continue;
                 for(size_t I=0;I<Graph->edges().size();++I){
                     const auto& Node=Graph->nodes()[Graph->edges()[I].to];
@@ -1965,8 +2024,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto Coverage=CatchCoverage32(*Def,Center);
             const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
                 [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            const double Start=Metrics?FPlatformTime::Seconds():0.;
             const auto Graph=W::NativeCatchGraph::build({Def->Definition,Def->Required,Def->Grips},*Closure,
                 *NativeObjectContract,*Receipt,Roster,uint64(V.PlayerId),Field,Coverage,Binding);
+            TraceGraph(Graph,Def->Definition,Start);
             if(!Graph)continue;
             for(size_t I=0;I<Graph->edges().size();++I){
                 const auto& Edge=Graph->edges()[I];
@@ -6141,6 +6202,7 @@ struct FPWGv3J3Client {
             const auto Status=pwg::traversal::CaptureNativeAstCatchCatalogue(*Pawn,M.radius,M.half,M.mass,Out.Entries);
             if(Status==pwg::traversal::EAstAirCapture::Busy)continue;
             Out.Attempted=true;Out.Player=M.player;Out.Generation=M.generation;
+            TraceGP040Capability32(*Pawn,M.player,M.generation,Out.Entries);
             UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CATALOGUE role=client player=%llu generation=%llu status=%d count=%d"),
                 (unsigned long long)M.player,(unsigned long long)M.generation,int32(Status),Out.Entries.Num());
             for(const auto& X:Out.Entries)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_DEFINITION role=client player=%llu id=%llu revision=%llu asset=%llu assetrev=%llu side=%d offset_x=%.4f offset_z=%.4f"),
