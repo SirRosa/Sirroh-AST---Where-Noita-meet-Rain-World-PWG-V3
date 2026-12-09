@@ -44,7 +44,7 @@ int main(){
     CHECK(!TW::decode(*poi));
     CHECK(TW::decode(*poi,Mode)->nativeFront->ref.owner==42);
     // Syntax-only fixture. The real terrain/physical owner is independently
-    // tested by Vault12OwnerSeam; never infer reach or clearance from these bytes.
+    // tested by Vault12OwnerSeam and Vault13NP10Owner; never infer reach or clearance from these bytes.
     auto target=[&](int left,int right,int z,uint64_t parameter){
         T::TerrainTargetDescriptor t;
         t.activation=a;
@@ -55,13 +55,13 @@ int main(){
         }
         t.parameter=parameter;return t;
     };
-    for(int side:{-1,1})for(double pos:{double(.4f),double(.5f)}){
-        auto v=d;v.nativeFront.reset();v.asset=12;v.definition=24+uint64_t(side>0);v.expires=v.start+300;
+    for(uint64_t type:{12u,13u})for(int side:{-1,1})for(double pos:{double(.4f),double(.5f)}){
+        auto v=d;v.nativeFront.reset();v.asset=type;v.definition=2*type+uint64_t(side>0);v.expires=v.start+300;
         v.initial=C::TerrainStartClip{1,pos,1.};
         v.targets[0]=target(0,5,9,side>0?0:T::ParameterOne);
         v.targets[1]=target(0,5,9,side>0?T::ParameterOne:0);
         v.targets[2]=target(-120,120,0,T::ParameterOne/2);
-        CHECK(C::vaultRunDependencyShape(v));CHECK(C::vaultRunStartSpeed(pos,12)==165.);
+        CHECK(C::vaultRunDependencyShape(v));CHECK(C::vaultRunStartSpeed(pos,type)==165.);
         const auto legacy=TW::encode(v),modern=TW::encode(v,Mode);CHECK(legacy&&modern&&legacy==modern);
         CHECK(TW::decode(*legacy)&&TW::decode(*modern,Mode));
         CHECK(TW::encode(*TW::decode(*legacy))==legacy&&TW::encode(*TW::decode(*modern,Mode),Mode)==modern);
@@ -72,7 +72,7 @@ int main(){
         wrong=v;wrong.initial->section=2;CHECK(!TW::encode(wrong));
         wrong=v;wrong.expires=wrong.start+299;CHECK(!TW::encode(wrong));
         wrong=v;wrong.expires=wrong.start+301;CHECK(!TW::encode(wrong));
-        wrong=v;wrong.definition=24+uint64_t(side<0);CHECK(!TW::encode(wrong));
+        wrong=v;wrong.definition=2*type+uint64_t(side<0);CHECK(!TW::encode(wrong));
         wrong=v;wrong.targets[1]=wrong.targets[0];CHECK(!TW::encode(wrong));
         wrong=v;wrong.targets[2].reset();CHECK(!TW::encode(wrong));
         wrong=v;wrong.targets[2]->parameter=0;CHECK(!TW::encode(wrong));
@@ -82,9 +82,10 @@ int main(){
         wrong=v;wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
         wrong=v;wrong.targets={};wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
         wrong=v;wrong.asset=14;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.asset=type==12?13:12;CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));
         // New type must not widen the original run variant's start policy.
         CHECK(!C::vaultRunStartSpeed(pos,15));
-        std::cout<<"VAULT12_WIRE side="<<side<<" start="<<pos<<" bytes="<<legacy->size()<<" PASS\n";
+        std::cout<<"VAULT_WIRE type="<<type<<" side="<<side<<" start="<<pos<<" bytes="<<legacy->size()<<" PASS\n";
     }
     std::cout<<"PASS "<<checks<<" native dependency wire checks\n";
     return EXIT_SUCCESS;

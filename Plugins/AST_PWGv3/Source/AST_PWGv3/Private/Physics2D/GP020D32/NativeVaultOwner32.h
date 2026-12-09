@@ -141,7 +141,7 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
         const T::CapsuleProfile& cap,int side){
     static_assert(!ObserveActualGait||Type==14||Type==15);
     const T::Vec2 center{inv.pose.p.x,inv.pose.p.z};
-    constexpr bool Walk=Type==12;
+    constexpr bool Walk=Type==12||Type==13;
     constexpr bool Moving=Walk||Type==14||Type==15;
     constexpr double SpeedA=Walk||ObserveActualGait?165.:150.,SpeedB=Walk?165.:ObserveActualGait?375.:300.;
     // CP508 original selector actually chose type15 at the same measured gait.

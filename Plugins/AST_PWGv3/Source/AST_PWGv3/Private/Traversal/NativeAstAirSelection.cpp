@@ -5683,7 +5683,7 @@ bool FGP040VaultRunActualGaitChooserAudit::RunTest(const FString&){
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunOwnerSeam,"PWGv3.GP040.VaultRunOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjects=false,int AuthoredLayout=0){
+static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjects=false,int AuthoredLayout=0,uint8 WalkType=12){
     using namespace vault_owner_test;
     namespace O=d32::vaultowner;
 #define RUN_OWNER_CHECK(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
@@ -5714,7 +5714,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
             !O::WalkLeadEntry(189.74,30)&&!O::WalkLeadEntry(199.76,30)&&!O::WalkLeadEntry(195.,0));
         Test.AddInfo(FString::Printf(TEXT("VAULT12_LEAD_WINDOW old_missed=%u new_missed=%u total=66"),oldMissed,newMissed));
     }
-    const TArray<uint8> Types=Walk?TArray<uint8>{12}:TArray<uint8>{14,15};
+    const TArray<uint8> Types=Walk?TArray<uint8>{WalkType}:TArray<uint8>{14,15};
     const TArray<double> Starts=Walk?TArray<double>{double(.4f),double(.5f)}:
         TArray<double>{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375,
         C::VaultRunObserved375Type15Early,double(8.f/30.f),double(9.f/30.f),C::VaultRunObserved375Type15};
@@ -5735,7 +5735,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
     for(uint16_t resolution:{uint16_t(128),uint16_t(256)})for(int side:{-1,1}){
     ++Cases;
-    const auto run=Walk?O::CaptureRun<12>(*Candidate,Mesh,side,30,86,80):Type==14?O::CaptureRun<14>(*Candidate,Mesh,side,30,86,80):O::CaptureRun<15>(*Candidate,Mesh,side,30,86,80);
+    const auto run=Type==13?O::CaptureRun<13>(*Candidate,Mesh,side,30,86,80):Walk?O::CaptureRun<12>(*Candidate,Mesh,side,30,86,80):Type==14?O::CaptureRun<14>(*Candidate,Mesh,side,30,86,80):O::CaptureRun<15>(*Candidate,Mesh,side,30,86,80);
     RUN_OWNER_CHECK(run);
     const auto& def=run->captured;
     const int frontX=-side*40,left=side<0?frontX:frontX-50,right=left+50;
@@ -5834,7 +5834,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     auto current=field();RUN_OWNER_CHECK(current.field);auto packet=receipt();RUN_OWNER_CHECK(packet);
     const auto front=exactFront(*current.field,{double(frontX),120.},side);RUN_OWNER_CHECK(front);
     const auto inv=O::Inventory11(current,packet->seed,p1,world.ground(p1),coverage,binding,admission);RUN_OWNER_CHECK(inv);
-    const auto probe=Walk?O::Probe11<12>(*current.field,*inv,cap,side):Type==14?O::Probe11<14>(*current.field,*inv,cap,side):O::Probe11<15>(*current.field,*inv,cap,side);
+    const auto probe=Type==13?O::Probe11<13>(*current.field,*inv,cap,side):Walk?O::Probe11<12>(*current.field,*inv,cap,side):Type==14?O::Probe11<14>(*current.field,*inv,cap,side):O::Probe11<15>(*current.field,*inv,cap,side);
     if(!Test.TestTrue(TEXT("original moving ground traces"),bool(probe))){
         Test.AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=probe type=%u speed=%.0f profile=%u side=%d reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX)));continue;}
     RUN_OWNER_CHECK(F::traversal32::vault11::sameTarget(probe->front,*front));
@@ -5855,7 +5855,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
         const auto blockedField=F::traversal32::seedField({b,F::traversal32::stampOf(b),seed.frame},b,seed,p1,scope,cap,coverage,materials,local);
         const auto blockedInv=O::Inventory11(blockedField,seed,p1,world.ground(p1),coverage,local,admission);
         RUN_OWNER_CHECK(blockedInv);
-        const auto blockedProbe=Walk?O::Probe11<12>(*blockedField.field,*blockedInv,cap,side):
+        const auto blockedProbe=Type==13?O::Probe11<13>(*blockedField.field,*blockedInv,cap,side):Walk?O::Probe11<12>(*blockedField.field,*blockedInv,cap,side):
             Type==14?O::Probe11<14>(*blockedField.field,*blockedInv,cap,side):O::Probe11<15>(*blockedField.field,*blockedInv,cap,side);
         RUN_OWNER_CHECK(!blockedProbe);
         RUN_OWNER_CHECK(!O::Clear11(*blockedInv,cap,blockedField.capsuleCenter,{double(frontX+side*40),blockedField.capsuleCenter.z},blockedField.field->view()));
@@ -6231,6 +6231,9 @@ bool FGP040Vault12OwnerSeam::RunTest(const FString&){return RunVaultOwnerSeam(*t
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10Owner,"PWGv3.GP040.C05.Vault12NP10Owner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault12NP10Owner::RunTest(const FString&){return RunVaultOwnerSeam(*this,true,true);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault13NP10Owner,"PWGv3.GP040.C05.Vault13NP10Owner",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault13NP10Owner::RunTest(const FString&){return RunVaultOwnerSeam(*this,true,true,0,13);}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10AuthoredFixture,"PWGv3.GP040.C05.Vault12NP10AuthoredFixture",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault12NP10AuthoredFixture::RunTest(const FString&){
