@@ -1795,11 +1795,13 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+        const auto Pose=Solver->pose(V.Key);
+        const bool Walk=VaultRun&&std::abs(-Side*Pose.v.x-165.)<5.;
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&
-            (VaultRun?bool(X.VaultRun)&&X.Definition.asset==14:bool(X.Vault11)&&X.Definition.asset==(Vault6?6:11));});
+            (VaultRun?bool(X.VaultRun)&&X.Definition.asset==(Walk?12:14):bool(X.Vault11)&&X.Definition.asset==(Vault6?6:11));});
         if(!Def||V.CatchSequence==MAX_uint64)return false;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
-        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
         if(!B||(!VaultRun&&std::hypot(Pose.v.x,Pose.v.z)>1.))return false;
         T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};
         const T::FeatureCoverage Coverage=VaultRun?VaultRunCoverage32():T::FeatureCoverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
@@ -1813,7 +1815,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
         const auto Inventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding);
         if(!Inventory)return false;
-        auto Probe=GaitAudit?O::Probe11<14,true>(*Field.field,*Inventory,Cap,Side):
+        auto Probe=Walk?O::Probe11<12>(*Field.field,*Inventory,Cap,Side):GaitAudit?O::Probe11<14,true>(*Field.field,*Inventory,Cap,Side):
             VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
         if(!Probe){
             if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
@@ -1846,15 +1848,15 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 return true;
             }
             // Geometry used to select the montage is not a trusted profile for a different asset.
-            // Rebind the selected definition to the same exact tick and lease; never reuse row 14's profile for row 15.
-            if(Def->Definition.profile!=Cap.revision){
+            // Rebind on a distinct chosen asset even if the capability revision is equal.
+            if(Def->Definition.profile!=Cap.revision||S.ParkourType!=(Walk?12:14)){
                 Cap.revision=Def->Definition.profile;
                 Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,
                     [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
                 if(!Field.field||Joint->bundle()!=B||Clock->tick()!=Tick)return true;
                 const auto SelectedInventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding);
                 if(!SelectedInventory)return true;
-                Probe=S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
+                Probe=S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
                 if(!Probe||Probe->style!=S.ClimbStyle)return true;
             }
         }else if(!O::SelectionVault(*Def->Vault11,S))return true;
