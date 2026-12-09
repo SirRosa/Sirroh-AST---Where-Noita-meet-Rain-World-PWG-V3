@@ -23,3 +23,5 @@ D:\0 Sirro\Reports\GP-040-A\CP521\build-pins.json (lines 1-11 of 55 CRLF)
     "Private/Physics2D/GP020D32/World32.h": "74290520f3434044e9ae902bed844dbf5ba7293a",
 ```
 CP522 staged, not installed or tested. STOP TIME, UE/BUILD free. Next deploy CP522 and run targeted formal test, then real host MP. No completed ACK claim.
+
+CP522 UBT PID47388 exit0 35.707s, total34.30s, DLL49439bc09139f7585e68f2e01c81b120276e4f408850abd7d5e7bd47c91f634d, game unchanged, buildlog8e1c6a17ef1e100a4d46b3ad9dcb1700fc95b2bc91c1d5b24d0359123f10b1f0. Actual UE automation PID37332 exit0 53.839s, formal Success PWGv3.GP040.VaultRunOwnerSeam: 44 canonical/44 AP replay PASS, VAULTRUN_REMOTE_ACK_HISTORY confirmed148 historical150 latest156 PASS. Log6d16e1e493b3b8059a62ae9303dd1723099a6cc55d54eb654afdd6c02fde76f5. Real host MP PID44696 started on exact CP522 candidate; harness54b9176c32fb8550745bf87d2ef27f0fd2cf3c2b. CP523 read-only original Narrow surrounding collision candidate inventory staged81ecfebd6525784baefce8266241652d687ccbe9, py_compile PASS; only bounds candidate filter, no geometry proof yet. No runtime full acceptance.
