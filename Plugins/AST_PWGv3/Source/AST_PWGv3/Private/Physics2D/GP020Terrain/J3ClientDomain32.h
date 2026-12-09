@@ -419,7 +419,11 @@ struct ObjectAdmission {
                p.instanceId.find('\0')!=std::string::npos||p.localId.find('\0')!=std::string::npos||
                r.source!=tr::Source::POI||!r.valid()||r.parameter!=0||!p.capabilities||
                !p.shapeRevision||!p.a.finite()||!p.b.finite()||!p.normal.finite()||
-               std::hypot(p.b.x-p.a.x,p.b.z-p.a.z)<1.)return false;
+               (std::hypot(p.b.x-p.a.x,p.b.z-p.a.z)<1.&&
+                (p.a.x!=p.b.x||p.a.z!=p.b.z)))return false;
+            // A transverse authored POI spline intersects the planar lane
+            // at a single point. Equal endpoints represent exactly that
+            // point; a sub-centimeter fabricated segment is still invalid.
             const auto body=std::find_if(objects.begin(),objects.end(),[&](const auto& x){return x.owner.key==p.body;});
             if(body==objects.end()||p.shapeRevision!=body->owner.shapeRevision||
                (body->owner.shape!=topology::Shape::Box&&body->owner.shape!=topology::Shape::StaticBox))return false;
