@@ -135,4 +135,104 @@ inline TOptional<FNarrowLane> DescribeNarrowSource(const FSoftObjectPath& Path,
        Out.Start.Component==Out.End.Component||!Out.Start.Half.Equals(Out.End.Half,1.e-6))return Deny(TEXT("endpoints"));
     return Out;
 }
+// Read actual simple geometry of the independently audited four static
+// neighboring actors. Bounds may identify candidates, never provide the
+// physical section. Each convex is proved separately by all four corners.
+struct FNarrowSolid {
+    FName Actor;
+    int32 Shape=INDEX_NONE;
+    FVector Min,Max;
+    bool bIntersectsLane=false;
+    bool bRectangle=false;
+    double MinX=0.,MaxX=0.,BottomZ=0.,TopZ=0.;
+};
+inline TOptional<TArray<FNarrowSolid>> ReadNarrowSolids(const FNarrowLane& Lane,const FTransform& Placement){
+    auto Deny=[&](FName Name,const TCHAR* Gate)->TOptional<TArray<FNarrowSolid>>{
+        UE_LOG(LogTemp,Display,TEXT("GP040_NARROW_SOLID_DENY actor=%s gate=%s"),*Name.ToString(),Gate);return {};
+    };
+    if(!IsInGameThread()||!Placement.IsValid()||!Placement.GetScale3D().Equals(FVector::OneVector,1.e-7))return {};
+    const auto* World=Cast<UWorld>(Lane.Section.TryLoad());
+    if(!World||!World->PersistentLevel)return {};
+    TArray<FNarrowSolid> Out;
+    for(const FName Name:{FName(TEXT("StaticMeshActor_67")),FName(TEXT("StaticMeshActor_68")),
+                          FName(TEXT("StaticMeshActor_69")),FName(TEXT("StaticMeshActor_76"))}){
+        const AActor* Actor=nullptr;
+        for(const auto& Item:World->PersistentLevel->Actors){
+            if(!IsValid(Item)||Item->GetFName()!=Name||Item->IsChildActor())continue;
+            if(Actor)return Deny(Name,TEXT("duplicate"));Actor=Item;
+        }
+        const auto* C=Actor?Cast<UStaticMeshComponent>(Actor->GetRootComponent()):nullptr;
+        if(!C||Actor->GetAttachParentActor()||C->GetAttachParent()||!C->GetRelativeTransform().IsValid()||
+           C->Mobility!=EComponentMobility::Static||C->GetFName()!=TEXT("StaticMeshComponent0")||
+           !C->GetStaticMesh()||C->GetStaticMesh()->GetPathName()!=TEXT("/AST_StateManager/Maps/LevelPrototyping/Meshes/SM_Cube.SM_Cube")||
+           C->GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||
+           C->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block||C->IsAnySimulatingPhysics())
+            return Deny(Name,TEXT("source"));
+        const auto* Setup=C->GetStaticMesh()->GetBodySetup();
+        if(!Setup||Setup->GetCollisionTraceFlag()==CTF_UseComplexAsSimple)return Deny(Name,TEXT("setup"));
+        const auto& G=Setup->AggGeom;
+        const int32 Count=G.GetElementCount();
+        UE_LOG(LogTemp,Display,TEXT("GP040_NARROW_SOLID_SOURCE actor=%s trace=%d elements=%d boxes=%d convex=%d scale=%s"),
+            *Name.ToString(),int32(Setup->GetCollisionTraceFlag()),Count,G.BoxElems.Num(),G.ConvexElems.Num(),*C->GetRelativeScale3D().ToString());
+        if(Count<1||Count>16||Count!=G.BoxElems.Num()+G.ConvexElems.Num())return Deny(Name,TEXT("shape_types"));
+        const auto Root=C->GetRelativeTransform();
+        int32 Index=0;
+        auto Shape=[&](const TArray<FVector>& Vertices)->bool{
+            if(Vertices.Num()<4||Vertices.Num()>128)return false;
+            TArray<FVector> P;
+            for(const auto& V:Vertices){
+                // Sequential transform preserves actual nonuniform scale
+                // and rotation, including the source floor reflection.
+                const auto W=Placement.TransformPosition(Root.TransformPosition(V));
+                if(W.ContainsNaN()||(W-Lane.A).GetAbsMax()>4096.)return false;
+                P.Add(W);
+            }
+            FNarrowSolid R;R.Actor=Name;R.Shape=Index++;R.Min=P[0];R.Max=P[0];
+            for(const auto& V:P){R.Min=R.Min.ComponentMin(V);R.Max=R.Max.ComponentMax(V);}
+            if(R.Min.X>=R.Max.X||R.Min.Y>=R.Max.Y||R.Min.Z>=R.Max.Z)return false;
+            const double Y=Lane.A.Y;
+            if(Y<R.Min.Y||Y>R.Max.Y){Out.Add(R);return true;}
+            R.bIntersectsLane=true;
+            TArray<FVector> Section;
+            for(int32 I=0;I<P.Num();++I){
+                const auto A=P[I];if(A.Y==Y)Section.Add(A);
+                for(int32 J=I+1;J<P.Num();++J){
+                    const auto B=P[J];
+                    if((A.Y<Y&&B.Y>Y)||(A.Y>Y&&B.Y<Y)){
+                        const double U=(Y-A.Y)/(B.Y-A.Y);
+                        Section.Add(FMath::Lerp(A,B,U));
+                    }
+                }
+            }
+            if(Section.Num()<4)return false;
+            R.MinX=R.MaxX=Section[0].X;R.BottomZ=R.TopZ=Section[0].Z;
+            for(const auto& V:Section){R.MinX=FMath::Min(R.MinX,V.X);R.MaxX=FMath::Max(R.MaxX,V.X);
+                R.BottomZ=FMath::Min(R.BottomZ,V.Z);R.TopZ=FMath::Max(R.TopZ,V.Z);}
+            if(R.MinX>=R.MaxX||R.BottomZ>=R.TopZ)return false;
+            R.bRectangle=true;
+            for(double X:{R.MinX,R.MaxX})for(double Z:{R.BottomZ,R.TopZ}){
+                bool Corner=false;
+                for(const auto& V:Section)if(FMath::Abs(V.X-X)<=1.e-6&&FMath::Abs(V.Z-Z)<=1.e-6){Corner=true;break;}
+                if(!Corner)R.bRectangle=false;
+            }
+            if(!R.bRectangle)return false;
+            Out.Add(R);return true;
+        };
+        for(const auto& B:G.BoxElems){
+            if(B.GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||!B.GetTransform().IsValid()||
+               B.X<=0||B.Y<=0||B.Z<=0)return Deny(Name,TEXT("box"));
+            TArray<FVector> P;
+            const FVector H=FVector(B.X/2.,B.Y/2.,B.Z/2.).ComponentMax(FVector(1.));
+            for(double X:{-1.,1.})for(double Y:{-1.,1.})for(double Z:{-1.,1.})
+                P.Add(B.GetTransform().TransformPosition(H*FVector(X,Y,Z)));
+            if(!Shape(P))return Deny(Name,TEXT("box_section"));
+        }
+        for(const auto& B:G.ConvexElems){
+            if(B.GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||!B.GetTransform().IsValid())return Deny(Name,TEXT("convex"));
+            TArray<FVector> P;for(const auto& V:B.VertexData)P.Add(B.GetTransform().TransformPosition(V));
+            if(!Shape(P))return Deny(Name,TEXT("convex_section"));
+        }
+    }
+    return Out;
+}
 } // namespace pwg::field::traversal32::authored
