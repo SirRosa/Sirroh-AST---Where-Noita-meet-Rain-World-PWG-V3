@@ -52,6 +52,14 @@ bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));
 bool Dynamic(){return APWGv3DynamicPlayground::Requested()&&!APWGv3DynamicPlayground::NativeOnly();}
 bool OptIn(){return WantsK()||WantsS()||Dynamic();}
 bool Probe(){return !Dynamic()&&OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
+bool RidePlatformCarryRequested(){
+#if PWGV3_WITH_BOX2D32
+    return Dynamic()&&APWGv3DynamicPlayground::TraversalNPProtocolRequested()==10&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"));
+#else
+    return false;
+#endif
+}
 void Deny(const TCHAR* Reason);
 const P::IBackend* SelectBackend(){
     if(Dynamic()){
@@ -985,7 +993,17 @@ void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Conte
     // USimpleWalkingMode generates spring velocity from the starting world
     // velocity. Present only support-relative velocity for this native call,
     // preserving its actual spring-state edits; restore physical state before solve.
-    if(Probe()&&bWalking&&Support&&!Support->Carry.IsNearlyZero()){
+    bool RideCarry=false;
+#if PWGV3_WITH_BOX2D32
+    if(RidePlatformCarryRequested()&&Support&&Support->SupportId==3&&Support->SupportRevision>0){
+        const auto* Seed=Start.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        // Same completed native sync state, not a live GT query or future transform.
+        RideCarry=Seed&&Seed->ProtocolVersion==10&&Seed->Epoch>0&&Seed->Frame>0&&
+            Seed->Revision==Support->SupportRevision&&!Support->Carry.ContainsNaN()&&
+            FMath::Abs(Support->Carry.X)<=40.01&&FMath::Abs(Support->Carry.Y)<.01&&FMath::Abs(Support->Carry.Z)<.01;
+    }
+#endif
+    if((Probe()||RideCarry)&&bWalking&&Support&&!Support->Carry.IsNearlyZero()){
         auto* Sync=const_cast<FMoverTickStartData&>(Start).SyncState.SyncStateCollection.FindMutableDataByType<FMoverDefaultSyncState>();
         if(Sync){
             const auto Saved=*Sync;
@@ -993,6 +1011,11 @@ void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Conte
                 Saved.GetVelocity_WorldSpace()-Support->Carry,Saved.GetAngularVelocityDegrees_WorldSpace(),nullptr);
             Original->GenerateMove(Context,Start,Time,Out);
             *Sync=Saved;
+            if(RideCarry&&!Time.bIsResimulating&&Time.ServerFrame%15==0)
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_PLATFORM_GENERATE pawn=%s role=%d native=%d dir=%.6f world_vx=%.6f carry_x=%.6f relative_vx=%.6f proposed_x=%.6f"),
+                    *GetNameSafe(GetMoverComponent()?GetMoverComponent()->GetOwner():nullptr),GetMoverComponent()?int32(GetMoverComponent()->GetOwner()->GetLocalRole()):0,
+                    Time.ServerFrame,Out.DirectionIntent.X,Saved.GetVelocity_WorldSpace().X,Support->Carry.X,
+                    Saved.GetVelocity_WorldSpace().X-Support->Carry.X,Out.LinearVelocity.X);
             return;
         }
     }
@@ -1273,6 +1296,22 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         Clock.Anchor=A::FromPlane(R.Move.ground.localAnchor);
         Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3PlanarSyncState>()=Clock;
     }
+#if PWGV3_WITH_BOX2D32
+    else if(RidePlatformCarryRequested()&&(bAuthorityWorld||bD32Prediction)){
+        // Only this independent NP10 platform owner. Preserve the existing
+        // serializable carry record with the completed seed revision. Clear
+        // immediately on detachment; no geometry clock or fake moving base.
+        FPWGv3PlanarSyncState Ride;
+        if(D32Seed.ProtocolVersion==10&&D32Seed.Epoch>0&&D32Seed.Frame>0&&
+            R.Move.ground.hit&&R.Move.ground.key.id==3&&R.Move.ground.key.revision==uint32(D32Seed.Revision)){
+            const auto Carry=A::FromPlane(R.Move.ground.bodyVelocity);
+            if(!Carry.ContainsNaN()&&FMath::Abs(Carry.X)<=40.01&&FMath::Abs(Carry.Y)<.01&&FMath::Abs(Carry.Z)<.01){
+                Ride.Carry=Carry;Ride.SupportId=3;Ride.SupportRevision=D32Seed.Revision;
+            }
+        }
+        Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3PlanarSyncState>()=Ride;
+    }
+#endif
     // Preserve native SmoothWalking spring state without importing private
     // engine headers or cloning its behavior. Native GenerateWalkMove produced it.
     if(bWalking){
@@ -1360,8 +1399,8 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
         const UFunction* Fn=Original->FindFunction(TEXT("SimulationTick"));
         if(!Fn||!Fn->HasAnyFunctionFlags(FUNC_Native))return false;
     }
-    if(Probe()){
-        if(!GeometryAt(0,0).backend)return false;
+    if(Probe()||RidePlatformCarryRequested()){
+        if(Probe()&&!GeometryAt(0,0).backend)return false;
         Mover.PersistentSyncStateDataTypes.Add(FMoverDataPersistence(FPWGv3PlanarSyncState::StaticStruct(),true));
     }
     for(int32 I=0;I<3;++I){
