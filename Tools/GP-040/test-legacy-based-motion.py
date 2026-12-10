@@ -60,4 +60,8 @@ with tempfile.TemporaryDirectory() as temp:
  assert not run(s1+input1+s2)['records'][1]['interval']['cached_neutral_endpoints']
  assert not run(s1+input1+s2+input2.replace('jump=0','jump=1'))['records'][1]['interval']['cached_neutral_endpoints']
  assert run(s1+input1+s2+input2+input2)['records'][1]['cached_input'] is None
+ candidates='GP040_LEGACY_CANDIDATE pawn_id=Pawn1 actor=PlacedActor component=PlacedActor.Mesh begun=1 pos=X=10 Y=20 Z=30\nGP040_LEGACY_CANDIDATES pawn_id=Pawn1 actors=1 colliding_primitives=1 capped=0\n'
+ a=run(s1+candidates)
+ assert len(a['candidate_components'])==1 and a['candidate_counts'][0]['actors']=='1'
+ assert a['based_intervals']==0 and a['moving_base_intervals']==0 and a['samples']==1
 print('LEGACY_BASE_MOTION_REDUCER_CONTRACT PASS')
