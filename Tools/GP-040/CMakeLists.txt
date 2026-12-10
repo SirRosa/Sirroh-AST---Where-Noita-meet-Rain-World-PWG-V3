@@ -49,3 +49,11 @@ gp040_native_test(backhop_source BackHopSourceProofTests.cpp GP040BackHopSource)
 gp040_native_test(beam_prediction BeamOwnerPredictionTests.cpp GP040BeamPrediction)
 
 gp040_native_test(dependency_wire NativeDependencyWireTests.cpp GP040DependencyWire)
+
+# Pure input boundary checks; no dependency on the solver.
+add_executable(backhop_input BackHopInputTests.cpp)
+target_include_directories(backhop_input PRIVATE "${SRC}/AST_PWGv3/Public")
+add_test(NAME GP040BackHopInput COMMAND backhop_input)
+add_executable(hop_command HopCommandTests.cpp)
+target_include_directories(hop_command PRIVATE "${SRC}/AST_PWGv3/Public")
+add_test(NAME GP040HopCommand COMMAND hop_command)

@@ -6,6 +6,7 @@
 #include "Traversal/GroundLedgeTrace.h"
 #include "Traversal/LedgeCapability.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
+#include "Traversal/NativeAstHopCommand.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
 #include "Physics2D/GP020D32/NativeVerticalHopTarget32.h"
@@ -1585,7 +1586,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool Down=UpEnabled&&DownCmd&&DownCmd->HopDown==1;
         const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
         const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
-        if(int(Back)+int(Up)+int(Down)!=1||!Air||Air->DropCheck||(GroundCmd&&GroundCmd->GroundCheck))return;
+        if(int(Back)+int(Up)+int(Down)!=1||
+           !T::NativeAstHopCommandValid(Cmd?Cmd->HopUp:0,DownCmd?DownCmd->HopDown:0,BackCmd?BackCmd->Intent:0,
+               Air!=nullptr,Air?Air->AirCheck:0,Air?Air->DropCheck:0,GroundCmd?GroundCmd->GroundCheck:0))return;
         const auto Old=Solver->traversalAction(V.Key);
         const auto& O=V.CatchOffer->Dependency;
         if(!Old||!Old->ticket.active||Old->ticket.phase!=T::Phase::Attached||Old->ticket.held!=T::bit(T::Role::Front)||

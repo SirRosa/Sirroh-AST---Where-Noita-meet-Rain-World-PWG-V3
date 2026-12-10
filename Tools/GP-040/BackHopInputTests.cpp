@@ -1,4 +1,7 @@
 #include "Traversal/NativeAstBackHopInput.h"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
 #include <initializer_list>
 #include <limits>
