@@ -29,7 +29,10 @@ inline std::optional<RunTailGrid> CaptureRunTail(const T::vault11::Profile& p,co
     if(!(ThinDirect?T::vault11::thinDirectTargets(p,ThinType,{b.front.x,0,b.front.z},{b.back.x,0,b.back.z},floorZ,b.side,g.targets):
         T::vault11::targets(p,{b.front.x,0,b.front.z},{b.back.x,0,b.back.z},floorZ,b.side,g.targets)))return {};
     const int32 last=p.windows.Num()-1;
-    g.begin=p.windows[last].end;const double frames=std::ceil((p.length-g.begin)*60.);
+    // Type10's authored tail exceeds the native 600 cm/s cap (CP641 R2).
+    // Use a fixed 120-tick grid, preserving the exact authored path and terminal pose.
+    // CaptureRun certifies each interval at catalogue capture; no per-tick scan.
+    g.begin=p.windows[last].end;const double frames=ThinRunProof==10?120.:std::ceil((p.length-g.begin)*60.);
     if(!std::isfinite(frames)||frames<1.||frames>(Walk13Proof?200.:(Walk12Proof||Walk8Proof||Walk7Proof)?180.:120.))return {};
     g.step=(p.length-g.begin)/frames;
     double prev=0.;

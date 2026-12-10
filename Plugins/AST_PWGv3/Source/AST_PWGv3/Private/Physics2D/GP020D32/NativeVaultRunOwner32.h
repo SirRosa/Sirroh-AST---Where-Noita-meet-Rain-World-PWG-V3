@@ -13,25 +13,27 @@ struct DefinitionRun {
 template<unsigned Type>
 inline std::optional<DefinitionRun> CaptureRun(const T::FNativeAstAirCandidate& candidate,
         USkeletalMeshComponent* mesh,int side,double radius,double half,double mass){
-    static_assert(Type==7||Type==8||Type==12||Type==13||Type==14||Type==15);
+    static_assert(Type==7||Type==8||Type==9||Type==10||Type==12||Type==13||Type==14||Type==15);
     constexpr bool Walk=Type==7||Type==8||Type==12||Type==13;
-    constexpr double Width=(Type==7||Type==8)?20.:50.;
+    constexpr bool ThinRun=Type==9||Type==10;
+    constexpr bool ThinDirect=Type==7||ThinRun;
+    constexpr double Width=(ThinDirect||Type==8)?20.:50.;
     DefinitionRun result;auto& d=result.captured;d.candidate=candidate;d.side=side;
-    if constexpr(Type==7||Type==8){
+    if constexpr(ThinDirect||Type==8){
         T::vault11::LegacyHurdleProfile legacy;
         if(!T::vault11::captureLegacyHurdle(candidate.Montage.Get(),mesh,Type,legacy)||bool(legacy.backCurve)!=(Type==8))return {};
         d.warp=MoveTemp(legacy.warp);
     }else if(!(Type==13?T::vault11::captureThreeWindow<true>(candidate.Montage.Get(),mesh,d.warp,T::vault11::AssetPath13):Type==12?T::vault11::captureThreeWindow(candidate.Montage.Get(),mesh,d.warp,T::vault11::AssetPath12):T::vault11::captureRunAudit(candidate.Montage.Get(),mesh,d.warp,Type)))return {};
     if(!T::vault11::buildDefinition<Type>(candidate,d.warp,side,radius,half,mass,d.trusted.action))return {};
     d.trusted.required.fill(V11::Roles);
-    if constexpr(Type==7){if(!T::vault11::thinDirectTravel(d.warp,7,Width,d.warpTravel))return {};}
+    if constexpr(ThinDirect){if(!T::vault11::thinDirectTravel(d.warp,Type,Width,d.warpTravel))return {};}
     else d.warpTravel=T::vault11::landingTravel(d.warp);
     const vaultmotor::Binding11 b{{0,90},{-side*Width,90},{-side*(Width+d.warpTravel),86.02},side};
-    const auto grid=vaultmotor::CaptureRunTail<Type==12,Type==13,Type==8,Type==7>(d.warp,b,0.);
-    if(!grid)return {};
+    const auto grid=vaultmotor::CaptureRunTail<Type==12,Type==13,Type==8,Type==7,ThinRun?Type:0>(d.warp,b,0.);
+    if(!grid){if constexpr(ThinRun)UE_LOG(LogTemp,Warning,TEXT("GP040_THINRUN_CAPTURE type=%u stage=grid"),Type);return {};}
     // Certify every authored tail interval once at immutable catalogue
     // capture, not repeatedly in the fixed physics step.
-    const auto frames=unsigned(std::ceil((d.warp.length-grid->begin)*60.));
+    const auto frames=Type==10?120u:unsigned(std::ceil((d.warp.length-grid->begin)*60.));
     if(!frames||frames>(Type==13?200u:Walk?180u:120u))return {};
     double previous=0.;
     if(!vaultmotor::RunTailX(d.warp,*grid,grid->begin,previous))return {};
@@ -39,12 +41,18 @@ inline std::optional<DefinitionRun> CaptureRun(const T::FNativeAstAirCandidate& 
         const double pos=i==frames?d.warp.length:grid->begin+grid->step*double(i);
         double x=0.;if(!vaultmotor::RunTailX(d.warp,*grid,pos,x))return {};
         const double speed=-side*(x-previous)*60.;
-        if(!std::isfinite(speed)||speed<0.||speed>600.)return {};
+        if(!std::isfinite(speed)||speed<0.||speed>600.){
+            if constexpr(ThinRun)UE_LOG(LogTemp,Warning,TEXT("GP040_THINRUN_CAPTURE type=%u stage=tail frame=%u/%u speed=%.9f pos=%.9f"),Type,i,frames,speed,pos);
+            return {};
+        }
         previous=x;
     }
     if(previous!=grid->endX)return {};
     d.terminalTravel=-side*grid->endX-Width;
-    if(d.terminalTravel<=d.warpTravel||d.terminalTravel>1100.)return {};
+    if(d.terminalTravel<=d.warpTravel||d.terminalTravel>1100.){
+        if constexpr(ThinRun)UE_LOG(LogTemp,Warning,TEXT("GP040_THINRUN_CAPTURE type=%u stage=terminal travel=%.9f warp=%.9f"),Type,d.terminalTravel,d.warpTravel);
+        return {};
+    }
     return result;
 }
 inline bool SelectionRun(const DefinitionRun& run,const T::FNativeAstAirSelection& s){
@@ -83,7 +91,7 @@ std::optional<ExactRun> ResolveRun(const DefinitionRun& run,const J::TerrainActi
         const T::BoundFieldTraversal& frame,const topology::Seed& seed,const T::CapsuleProfile& cap,Binding&& binding){
     const auto& d=run.captured;const auto& a=d.trusted.action;
     if(!J::vaultRunDependencyShape(offer)||
-       !(offer.asset==7?V11::definition<7>(d.trusted,d.side,cap):offer.asset==8?V11::definition<8>(d.trusted,d.side,cap):offer.asset==12?V11::definition<12>(d.trusted,d.side,cap):offer.asset==13?V11::definition<13>(d.trusted,d.side,cap):offer.asset==14?V11::definition<14>(d.trusted,d.side,cap):V11::definition<15>(d.trusted,d.side,cap))||
+       !(offer.asset==7?V11::definition<7>(d.trusted,d.side,cap):offer.asset==8?V11::definition<8>(d.trusted,d.side,cap):offer.asset==9?V11::definition<9>(d.trusted,d.side,cap):offer.asset==10?V11::definition<10>(d.trusted,d.side,cap):offer.asset==12?V11::definition<12>(d.trusted,d.side,cap):offer.asset==13?V11::definition<13>(d.trusted,d.side,cap):offer.asset==14?V11::definition<14>(d.trusted,d.side,cap):V11::definition<15>(d.trusted,d.side,cap))||
        offer.scope!=frame.view().scope||offer.profile!=frame.view().profile||
        offer.definition!=a.id||offer.definitionRevision!=a.revision||offer.assetRevision!=a.assetRevision||
        !SelectionRun(run,ReceivedSelection11(d,offer)))return {};
@@ -98,11 +106,11 @@ std::optional<ExactRun> ResolveRun(const DefinitionRun& run,const J::TerrainActi
     }
     const auto& front=anchors[0];const auto& back=anchors[1];const auto& floor=anchors[2];
     if(supports[0]!=supports[1]||supports[0]==supports[2]||front.z!=back.z||front.z-floor.z!=90.||
-       d.side*(front.x-back.x)!=((offer.asset==7||offer.asset==8)?20.:50.)||std::abs(floor.x-(back.x-d.side*d.warpTravel))>1.e-5)return {};
+       d.side*(front.x-back.x)!=((offer.asset==7||offer.asset==8||offer.asset==9||offer.asset==10)?20.:50.)||std::abs(floor.x-(back.x-d.side*d.warpTravel))>1.e-5)return {};
     out.geometry.front={front.x,front.z};out.geometry.back={back.x,back.z};
     out.floorPoint={floor.x,floor.z};out.floor=supports[2];
     out.geometry.landing={floor.x,floor.z+cap.halfHeightCm+2.*cap.contactToleranceCm};
-    const auto grid=offer.asset==7?vaultmotor::CaptureRunTail<false,false,false,true>(d.warp,out.geometry,floor.z):offer.asset==8?vaultmotor::CaptureRunTail<false,false,true>(d.warp,out.geometry,floor.z):offer.asset==12?vaultmotor::CaptureRunTail<true>(d.warp,out.geometry,floor.z):offer.asset==13?vaultmotor::CaptureRunTail<false,true>(d.warp,out.geometry,floor.z):vaultmotor::CaptureRunTail(d.warp,out.geometry,floor.z);
+    const auto grid=offer.asset==7?vaultmotor::CaptureRunTail<false,false,false,true>(d.warp,out.geometry,floor.z):offer.asset==8?vaultmotor::CaptureRunTail<false,false,true>(d.warp,out.geometry,floor.z):offer.asset==9?vaultmotor::CaptureRunTail<false,false,false,false,9>(d.warp,out.geometry,floor.z):offer.asset==10?vaultmotor::CaptureRunTail<false,false,false,false,10>(d.warp,out.geometry,floor.z):offer.asset==12?vaultmotor::CaptureRunTail<true>(d.warp,out.geometry,floor.z):offer.asset==13?vaultmotor::CaptureRunTail<false,true>(d.warp,out.geometry,floor.z):vaultmotor::CaptureRunTail(d.warp,out.geometry,floor.z);
     if(!grid||std::abs(-d.side*(grid->endX-back.x)-d.terminalTravel)>1.e-4||
        !RunFloorCorridor(frame,*offer.targets[2],out.geometry,*grid,cap))return {};
     return ExactRun{out,*grid};
@@ -114,7 +122,7 @@ inline std::optional<J::TerrainActionDependency> RunDependency(const DefinitionR
     if(!J::vaultRunStartSpeed(position,d.trusted.action.asset)||!sequence||start<=frame.view().tick||expires<=start||expires-start!=300)return {};
     auto m=T::measureNativeVaultLanding(frame,front,center,cap);
     if(m.status!=T::Availability::Valid||!m.front||!m.back||!m.landing||std::abs(m.wallHeightCm-90.)>.05||
-       m.wallDepthCm!=((d.trusted.action.asset==7||d.trusted.action.asset==8)?20.:50.)||m.vaultHeightCm!=90.||m.side!=d.side)return {};
+       m.wallDepthCm!=((d.trusted.action.asset==7||d.trusted.action.asset==8||d.trusted.action.asset==9||d.trusted.action.asset==10)?20.:50.)||m.vaultHeightCm!=90.||m.side!=d.side)return {};
     const auto warp=T::bindNativeVaultWarpFloor(frame,m,d.warpTravel,cap);
     if(warp.status!=T::Availability::Valid||!warp.descriptor)return {};
     const auto& a=d.trusted.action;J::TerrainActionDependency out;
@@ -193,7 +201,7 @@ std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainAction
     if(source==seed.segments.end()||!source->oneSided||source->a.z!=source->b.z||source->a.x<=source->b.x||
        std::abs(contact.point.z-source->a.z)>.05||contact.point.x<source->b.x-.05||contact.point.x>source->a.x+.05||
        std::abs(-d.side*inv->pose.v.x-*speed)>=5.||std::abs(inv->pose.v.z)>1.)return deny(TEXT("source_support"));
-    const auto probe=offer.asset==7?Probe11<7>(*field.field,*inv,cap,d.side):offer.asset==8?Probe11<8>(*field.field,*inv,cap,d.side):offer.asset==12?Probe11<12>(*field.field,*inv,cap,d.side):offer.asset==13?Probe11<13>(*field.field,*inv,cap,d.side):offer.asset==14?Probe11<14>(*field.field,*inv,cap,d.side):Probe11<15>(*field.field,*inv,cap,d.side);
+    const auto probe=offer.asset==7?Probe11<7>(*field.field,*inv,cap,d.side):offer.asset==8?Probe11<8>(*field.field,*inv,cap,d.side):offer.asset==9?Probe11<9>(*field.field,*inv,cap,d.side):offer.asset==10?Probe11<10>(*field.field,*inv,cap,d.side):offer.asset==12?Probe11<12>(*field.field,*inv,cap,d.side):offer.asset==13?Probe11<13>(*field.field,*inv,cap,d.side):offer.asset==14?Probe11<14>(*field.field,*inv,cap,d.side):Probe11<15>(*field.field,*inv,cap,d.side);
     if(!probe||probe->style!=d.candidate.ClimbStyle||!V11::sameTarget(probe->front,*offer.targets[0]))return deny(TEXT("probe"));
     const auto expected=RunDependency(run,*field.field,probe->front,field.capsuleCenter,cap,offer.sequence,offer.start,offer.expires,offer.initial->position);
     const auto a=expected?W::encode(*expected):std::nullopt,b=W::encode(offer);
@@ -284,6 +292,8 @@ std::optional<PreparedStep11> StepRun(const DefinitionRun& run,const J::TerrainA
         for(unsigned i=0;i<3;++i)if(!sameRef(old->ticket.plan.targets[i],x.refs[i]))return {};
         step=offer.asset==7?vaultmotor::ContinueRunAudit<false,false,false,true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
             offer.asset==8?vaultmotor::ContinueRunAudit<false,false,true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
+            offer.asset==9?vaultmotor::ContinueRunAudit<false,false,false,false,9>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
+            offer.asset==10?vaultmotor::ContinueRunAudit<false,false,false,false,10>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
             offer.asset==12?vaultmotor::ContinueRunAudit<true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
             offer.asset==13?vaultmotor::ContinueRunAudit<false,true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
             vaultmotor::ContinueRunAudit(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear);

@@ -142,8 +142,9 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
     static_assert(!ObserveActualGait||Type==14||Type==15);
     const T::Vec2 center{inv.pose.p.x,inv.pose.p.z};
     constexpr bool Walk=Type==7||Type==8||Type==12||Type==13;
-    constexpr bool Moving=Walk||Type==14||Type==15;
-    constexpr double SpeedA=Walk||ObserveActualGait?165.:150.,SpeedB=Walk?165.:ObserveActualGait?375.:300.;
+    constexpr bool ThinRun=Type==9||Type==10;
+    constexpr bool Moving=Walk||ThinRun||Type==14||Type==15;
+    constexpr double SpeedA=Walk||ObserveActualGait?165.:ThinRun?300.:150.,SpeedB=Walk?165.:ObserveActualGait?375.:300.;
     // CP508 original selector actually chose type15 at the same measured gait.
     // The precise type15 clip, lead corridor and physical proof remain separate gates.
     const bool observed375=(Type==14||Type==15)&&std::abs(-side*inv.pose.v.x-375.)<5.;
@@ -206,7 +207,7 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
     }
     if(!wall||!top)return {};
     auto m=T::measureNativeVaultLanding(frame,*front,center,cap);
-    if(m.status!=T::Availability::Valid||std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=((Type==6||Type==7||Type==8)?20.:50.)||m.vaultHeightCm!=90.)return {};
+    if(m.status!=T::Availability::Valid||std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=((Type==6||Type==7||Type==8||ThinRun)?20.:50.)||m.vaultHeightCm!=90.)return {};
     const T::Vec2 groundFrom{point.x+side*60.,point.z},groundTo{groundFrom.x,center.z-cap.halfHeightCm-20.};
     const T::Vec2 pathFrom{center.x+side*60.,center.z+50.};
     const auto ground=T::sweepGroundSphere(frame,groundFrom,groundTo,25.);
