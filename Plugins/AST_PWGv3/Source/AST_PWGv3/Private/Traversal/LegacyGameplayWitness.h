@@ -14,6 +14,7 @@
 #include "MoverDataModelTypes.h"
 #include "MotionWarpingComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "UObject/UnrealType.h"
@@ -33,11 +34,36 @@ class FLegacyGameplayWitness {
     double Last=-1.;
     int32 PreviousDoing=-1;
     unsigned Samples=0;
+    bool bListedCandidates=false;
     static FString Path(const UObject* Object){return IsValid(Object)?Object->GetPathName():TEXT("none");}
     static bool ExactClass(const UObject* Object,const TCHAR* Name){
         if(!IsValid(Object))return false;
         for(const auto* C=Object->GetClass();C;C=C->GetSuperClass())if(C->GetPathName()==Name)return true;
         return false;
+    }
+    // One bounded, actual placed-actor inventory for the operator. A
+    // referenced asset or a map filename is not a valid dynamic support.
+    static void ListCandidates(UWorld& World,const APawn& P){
+        unsigned Actors=0,Primitives=0;
+        for(TActorIterator<AActor> It(&World);It&&Actors<16&&Primitives<64;++It){
+            const auto* A=*It;
+            if(!ExactClass(A,TEXT("/Game/Levels/LevelPrototyping/Obstacles/BP_PhysicsObstacle_MovingPlatform.BP_PhysicsObstacle_MovingPlatform_C"))&&
+               !ExactClass(A,TEXT("/Game/POIKit/BP_ClimbPlatform.BP_ClimbPlatform_C"))&&
+               !ExactClass(A,TEXT("/Game/POIKit/Underground/Actors/BP_Pushable_U_Crate.BP_Pushable_U_Crate_C")))continue;
+            ++Actors;
+            TInlineComponentArray<UPrimitiveComponent*> Parts(A);
+            for(const auto* Part:Parts){
+                if(Primitives>=64)break;
+                if(!IsValid(Part)||!Part->IsRegistered()||Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision)continue;
+                ++Primitives;
+                UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_CANDIDATE pawn_id=%s actor=%s class=%s component=%s begun=%d pos=%s bounds_center=%s bounds_extent=%s distance_cm=%.3f physics=%d"),
+                    *Path(&P),*Path(A),*A->GetClass()->GetPathName(),*Path(Part),int32(A->HasActorBegunPlay()),
+                    *Part->GetComponentLocation().ToString(),*Part->Bounds.Origin.ToString(),*Part->Bounds.BoxExtent.ToString(),
+                    double(FVector::Dist(P.GetActorLocation(),Part->GetComponentLocation())),int32(Part->IsSimulatingPhysics()));
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_CANDIDATES pawn_id=%s actors=%u colliding_primitives=%u capped=%d"),
+            *Path(&P),Actors,Primitives,int32(Actors>=16||Primitives>=64));
     }
     static void Montage(const TCHAR* Role,const UAnimInstance* Anim,unsigned Sample){
         const auto* M=IsValid(Anim)?Anim->GetCurrentActiveMontage():nullptr;
@@ -52,7 +78,7 @@ public:
         if(!IsValid(P)||!PC->IsLocalController()||!P->IsLocallyControlled()||!P->HasActorBegunPlay())return;
         if(Pawn.Get()!=P){Pawn=P;Last=-1.;PreviousDoing=-1;PreviousBase.Reset();
             PreviousBone=NAME_None;PreviousMode=NAME_None;PreviousBaseValid=false;PreviousSync=false;
-            PreviousInputValid=false;PreviousMove=false;PreviousJump=false;PreviousJumpEdge=false;PreviousInputType=0;}
+            PreviousInputValid=false;PreviousMove=false;PreviousJump=false;PreviousJumpEdge=false;PreviousInputType=0;bListedCandidates=false;}
         TInlineComponentArray<UActorComponent*> Components(P);
         UActorComponent* Parkour=nullptr;
         for(auto* C:Components)if(ExactClass(C,TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))){
@@ -60,6 +86,7 @@ public:
         }
         auto* Mover=P->FindComponentByClass<UMoverComponent>();
         if(!Parkour||!Mover||!Parkour->HasBegunPlay())return;
+        if(!bListedCandidates){bListedCandidates=true;ListCandidates(*World,*P);}
         const auto* Doing=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("DoingTraversalAction"));
         const auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb"));
         if(!Doing||!Can)return;
