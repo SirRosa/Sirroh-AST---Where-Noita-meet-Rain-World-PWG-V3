@@ -31,13 +31,19 @@ if args.inspect:
 else:
     menu.finish.invoke()
 request = json.loads((args.out / "operator-stop.json").read_text(encoding="utf-8"))
-assert request["comment"] == comment and request["checked"]["mesh_host"] and not request["checked"]["mesh_client"]
+# In inspect mode a human may edit the real controls; preserve their actual
+# text instead of treating a legitimate change as a fixture mismatch.
+expected_comment = menu.snapshot()["comment"] if args.inspect else comment
+expected_checks = menu.snapshot()["checked"]
+assert request["comment"] == expected_comment and request["checked"] == expected_checks
+if not args.inspect:
+    assert request["checked"]["mesh_host"] and not request["checked"]["mesh_client"]
 assert request["run"] == menu.run and request["reason"] == "human_stop"
 prefix_hash = durable_bytes(args.out / "sample-before-close.log", b"before\n")
 sealed = menu.seal(dict(run=menu.run, status="STOP_OPERATOR", reason="test human stop", logSHA256=prefix_hash))
 # Read the persisted result while the actual window is still alive.
 before = json.loads((args.out / "before-close.json").read_text(encoding="utf-8"))
-assert before == sealed and before["comment"] == comment and before["operator"]["mesh_host"]
+assert before == sealed and before["comment"] == expected_comment and before["operator"] == expected_checks
 assert before["status"] == "STOP_OPERATOR" and before["run"] == menu.run
 assert menu.root.winfo_exists()
 print("UNICODE_AND_STOP_SAVED_BEFORE_CLOSE", flush=True)
@@ -46,5 +52,5 @@ assert split_log(b"x", b"y") is None
 result = menu.finish_result(dict(run=menu.run, status="STOP_OPERATOR", cleanupClean=True))
 menu.close()
 assert json.loads((args.out / "runtime-result.json").read_text(encoding="utf-8")) == result
-assert result["comment"] == comment and result["status"] == "STOP_OPERATOR"
+assert result["comment"] == expected_comment and result["operator"] == expected_checks and result["status"] == "STOP_OPERATOR"
 print("PANEL_ACTUAL_WIDGET_STOP_RESULT_PASS", flush=True)
