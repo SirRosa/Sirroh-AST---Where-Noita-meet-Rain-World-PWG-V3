@@ -43,7 +43,7 @@ public:
     void Tick(UWorld* World,ELevelTick,float Delta){
         if(!IsInGameThread()||!World||!World->IsGameWorld()||!World->HasBegunPlay()||Samples>=2400)return;
         auto* PC=World->GetFirstPlayerController();
-        auto* P=IsValid(PC)?PC->GetPawn():nullptr;
+        APawn* P=IsValid(PC)?PC->GetPawn().Get():nullptr;
         if(!IsValid(P)||!PC->IsLocalController()||!P->IsLocallyControlled()||!P->HasActorBegunPlay())return;
         if(Pawn.Get()!=P){Pawn=P;Last=-1.;PreviousDoing=-1;}
         TInlineComponentArray<UActorComponent*> Components(P);
