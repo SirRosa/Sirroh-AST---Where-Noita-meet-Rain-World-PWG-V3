@@ -584,6 +584,7 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     return true;
 }
 void UPWGv3AstBlueprintBridge::UpdateNativeAstLayer(UAnimInstance* Anim) {
+    using namespace pwg::traversal;
     constexpr TCHAR ClassPath[]=TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourSystemLayer.ABP_ParkourSystemLayer_C");
     if(!IsAstAnimClass(Anim,ClassPath))return;
     auto* Mesh=Anim->GetSkelMeshComponent();if(!Mesh||Mesh->IsRunningParallelEvaluation())return;
