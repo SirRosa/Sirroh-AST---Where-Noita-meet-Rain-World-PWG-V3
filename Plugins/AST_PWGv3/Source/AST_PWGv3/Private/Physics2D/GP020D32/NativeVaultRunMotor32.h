@@ -46,7 +46,7 @@ template<bool Walk12Proof=false,bool Walk13Proof=false,bool Walk8Proof=false,boo
 inline T::ActionStep ContinueRunAudit(const T::ActionState& old,const T::vault11::Profile& p,const Binding11& b,
     const RunTailGrid& grid,double speed,const Pose& pose,const ContactView& ground,Key floor,
     const T::View& v,const T::Provider& provider,const T::ClearanceGeometry& geometry,
-    const T::CapsuleProfile& cap,ClearInventory&& clearInventory){
+    const T::CapsuleProfile& cap,ClearInventory&& clearInventory,bool earlyWalk12=false){
     static_assert(ThinRunProof==0||ThinRunProof==9||ThinRunProof==10);
     static_assert(int(Walk12Proof)+int(Walk13Proof)+int(Walk8Proof)+int(Walk7Proof)+int(ThinRunProof!=0)<=1);
     constexpr bool ThinDirect=Walk7Proof||ThinRunProof!=0;
@@ -91,7 +91,7 @@ inline T::ActionStep ContinueRunAudit(const T::ActionState& old,const T::vault11
             if(dist>0.)delta=error*(std::min(dist,std::min({(Walk13Proof||ThinDirect)?510.:420.,((Walk13Proof||ThinDirect)?15.:12.)*dist,std::sqrt(2.*((Walk13Proof||ThinDirect)?1250.:981.)*dist)})/60.)/dist);
             // Type12 may resume the authored unit clock after physical lift clearance.
             // Crossing still cannot enter landing until the capsule is actually across.
-            const bool clearLiftClock=Walk12Proof&&lifted;
+            const bool clearLiftClock=Walk12Proof&&earlyWalk12&&lifted;
             next.position=std::min(double(p.windows[last].begin),pos+((across||clearLiftClock)?1.:(ThinRunProof?.50:(Walk13Proof||Walk7Proof)?.92:(Walk12Proof||Walk8Proof)?.74:.5))/60.);
             if(next.position>=p.windows[last].begin&&!across)next.position=pos;
         }

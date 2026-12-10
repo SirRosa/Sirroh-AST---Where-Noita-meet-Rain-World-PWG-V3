@@ -294,7 +294,9 @@ std::optional<PreparedStep11> StepRun(const DefinitionRun& run,const J::TerrainA
             offer.asset==8?vaultmotor::ContinueRunAudit<false,false,true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
             offer.asset==9?vaultmotor::ContinueRunAudit<false,false,false,false,9>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
             offer.asset==10?vaultmotor::ContinueRunAudit<false,false,false,false,10>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
-            offer.asset==12?vaultmotor::ContinueRunAudit<true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
+            // Earlier than the already certified .4f start needs the recovered crossing-clock budget.
+            // Later starts retain their original motor clock, avoiding unnecessary animation holds.
+            offer.asset==12?vaultmotor::ContinueRunAudit<true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear,offer.initial->position<double(.4f)):
             offer.asset==13?vaultmotor::ContinueRunAudit<false,true>(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear):
             vaultmotor::ContinueRunAudit(*old,d.warp,x.geometry,exact->grid,*speed,frame->pose,contact,x.floor,v,provider,next->geometry(),cap,clear);
     }
