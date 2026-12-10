@@ -6110,25 +6110,50 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
             VAULT5_CHECK(ap->step(world.tick()+1,{D::Input{p1,0,0,false},D::Input{p2,0,0,false}}));
             VAULT5_CHECK(advance({p1,0,0,false}));
         }
-        unsigned held=0,frames=0;double peak=0.;
+        struct ApRecord5 {uint64_t hash;D::Pose pose;D::AcceptedTraversalFrame accepted;};
+        std::vector<ApRecord5> records;
+        auto apPose=[&]()->std::optional<D::Pose>{
+            const auto& seed=ap->receipt();
+            const auto body=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& x){return x.key==p1;});
+            return body==seed.bodies.end()?std::nullopt:std::optional<D::Pose>(body->pose);
+        };
+        auto prepareAP=[&]()->std::optional<D::AcceptedTraversalFrame>{
+            const auto view=apField();const auto& seed=ap->receipt();
+            const auto member=std::find_if(seed.members.begin(),seed.members.end(),[](const auto& m){return m.player==1;});
+            if(!view.field||member==seed.members.end())return {};
+            const auto hash=ap->hash();
+            const auto step=O::Step5(*def,*decoded,*closure,view,seed,p1,ap->ground(p1),cap,coverage,member->action?&*member->action:nullptr,apBinding);
+            if(!step||hash!=ap->hash()||step->step.status!=ActionStatus::Ready)return {};
+            const auto local=ap->terrainLocalAnchor(step->support,{float(step->point.x),float(step->point.z)});
+            if(!local)return {};
+            D::AcceptedTraversalFrame result{step->step.next,D::NativeTraversalDrive{step->step.drive.command,step->support,*local}};
+            return D::validAcceptedTraversal(result,p1,seed.frame+1)?std::optional<D::AcceptedTraversalFrame>(result):std::nullopt;
+        };
+        auto predict=[&](uint64_t tick,const D::AcceptedTraversalFrame& accepted){
+            const auto prev=apPose();const auto view=apField();
+            if(!prev||!view.field||!ap->step(tick,{D::Input{p1,0,0,false,accepted},D::Input{p2,0,0,false}}))return false;
+            const auto now=apPose();const auto next=view.field->nextSameLease(b,b,tick);
+            const auto& seed=ap->receipt();
+            const auto member=std::find_if(seed.members.begin(),seed.members.end(),[](const auto& m){return m.player==1;});
+            return now&&next&&member!=seed.members.end()&&member->action&&D::sameAction(*member->action,accepted.state)&&
+                sweepCapsulePath(next->view(),cap,{{{prev->p.x,prev->p.z},0},{{now->p.x,now->p.z},0}},next->geometry(),1).evidence.status==Availability::Valid&&
+                std::hypot(double(now->v.x),double(now->v.z))<=600.01;
+        };
+        uint64_t replayBase=start-1;unsigned replayed=0,corrections=0,held=0,frames=0;double peak=0.;
         for(unsigned n=0;n<299&&held<30;++n){
             current=field();packet=receipt();VAULT5_CHECK(current.field&&packet);
             const auto old=world.traversalAction(p1);
             const auto prep=O::Step5(*def,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,old?&*old:nullptr,binding);
             if(!prep){const auto pose=world.pose(p1);AddInfo(FString::Printf(TEXT("VAULT5_FIELD_DENY resolution=%u side=%d tick=%u x=%.5f z=%.5f clip=%.6f"),unsigned(resolution),sourceSide,n,pose.p.x,pose.p.z,old?old->clip.position:-1.));return false;}
-            const auto av=apField();const auto& seed=ap->receipt();
-            const auto member=std::find_if(seed.members.begin(),seed.members.end(),[](const auto& m){return m.player==1;});
-            VAULT5_CHECK(member!=seed.members.end()&&av.field);
-            const auto apPrep=O::Step5(*def,*decoded,*closure,av,seed,p1,ap->ground(p1),cap,coverage,member->action?&*member->action:nullptr,apBinding);
-            VAULT5_CHECK(apPrep&&D::sameAction(prep->step.next,apPrep->step.next)&&prep->support==apPrep->support&&D::sameVec(prep->point,apPrep->point));
+            const auto apAccepted=prepareAP();VAULT5_CHECK(apAccepted);
             const auto body=world.nativeBody(prep->support);VAULT5_CHECK(b2Body_IsValid(body)&&b2Body_GetType(body)==b2_staticBody);
             const auto local=D::cm(b2Body_GetLocalPoint(body,D::meters({float(prep->point.x),float(prep->point.z)})));
             D::AcceptedTraversalFrame accepted{prep->step.next,D::NativeTraversalDrive{prep->step.drive.command,prep->support,local}};
-            const auto& apCommand=apPrep->step.drive.command;
-            D::AcceptedTraversalFrame apAccepted{apPrep->step.next,D::NativeTraversalDrive{apCommand,apPrep->support,local}};
-            VAULT5_CHECK(accepted==apAccepted&&D::validAcceptedTraversal(accepted,p1,world.tick()+1));
+            VAULT5_CHECK(accepted==*apAccepted&&D::validAcceptedTraversal(accepted,p1,world.tick()+1));
             const auto prev=world.pose(p1);const auto nextTick=world.tick()+1;
-            VAULT5_CHECK(ap->step(nextTick,{D::Input{p1,0,0,false,apAccepted},D::Input{p2,0,0,false}}));
+            VAULT5_CHECK(predict(nextTick,*apAccepted));
+            const auto predicted=apPose();VAULT5_CHECK(predicted);
+            records.push_back({ap->hash(),*predicted,*apAccepted});
             VAULT5_CHECK(advance({p1,0,0,false,accepted}));++frames;
             const auto pose=world.pose(p1);const auto action=world.traversalAction(p1);
             VAULT5_CHECK(action&&D::sameAction(*action,accepted.state)&&!world.traversalGripLost(p1));
@@ -6140,9 +6165,23 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
             const auto goal=proof->exact.geometry.rear+def->action.gripOffsets[1];
             if(action->ticket.active&&action->ticket.phase==Phase::Attached&&action->ticket.held==bit(Role::Front)&&
                 !world.ground(p1).support.id&&std::hypot(pose.p.x-goal.x,pose.p.z-goal.z)<5.)++held;else held=0;
+            if(nextTick-replayBase==40||held>=30){
+                const auto* historic=ap->receiptAt(replayBase);
+                VAULT5_CHECK(historic&&ap->restore(replayBase));
+                for(uint64_t f=replayBase+1;f<=nextTick;++f){
+                    const auto cmd=prepareAP();
+                    const auto& expected=records[size_t(f-start)];
+                    VAULT5_CHECK(cmd&&*cmd==expected.accepted&&predict(f,*cmd));
+                    const auto actual=apPose();
+                    VAULT5_CHECK(actual&&ap->hash()==expected.hash&&actual->p.x==expected.pose.p.x&&
+                        actual->p.z==expected.pose.p.z&&actual->v.x==expected.pose.v.x&&actual->v.z==expected.pose.v.z);
+                    ++replayed;
+                }
+                replayBase=nextTick;++corrections;
+            }
         }
-        VAULT5_CHECK(held>=30);
-        AddInfo(FString::Printf(TEXT("VAULT5_FIELD resolution=%u side=%d frames=%u held=%u peak=%.6f authority_ap=1 PASS"),unsigned(resolution),sourceSide,frames,held,peak));
+        VAULT5_CHECK(held>=30&&replayed==frames&&corrections>=3);
+        AddInfo(FString::Printf(TEXT("VAULT5_FIELD resolution=%u side=%d frames=%u held=%u peak=%.6f authority_ap=1 replay=%u corrections=%u PASS"),unsigned(resolution),sourceSide,frames,held,peak,replayed,corrections));
         ++Passed;
     }
 #undef VAULT5_CHECK
