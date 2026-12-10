@@ -28,7 +28,9 @@ struct Backend:A::J1RenderOwner::Backend {
 // C18: independent canonical idle cutover, disjoint owner+halo dependency.
 // Uses two explicitly admitted non-adjacent owners in an isolated fixture.
 // No claim of live game, real AST montage, active-grip mutation or MP.
-int main(){
+int main(int argc,char** argv){
+ const bool projectionOnly=argc==2&&std::string(argv[1])=="--projection-only";
+ CHECK(argc==1||projectionOnly);
  for(uint16_t side:{uint16_t(128),uint16_t(256)}){
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     cfg.side=side;cfg.cellCmNumerator=side==256?5:10;cfg.cellCmDenominator=1;
@@ -87,6 +89,37 @@ int main(){
     };
     auto f0=frame(0),f1=frame(1);CHECK(f0&&f1);
     auto left=build(*f0,0),right=build(*f1,1);CHECK(left&&right);
+    if(projectionOnly){
+        // Unit contract on canonical geometry, not an actual AST root
+        // witness or physical Hop/Climb result.
+        const auto& hang=left->graph.nodes()[1];
+        const Bounds2 coverage{{100.,0.},{1100.,700.}};
+        unsigned calls=0;
+        auto denied=[&](){++calls;return false;};
+        auto acceptedFixtureCallback=[&](){++calls;return true;};
+        CHECK(!witnessLocalClimb(*f0,cap,hang.feature,hang.centerA,left->stand.center,coverage,25,2,1,denied)&&calls==1);
+        const auto climb=witnessLocalClimb(*f0,cap,hang.feature,hang.centerA,left->stand.center,coverage,25,2,1,acceptedFixtureCallback);
+        CHECK(climb&&calls==2&&climb->nodes[0].kind==LocalNodeKind::Hang&&climb->nodes[1].kind==LocalNodeKind::Stand);
+        CHECK(climb->edge.from==0&&climb->edge.to==1&&climb->terrainFreshness(*f0)==GraphFreshness::Current);
+        CHECK(climb->asset==25&&climb->predecessor==1&&climb->sequence==2);
+        CHECK(exactTerrainTarget(climb->nodes[1].feature,left->stand.support));
+        CHECK(!witnessLocalClimb(*f0,cap,hang.feature,hang.centerA,left->stand.center,coverage,78,2,1,acceptedFixtureCallback)&&calls==2);
+        CHECK(!witnessLocalClimb(*f0,cap,hang.feature,hang.centerA,{600.,326.},coverage,25,2,1,acceptedFixtureCallback)&&calls==2);
+        auto opposite=hang.feature;opposite.parameter=ParameterOne;
+        const Vec2 otherHang{345.,165.};
+        auto hop=witnessLocalHop(*f0,cap,hang.feature,opposite,hang.centerA,otherHang,coverage,80,2,1,denied);
+        CHECK(!hop.ownerAccepted&&!hop.graph&&calls==3);
+        hop=witnessLocalHop(*f0,cap,hang.feature,opposite,hang.centerA,otherHang,coverage,25,2,1,acceptedFixtureCallback);
+        CHECK(hop.ownerAccepted&&!hop.graph&&calls==4);
+        hop=witnessLocalHop(*f0,cap,hang.feature,opposite,hang.centerA,otherHang,coverage,80,2,1,acceptedFixtureCallback);
+        CHECK(hop.ownerAccepted&&hop.graph&&calls==5);
+        CHECK(hop.graph->nodes[0].kind==LocalNodeKind::Hang&&hop.graph->nodes[1].kind==LocalNodeKind::Hang);
+        CHECK(hop.graph->edge.from==0&&hop.graph->edge.to==1&&hop.graph->terrainFreshness(*f0)==GraphFreshness::Current);
+        auto later=f0->nextSameLease(f0->lease(),f0->lease(),f0->view().tick+1);CHECK(later);
+        CHECK(climb->terrainFreshness(*later)==GraphFreshness::NeedsRecheck&&hop.graph->terrainFreshness(*later)==GraphFreshness::NeedsRecheck);
+        std::cout<<"LOCAL_GRAPH_PROJECTION profile="<<side<<" callbacks=5 directed_climb=1 directed_hop=1 root=NOT_RUN PASS"<<std::endl;
+        continue;
+    }
     CHECK(left->graph.edges().size()==1&&right->graph.edges().size()==1);
     CHECK(left->graph.edges()[0].dependencies.size()==1&&right->graph.edges()[0].dependencies.size()==1);
     CHECK((left->graph.edges()[0].dependencies[0].key==F::Key{0,0}));
@@ -129,5 +162,5 @@ int main(){
     CHECK(!world.traversalAction(p1)&&!world.traversalAction(p2));
     std::cout<<"LOCAL_GRAPH_DIRTY profile="<<side<<" disjoint=NeedsRecheck affected=Dirty fresh_rebuild=1 stale_witness_calls=0 tx=3 PASS"<<std::endl;
  }
- std::cout<<"PASS "<<checks<<" selective graph invalidation checks"<<std::endl;
+ std::cout<<"PASS "<<checks<<(projectionOnly?" projection contract checks":" selective graph invalidation checks")<<std::endl;
 }
