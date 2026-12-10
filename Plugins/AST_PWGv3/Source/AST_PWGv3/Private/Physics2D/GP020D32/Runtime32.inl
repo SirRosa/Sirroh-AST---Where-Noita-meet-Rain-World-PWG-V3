@@ -218,6 +218,23 @@ std::optional<pwg::traversal::LocalDropRoute> LowerDropTarget32(const pwg::trave
     return Row?T::localDropRoute(Field,*Row,Target,Center,Ground.point.z):std::nullopt;
 }
 
+// Graph-only projection of an actual native standing support; no
+// nearest-feature search or synthetic ground contact.
+std::optional<pwg::traversal::StandSample> ApproachStandSample32(
+    const pwg::traversal::BoundFieldTraversal& Field,
+    const pwg::field::traversal32::Result& Ground,pwg::traversal::Vec2 Center){
+    namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+    if(Ground.status!=F::Status::Ready||Ground.space!=F::Space::Clear||!Ground.handle||
+       Ground.handle->lease.lock()!=Field.lease()||!Center.finite())return {};
+    T::TerrainTargetDescriptor Target{Field.lease()->id,Ground.handle->feature,Ground.handle->run,0};
+    auto Left=Target;Left.parameter=T::ParameterOne;
+    const auto A=Field.resolve(Left),B=Field.resolve(Target);
+    if(A.status!=T::Availability::Valid||B.status!=T::Availability::Valid||
+       A.anchor.z!=B.anchor.z||B.anchor.x<=A.anchor.x)return {};
+    const auto U=T::encodeParameter((B.anchor.x-Center.x)/(B.anchor.x-A.anchor.x));if(!U)return {};
+    Target.parameter=*U;
+    return T::StandSample{Target,Center};
+}
 // Exact canonical top corridor and capsule-sized landing. A valid
 // terminal target does not authorize a diagonal sweep through the wall.
 std::optional<pwg::traversal::Vec2> HangUpLanding32(const pwg::traversal::BoundFieldTraversal& Field,
@@ -3238,6 +3255,21 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const auto Local=d32::cm(b2Body_GetLocalPoint(NativeBody,d32::meters({float(A.x),float(A.z)})));
         d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Drive,*Support,Local}};
         if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("accepted_frame"));return;}
+        if(WorldMetrics&&Starting&&!Successor&&(T::NativeAstGroundCatchAsset(Offer.asset)||Offer.asset==94||Offer.asset==95)){
+            const double GraphStart=FPlatformTime::Seconds();
+            std::optional<T::StandSample> Stand;
+            if(T::NativeAstGroundCatchAsset(Offer.asset)){
+                const auto ExactGround=F::hostCurrent({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,{Capsule.radiusCm,Capsule.halfHeightCm});
+                if(ExactGround.localSupport==Ground.support)Stand=ApproachStandSample32(*Current.field,ExactGround,Center);
+            }
+            const auto Route=T::witnessLocalApproach(*Current.field,Capsule,Stand,*Offer.targets[0],Center,Hang,
+                {Coverage.min,Coverage.max},Def->Definition,Offer.sequence,[&](){
+                    return d32::catchmotor::CatchRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{A.x,A.z},Hang,Field->geometry(),ClearBetween);
+                });
+            UE_LOG(LogGP020C,Display,TEXT("GP040_APPROACH_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u query_ms=%.6f"),
+                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),int32(bool(Route)),
+                Route?unsigned(Route->edge.dependencies.size()):0u,(FPlatformTime::Seconds()-GraphStart)*1000.);
+        }
         In={V.Key,0,0,false,Frame};
         if(Starting)V.CatchOffer->DeferredJump=0;
         if(Successor){
@@ -7843,6 +7875,23 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         if(!Local)return false;
         d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Step.drive.command,*Support,*Local}};
         if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+        if(WorldMetrics&&Start&&!Successor&&(T::NativeAstGroundCatchAsset(Offer->asset)||Offer->asset==94||Offer->asset==95)){
+            const double GraphStart=FPlatformTime::Seconds();
+            std::optional<T::StandSample> Stand;
+            if(T::NativeAstGroundCatchAsset(Offer->asset)){
+                const auto Ground=Replica->Ground(In.pawn,Roster);
+                const auto ExactGround=F::clientView({Bound,F::stampOf(Bound),Tick},Bound,*Restored,Ground,In.pawn,
+                    {Capsule.radiusCm,Capsule.halfHeightCm},Binding);
+                if(ExactGround.localSupport==Ground.support)Stand=ApproachStandSample32(*Current.field,ExactGround,Center);
+            }
+            const auto Route=T::witnessLocalApproach(*Current.field,Capsule,Stand,*Offer->targets[0],Center,Hang,
+                {Coverage.min,Coverage.max},Def->Definition,Offer->sequence,[&](){
+                    return d32::catchmotor::CatchRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},Hang,Field->geometry(),ClearBetween);
+                });
+            UE_LOG(LogGP020C,Display,TEXT("GP040_APPROACH_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d query_ms=%.6f"),
+                (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(bool(Route)),
+                Route?unsigned(Route->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating),(FPlatformTime::Seconds()-GraphStart)*1000.);
+        }
         In={In.pawn,0,0,false,Frame};
         return true;
     }

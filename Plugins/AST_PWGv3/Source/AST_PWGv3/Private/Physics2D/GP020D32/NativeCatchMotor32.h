@@ -129,6 +129,75 @@ inline pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionSt
     }
     return Step;
 }
+// C18 frozen static Catch/Mantle approach witness. Same authored root
+// evaluator and exact velocity/braking/clearance policy as ContinueCatch32.
+// This proves a geometric route candidate, not future solver poses/forces
+// or actual Attached. Diagnostic only; the live owner remains independent.
+template<class ClearSegment>
+bool CatchRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::traversal::FNativeAstCatchDefinition& Def,
+    const d32::Pose& Pose,const pwg::traversal::View& View,const FSimulationTickParams& Params,
+    UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Front,pwg::traversal::Vec2 Hang,
+    const pwg::traversal::ClearanceGeometry& Geometry,ClearSegment&& Clear){
+    namespace T=pwg::traversal;
+    const auto Type=Def.Definition.asset;
+    const bool Ground=T::NativeAstGroundCatchAsset(Type);
+    if((!Ground&&Type!=94&&Type!=95)||Start.status!=T::ActionStatus::Ready||
+       Start.next.ticket.plan.predecessor||!Asset||Asset!=Def.Candidate.Montage.Get()||
+       Start.next.definition.revision!=Def.Definition.revision||
+       Start.next.ticket.phase!=T::Phase::Approach||View.tick>=Start.next.ticket.plan.expiresTick||
+       !std::isfinite(Start.next.clip.rate)||Start.next.clip.rate<=0||
+       !std::isfinite(Def.Warp.RateScale)||Def.Warp.RateScale<=0||
+       !std::isfinite(Def.Warp.WindowEnd)||Def.Warp.WindowEnd>Start.next.clip.length||
+       Start.next.clip.position>=Def.Warp.WindowEnd)return false;
+    const T::CapsuleProfile Cap{View.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+    T::Vec2 Pos{Pose.p.x,Pose.p.z};
+    if(!Cap.valid()||!Pos.finite()||!Front.finite()||!Hang.finite()||
+       std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)>120.)return false;
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat();
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def.Warp.FrontWarpOffset}};
+    const auto& Limits=Def.Definition.limits[1];
+    if(!std::isfinite(Limits.maxSpeedCmS)||Limits.maxSpeedCmS<=0||
+       !std::isfinite(Limits.gripGainPerS)||Limits.gripGainPerS<=0)return false;
+    const uint64 Budget=std::min<uint64>(240,Start.next.ticket.plan.expiresTick-View.tick);
+    uint64 Intervals=0;
+    auto advance=[&](T::Vec2 V){
+        if(!V.finite()||++Intervals>Budget)return false;
+        const double Error=std::hypot(Pos.x-Hang.x,Pos.z-Hang.z);
+        const double Speed=std::hypot(V.x,V.z);
+        const double MaxApproach=std::min(Limits.maxSpeedCmS,std::sqrt(2.*981.*Error));
+        if(Speed>MaxApproach&&Speed>0.)V=V*(MaxApproach/Speed);
+        auto Delta=V*(1./60.);
+        if(Ground){
+            const auto C=T::constrainGroundApproach(View,Cap,Geometry,Pos,Delta,Front,Def.OutwardSide,false,Type==3||Type==4);
+            if(C.status!=T::Availability::Valid)return false;
+            Delta=C.delta;
+        }
+        if(!Clear(Pos,Pos+Delta))return false;
+        Pos=Pos+Delta;return true;
+    };
+    // ContinueCatch32 uses authored root while the previous clip time is
+    // inside its acquisition window; include the interval crossing its end.
+    for(float From=float(Start.next.clip.position);From<float(Def.Warp.WindowEnd);){
+        const float To=FMath::Min(float(Start.next.clip.length),From+float(Def.Warp.RateScale*Start.next.clip.rate/60.));
+        if(To<=From)return false;
+        FMoverTickStartData Input=Params.StartState;
+        auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        Sync.SetTransforms_WorldSpace(FVector(Pos.x,0,Pos.z),Facing.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+        const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
+            FVector::ZeroVector,Def.Warp,Bindings,Scratch);
+        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!advance(Root.Velocity))return false;
+        From=To;
+    }
+    // Same bounded target feedback used after the warp window. Geometric
+    // endpoint only: do not mint a real grip/contact, force or action state.
+    while(std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)>=5.){
+        const auto Error=std::hypot(Pos.x-Hang.x,Pos.z-Hang.z);
+        if(!advance((Hang-Pos)*Limits.gripGainPerS)||std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)>=Error)return false;
+    }
+    return Intervals&&Clear(Pos,Hang);
+}
 // Ground Lower Drop uses the same fixed-step action owner, but its original
 // animation turns outward-to-inward. Reconstruct the authored yaw from the
 // immutable clip on both authority and replay, not an unsynchronized actor.
