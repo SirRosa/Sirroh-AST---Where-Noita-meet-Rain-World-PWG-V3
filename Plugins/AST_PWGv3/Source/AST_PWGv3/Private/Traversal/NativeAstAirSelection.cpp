@@ -6141,6 +6141,7 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
     using namespace vault_owner_test;
     namespace O=d32::vaultbraced;
 #define VAULT5_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    const bool BackSuccessor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5BackSuccessor"));
     auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
@@ -6176,7 +6177,9 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
             for(uint16_t z=0;z<cfg.side;++z)for(uint16_t x=0;x<cfg.side;++x){
                 const int wx=int(key.x)*1280+x*cm,wz=int(key.z)*1280+z*cm;
                 const double midpoint=wx+cm*.5;
-                const int h=sourceSide*(midpoint-frontX)>0?30:sourceSide*(midpoint-rearX)<0?-80:120;
+                const double rearDistance=-sourceSide*(midpoint-rearX);
+                const int h=BackSuccessor&&rearDistance>=200.&&rearDistance<280.?120:
+                    sourceSide*(midpoint-frontX)>0?30:sourceSide*(midpoint-rearX)<0?-80:120;
                 cells[size_t(z)*cfg.side+x]=wz<h?7:0;
             }
             auto next=F::Chunk::create(old.stamp(),cfg.side,std::move(cells),*reg);VAULT5_CHECK(next);
@@ -6355,6 +6358,138 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
         }
         VAULT5_CHECK(world.stateHash()==hashBefore&&ap->hash()==apHashBefore);
         AddInfo(FString::Printf(TEXT("VAULT5_TERMINAL_SOURCE resolution=%u side=%d checks=%u authority_ap=1 retained_pose=1"),unsigned(resolution),sourceSide,successorChecks));
+        // New scenario: a second real contour across the rear gap. Do not
+        // seed a synthetic Braced94 state or move the pawn after the vault.
+        if(BackSuccessor){
+            auto* backTable=LoadObject<UChooserTable>(nullptr,BackHopChooser);
+            TArray<FNativeAstAirCandidate> rows;
+            const FNativeAstBackHopChooserInput input{0,false};
+            VAULT5_CHECK(backTable&&ReadAstCandidatesInWorld(Scene,backTable,Library,0,nullptr,rows,nullptr,false,&input)==EAstAirCapture::Captured&&rows.Num()==1);
+            FNativeAstAirWarpProfile warp;FNativeAstCatchDefinition hop;
+            auto* hopAsset=rows[0].Montage.Get();
+            VAULT5_CHECK(hopAsset&&CaptureWarpProfile(hopAsset,Mesh,nullptr,warp)&&BuildNativeAstBackHopDefinition(rows[0],warp,sourceSide,30,86,80,hop));
+            const CapsuleProfile hc{hop.Definition.profile,30,86,.01};
+            auto hostHop=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},runtime,p1,scope,hc,coverage,materials);};
+            auto apHop=[&](){const auto& seed=ap->receipt();return F::traversal32::seedField({b,F::traversal32::stampOf(b),seed.frame},b,seed,p1,scope,hc,coverage,materials,apBinding);};
+            auto hf=hostHop();VAULT5_CHECK(hf.field);
+            const auto target=exactFront(*hf.field,{double(rearX-sourceSide*200),120.},sourceSide);
+            VAULT5_CHECK(target);
+            const auto ref=hf.field->localRef(*target);VAULT5_CHECK(ref);
+            const auto anchor=hf.field->resolve(*target);VAULT5_CHECK(anchor.status==Availability::Valid);
+            const Vec2 hang{anchor.anchor.x+hop.Definition.gripOffsets[1].x,anchor.anchor.z+hop.Definition.gripOffsets[1].z};
+            const auto row=ledgeCapabilityForShape(hop.Definition,hc,hop.Required,hop.Grips,sourceSide,0,30,86);
+            VAULT5_CHECK(row);
+            const auto q=hf.field->backHopLedges(row->queryProfile(),*offer->targets[0],hf.capsuleCenter,512,32,65536,0);
+            VAULT5_CHECK(q.status==LedgeStatus::Ready&&!q.targets.empty()&&D::sameRef(q.targets.front().ref,*ref));
+            auto dep=*offer;
+            dep.sequence++;dep.predecessor=offer->sequence;dep.start=world.tick()+1;dep.expires=dep.start+300;
+            dep.definition=hop.Definition.id;dep.definitionRevision=hop.Definition.revision;dep.asset=hop.Definition.asset;
+            dep.assetRevision=hop.Definition.assetRevision;dep.profile=hop.Definition.profile;
+            dep.targets={};dep.targets[0]=*target;dep.targets[3]=offer->targets[0];
+            dep.initial=C::TerrainStartClip{1,0.,1.};
+            const auto wire=TW::encode(dep);VAULT5_CHECK(wire);
+            const auto received=TW::decode(*wire);VAULT5_CHECK(received&&TW::encode(*received)==wire);
+            const auto bound=C::bindTerrainAction(*received,hop.Definition,hop.Required,hop.Grips,*closure);
+            VAULT5_CHECK(bound&&D::permitsBracedHopSuccessor(*terminal,bound->plan,hop.Definition,dep.start));
+            auto wrongPlan=bound->plan;wrongPlan.predecessor=0;
+            VAULT5_CHECK(!D::permitsBracedHopSuccessor(*terminal,wrongPlan,hop.Definition,dep.start));
+            wrongPlan=bound->plan;wrongPlan.targets[3]=terminal->ticket.plan.targets[3];
+            VAULT5_CHECK(!D::permitsBracedHopSuccessor(*terminal,wrongPlan,hop.Definition,dep.start));
+            auto* hostBB=NewObject<UMoverBlackboard>();auto* apBB=NewObject<UMoverBlackboard>();
+            FNativeAstAirSelection selection;
+            VAULT5_CHECK(D::catchmotor::ResolveCatchStart32(1,0.,1.,hop,selection));
+            auto prepare=[&](const F::traversal32::FieldFrame& f,const D::topology::Seed& seed,const D::ContactView& ground,
+                const ActionState& old,UMoverBlackboard& bb,auto&& bindingFn)->std::optional<O::Prepared5>{
+                if(!f.field)return {};
+                const auto inventory=D::vaultowner::Inventory11(f,seed,p1,ground,coverage,bindingFn);
+                const auto support=F::traversal32::seedFieldSupport(*f.field,*target,seed,bindingFn);
+                const auto source=F::traversal32::seedFieldSupport(*f.field,*offer->targets[0],seed,bindingFn);
+                if(!inventory||!support||!source)return {};
+                const auto nv=f.field->nextSameLease(b,b,seed.frame+1);if(!nv)return {};
+                const auto& view=nv->view();const auto center=f.capsuleCenter;
+                auto clear=[&](Vec2 from,Vec2 to){
+                    return D::vaultowner::Clear11(*inventory,hc,from,to,view)&&
+                        sweepCapsulePath(view,hc,{{from,0},{to,0}},nv->geometry(),1).evidence.status==Availability::Valid;
+                };
+                IndexedProvider provider(nv->geometry().features(),[&](const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& v){
+                    return Clearance{clear(center,center)?Availability::Valid:Availability::Removed,v.tick,v.receipt};});
+                FSimulationTickParams params;
+                params.TimeStep.ServerFrame=int32(view.tick+49);params.TimeStep.BaseSimTimeMs=int32((view.tick-1)*16);
+                params.TimeStep.StepMs=16;
+                ActionStep step;
+                if(view.tick==dep.start){
+                    ClipSample clip;
+                    if(!D::permitsBracedHopSuccessor(old,bound->plan,hop.Definition,view.tick)||
+                       !MakeAcceptedAstAirClip(selection,hop.Definition,hopAsset,bound->plan,view,clip))return {};
+                    step=beginAction(bound->plan,hop.Definition,clip,view,provider);
+                    if(!D::catchmotor::HopRootWitness32(step,hop,inventory->pose,view,params,hopAsset,bb,hang,clear))return {};
+                }else step=D::catchmotor::ContinueCatch32(old,hop,inventory->pose,hang,view,provider,params,hopAsset,bb);
+                if(step.status!=ActionStatus::Ready||step.drive.status!=DriveStatus::Ready||
+                   !clear(center,D::catchmotor::CatchStepDestination32(step.drive.command,hang,center)))return {};
+                return O::Prepared5{step,*support,{anchor.anchor.x,anchor.anchor.z}};
+            };
+            auto prepareHopAP=[&]()->std::optional<D::AcceptedTraversalFrame>{
+                const auto f=apHop();const auto& seed=ap->receipt();
+                const auto m=std::find_if(seed.members.begin(),seed.members.end(),[](const auto& v){return v.player==1;});
+                if(m==seed.members.end()||!m->action)return {};
+                const auto prep=prepare(f,seed,ap->ground(p1),*m->action,*apBB,apBinding);if(!prep)return {};
+                const auto local=ap->terrainLocalAnchor(prep->support,{float(prep->point.x),float(prep->point.z)});
+                if(!local)return {};
+                D::AcceptedTraversalFrame accepted{prep->step.next,D::NativeTraversalDrive{prep->step.drive.command,prep->support,*local}};
+                return D::validAcceptedTraversal(accepted,p1,seed.frame+1)?std::optional<D::AcceptedTraversalFrame>(accepted):std::nullopt;
+            };
+            const uint64 hopBase=world.tick();uint64 hopReplayBase=hopBase;
+            unsigned heldHop=0,hopFrames=0,hopReplayed=0,hopCorrections=0;
+            std::vector<ApRecord5> hopHistory;
+            auto stepAP=[&](const D::AcceptedTraversalFrame& accepted){
+                const auto beforePose=apPose();const auto f=apHop();if(!beforePose||!f.field)return false;
+                const auto tick=ap->receipt().frame+1;
+                if(!ap->step(tick,{D::Input{p1,0,0,false,accepted},D::Input{p2,0,0,false}}))return false;
+                const auto afterPose=apPose();const auto nv=f.field->nextSameLease(b,b,tick);
+                return afterPose&&nv&&std::hypot(afterPose->p.x-beforePose->p.x,afterPose->p.z-beforePose->p.z)<=10.01&&
+                    sweepCapsulePath(nv->view(),hc,{{{beforePose->p.x,beforePose->p.z},0},{{afterPose->p.x,afterPose->p.z},0}},nv->geometry(),1).evidence.status==Availability::Valid;
+            };
+            for(unsigned n=0;n<150&&heldHop<30;++n){
+                hf=hostHop();packet=receipt();const auto prior=world.traversalAction(p1);
+                VAULT5_CHECK(hf.field&&packet&&prior);
+                const auto prep=prepare(hf,packet->seed,world.ground(p1),*prior,*hostBB,binding);
+                const auto apCmd=prepareHopAP();
+                if(!prep||!apCmd){AddError(FString::Printf(TEXT("VAULT5_BACK_REFUSE n=%u authority=%d ap=%d"),n,int32(bool(prep)),int32(bool(apCmd))));return false;}
+                const auto native=world.nativeBody(prep->support);
+                VAULT5_CHECK(b2Body_IsValid(native));
+                const auto local=D::cm(b2Body_GetLocalPoint(native,D::meters({float(prep->point.x),float(prep->point.z)})));
+                D::AcceptedTraversalFrame accepted{prep->step.next,D::NativeTraversalDrive{prep->step.drive.command,prep->support,local}};
+                VAULT5_CHECK(accepted==*apCmd&&D::validAcceptedTraversal(accepted,p1,world.tick()+1));
+                const auto prev=world.pose(p1);
+                VAULT5_CHECK(stepAP(*apCmd)&&advance({p1,0,0,false,accepted}));
+                const auto pose=world.pose(p1);const auto pp=apPose();const auto actual=world.traversalAction(p1);
+                VAULT5_CHECK(pp&&actual&&D::sameAction(*actual,accepted.state)&&!world.traversalGripLost(p1)&&
+                    std::hypot(pp->p.x-pose.p.x,pp->p.z-pose.p.z)<.1&&std::hypot(pose.p.x-prev.p.x,pose.p.z-prev.p.z)<=10.01);
+                const auto nv=hf.field->nextSameLease(b,b,world.tick());VAULT5_CHECK(nv);
+                VAULT5_CHECK(sweepCapsulePath(nv->view(),hc,{{{prev.p.x,prev.p.z},0},{{pose.p.x,pose.p.z},0}},nv->geometry(),1).evidence.status==Availability::Valid);
+                hopHistory.push_back({ap->hash(),*pp,*apCmd});++hopFrames;
+                if(actual->ticket.phase==Phase::Attached&&actual->ticket.held==bit(Role::Front)&&!world.ground(p1).support.id&&
+                   std::hypot(pose.p.x-hang.x,pose.p.z-hang.z)<5.)++heldHop;else heldHop=0;
+                // Production FrozenDomain retains only 61 receipts. Correct
+                // within its actual budget rather than enlarging history.
+                const uint64 tick=world.tick();
+                if(tick-hopReplayBase==40||heldHop>=30){
+                    VAULT5_CHECK(ap->receiptAt(hopReplayBase)&&ap->restore(hopReplayBase));
+                    for(uint64 f=hopReplayBase+1;f<=tick;++f){
+                        const auto& record=hopHistory[size_t(f-hopBase-1)];
+                        const auto cmd=prepareHopAP();
+                        VAULT5_CHECK(cmd&&*cmd==record.accepted&&stepAP(*cmd));
+                        const auto replayPose=apPose();
+                        VAULT5_CHECK(replayPose&&ap->hash()==record.hash&&replayPose->p.x==record.pose.p.x&&replayPose->p.z==record.pose.p.z&&replayPose->v.x==record.pose.v.x&&replayPose->v.z==record.pose.v.z);
+                        ++hopReplayed;
+                    }
+                    hopReplayBase=tick;++hopCorrections;
+                }
+            }
+            VAULT5_CHECK(heldHop>=30&&hopReplayed==hopFrames&&hopCorrections>=2);
+            AddInfo(FString::Printf(TEXT("VAULT5_BACK_SUCCESSOR resolution=%u side=%d type=%u frames=%u held=%u replay=%u corrections=%u PASS"),unsigned(resolution),sourceSide,unsigned(hop.Definition.asset),hopFrames,heldHop,hopReplayed,hopCorrections));
+        }
+
         AddInfo(FString::Printf(TEXT("VAULT5_FIELD resolution=%u side=%d frames=%u held=%u peak=%.6f authority_ap=1 replay=%u corrections=%u PASS"),unsigned(resolution),sourceSide,frames,held,peak,replayed,corrections));
         ++Passed;
     }
