@@ -206,7 +206,7 @@ bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn,bool bSupport
                 const auto* Before=AP.gameplay(Roster,Installed);if(!Before)return false;
                 const auto It=std::find_if(Before->bodies.begin(),Before->bodies.end(),[&](const auto& B){return B.key==Pawn;});
                 if(It==Before->bodies.end())return false;
-                const auto P=World.pose(Pawn),G=World.ground(Pawn),AG=AP.ground(Pawn,Roster,Installed);
+                const auto P=World.pose(Pawn);const auto G=World.ground(Pawn),AG=AP.ground(Pawn,Roster,Installed);
                 const auto NativeSupport=[&](const auto& Cnt){return Cnt.support==Support&&FMath::IsFinite(Cnt.nz)&&Cnt.nz>=.9f;};
                 if(!ReadBeamContact(*AuthorityLane,FVector(P.p.x,0,P.p.z),Value,NativeSupport(G),H,
                         [&](D::XZ Start,D::XZ Delta){return World.beamEntryRay(Pawn,Support,Start,Delta);})||
