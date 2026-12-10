@@ -274,10 +274,13 @@ inline bool vaultRunObservedPose375(double p){
 }
 inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     // CP616/630 exact physical proof samples. Type13 remains outside the live catalogue.
-    if(asset==9||asset==10)return (p==0.||p==.45)?std::optional<double>(300.):std::nullopt;
+    // PoseSearch SelectedTime is float. Preserve its exact binary value
+    // as well as the existing double proof sample; never round it.
+    const bool sample45=p==.45||p==double(.45f);
+    if(asset==9||asset==10)return (p==0.||sample45)?std::optional<double>(300.):std::nullopt;
     if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f))?std::optional<double>(165.):std::nullopt;
     if(p==0.)return 150.;
-    if(p==.45)return 300.;
+    if(sample45)return 300.;
     if(asset==14&&vaultRunObservedPose375(p))return 375.;
     if(asset==15&&vaultRunObservedPose375Type15(p))return 375.;
     return {};

@@ -2,6 +2,7 @@
 #include "Physics2D/GP020Terrain/J3TraversalDependency32.h"
 #include <iostream>
 #include <cstdlib>
+#include <vector>
 namespace C=d32::terrain::j3;
 namespace TW=C::traversalwire;
 namespace W=d32::wire;
@@ -55,7 +56,7 @@ int main(){
         }
         t.parameter=parameter;return t;
     };
-    for(uint64_t type:{7u,8u,9u,10u,12u,13u})for(int side:{-1,1})for(double pos:(type==9||type==10)?std::array<double,2>{0.,.45}:std::array<double,2>{double(.4f),double(.5f)}){
+    for(uint64_t type:{7u,8u,9u,10u,12u,13u})for(int side:{-1,1})for(double pos:(type==9||type==10)?std::vector<double>{0.,.45,double(.45f)}:std::vector<double>{double(.4f),double(.5f)}){
         auto v=d;v.nativeFront.reset();v.asset=type;v.definition=2*type+uint64_t(side>0);v.expires=v.start+300;
         v.initial=C::TerrainStartClip{1,pos,1.};
         v.targets[0]=target(0,(type==7||type==8||type==9||type==10)?2:5,9,side>0?0:T::ParameterOne);
@@ -64,6 +65,7 @@ int main(){
         CHECK(C::vaultRunDependencyShape(v));CHECK(C::vaultRunStartSpeed(pos,type)==((type==9||type==10)?300.:165.));
         const auto legacy=TW::encode(v),modern=TW::encode(v,Mode);CHECK(legacy&&modern&&legacy==modern);
         CHECK(TW::decode(*legacy)&&TW::decode(*modern,Mode));
+        CHECK(TW::decode(*legacy)->initial->position==pos&&TW::decode(*modern,Mode)->initial->position==pos);
         CHECK(TW::encode(*TW::decode(*legacy))==legacy&&TW::encode(*TW::decode(*modern,Mode),Mode)==modern);
         CHECK(!TW::decodeReachPreview(*legacy)&&!TW::encodeReachPreview(v));
         auto wrong=v;wrong.initial->position=std::nextafter(pos,1.);CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));
@@ -86,6 +88,18 @@ int main(){
         // New type must not widen the original run variant's start policy.
         CHECK((type==9||type==10)?C::vaultRunStartSpeed(pos,15)==(pos==0.?150.:300.):!C::vaultRunStartSpeed(pos,15));
         std::cout<<"VAULT_WIRE type="<<type<<" side="<<side<<" start="<<pos<<" bytes="<<legacy->size()<<" PASS\n";
+    }
+    for(uint64_t type:{9u,10u,14u,15u}){
+        CHECK(C::vaultRunStartSpeed(double(.45f),type)==300.);
+        CHECK(C::vaultRunStartSpeed(.45,type)==300.);
+        CHECK(!C::vaultRunStartSpeed(double(std::nextafter(.45f,0.f)),type));
+        CHECK(!C::vaultRunStartSpeed(double(std::nextafter(.45f,1.f)),type));
+        CHECK(!C::vaultRunStartSpeed(std::nextafter(.45,0.),type));
+        CHECK(!C::vaultRunStartSpeed(std::nextafter(.45,1.),type));
+    }
+    for(uint64_t type:{7u,8u,12u,13u}){
+        CHECK(!C::vaultRunStartSpeed(.45,type));
+        CHECK(!C::vaultRunStartSpeed(double(.45f),type));
     }
     std::cout<<"PASS "<<checks<<" native dependency wire checks\n";
     return EXIT_SUCCESS;
