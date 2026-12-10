@@ -78,6 +78,15 @@ bool FGP040CapabilitySources::RunTest(const FString&){
 }
 #if PWGV3_WITH_BOX2D32 && WITH_EDITOR
 #include "Physics2D/GP020Terrain/J3ClientDomain32.h"
+#include "WorldField/Traversal/NativeTraversalField32.h"
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/J1FieldOwner.h"
+#include "WorldField/J1RenderOwner.h"
+#include <thread>
+#include "WorldField/ScaledFixtureA.h"
+#include "WorldField/Visual/ShowcaseField.h"
+#include "WorldField/Visual/SceneMode.h"
+#include "Traversal/LocalDropGraph.h"
 
 // CP654: native standalone stance seam. The source dimensions are read
 // from the actual original pawn, not from receipt bytes or test defaults.
@@ -168,6 +177,176 @@ bool FGP040StanceBoundary::RunTest(const FString&){
         r,stand,crouch,common->MaxSpeed,stance->CrouchingMaxSpeed,std::abs((after.p.z-crouch)-(before.p.z-stand)),unsigned(replay.size())));
 #undef SC
     return true;
+}
+
+// CP655: two independent fixed native shapes in the same canonical field.
+// This is an isolated graph/geometry proof, not a live stance transition,
+// not a new Narrow Passage action, and not a grant of any crouch animation.
+namespace stancegraphtest {
+namespace F=pwg::field;namespace A=F::a2;namespace J=pwg::j1;
+struct Batch:A::J1RenderOwner::Batch{};
+struct Backend:A::J1RenderOwner::Backend {
+    using R=A::J1RenderOwner;
+    uint64_t count=0;
+    J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::PortableMock;}
+    R::Build buildHidden(const J::ContentLease&)override{return {J::Code::Ok,std::make_unique<Batch>()};}
+    J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
+    J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& f)override{f=++count;return J::Code::Ok;}
+    J::Code pollVisibility(R::Batch&)override{return J::Code::Ok;}
+    J::Code beginRetire(R::Batch&)override{return J::Code::Ok;}
+    J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
+};
+static std::optional<pwg::traversal::StandSample> sample(const pwg::traversal::BoundFieldTraversal& frame,
+    double x,double z,const pwg::traversal::CapsuleProfile& cap){
+    using namespace pwg::traversal;
+    const auto& b=frame.lease();std::optional<StandSample> found;
+    for(size_t i=0;i<b->source->owners.size();++i){
+        const auto& o=b->source->owners[i];const auto c=b->finalRoot->derived(o.key);if(!c)return {};
+        for(size_t k=0;k<c->runs.size();++k){
+            if(c->runs[k].direction!=2)continue;
+            const Ref ref{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),frame.view().receipt,0.};
+            auto right=frame.describe(ref);if(!right)return {};
+            auto left=*right;left.parameter=ParameterOne;
+            const auto a=frame.resolve(*right),l=frame.resolve(left);
+            if(a.status!=Availability::Valid||l.status!=Availability::Valid)return {};
+            if(a.anchor.z!=z||l.anchor.z!=z||a.anchor.x<=l.anchor.x||
+                x<l.anchor.x+cap.radiusCm||x>a.anchor.x-cap.radiusCm)continue;
+            const auto u=encodeParameter((a.anchor.x-x)/(a.anchor.x-l.anchor.x));if(!u||found)return {};
+            right->parameter=*u;const auto exact=frame.resolve(*right);
+            if(exact.status!=Availability::Valid)return {};
+            found=StandSample{*right,{exact.anchor.x,exact.anchor.z+cap.halfHeightCm}};
+        }
+    }
+    return found;
+}
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040AuthoredShapeGraph,"PWGv3.GP040.C18.AuthoredShapeGraph",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040AuthoredShapeGraph::RunTest(const FString&){
+    using namespace stancegraphtest;using namespace pwg::traversal;
+    namespace D=d32;namespace C=D::terrain::j3;namespace N=F::traversal32;
+#define SG(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* GIClass=LoadClass<UGameInstance>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    auto* PawnClass=LoadClass<APawn>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    SG(GIClass&&PawnClass&&GEngine);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);SG(Scene);
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);GEngine->DestroyWorldContext(Scene);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FActorSpawnParameters spawn;spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    const auto* pawn=Scene->SpawnActor<APawn>(PawnClass,FVector::ZeroVector,FRotator::ZeroRotator,spawn);
+    SG(pawn&&!pawn->HasActorBegunPlay()&&!pawn->GetController());
+    const auto* c=pawn->FindComponentByClass<UCapsuleComponent>();const auto* m=pawn->FindComponentByClass<UMoverComponent>();
+    const auto* s=m?m->FindSharedSettings<UStanceSettings>():nullptr;
+    const auto* v=m?m->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
+    SG(c&&s&&v);
+    const float r=c->GetScaledCapsuleRadius(),h=c->GetScaledCapsuleHalfHeight(),low=s->CrouchHalfHeight*c->GetShapeScale();
+    // Query-only identity derived from actual authored shape and movement
+    // values, independent of resolution. Never used as an action revision.
+    auto profile=[&](float half,float speed,float accel){
+        uint64_t tag=14695981039346656037ULL;
+        for(float value:{r,half,speed,accel,v->JumpUpwardsSpeed})F::hashWord(tag,std::bit_cast<uint32_t>(value));
+        return CapsuleProfile{tag,r,half,.01};
+    };
+    const auto highCap=profile(h,v->MaxSpeed,v->Acceleration),lowCap=profile(low,s->CrouchingMaxSpeed,s->CrouchingMaxAcceleration);
+    SG(highCap.valid()&&lowCap.valid()&&highCap.revision!=lowCap.revision&&low*2<140&&h*2>140);
+    constexpr float mass=80;
+    unsigned passed=0;
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)}){
+        F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+        const auto active=A::scaledfixture::SelectFixture(cfg,resolution);SG(active);
+        const auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});SG(reg);
+        const int cm=int(cfg.cellCmNumerator);F::Chunks chunks;
+        for(auto k:active->resident()){
+            std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
+            for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
+                const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
+                const bool floor=wz>=20&&wz<30;
+                const bool roof=wx>=80&&wx<220&&wz>=170&&wz<190;
+                cells[size_t(z)*cfg.side+x]=(floor||roof)?7:0;
+            }
+            auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);SG(ch);
+            chunks.emplace(k,std::move(ch));
+        }
+        std::thread task;
+        auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+        ON_SCOPE_EXIT {if(task.joinable())task.join();};SG(owner);
+        const auto initial=owner->diagnosticRoot();
+        D::World world(9);const D::Key p1{9,1},p2{9,2};
+        // Initial terrain admission is conservative; spawn both clear of
+        // the new floor/roof before settling in the real native solver.
+        SG(world.capsule(p1,{-350,30+h+20},r,h,mass)&&world.capsule(p2,{350,30+low+20},r,low,mass));
+        SG(world.setPawn(p1)&&world.setPawn(p2));
+        D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+        auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+        D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+            [&](const J::ContentView& value){return A::admitContent(std::make_shared<const J::ContentView>(value),*active);},
+            A::scaledfixture::FixtureLimits(*active),*active);
+        const J::Origin origin{{0,0},1,2};
+        SG(runtime.begin(9,1,origin));task.join();SG(runtime.pump()==J::Code::Ok);
+        SG(runtime.initialReady()&&runtime.attach(clock));
+        std::vector<D::Event> events;auto step=runtime.step(clock.nextNative(),events);
+        const auto initialPoll=runtime.pump();
+        AddInfo(FString::Printf(TEXT("C18_SHAPE_INIT resolution=%u stepped=%d committed=%d code=%d poll=%d healthy=%d"),unsigned(resolution),int(step.stepped),int(step.committed),int(step.code),int(initialPoll),int(runtime.healthy())));
+        SG(step.stepped&&step.committed&&runtime.healthy()&&initialPoll==J::Code::Ok);
+        const auto bundle=runtime.bundle();SG(bundle&&runtime.interactive());const auto b=bundle->bound;
+        for(unsigned i=0;i<60;++i){
+            const auto tick=runtime.step(clock.nextNative(),events);SG(tick.stepped&&runtime.healthy());
+            const auto poll=runtime.pump();SG(poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady);
+        }
+        SG(runtime.bundle()==bundle&&runtime.interactive());
+        const auto state=world.stateHash(),frame=world.tick(),rev=world.rev();
+        // Existing Joint claim must still reject the otherwise valid resize.
+        D::Command denied{D::Command::ResizePawnCapsule,p1};denied.half={r,h};denied.value=low;
+        SG(!clock.advanceWithStance(clock.nextNative(),events,{denied},nullptr,nullptr));
+        SG(world.stateHash()==state&&world.tick()==frame&&world.rev()==rev&&runtime.healthy());
+        const C::Roster roster{{{1,1,p1,r,h,mass},{2,1,p2,r,low,mass}}};
+        const auto closure=C::GeometryClosure::deriveVerified(b,*active);SG(closure);
+        auto capture=[&](uint64_t own){
+            D::topology::Registry registry;registry.bodies={p1,p2};
+            registry.members={{1,1,p1,0,D::Input{p1,0,0,false},0},{2,1,p2,0,D::Input{p2,0,0,false},0}};
+            return runtime.capture(std::move(registry),own);
+        };
+        const FeatureCoverage coverage{{-600,-300},{600,650}};
+        auto materials=[](const F::Material& mat){return uint64_t(mat.traversal);};
+        const N::FrameRequest request{b,N::stampOf(b),frame};
+        for(bool compact:{false,true}){
+            const auto key=compact?p2:p1;const uint64_t player=compact?2:1;
+            const auto& cap=compact?lowCap:highCap;const auto& wrong=compact?highCap:lowCap;
+            const Scope scope{17,9,player,1};
+            const auto field=N::hostField(request,runtime,key,scope,cap,coverage,materials);
+            SG(field.field&&!N::hostField(request,runtime,key,scope,wrong,coverage,materials).field);
+            const auto packet=capture(player);SG(packet&&closure->matches(*packet)&&C::matchesRoster(packet->seed,roster,player));
+            const auto replica=D::topology::FrozenDomain::fromAuthority(packet->seed);SG(replica);
+            auto binding=[&](D::Key k){return replica->binding(k);};
+            const auto remote=N::seedField(request,b,replica->receipt(),key,scope,cap,coverage,materials,binding);
+            SG(remote.field&&!N::seedField(request,b,replica->receipt(),key,scope,wrong,coverage,materials,binding).field);
+            const auto actual=sample(*field.field,field.capsuleCenter.x,30.,cap);SG(actual);
+            const auto native=N::hostFieldSupport(*field.field,actual->support,runtime);
+            SG(native&&world.ground(key).support==*native&&N::seedFieldSupport(*remote.field,actual->support,replica->receipt(),binding)==native);
+            SG(std::hypot(actual->center.x-field.capsuleCenter.x,actual->center.z-field.capsuleCenter.z)<.2);
+            const auto from=localStandNode(*field.field,cap,*actual);SG(from);
+            const auto target=sample(*field.field,150.,30.,cap);SG(target);
+            const auto node=localStandNode(*field.field,cap,*target);
+            const auto apNode=localStandNode(*remote.field,cap,*target);
+            SG(bool(node)==compact&&bool(apNode)==compact);
+            SG(!localStandNode(*field.field,wrong,*target));
+            if(compact){
+                SG(node->kind==LocalNodeKind::Stand&&node->dependencies.size()==apNode->dependencies.size()&&
+                    exactTerrainTarget(node->feature,apNode->feature)&&node->centerA.x==apNode->centerA.x&&node->centerA.z==apNode->centerA.z);
+                for(size_t i=0;i<node->dependencies.size();++i){
+                    const auto& a=node->dependencies[i];const auto& bdep=apNode->dependencies[i];
+                    SG(a.key==bdep.key&&a.owner==bdep.owner&&a.halo==bdep.halo);
+                }
+            }
+            AddInfo(FString::Printf(TEXT("C18_AUTHORED_SHAPE resolution=%u compact=%d profile=%llu half=%.6f support=%llu actual_z=%.6f target_valid=%d independent_seed_match=1"),
+                unsigned(resolution),int(compact),(unsigned long long)cap.revision,cap.halfHeightCm,(unsigned long long)native->id,field.capsuleCenter.z,int(bool(node))));
+            ++passed;
+        }
+        SG(world.stateHash()==state&&world.tick()==frame&&world.rev()==rev&&runtime.bundle()==bundle);
+    }
+#undef SG
+    return TestEqual(TEXT("both authored shapes, both resolutions, exact local/replica queries"),passed,4u);
 }
 #endif
 #endif
