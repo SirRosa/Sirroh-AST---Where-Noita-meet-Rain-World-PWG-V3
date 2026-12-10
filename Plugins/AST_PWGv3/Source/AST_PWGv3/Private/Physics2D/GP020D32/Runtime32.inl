@@ -446,6 +446,22 @@ struct FCatchMontageConsumer {
             if(!Ref||!d32::sameRef(*Ref,P.targets[0])||Result.status!=T::Availability::Valid)return;
             VisualAnchor=Result.anchor;VisualActivation=B->id;VisualSequence=P.sequence;
         }
+        // Type5's approach chooser style is not the final style. Only
+        // an exact completed rear grip on a still-solid foot probe may
+        // enable the original attached AST state and IK. The cached
+        // anchor cannot substitute for this current-lease proof.
+        const bool Vault5=State.definition.asset==5;
+        bool Vault5Braced=false;
+        if(Vault5&&State.ticket.phase==T::Phase::Attached){
+            const T::View View{P.scope,State.clip.simTick,Def.Definition.profile,B->id.content.job,true};
+            const T::CapsuleProfile Cap{Def.Definition.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+            auto Field=T::BoundFieldTraversal::build(View,B,B,View.tick,CatchCoverage32(Def,{Center.x,Center.z}),
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            if(!Field||!Offer->targets[0])return;
+            const auto Braced=d32::catchmotor::Vault5TerminalBraced32(State,*Field,*Offer->targets[0],Cap,Def.OutwardSide);
+            if(!Braced)return;
+            VisualAnchor=*Braced;Vault5Braced=true;
+        }
         // Native terrain is extruded along Y: the authored spline's
         // outward right vector maps to the admitted Catch side. Original
         // MakeRotFromX(-Right) faces into that same exact canonical edge.
@@ -453,9 +469,9 @@ struct FCatchMontageConsumer {
         const FVector Into=Offer->nativeFront?FVector(-Def.OutwardSide*A.nz,0,Def.OutwardSide*A.nx):FVector(-Def.OutwardSide,0,0);
         NativeVisual.ClimbPoint=FTransform(FRotationMatrix::MakeFromX(Into).ToQuat(),FVector(A.x,0,A.z));
         NativeVisual.ApproachState=Def.Candidate.InState;
-        const bool HangUp=T::NativeAstHangUpAsset(Def.Definition.asset)||T::NativeAstVaultAsset(Def.Definition.asset)||bool(Def.VerticalStart);
+        const bool HangUp=!Vault5Braced&&(Vault5||T::NativeAstHangUpAsset(Def.Definition.asset)||T::NativeAstVaultAsset(Def.Definition.asset)||bool(Def.VerticalStart));
         NativeVisual.ParkourState=!HangUp&&State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
-        NativeVisual.ClimbStyle=Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;NativeVisual.bValid=true;
+        NativeVisual.ClimbStyle=Vault5Braced?0:Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;NativeVisual.bValid=true;
     }
     // A transfer can temporarily close ordinary gameplay while the
     // authoritative native grip is retained. The published visual must
@@ -1590,6 +1606,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Field.field||!F::hostFieldSupport(*Field.field,*O.targets[0],*Joint))return;
         const auto Source=Field.field->resolve(*O.targets[0]);const auto SourceRef=Field.field->localRef(*O.targets[0]);
         if(Source.status!=T::Availability::Valid||!SourceRef||!d32::sameRef(*SourceRef,Old->ticket.plan.targets[0]))return;
+        // The chooser's type5 entry style describes approach, not the
+        // completed rear grip. Require the exact current rear foothold.
+        const bool Vault5=Old->definition.asset==5;
+        if(Vault5&&!d32::catchmotor::Vault5TerminalBraced32(*Old,*Field.field,*O.targets[0],Capsule,SourceSide))return;
+        const uint8 HeldStyle=Vault5?0:OldDef->Candidate.ClimbStyle;
         const T::Vec2 Probe{Source.anchor.x,Source.anchor.z+(Down?-90.:90.)};
         const T::LedgeProfile Ledge{{Capsule.revision,1,Back?300.:56.,0,.99,{0,1}},Capsule,
             std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
@@ -1618,7 +1639,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             // Enumerate actual rows in the requested direction and held style,
             // before the original chooser selects destination and montage.
             for(uint64 Asset:{36,37,38,39,40,41,42,43,56,57,58,59,60,61}){
-                if(T::nativeDownHopAsset(Asset)!=Down||T::nativeVerticalHopSourceStyle(Asset)!=OldDef->Candidate.ClimbStyle)continue;
+                if(T::nativeDownHopAsset(Asset)!=Down||T::nativeVerticalHopSourceStyle(Asset)!=HeldStyle)continue;
                 const auto* Variant=V.CatchCatalogue.FindByPredicate([&](const auto& X){
                     return X.OutwardSide==Side&&X.Definition.asset==Asset;
                 });
@@ -1664,7 +1685,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(!T::NativeAstHopDegrees(LastClimb,FVector(Target.anchor.x,0,Target.anchor.z),H.HopDegrees))continue;
                 const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-Capsule.halfHeightCm},Field.field->view());
                 if(Interior==T::Interior::Unknown)continue;
-                H.CurrentClimbStyle=OldDef->Candidate.ClimbStyle;H.NextClimbStyle=uint8(Interior==T::Interior::Air);
+                H.CurrentClimbStyle=HeldStyle;H.NextClimbStyle=uint8(Interior==T::Interior::Air);
                 Status=T::CaptureNativeAstHopSelection(*Pawn,H,FVector(Target.anchor.x,0,Target.anchor.z),FVector(Side,0,0),Selection);
             }
             if(Status!=T::EAstAirCapture::Captured)continue;
@@ -1738,7 +1759,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            V.CatchSequence==MAX_uint64)return;
         const auto* OldDef=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==O.definition&&X.Definition.revision==O.definitionRevision;});
         if(!OldDef)return;
-        const int Side=OldDef->OutwardSide;const uint8 Style=OldDef->Candidate.ClimbStyle;
+        const int Side=OldDef->OutwardSide;
+        const bool Vault5=Old->definition.asset==5;
+        const uint8 Style=Vault5?0:OldDef->Candidate.ClimbStyle;
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ParkourType==25+Style;});
         if(!Def)return;
         const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
@@ -1752,6 +1775,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Field.field||!F::hostFieldSupport(*Field.field,*O.targets[0],*Joint)){Deny(TEXT("support"));return;}
         const auto Ref=Field.field->localRef(*O.targets[0]);
         if(!Ref||!d32::sameRef(*Ref,Old->ticket.plan.targets[0])){Deny(TEXT("front_identity"));return;}
+        if(Vault5&&!d32::catchmotor::Vault5TerminalBraced32(*Old,*Field.field,*O.targets[0],Capsule,Side)){Deny(TEXT("vault5_terminal_braced"));return;}
         const auto Measure=T::measureGroundObstacle(*Field.field,*O.targets[0],Center,Capsule);
         const auto Landing=HangUpLanding32(*Field.field,*O.targets[0],Capsule,*Def,Center);
         if(!Landing||Measure.status!=T::Availability::Valid){Deny(TEXT("landing"));return;}

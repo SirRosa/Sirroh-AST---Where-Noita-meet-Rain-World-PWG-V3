@@ -6334,6 +6334,28 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
         const auto rear=proof->exact.geometry.rear;
         VAULT5_CHECK(current.field->geometry().interior({rear.x-def->side,rear.z-cap.halfHeightCm},current.field->view())==Interior::Solid);
         const auto hashBefore=world.stateHash(),apHashBefore=ap->hash();
+        const auto exactAP=apField();VAULT5_CHECK(exactAP.field);
+        using D::catchmotor::Vault5TerminalBraced32;
+        const auto hostBraced=Vault5TerminalBraced32(*terminal,*current.field,*offer->targets[0],cap,def->side);
+        const auto apBraced=Vault5TerminalBraced32(*apMember->action,*exactAP.field,*decoded->targets[0],cap,def->side);
+        VAULT5_CHECK(hostBraced&&apBraced&&D::sameAnchor(*hostBraced,*apBraced)&&hostBraced->x==rear.x&&hostBraced->z==rear.z);
+        VAULT5_CHECK(!Vault5TerminalBraced32(*terminal,*current.field,*offer->targets[3],cap,def->side));
+        VAULT5_CHECK(!Vault5TerminalBraced32(*terminal,*current.field,*offer->targets[0],cap,-def->side));
+        auto wrongCap=cap;wrongCap.halfHeightCm=60.;
+        VAULT5_CHECK(!Vault5TerminalBraced32(*terminal,*current.field,*offer->targets[0],wrongCap,def->side));
+        wrongCap=cap;++wrongCap.revision;
+        VAULT5_CHECK(!Vault5TerminalBraced32(*terminal,*current.field,*offer->targets[0],wrongCap,def->side));
+        auto unfinished=*terminal;unfinished.clip.position-=1.;
+        VAULT5_CHECK(!Vault5TerminalBraced32(unfinished,*current.field,*offer->targets[0],cap,def->side));
+        unfinished=*terminal;unfinished.suspended=true;
+        VAULT5_CHECK(!Vault5TerminalBraced32(unfinished,*current.field,*offer->targets[0],cap,def->side));
+        unfinished=*terminal;--unfinished.ticket.lastTick;--unfinished.clip.simTick;
+        VAULT5_CHECK(!Vault5TerminalBraced32(unfinished,*current.field,*offer->targets[0],cap,def->side));
+        auto nextField=current.field->nextSameLease(b,b,world.tick()+1);VAULT5_CHECK(nextField);
+        VAULT5_CHECK(!Vault5TerminalBraced32(*terminal,*nextField,*offer->targets[0],cap,def->side));
+        auto stale=*offer->targets[0];++stale.activation.content.job;
+        VAULT5_CHECK(!Vault5TerminalBraced32(*terminal,*current.field,stale,cap,def->side));
+        AddInfo(FString::Printf(TEXT("VAULT5_BRACED_GATE resolution=%u side=%d checks=10 host_ap=1 exact_rear=1"),unsigned(resolution),sourceSide));
         unsigned successorChecks=0;
         for(uint8 style:{uint8(0),uint8(1)}){
             FNativeAstGroundChooserInput hg;hg.bFromHang=true;hg.WallHeight=165;hg.WallDepth=150;hg.LedgeType=2;hg.NextClimbStyle=style;

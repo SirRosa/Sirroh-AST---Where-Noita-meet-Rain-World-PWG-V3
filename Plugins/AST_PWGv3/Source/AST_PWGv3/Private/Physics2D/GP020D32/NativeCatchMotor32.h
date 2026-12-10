@@ -3,11 +3,32 @@
 #include "Traversal/NativeAstAirSelection.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "Traversal/GroundObstacleMeasure.h"
+#include "Traversal/NativeVaultMeasure.h"
 #include "MoverSimulationTypes.h"
 #include "Math/RotationMatrix.h"
 #include "Animation/AnimMontage.h"
 
 namespace d32::catchmotor {
+// A completed VaultToBraced clip is not evidence that the final foothold
+// survived. Only its exact admitted rear contour and the current solid
+// foot probe may supply Braced style to the existing consumers. No new
+// admission, source conversion, offset, or physics writer.
+inline std::optional<pwg::traversal::Anchor> Vault5TerminalBraced32(
+    const pwg::traversal::ActionState& s,const pwg::traversal::BoundFieldTraversal& field,
+    const pwg::traversal::TerrainTargetDescriptor& rear,const pwg::traversal::CapsuleProfile& cap,int side){
+    namespace T=pwg::traversal;
+    const auto& v=field.view();const auto& p=s.ticket.plan;
+    if(!canonicalVault5Terminal(s)||!cap.valid()||cap.radiusCm!=30.||cap.halfHeightCm!=86.||
+       cap.revision!=v.profile||!v.coherent||v.scope!=p.scope||v.tick!=s.ticket.lastTick||
+       (side!=-1&&side!=1)||s.definition.id!=10+uint64(side>0)||
+       T::vaultOutwardSide(rear)!=side||p.targets[0].bundle!=v.receipt)return {};
+    const auto ref=field.localRef(rear);const auto a=field.resolve(rear);
+    if(!ref||!sameRef(*ref,p.targets[0])||a.status!=T::Availability::Valid||
+       !T::sameView(a.tick,a.receipt,v)||!a.anchor.valid()||a.anchor.nx!=0.||a.anchor.nz!=1.||
+       a.anchor.vx!=0.||a.anchor.vz!=0.||field.convexGripCorner(rear,side)!=T::LedgeStatus::Ready||
+       field.geometry().interior({a.anchor.x-side,a.anchor.z-cap.halfHeightCm},v)!=T::Interior::Solid)return {};
+    return a.anchor;
+}
 // Validate the immutable selected range before acknowledging its dependency.
 // The actual geometry witness remains a separate start-frame requirement.
 // Only Hop tightens the existing selection boundary; other actions retain
