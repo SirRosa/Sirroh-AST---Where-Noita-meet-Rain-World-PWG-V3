@@ -615,6 +615,10 @@ struct FCatchMontageConsumer {
         // linked graph must still consume that very instance and sample.
         NativeVisual.MontageInstanceId=Montage.InstanceId();
         NativeVisual.MontagePosition=State.clip.position;
+        NativeVisual.WitnessPlayer=P.scope.pawn;NativeVisual.WitnessPawnEpoch=P.scope.pawnEpoch;
+        NativeVisual.WitnessSequence=P.sequence;NativeVisual.WitnessTick=State.clip.simTick;
+        NativeVisual.WitnessTx=B->id.content.nextTx;
+        NativeVisual.WitnessBody=Offer->nativeFront?Offer->nativeFront->body.id:0;
         NativeVisual.bValid=NativeVisual.MontageInstanceId!=INDEX_NONE;
     }
     // A transfer can temporarily close ordinary gameplay while the
