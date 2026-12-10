@@ -45,6 +45,8 @@ Zlecenie nie jest lockiem ani nie oznacza odbioru; zwykły runtime w przydzielon
 
 Stosuj Batch Testing First, MP First, testy w tle i ochronę danych z AGENTS.md. Preferuj jeden build i jedną sesję host+client dla kompatybilnych scenariuszy. Gdy wadliwy pakiet blokuje wspólny build, izoluj go w bezpiecznym kandydacie i testuj pozostałe. Odrębne sesje konieczne dla testów cold start, persistence, reconnect, czystości stanu lub niezgodnych konfiguracji. Nie zmieniaj mechanik, kryteriów ani nie ukrywaj FAIL. Tester może rozwijać własny harness w przydziale. Naprawy produkcyjne wykonuje właściciel kodu.
 
+**Próba z graczem:** przed oddaniem sterowania podaj zweryfikowany sposób bezpiecznego wyjścia według [AGENTS.md](AGENTS.md), np. Esc lub opcję w menu. Zapisz stan próby i powód zakończenia przed sprzątaniem; planowane przerwanie nie może wyglądać jak awaria ani PASS. Nie zalecaj Alt+F4 bez potwierdzenia, że dla tego scenariusza nie wpływa na dowody, werdykt ani przywrócenie stanu.
+
 ### 4.1. Znane środowisko Python / Pillow (Windows, checkpoint Testera 02 B015)
 
 Stan raportowany 2026-12-01 w Active.md na gałęzi kolejki, commit 0c5010f1f6c3fbf1a1f122236471fd89fc925ce9 (preflight PID/sesje 22432 i 27972):
