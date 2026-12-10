@@ -64,6 +64,48 @@ inline void addGraphDependencies(std::vector<j1::OwnerManifest>& dest,const std:
         dest.push_back(o);
     std::sort(dest.begin(),dest.end(),[](const auto& a,const auto& b){return a.key<b.key;});
 }
+// Shape-only local node: no action eligibility, gait transition or native
+// admission is implied. Callers must bind the actual current capsule first.
+inline std::optional<LocalNode> localStandNode(const BoundFieldTraversal& frame,
+    const CapsuleProfile& capsule,const StandSample& s){
+    if(!capsule.valid()||capsule.revision!=frame.view().profile)return {};
+    const auto& v=frame.view();const auto& geom=frame.geometry();
+    const auto a=frame.resolve(s.support);
+    if(a.status!=Availability::Valid||a.anchor.nz!=1.||!s.center.finite()||
+       std::abs(s.center.x-a.anchor.x)>1.e-5||
+       std::abs(s.center.z-capsule.halfHeightCm-a.anchor.z)>capsule.contactToleranceCm||
+       s.support.run.direction!=2||s.support.run.a.z!=s.support.run.b.z)return {};
+    auto right=s.support,left=s.support;right.parameter=0;left.parameter=ParameterOne;
+    const auto er=frame.resolve(right),el=frame.resolve(left);
+    if(er.status!=Availability::Valid||el.status!=Availability::Valid||
+       er.anchor.z!=el.anchor.z||er.anchor.x<=el.anchor.x)return {};
+    const double lo=el.anchor.x+capsule.radiusCm,hi=er.anchor.x-capsule.radiusCm;
+    if(s.center.x<lo||s.center.x>hi)return {};
+    const auto clear=[&](Vec2 from,Vec2 to){
+        return sweepCapsulePath(v,capsule,{{from,0},{to,0}},geom,1).evidence.status;
+    };
+    if(clear(s.center,s.center)!=Availability::Valid)return {};
+    // Use the entire uninterrupted run only when the full upright
+    // capsule sweep is clear; otherwise retain the exact sampled point.
+    LocalNode n{LocalNodeKind::Stand,s.support,s.support.parameter,s.support.parameter,s.center,s.center,{}};
+    const Vec2 start{hi,s.center.z},end{lo,s.center.z};
+    if(clear(start,end)==Availability::Valid){
+        const auto length=er.anchor.x-el.anchor.x;
+        const auto u=encodeParameter((er.anchor.x-hi)/length),w=encodeParameter((er.anchor.x-lo)/length);
+        if(!u||!w||*u>*w)return {};
+        // Round inward, never expand support beyond the capsule margin.
+        n.first=*u;n.last=*w;
+        while(er.anchor.x-length*decodeParameter(n.first)>hi&&n.first<n.last)++n.first;
+        while(er.anchor.x-length*decodeParameter(n.last)<lo&&n.last>n.first)--n.last;
+        n.centerA={er.anchor.x-length*decodeParameter(n.first),s.center.z};
+        n.centerB={er.anchor.x-length*decodeParameter(n.last),s.center.z};
+    }
+    const auto deps=graphDependencies(frame,capsuleEnvelope(n.centerA,n.centerB,capsule));
+    if(!deps)return {};
+    n.dependencies=*deps;
+    if(!addFeatureDependency(frame,n.feature,n.dependencies))return {};
+    return n;
+}
 class LocalDropGraph {
     j1::ActivationId activation_;
     Scope scope_;
@@ -89,45 +131,7 @@ class LocalDropGraph {
         return lease->id==activation_?GraphFreshness::Current:GraphFreshness::NeedsRecheck;
     }
     static std::optional<LocalNode> standNode(const BoundFieldTraversal& frame,
-        const LedgeCapability& row,const StandSample& s){
-        const auto& capsule=row.capsule;
-        const auto& v=frame.view();const auto& geom=frame.geometry();
-        const auto a=frame.resolve(s.support);
-        if(a.status!=Availability::Valid||a.anchor.nz!=1.||!s.center.finite()||
-           std::abs(s.center.x-a.anchor.x)>1.e-5||
-           std::abs(s.center.z-capsule.halfHeightCm-a.anchor.z)>capsule.contactToleranceCm||
-           s.support.run.direction!=2||s.support.run.a.z!=s.support.run.b.z)return {};
-        auto right=s.support,left=s.support;right.parameter=0;left.parameter=ParameterOne;
-        const auto er=frame.resolve(right),el=frame.resolve(left);
-        if(er.status!=Availability::Valid||el.status!=Availability::Valid||
-           er.anchor.z!=el.anchor.z||er.anchor.x<=el.anchor.x)return {};
-        const double lo=el.anchor.x+capsule.radiusCm,hi=er.anchor.x-capsule.radiusCm;
-        if(s.center.x<lo||s.center.x>hi)return {};
-        const auto clear=[&](Vec2 from,Vec2 to){
-            return sweepCapsulePath(v,capsule,{{from,0},{to,0}},geom,1).evidence.status;
-        };
-        if(clear(s.center,s.center)!=Availability::Valid)return {};
-        // Use the entire uninterrupted run only when the full upright
-        // capsule sweep is clear; otherwise retain the exact sampled point.
-        LocalNode n{LocalNodeKind::Stand,s.support,s.support.parameter,s.support.parameter,s.center,s.center,{}};
-        const Vec2 start{hi,s.center.z},end{lo,s.center.z};
-        if(clear(start,end)==Availability::Valid){
-            const auto length=er.anchor.x-el.anchor.x;
-            const auto u=encodeParameter((er.anchor.x-hi)/length),w=encodeParameter((er.anchor.x-lo)/length);
-            if(!u||!w||*u>*w)return {};
-            // Round inward, never expand support beyond the capsule margin.
-            n.first=*u;n.last=*w;
-            while(er.anchor.x-length*decodeParameter(n.first)>hi&&n.first<n.last)++n.first;
-            while(er.anchor.x-length*decodeParameter(n.last)<lo&&n.last>n.first)--n.last;
-            n.centerA={er.anchor.x-length*decodeParameter(n.first),s.center.z};
-            n.centerB={er.anchor.x-length*decodeParameter(n.last),s.center.z};
-        }
-        const auto deps=graphDependencies(frame,capsuleEnvelope(n.centerA,n.centerB,capsule));
-        if(!deps)return {};
-        n.dependencies=*deps;
-        if(!addFeatureDependency(frame,n.feature,n.dependencies))return {};
-        return n;
-    }
+        const LedgeCapability& row,const StandSample& s){return localStandNode(frame,row.capsule,s);}
 public:
     const auto& nodes()const{return nodes_;}
     const auto& edges()const{return edges_;}
