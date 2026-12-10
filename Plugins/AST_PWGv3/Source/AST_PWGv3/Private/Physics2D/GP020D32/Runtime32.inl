@@ -1208,6 +1208,8 @@ struct FPWGv3DynamicWorld {
             if(VerticalNearFixture&&!VerticalFixture)return false;
             const bool HostVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultFixture"));
             if(HostVaultFixture&&(!VaultRun||AP))return false;
+            const bool ThinVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040ThinVaultFixture"));
+            if(ThinVaultFixture&&!VaultRun)return false;
             if(int(Vault11)+int(Vault6)+int(VaultRun)+int(VerticalFixture)>1)return false;
             if(VerticalFixture&&(Wide||Shallow||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
@@ -1220,13 +1222,17 @@ struct FPWGv3DynamicWorld {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
-            const int Width=Vault6?20:Wide?120:(Shallow||Vault)?50:80;
+            const int Width=(Vault6||ThinVaultFixture)?20:Wide?120:(Shallow||Vault)?50:80;
             const int FixtureTop=Vault?120:240;
             // CP517: the original host selector succeeded, but predicted
             // entry crossed the x0 source-material seam. In this explicit
             // isolated fixture place the obstacle at [-90,-40], preserving
             // the whole existing source margin and negative run-out.
-            const int Left=HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
+            // The narrow moving-hurdle rows use the same proven front
+            // face (+40 AP / -40 host), not a different run-up or source
+            // support. Only the obstacle width changes.
+            const int Left=ThinVaultFixture?(AP?40:-40-Width):
+                HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
 const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
