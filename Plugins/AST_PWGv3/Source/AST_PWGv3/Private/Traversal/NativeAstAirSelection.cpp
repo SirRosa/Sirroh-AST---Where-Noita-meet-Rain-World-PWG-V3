@@ -7070,7 +7070,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     }
     const bool ThinRun=WalkType==9||WalkType==10;
     const TArray<uint8> Types=(Walk||ThinRun)?TArray<uint8>{WalkType}:TArray<uint8>{14,15};
-    const TArray<double> Starts=WalkInteriorGrid?TArray<double>{double(9.f/30.f),double(10.f/30.f),double(11.f/30.f),double(13.f/30.f),double(14.f/30.f)}:ObservedWalkSample?TArray<double>{double(8.f/30.f)}:FloatSampleOnly?TArray<double>{double(.45f)}:ThinRun?TArray<double>{0.,.45}:Walk?TArray<double>{double(.4f),double(.5f)}:
+    const TArray<double> Starts=WalkInteriorGrid&&WalkType==12?TArray<double>{double(9.f/30.f),double(10.f/30.f),double(11.f/30.f),double(.4f),double(13.f/30.f),double(14.f/30.f),double(.5f)}:WalkInteriorGrid?TArray<double>{double(9.f/30.f),double(10.f/30.f),double(11.f/30.f),double(13.f/30.f),double(14.f/30.f)}:ObservedWalkSample?TArray<double>{double(8.f/30.f)}:FloatSampleOnly?TArray<double>{double(.45f)}:ThinRun?TArray<double>{0.,.45}:Walk?TArray<double>{double(.4f),double(.5f)}:
         TArray<double>{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375,
         C::VaultRunObserved375Type15Early,double(8.f/30.f),double(9.f/30.f),C::VaultRunObserved375Type15};
     for(uint8 Type:Types)for(double RunStart:Starts){
@@ -7612,7 +7612,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     }
     }
 #undef RUN_OWNER_CHECK
-    const unsigned Expected=WalkInteriorGrid?20u:ObservedWalkSample?4u:FloatSampleOnly?(ThinRun?4u:8u):GraphOnly?(Walk||ThinRun?4u:8u):(Walk||ThinRun)?8u:44u;
+    const unsigned Expected=WalkInteriorGrid&&WalkType==12?28u:WalkInteriorGrid?20u:ObservedWalkSample?4u:FloatSampleOnly?(ThinRun?4u:8u):GraphOnly?(Walk||ThinRun?4u:8u):(Walk||ThinRun)?8u:44u;
     Test.TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,Expected);
     Test.TestEqual(TEXT("canonical moving owner scoped cases"),Passed,Expected);
     return true;
@@ -7716,11 +7716,29 @@ bool FGP040VaultWalkInteriorGrid::RunTest(const FString&){
         TestFalse(TEXT("outside lower bound refused"),bool(C::vaultRunStartSpeed(double(7.f/30.f),asset)));
         TestFalse(TEXT("outside upper bound refused"),bool(C::vaultRunStartSpeed(double(16.f/30.f),asset)));
     }
-    for(uint64_t asset:{8u,12u})for(int i:{8,9,10,11,13,14})
-        TestFalse(TEXT("unproved asset unchanged"),bool(C::vaultRunStartSpeed(double(float(i)/30.f),asset)));
+    for(int i:{8,9,10,11,13,14})
+        TestFalse(TEXT("unproved Vault8 unchanged"),bool(C::vaultRunStartSpeed(double(float(i)/30.f),8)));
+    TestFalse(TEXT("unproved Vault12 below observed lower bound"),bool(C::vaultRunStartSpeed(double(8.f/30.f),12)));
     const bool seven=RunVaultOwnerSeam(*this,true,false,0,7,false,false,false,true);
     const bool thirteen=RunVaultOwnerSeam(*this,true,false,0,13,false,false,false,true);
     return seven&&thirteen;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12WalkInteriorGrid,"PWGv3.GP040.C05.Vault12WalkInteriorGrid",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault12WalkInteriorGrid::RunTest(const FString&){
+    namespace C=vault_owner_test::C;
+    // CP820 selected 9/30 at 165 cm/s. Upper endpoint .5f already proved in CP616/617.
+    for(int i=9;i<=15;++i){
+        const float p=float(i)/30.f;
+        TestTrue(TEXT("exact Vault12 grid"),C::vaultRunStartSpeed(double(p),12)==165.);
+        TestFalse(TEXT("neighbor below refused"),bool(C::vaultRunStartSpeed(double(std::nextafter(p,0.f)),12)));
+        TestFalse(TEXT("neighbor above refused"),bool(C::vaultRunStartSpeed(double(std::nextafter(p,1.f)),12)));
+    }
+    TestFalse(TEXT("lower unobserved sample refused"),bool(C::vaultRunStartSpeed(double(8.f/30.f),12)));
+    TestFalse(TEXT("upper unproved sample refused"),bool(C::vaultRunStartSpeed(double(16.f/30.f),12)));
+    for(int i:{8,9,10,11,13,14})
+        TestFalse(TEXT("Vault8 unchanged"),bool(C::vaultRunStartSpeed(double(float(i)/30.f),8)));
+    return RunVaultOwnerSeam(*this,true,false,0,12,false,false,false,true);
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10AuthoredFixture,"PWGv3.GP040.C05.Vault12NP10AuthoredFixture",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

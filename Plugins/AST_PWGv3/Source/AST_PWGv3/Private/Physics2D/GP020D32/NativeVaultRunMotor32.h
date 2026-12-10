@@ -89,7 +89,10 @@ inline T::ActionStep ContinueRunAudit(const T::ActionState& old,const T::vault11
             const double goalX=lifted?b.back.x-side*(cap.radiusCm+12.):b.front.x+side*40.;
             const T::Vec2 error=T::Vec2{goalX,b.front.z+cap.halfHeightCm+8.}-center;const double dist=std::hypot(error.x,error.z);
             if(dist>0.)delta=error*(std::min(dist,std::min({(Walk13Proof||ThinDirect)?510.:420.,((Walk13Proof||ThinDirect)?15.:12.)*dist,std::sqrt(2.*((Walk13Proof||ThinDirect)?1250.:981.)*dist)})/60.)/dist);
-            next.position=std::min(double(p.windows[last].begin),pos+(across?1.:(ThinRunProof?.50:(Walk13Proof||Walk7Proof)?.92:(Walk12Proof||Walk8Proof)?.74:.5))/60.);
+            // Type12 may resume the authored unit clock after physical lift clearance.
+            // Crossing still cannot enter landing until the capsule is actually across.
+            const bool clearLiftClock=Walk12Proof&&lifted;
+            next.position=std::min(double(p.windows[last].begin),pos+((across||clearLiftClock)?1.:(ThinRunProof?.50:(Walk13Proof||Walk7Proof)?.92:(Walk12Proof||Walk8Proof)?.74:.5))/60.);
             if(next.position>=p.windows[last].begin&&!across)next.position=pos;
         }
     }else if(pos<grid.begin){
