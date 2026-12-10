@@ -456,6 +456,8 @@ bool FGP040NativeHopIKPolicy::RunTest(const FString&){
     TestTrue(TEXT("Hop source absent refuses"),Is(H,H,EAstIKPolicy::Refused));
     V.bHasClimbStartPoint=true;
     TestTrue(TEXT("Actual Hop from-to source+destination"),Is(H,H,EAstIKPolicy::FromTo));
+    V.ClimbStartPoint=FTransform(FRotator(0,180,0),FVector(110,0,240));
+    TestTrue(TEXT("Opposite-facing validated BackHop source"),Is(H,H,EAstIKPolicy::FromTo));
     V.ClimbStartPoint.SetScale3D(FVector(2,2,2));
     TestTrue(TEXT("Malformed source refuses"),Is(H,H,EAstIKPolicy::Refused));
     V.ClimbStartPoint.SetScale3D(FVector::OneVector);
