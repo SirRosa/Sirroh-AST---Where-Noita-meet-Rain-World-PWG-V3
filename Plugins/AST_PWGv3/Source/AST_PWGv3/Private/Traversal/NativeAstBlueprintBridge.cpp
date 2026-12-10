@@ -3,6 +3,8 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/ActorComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Misc/GuardValue.h"
 #include "GameFramework/Pawn.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -231,6 +233,120 @@ bool UPWGv3AstBlueprintBridge::ReadNativeAstBeam(UActorComponent* Parkour,double
     using namespace pwg::traversal;
     Result={};auto* Pawn=ParkourPawn(Parkour);
     return Pawn&&OwnerToken&&Hooks.Beam&&Hooks.Beam(*Pawn,Right,Forward,Result);
+}
+namespace {
+constexpr TCHAR NativeBeamStateManagerPath[]=TEXT("/AST_StateManager/Blueprints/ActorComponent/BPC_StateManager.BPC_StateManager_C");
+UActorComponent* BeamRadiusGuard=nullptr;
+bool IsBeamStateManager(const UActorComponent* C){
+    if(!IsInGameThread()||!IsValid(C))return false;
+    for(const UClass* Class=C->GetClass();Class;Class=Class->GetSuperClass())
+        if(Class->GetPathName()==NativeBeamStateManagerPath)return true;
+    return false;
+}
+UEnum* BeamEnum(const FProperty* P){
+    if(const auto* E=CastField<FEnumProperty>(P))return E->GetEnum();
+    if(const auto* B=CastField<FByteProperty>(P))return B->Enum;
+    return nullptr;
+}
+int64 BeamEnumValue(const FProperty* P,void* Args){
+    if(const auto* E=CastField<FEnumProperty>(P))return E->GetUnderlyingProperty()->GetSignedIntPropertyValue(E->ContainerPtrToValuePtr<void>(Args));
+    if(const auto* B=CastField<FByteProperty>(P))return B->GetPropertyValue_InContainer(Args);
+    return INDEX_NONE;
+}
+bool ReadBeamAxis(UObject& Object,const TCHAR* Name,double& Value){
+    auto* Fn=Object.FindFunction(Name);
+    if(!Fn||Fn->NumParms!=1||Fn->HasAnyFunctionFlags(FUNC_Net))return false;
+    const FNumericProperty* Out=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It;++It)if(It->HasAnyPropertyFlags(CPF_Parm)){
+        if(Out||!It->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return false;
+        Out=CastField<FNumericProperty>(*It);if(!Out||!Out->IsFloatingPoint())return false;
+    }
+    if(!Out)return false;
+    FStructOnScope Args(Fn);Object.ProcessEvent(Fn,Args.GetStructMemory());
+    Value=Out->GetFloatingPointPropertyValue(Out->ContainerPtrToValuePtr<void>(Args.GetStructMemory()));
+    return FMath::IsFinite(Value)&&FMath::Abs(Value)<=1.;
+}
+bool ReadBeamState(UActorComponent& C,int64& State,UEnum*& Enum){
+    auto* Fn=C.FindFunction(TEXT("Get Parkour State"));
+    if(!Fn||Fn->NumParms!=1||Fn->HasAnyFunctionFlags(FUNC_Net))return false;
+    const FProperty* Out=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It;++It)if(It->HasAnyPropertyFlags(CPF_Parm)){
+        if(Out||!It->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm)||!BeamEnum(*It))return false;
+        Out=*It;
+    }
+    if(!Out)return false;
+    Enum=BeamEnum(Out);
+    FStructOnScope Args(Fn);C.ProcessEvent(Fn,Args.GetStructMemory());State=BeamEnumValue(Out,Args.GetStructMemory());
+    return Enum&&Enum->IsValidEnumValue(State)&&Enum->GetValueByNameString(TEXT("NewEnumerator0"))==0&&
+        Enum->GetValueByNameString(TEXT("NewEnumerator14"))==14;
+}
+bool SetVerifiedBeamState(UActorComponent& C,UEnum* Enum,int64 Before,int64 Next){
+    if(!IsBeamStateManager(&C)||!Enum||BeamRadiusGuard||
+       !((Before==0&&Next==14)||(Before==14&&Next==0)))return false;
+    auto* Fn=C.FindFunction(TEXT("Set Parkour State"));
+    if(!Fn||Fn->NumParms!=2||Fn->HasAnyFunctionFlags(FUNC_Net))return false;
+    const FProperty* Input=nullptr;const FBoolProperty* Output=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It;++It)if(It->HasAnyPropertyFlags(CPF_Parm)){
+        if(It->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm)){
+            if(Output)return false;Output=CastField<FBoolProperty>(*It);if(!Output)return false;
+        }else{if(Input||BeamEnum(*It)!=Enum)return false;Input=*It;}
+    }
+    if(!Input||!Output)return false;
+    auto* Pawn=Cast<APawn>(C.GetOwner());
+    auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+    if(!Capsule||!FMath::IsNearlyEqual(Capsule->GetScaledCapsuleRadius(),30.f,.01f)||
+       !FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),86.f,.01f))return false;
+    FStructOnScope Args(Fn);
+    if(const auto* E=CastField<FEnumProperty>(Input))E->GetUnderlyingProperty()->SetIntPropertyValue(E->ContainerPtrToValuePtr<void>(Args.GetStructMemory()),uint64(Next));
+    else if(const auto* B=CastField<FByteProperty>(Input))B->SetPropertyValue_InContainer(Args.GetStructMemory(),uint8(Next));
+    else return false;
+    // The existing original setter still executes parent, state, ground flag
+    // and notifications. Only its exact 35cm write consults this local guard.
+    {TGuardValue<UActorComponent*> Guard(BeamRadiusGuard,&C);C.ProcessEvent(Fn,Args.GetStructMemory());}
+    int64 After=INDEX_NONE;UEnum* AfterEnum=nullptr;
+    const bool Ok=ReadBeamState(C,After,AfterEnum)&&AfterEnum==Enum&&After==Next&&
+        FMath::IsNearlyEqual(Capsule->GetScaledCapsuleRadius(),30.f,.01f)&&
+        FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),86.f,.01f);
+    UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_STATE pawn=%s role=%d frame=%llu before=%lld next=%lld after=%lld radius=%.3f half=%.3f ok=%d"),
+        *GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),(unsigned long long)GFrameCounter,(long long)Before,(long long)Next,(long long)After,
+        double(Capsule->GetScaledCapsuleRadius()),double(Capsule->GetScaledCapsuleHalfHeight()),int32(Ok));
+    return Ok;
+}
+}
+bool UPWGv3AstBlueprintBridge::PreserveNativeBeamRadius(UActorComponent* StateManager){
+    return IsBeamStateManager(StateManager)&&BeamRadiusGuard==StateManager;
+}
+bool UPWGv3AstBlueprintBridge::RouteNativeAstBeam(UActorComponent* Parkour,bool bWalk,FVector& Direction){
+    using namespace pwg::traversal;
+    Direction=FVector::ZeroVector;
+    APawn* P=ParkourPawn(Parkour);
+    if(!P||!OwnerToken||!Hooks.Beam)return false;
+    // Test scope without touching legacy state. Missing readiness in
+    // admitted native scope must not fall through to a second motor.
+    FPWGv3AstBeamRead Scope;
+    if(!Hooks.Beam(*P,0.,0.,Scope))return false;
+    const auto* StateProp=FindFProperty<FObjectPropertyBase>(Parkour->GetClass(),TEXT("StateManager"));
+    auto* StateManager=StateProp?Cast<UActorComponent>(StateProp->GetObjectPropertyValue_InContainer(Parkour)):nullptr;
+    if(!IsBeamStateManager(StateManager)||StateManager->GetOwner()!=P)return true;
+    double Right=0.,Forward=0.;
+    const bool Axes=bWalk?
+        ReadBeamAxis(*Parkour,TEXT("Get Movement Y"),Right)&&ReadBeamAxis(*Parkour,TEXT("Get Movement X"),Forward):
+        ReadBeamAxis(*StateManager,TEXT("Get Movement Input X"),Right)&&ReadBeamAxis(*StateManager,TEXT("Get Movement Input Y"),Forward);
+    FPWGv3AstBeamRead Read;
+    if(!Axes||!Hooks.Beam(*P,Right,Forward,Read)||!Read.bReady)return true;
+    int64 State=INDEX_NONE;UEnum* Enum=nullptr;
+    if(!ReadBeamState(*StateManager,State,Enum))return true;
+    if(!bWalk){
+        if(State==0&&Read.bSupported&&Read.bCanEnter&&!Read.bAtEnd)
+            SetVerifiedBeamState(*StateManager,Enum,State,14);
+        return true;
+    }
+    if(State!=14)return true;
+    if(!Read.bSupported||Read.bAtEnd){
+        SetVerifiedBeamState(*StateManager,Enum,State,0);return true;
+    }
+    Direction=Read.Direction;
+    return true;
 }
 bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual) {
     using namespace pwg::traversal;

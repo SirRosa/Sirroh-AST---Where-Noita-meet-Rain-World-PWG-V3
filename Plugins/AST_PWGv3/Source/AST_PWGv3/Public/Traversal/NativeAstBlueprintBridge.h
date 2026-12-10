@@ -119,6 +119,17 @@ public:
     UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
     static bool ReadNativeAstBeam(UActorComponent* Parkour,double Right,double Forward,FPWGv3AstBeamRead& Result);
 
+    // Original Check Beam Walk / BeamMovement boundary. Reads the actual
+    // authored input and calls the original StateManager setter only for
+    // verified native Ground <-> Beam transitions. No new motor or RPC.
+    UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
+    static bool RouteNativeAstBeam(UActorComponent* Parkour,bool bWalk,FVector& Direction);
+
+    // Used exclusively on the non-Narrow 35cm capsule write in the original
+    // StateManager. True only inside the verified synchronous Beam setter.
+    UFUNCTION(BlueprintPure,Category="PWGv3|AST")
+    static bool PreserveNativeBeamRadius(UActorComponent* StateManager);
+
     // Query only: used in guarded legacy side-effect paths, not to route input.
     UFUNCTION(BlueprintPure,Category="PWGv3|AST")
     static bool IsNativeAstOwned(UActorComponent* Parkour);
