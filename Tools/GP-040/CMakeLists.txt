@@ -57,3 +57,7 @@ add_test(NAME GP040BackHopInput COMMAND backhop_input)
 add_executable(hop_command HopCommandTests.cpp)
 target_include_directories(hop_command PRIVATE "${SRC}/AST_PWGv3/Public")
 add_test(NAME GP040HopCommand COMMAND hop_command)
+
+add_executable(ground_ledge_fallback GroundLedgeFallbackTests.cpp)
+target_include_directories(ground_ledge_fallback PRIVATE "${SRC}/AST_PWGv3/Public")
+add_test(NAME GP040GroundLedgeFallback COMMAND ground_ledge_fallback)

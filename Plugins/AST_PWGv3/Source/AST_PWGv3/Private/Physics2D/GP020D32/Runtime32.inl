@@ -2446,19 +2446,20 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             std::sort(Ordered.begin(),Ordered.end(),[&](const auto& A,const auto& B){
                 return std::hypot(A.anchor.x-Center.x,A.anchor.z-Center.z)<std::hypot(B.anchor.x-Center.x,B.anchor.z-Center.z);
             });
+            T::GroundLedgeFallbackEvidence Eligibility;
             for(const auto& Target:Ordered){
                 if((Target.anchor.x-Center.x)*(-Side)<0||FMath::Abs(Target.anchor.x-Center.x)>Reach+35.||
-                   FMath::Abs(Target.anchor.z-Probe.z)>120.)continue;
+                   FMath::Abs(Target.anchor.z-Probe.z)>120.){Eligibility.observe({});continue;}
                 const auto Measure=T::measureGroundObstacle(*Field.field,Target.descriptor,Center,Capsule);
                 UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_MEASURE player=%d tick=%llu status=%d height=%.3f depth=%.3f front=(%.3f,%.3f) back=(%.3f,%.3f) edges=%d"),
                     V.PlayerId,(unsigned long long)Tick,int32(Measure.status),Measure.heightCm,Measure.depthCm,
                     Measure.front.x,Measure.front.z,Measure.back.x,Measure.back.z,int32(Measure.visited));
-                if(!Motor||Measure.status!=T::Availability::Valid||Measure.depthCm<=0||Measure.depthCm>150||
-                   Measure.front.z<=Center.z-V.HZ)continue;
+                if(!Motor||Measure.status!=T::Availability::Valid||Measure.depthCm<=0||
+                   Measure.front.z<=Center.z-V.HZ){Eligibility.observe({});continue;}
                 // Exact capsule trace candidate envelope: radius35, stem85,
                 // +50Z and velocity-dependent forward distance.
                 const auto Hit=T::originalGroundLedgeTrace(Center.x,Center.z,Measure.front.x,Measure.front.z,Side,Reach);
-                if(!Hit||!*Hit)continue;
+                if(!Hit||!*Hit){Eligibility.observe({});continue;}
                 // Check Ground Jump Surface Exist and Check Block Path on
                 // the admitted contour. Use physical capsule foot as the
                 // native root reference; do not query legacy Chaos geometry.
@@ -2467,12 +2468,18 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const T::Vec2 PathStart{Center.x+Side*60.,Center.z+50.};
                 const auto GroundHit=T::sweepGroundSphere(*Field.field,GroundStart,GroundEnd,25.);
                 const auto PathHit=T::sweepGroundSphere(*Field.field,PathStart,Measure.front,15.);
-                if(GroundHit.status!=T::Availability::Valid||!GroundHit.hit||
-                   PathHit.status!=T::Availability::Valid||!PathHit.hit||
-                   std::hypot(PathHit.impact.x-Measure.front.x,PathHit.impact.z-Measure.front.z)>=25.){
+                const auto Eligible=T::originalGroundLedgeEligibility(
+                    GroundHit.status==T::Availability::Valid,GroundHit.hit,
+                    PathHit.status==T::Availability::Valid,PathHit.hit,
+                    std::hypot(PathHit.impact.x-Measure.front.x,PathHit.impact.z-Measure.front.z));
+                Eligibility.observe(Eligible);
+                if(!Eligible||!*Eligible){
                     UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=authored_traces ground=%d/%d path=%d/%d"),V.PlayerId,
                         int32(GroundHit.status),int32(GroundHit.hit),int32(PathHit.status),int32(PathHit.hit));continue;
                 }
+                // Width/chooser/root/ACK are later admission gates, not
+                // grounds for treating an eligible ordinary ledge as absent.
+                if(Measure.depthCm>150)continue;
                 const auto Interior=Field.field->geometry().interior({Measure.front.x-Side,Measure.front.z-V.HZ},Field.field->view());
                 if(Interior==T::Interior::Unknown)continue;
                 const uint8 Style=Interior==T::Interior::Solid?0:1;
@@ -2550,6 +2557,15 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_INGRESS player=%d sequence=%llu tick=%llu start=%llu type=%u pose_start=%.6f"),
                     V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Selection.ParkourType),Selection.StartTime);
                 return;
+            }
+            // Original Find Parkour Location checks the authored support
+            // and block-path predicates before returning LedgeValid.
+            // No fallback after incomplete evidence or an eligible ledge
+            // rejected by any later selector/owner/ACK gate.
+            if(Eligibility.completeMiss()&&Joint->bundle()==B&&Clock->tick()==Tick){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_AUTHORED_TRACE_MISS player=%d tick=%llu candidates=%d"),
+                    V.PlayerId,(unsigned long long)Tick,int32(Ordered.size()));
+                CaptureVerticalStartIngress(V,Params,In,Ground,Side);
             }
             return;
         }
