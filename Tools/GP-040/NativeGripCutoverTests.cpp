@@ -33,9 +33,9 @@ namespace C=D::terrain::j3;namespace W=D::wire;namespace N=F::traversal32;
 int main(){
  constexpr auto Mode=W::TraversalReceipt::Version2Owners;
  // Original 300-tick cases plus two deliberately SHORT synthetic lifetimes.
- // These exercise expiration exactly at CAS and after one valid migrated step.
- for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true})for(int expiryMode:{0,1,2}){
-    if(dense&&expiryMode)continue; // isolate time boundary from near-edit abort
+ // Also verify successive far edits under the same immutable grip identity.
+ for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true})for(int expiryMode:{0,1,2,3}){
+    if(dense&&expiryMode)continue; // isolate time/chain boundaries from near-edit abort
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
     auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});CHECK(reg);
@@ -103,7 +103,7 @@ int main(){
     const auto inventory=N::nativeObjectInventory(p->seed,ledger.objectOwners);CHECK(inventory&&inventory->size()==2);
     const auto moving=N::movingFrame(frame,p->seed,p1,coverage,*inventory,true,[&](D::Key k){return world.bindingValid(k);});CHECK(moving);
     C::TerrainActionDependency offer;offer.scope=scope;offer.sequence=1;offer.start=p->seed.frame+1;offer.expires=offer.start+300;
-    if(expiryMode)offer.expires=offer.start+(expiryMode==1?2:4);
+    if(expiryMode==1||expiryMode==2)offer.expires=offer.start+(expiryMode==1?2:4);
     offer.definition=189;offer.definitionRevision=10;offer.asset=94;offer.assetRevision=11;offer.profile=6;
     offer.initial=C::TerrainStartClip{1,0.,1.};
     C::NativeActionTarget32 t;t.activation=b->id;t.ref=inventory->front().ref;t.ref.parameter=1.;
@@ -276,6 +276,68 @@ int main(){
     auto correction=D::topology::FrozenDomain::fromAuthority(corrected->seed);CHECK(correction);
     const auto correctedBytes=W::encode({authority->geometry,correction->receipt(),{}},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);
     CHECK(correctedBytes&&*correctedBytes==*aBytes);
+    if(expiryMode==3){
+        // A second actual far mutation must use the continued dependency in
+        // the current closure, not the original offer or a new sequence.
+        const auto before3=world.traversalAction(p1);CHECK(before3&&before3->ticket.active);
+        const auto input3=continued(*authority,*nextOffer,*nextClosure,Phase::Attached);
+        auto address3=A::addressFromLocalCm(nextBound->finalRoot->config(),nextBound->id.content.origin,25.,25.);CHECK(address3);
+        const auto chunk3=nextBound->finalRoot->chunks().find(address3->chunk);CHECK(chunk3!=nextBound->finalRoot->chunks().end());
+        const auto material3=chunk3->second->at(address3->x,address3->z);
+        CHECK(nextBound->finalRoot->registry().find(material3)&&nextBound->finalRoot->registry().find(material3)->solid);
+        J::Request req3;req3.key=nextBound->id.content.request;req3.key.id=2;req3.authorityPlayer=1;
+        req3.intentTick=clock.tick();req3.baseTransaction=2;req3.cells.push_back({*address3,chunk3->second->stamp(),material3});
+        CHECK(runtime.submit(req3).code==J::Code::Pending);task.join();
+        CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
+        submit(input3);
+        D::terrain::NativeGripPolicy policy3=[&](D::Key k,const ActionState& state,const J::BoundLease& prospective)->std::optional<D::terrain::NativeGripProof>{
+            CHECK(k==p1&&D::sameAction(state,*before3));
+            const auto target=C::GeometryClosure::deriveVerified(prospective,*active);CHECK(target);
+            CHECK(!TW::NativeGripCutoverProof::prove(offer,def,*nextClosure,*target,*admission,*authority,roster,1,k,binding));
+            return TW::NativeGripCutoverProof::prove(*nextOffer,def,*nextClosure,*target,*admission,*authority,roster,1,k,binding);
+        };
+        const auto third=runtime.step(clock.nextNative(),events,nullptr,nullptr,false,{},policy3);
+        CHECK(third.stepped&&third.committed&&third.nativeGrips.size()==1&&runtime.healthy());
+        CHECK(runtime.pump()==J::Code::Ok);
+        const auto bound3=runtime.bundle()->bound;const auto closure3=C::GeometryClosure::deriveVerified(bound3,*active);CHECK(closure3);
+        CHECK(bound3->id.content.nextTx==3&&bound3->id.content.baseTx==2);
+        const auto cut3=capture();CHECK(cut3&&cut3->seed.frame==bound3->id.activationTick);
+        const auto held3=world.traversalAction(p1);CHECK(held3&&held3->ticket.active&&held3->ticket.plan.sequence==offer.sequence&&held3->ticket.plan.expiresTick==offer.expires);
+        CHECK(!proof.retains(*held3,bound3,cut3->seed.frame)&&third.nativeGrips.front().retains(*held3,bound3,cut3->seed.frame));
+        const auto bytes3=W::encode(*cut3,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(bytes3);
+        const auto env3=GC::encodeNative({*aBytes,*bytes3},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(env3);
+        const auto decoded3=GC::decodeNative(*env3,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(decoded3);
+        CHECK(!GC::stageNative(*decoded3,index,*nextClosure,*closure3,*authority,*admission,roster,1));
+        const auto staged3=GC::stageNative(*decoded3,*staged,*nextClosure,*closure3,*authority,*admission,roster,1);CHECK(staged3);
+        auto resolve3=[&](const auto& g,const auto& m,uint64_t t,const auto& stamp){return staged3->resolve(g,m,t,stamp);};
+        const auto next3=staged3->canonicalTerrain(closure3->stamp(),cut3->seed.members.front(),cut3->seed.frame,W::actionStamp(*held3));
+        CHECK(next3&&next3->nativeFront->activation==bound3->id&&D::sameRef(next3->nativeFront->ref,offer.nativeFront->ref)&&next3->expires==offer.expires);
+        const auto h3=W::decode(*bytes3,W::Profile::Legacy,W::transport::Profile::Scaled,Mode,resolve3);CHECK(h3);
+        CHECK(h3->seed.members.front().action&&D::sameAction(*h3->seed.members.front().action,*held3));
+        auto ap3=D::topology::FrozenDomain::fromAuthority(h3->seed);CHECK(ap3);
+        const auto step3=continued(*cut3,*next3,*closure3,Phase::Attached);
+        const auto bind3=[&](D::Key k){return ap3->binding(k);};
+        const auto field3=N::seedField({bound3,N::stampOf(bound3),cut3->seed.frame},bound3,ap3->receipt(),p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);},bind3);
+        const auto f3=TW::NativeFrontStep::prepare(*next3,def,*closure3,*admission,*h3,roster,1,p1,field3,coverage,&*held3,bind3);CHECK(f3);
+        auto clip3=held3->clip;++clip3.simTick;clip3.position+=1./60.;
+        const auto replay3=f3->accept(advanceAction(*held3,f3->view(),Phase::Attached,false,clip3,*f3,[](const ClipSample&,const ClipSample&,const Decision&,Vec2& velocity){velocity={0,0};return true;}));
+        CHECK(replay3&&*replay3==step3);
+        submit(step3);CHECK(runtime.step(clock.nextNative(),events).stepped);
+        CHECK(ap3->step(cut3->seed.frame+1,{{p1,0,0,false,*replay3},{p2,0,0,false}}));
+        const auto final3=capture();CHECK(final3&&final3->seed.members.front().action&&ap3->receipt().members.front().action);
+        CHECK(D::sameAction(*final3->seed.members.front().action,*ap3->receipt().members.front().action));
+        const auto finalBytes3=W::encode(*final3,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(finalBytes3);
+        const auto corrected3=W::decode(*finalBytes3,W::Profile::Legacy,W::transport::Profile::Scaled,Mode,resolve3);CHECK(corrected3);
+        auto correctedDomain3=D::topology::FrozenDomain::fromAuthority(corrected3->seed);CHECK(correctedDomain3);
+        CHECK(W::encode({final3->geometry,correctedDomain3->receipt(),{}},W::Profile::Legacy,W::transport::Profile::Scaled,Mode)==finalBytes3);
+        const auto terminal3=D::abortTraversal(*final3->seed.members.front().action,final3->seed.frame+1);
+        CHECK(!terminal3.drive&&D::validAcceptedTraversal(terminal3,p1,final3->seed.frame+1));
+        submit(terminal3);CHECK(runtime.step(clock.nextNative(),events).stepped);
+        CHECK(correctedDomain3->step(final3->seed.frame+1,{{p1,0,0,false,terminal3},{p2,0,0,false}}));
+        const auto last3=world.traversalAction(p1);CHECK(last3&&!last3->ticket.active&&correctedDomain3->receipt().members.front().action&&D::sameAction(*last3,*correctedDomain3->receipt().members.front().action));
+        std::cout<<"CHAINED_TX2_TX3_GRIP profile="<<side<<" PASS\n";
+        continue;
+    }
     // Real accepted release on the migrated action. Duplicate delivery
     // must not apply another motor, detach impulse or advance the clock.
     const auto live=world.traversalAction(p1);CHECK(live&&live->ticket.active);
