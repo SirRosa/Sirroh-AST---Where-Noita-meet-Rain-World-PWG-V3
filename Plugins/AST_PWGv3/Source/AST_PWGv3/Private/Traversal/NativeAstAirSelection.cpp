@@ -2,6 +2,7 @@
 #include "NativeAstVaultWarp.h"
 #if PWGV3_WITH_BOX2D32 && WITH_EDITOR
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
+#include "Physics2D/GP020D32/NativeVaultToBracedOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRunMotor32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
@@ -5773,6 +5774,160 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
     }
 #undef VAULT_OWNER_CHECK
     return true;
+}
+// CP646: actual canonical field and native two-pawn owner seam for type5.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault5TerrainOwner,"PWGv3.GP040.C05.VaultToBracedTerrainOwner",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault5TerrainOwner::RunTest(const FString&){
+    using namespace vault_owner_test;
+    namespace O=d32::vaultbraced;
+#define VAULT5_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    VAULT5_CHECK(Table&&Library&&GIClass);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);VAULT5_CHECK(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=200;G.LedgeType=1;G.NextClimbStyle=1;
+    TArray<FNativeAstAirCandidate> Candidates;
+    VAULT5_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,1,&G,Candidates)==EAstAirCapture::Captured);
+    const auto* Candidate=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==5;});
+    VAULT5_CHECK(Candidate);
+    auto* Asset=Candidate->Montage.Get();VAULT5_CHECK(Asset);
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    VAULT5_CHECK(MeshAsset);
+    auto* Actor=Scene->SpawnActor<ACharacter>();VAULT5_CHECK(Actor);
+    auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    unsigned Passed=0;
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)})for(int sourceSide:{-1,1}){
+        const auto def=O::Capture5(*Candidate,Mesh,-sourceSide,30.,86.,80.);VAULT5_CHECK(def);
+        F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+        auto active=A::scaledfixture::SelectFixture(cfg,resolution);VAULT5_CHECK(active);
+        auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        VAULT5_CHECK(reg);
+        const auto factor=uint16_t(10/cfg.cellCmNumerator);
+        auto chunks=F::visual::showcase::chunks(cfg,*reg,1,*active,uint16_t(2*factor),factor,uint16_t(12*factor));VAULT5_CHECK(chunks.size()==16);
+        const int frontX=-sourceSide*210,rearX=frontX-sourceSide*50;
+        for(auto& entry:chunks){
+            const auto key=entry.first;const auto& old=*entry.second;
+            std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
+            const int cm=cfg.cellCmNumerator;
+            for(uint16_t z=0;z<cfg.side;++z)for(uint16_t x=0;x<cfg.side;++x){
+                const int wx=int(key.x)*1280+x*cm,wz=int(key.z)*1280+z*cm;
+                const double midpoint=wx+cm*.5;
+                const int h=sourceSide*(midpoint-frontX)>0?30:sourceSide*(midpoint-rearX)<0?-80:120;
+                cells[size_t(z)*cfg.side+x]=wz<h?7:0;
+            }
+            auto next=F::Chunk::create(old.stamp(),cfg.side,std::move(cells),*reg);VAULT5_CHECK(next);
+            entry.second=std::move(next);
+        }
+        std::thread task;
+        auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+        VAULT5_CHECK(owner);auto initial=owner->diagnosticRoot();
+        D::World world(9);D::Key p1{9,1},p2{9,2};
+        VAULT5_CHECK(world.capsule(p1,{float(frontX+sourceSide*52),163},30,86,80)&&world.capsule(p2,{float(frontX+sourceSide*380),163},30,86,80));
+        VAULT5_CHECK(world.setPawn(p1)&&world.setPawn(p2));
+        D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+        auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+        D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+            [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+            A::scaledfixture::FixtureLimits(*active),*active);
+        const J::Origin origin{{0,0},1,2};
+        VAULT5_CHECK(runtime.begin(9,1,origin));task.join();VAULT5_CHECK(runtime.pump()==J::Code::Ok);
+        VAULT5_CHECK(runtime.initialReady());VAULT5_CHECK(runtime.attach(clock));
+        std::vector<D::Event> events;auto first=runtime.step(clock.nextNative(),events);
+        VAULT5_CHECK(first.stepped&&first.committed&&runtime.healthy());VAULT5_CHECK(runtime.pump()==J::Code::Ok);
+        auto bundle=runtime.bundle();VAULT5_CHECK(bundle&&runtime.interactive());const auto b=bundle->bound;
+        const auto closure=C::GeometryClosure::deriveVerified(b,*active);VAULT5_CHECK(closure);
+        auto advance=[&](const D::Input& input){
+            if(clock.submit(clock.nextNative(),input)!=D::SubmitResult::Accepted)return false;
+            const auto step=runtime.step(clock.nextNative(),events);
+            if(!step.stepped||!runtime.healthy())return false;
+            const auto poll=runtime.pump();return (poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady)&&runtime.interactive()&&runtime.bundle()->bound==b;
+        };
+        for(unsigned n=0;n<60;++n)VAULT5_CHECK(advance({p1,0,0,false}));
+        const Scope scope{17,9,1,1};const CapsuleProfile cap{def->action.profile,30,86,.01};
+        const FeatureCoverage coverage{{-700,-300},{700,650}};
+        auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
+        auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,materials);};
+        auto receipt=[&]()->std::optional<W::Packet>{D::topology::Registry registry;registry.bodies={p1,p2};
+            for(const auto& item:clock.lastUsed()){const auto& in=item.input;registry.members.push_back({in.pawn==p1?1u:2u,1,in.pawn,0,in,world.tick()});}
+            if(registry.members.size()!=2)return {};
+            return runtime.capture(std::move(registry),1,W::TraversalReceipt::Version1);};
+        auto binding=[&](D::Key k){return world.bindingValid(k);};
+        auto current=field();auto packet=receipt();VAULT5_CHECK(current.field&&packet);
+        const auto front=exactFront(*current.field,{double(frontX),120.},sourceSide);VAULT5_CHECK(front);
+        const uint64 start=world.tick()+30;const auto before=world.stateHash();
+        const auto offer=O::Draft5(*def,*current.field,*front,1,start,start+300);VAULT5_CHECK(offer);
+        const auto proof=O::Prove5(*def,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding);
+        VAULT5_CHECK(proof&&world.stateHash()==before);
+        const auto bytes=TW::encode(*offer);VAULT5_CHECK(bytes);
+        const auto decoded=TW::decode(*bytes);VAULT5_CHECK(decoded&&TW::encode(*decoded)==bytes);
+        auto wrong=*offer;std::swap(wrong.targets[0],wrong.targets[3]);VAULT5_CHECK(!TW::encode(wrong));
+        wrong=*offer;wrong.targets[1]=wrong.targets[0];VAULT5_CHECK(!TW::encode(wrong));
+        wrong=*offer;wrong.initial->position=.01;VAULT5_CHECK(!TW::encode(wrong));
+        wrong=*offer;--wrong.expires;VAULT5_CHECK(!TW::encode(wrong));
+        wrong=*offer;++wrong.definitionRevision;VAULT5_CHECK(!O::Prove5(*def,wrong,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding));
+        VAULT5_CHECK(!O::Step5(*def,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,nullptr,binding));
+        auto ap=D::topology::FrozenDomain::fromAuthority(packet->seed);VAULT5_CHECK(ap);
+        auto apBinding=[&](D::Key k){return ap->binding(k);};
+        auto apField=[&](){const auto& seed=ap->receipt();return F::traversal32::seedField({b,F::traversal32::stampOf(b),seed.frame},b,seed,p1,scope,cap,coverage,materials,apBinding);};
+        const auto coldView=apField();VAULT5_CHECK(coldView.field);
+        VAULT5_CHECK(!ap->ground(p1).support.id);
+        VAULT5_CHECK(!O::Prove5(*def,*decoded,*closure,coldView,ap->receipt(),p1,ap->ground(p1),cap,coverage,apBinding));
+        // A freshly reconstructed seed has no completed native contact.
+        // Observe two genuine completed intervals on both domains before ACK.
+        for(unsigned n=0;n<2;++n){
+            VAULT5_CHECK(ap->step(world.tick()+1,{D::Input{p1,0,0,false},D::Input{p2,0,0,false}}));
+            VAULT5_CHECK(advance({p1,0,0,false}));
+        }
+        const auto ackView=apField();VAULT5_CHECK(ackView.field);
+        const auto ackContact=ap->groundAt(p1,ap->receipt().frame);
+        VAULT5_CHECK(ackContact&&ackContact->support.id);
+        VAULT5_CHECK(O::Prove5(*def,*decoded,*closure,ackView,ap->receipt(),p1,*ackContact,cap,coverage,apBinding));
+        while(world.tick()+1<start){
+            VAULT5_CHECK(ap->step(world.tick()+1,{D::Input{p1,0,0,false},D::Input{p2,0,0,false}}));
+            VAULT5_CHECK(advance({p1,0,0,false}));
+        }
+        unsigned held=0,frames=0;double peak=0.;
+        for(unsigned n=0;n<299&&held<30;++n){
+            current=field();packet=receipt();VAULT5_CHECK(current.field&&packet);
+            const auto old=world.traversalAction(p1);
+            const auto prep=O::Step5(*def,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,old?&*old:nullptr,binding);
+            if(!prep){const auto pose=world.pose(p1);AddInfo(FString::Printf(TEXT("VAULT5_FIELD_DENY resolution=%u side=%d tick=%u x=%.5f z=%.5f clip=%.6f"),unsigned(resolution),sourceSide,n,pose.p.x,pose.p.z,old?old->clip.position:-1.));return false;}
+            const auto av=apField();const auto& seed=ap->receipt();
+            const auto member=std::find_if(seed.members.begin(),seed.members.end(),[](const auto& m){return m.player==1;});
+            VAULT5_CHECK(member!=seed.members.end()&&av.field);
+            const auto apPrep=O::Step5(*def,*decoded,*closure,av,seed,p1,ap->ground(p1),cap,coverage,member->action?&*member->action:nullptr,apBinding);
+            VAULT5_CHECK(apPrep&&D::sameAction(prep->step.next,apPrep->step.next)&&prep->support==apPrep->support&&D::sameVec(prep->point,apPrep->point));
+            const auto body=world.nativeBody(prep->support);VAULT5_CHECK(b2Body_IsValid(body)&&b2Body_GetType(body)==b2_staticBody);
+            const auto local=D::cm(b2Body_GetLocalPoint(body,D::meters({float(prep->point.x),float(prep->point.z)})));
+            D::AcceptedTraversalFrame accepted{prep->step.next,D::NativeTraversalDrive{prep->step.drive.command,prep->support,local}};
+            const auto& apCommand=apPrep->step.drive.command;
+            D::AcceptedTraversalFrame apAccepted{apPrep->step.next,D::NativeTraversalDrive{apCommand,apPrep->support,local}};
+            VAULT5_CHECK(accepted==apAccepted&&D::validAcceptedTraversal(accepted,p1,world.tick()+1));
+            const auto prev=world.pose(p1);const auto nextTick=world.tick()+1;
+            VAULT5_CHECK(ap->step(nextTick,{D::Input{p1,0,0,false,apAccepted},D::Input{p2,0,0,false}}));
+            VAULT5_CHECK(advance({p1,0,0,false,accepted}));++frames;
+            const auto pose=world.pose(p1);const auto action=world.traversalAction(p1);
+            VAULT5_CHECK(action&&D::sameAction(*action,accepted.state)&&!world.traversalGripLost(p1));
+            const auto& aSeed=ap->receipt();const auto aBody=std::find_if(aSeed.bodies.begin(),aSeed.bodies.end(),[&](const auto& b){return b.key==p1;});
+            VAULT5_CHECK(aBody!=aSeed.bodies.end()&&std::hypot(aBody->pose.p.x-pose.p.x,aBody->pose.p.z-pose.p.z)<.1);
+            const auto nextField=current.field->nextSameLease(b,b,world.tick());VAULT5_CHECK(nextField);
+            VAULT5_CHECK(sweepCapsulePath(nextField->view(),cap,{{{prev.p.x,prev.p.z},0},{{pose.p.x,pose.p.z},0}},nextField->geometry(),1).evidence.status==Availability::Valid);
+            peak=std::max(peak,std::hypot(double(pose.v.x),double(pose.v.z)));VAULT5_CHECK(peak<=600.01);
+            const auto goal=proof->exact.geometry.rear+def->action.gripOffsets[1];
+            if(action->ticket.active&&action->ticket.phase==Phase::Attached&&action->ticket.held==bit(Role::Front)&&
+                !world.ground(p1).support.id&&std::hypot(pose.p.x-goal.x,pose.p.z-goal.z)<5.)++held;else held=0;
+        }
+        VAULT5_CHECK(held>=30);
+        AddInfo(FString::Printf(TEXT("VAULT5_FIELD resolution=%u side=%d frames=%u held=%u peak=%.6f authority_ap=1 PASS"),unsigned(resolution),sourceSide,frames,held,peak));
+        ++Passed;
+    }
+#undef VAULT5_CHECK
+    return TestEqual(TEXT("four exact terrain-backed type5 owner cases"),Passed,4u);
 }
 // CP168: exact terrain and owner seam for the distinct Vault6 row.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault6OwnerSeam,"PWGv3.GP040.Vault6OwnerSeam",
