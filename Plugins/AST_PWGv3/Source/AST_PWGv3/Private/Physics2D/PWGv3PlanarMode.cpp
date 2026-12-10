@@ -808,6 +808,13 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             }
             const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
             const auto* GS=GameState(*M);
+            // Original automatic Beam check. In native PWG the old
+            // Get_MoveInput branch is not guaranteed to execute. Reuse its
+            // exact BPC function, only for the admitted local producer.
+            if(!GAstReplay&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))&&AstProducer(*Pn)==this){
+                const int32 Result=pwg::traversal::InvokeOriginalAstBeamCheck(*Pn);
+                if(GFrameCounter%60==0)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_BEAM_SCHEDULE pawn=%s role=%d result=%d"),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result);
+            }
             // The authored X caller's old E_MovementMode switch may not
             // run in this 2D pilot. Recover ONLY an actual controller
             // key edge; call the original BPC, never synthesize its bit.

@@ -24,22 +24,23 @@ struct BeamMPBackend final:BA::J1RenderOwner::Backend {
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamOwnerPrediction,
     "PWGv3.GP040.C10.AuthoredBeamOwnerPrediction",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
+namespace {
+bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn){
     namespace D=d32;namespace C=D::terrain::j3;namespace W=D::wire;
     using namespace pwg::field::traversal32::authored;
-#define BMC(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+#define BMC(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
     constexpr auto Mode=W::TraversalReceipt::Version2Owners;
     constexpr auto Transport=W::transport::Profile::Scaled;
     unsigned Passed=0;
     const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserShaftModules.DT_UserShaftModules"));
     BMC(Table);
     const auto Lane=DescribeSectionBeam(*Table,TEXT("L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_Layer0"),
-        TEXT("GP040/C10/BeamOwnerPrediction"),TEXT("BeamActor_C_2"),FTransform(FQuat::Identity,FVector(0,20,-160)),0.);
+        TEXT("GP040/C10/BeamOwnerPrediction"),TEXT("BeamActor_C_2"),FTransform(FQuat::Identity,FVector(0,20,bWalkOn?-255.:-160.)),0.);
     BMC(Lane);
     const auto Section=Lane->ExactStaticSection();BMC(Section);
     const float Left=float(Section->MinX),Right=float(Section->MaxX),Top=float(Section->TopZ),Mid=(Left+Right)*.5f;
     for(uint16_t Resolution:{uint16_t(128),uint16_t(256)})for(int Direction:{-1,1}){
-        AddInfo(FString::Printf(TEXT("BEAM_OWNER_BEGIN profile=%u side=%d"),Resolution,Direction));
+        Test.AddInfo(FString::Printf(TEXT("BEAM_OWNER_BEGIN profile=%u side=%d"),Resolution,Direction));
         BF::Config Config;Config.world=17;Config.generatorVersion=1;Config.generatorHash=BF::visual::ShowcaseGeneratorHash;Config.seed=847;
         const auto Active=BA::scaledfixture::SelectFixture(Config,Resolution);BMC(Active);
         const auto Registry=BF::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true}});BMC(Registry);
@@ -56,6 +57,7 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
             Chunks.emplace(Key,std::move(Chunk));
         }
         BMC(Chunks.size()==16);
+        if(bWalkOn)BMC(PrepareBeamWalkOnField(Config,*Registry,9,Chunks,*Lane));
         std::thread Worker;
         auto Owner=BA::J1FieldOwner::create(Config,Registry,std::move(Chunks),9,
             [&](std::function<void()> Job){Worker=std::thread(std::move(Job));return true;},true,{},10000,*Active);
@@ -64,13 +66,13 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
         D::World World(9);const D::Key P1{9,1},P2{9,2},Support{9,3};
         const uint64_t Recipient=Direction>0?1:2;
         const auto Pawn=Recipient==1?P1:P2,Other=Recipient==1?P2:P1;
-        const D::XZ Start{Direction>0?Left-30.f:Right+30.f,180.f},Idle{-900.f,180.f};
+        const D::XZ Start{Direction>0?Left-(bWalkOn?90.f:30.f):Right+(bWalkOn?90.f:30.f),180.f},Idle{-900.f,180.f};
         BMC(World.capsule(P1,Recipient==1?Start:Idle,30,86,80)&&World.capsule(P2,Recipient==2?Start:Idle,30,86,80));
         BMC(World.setPawn(P1)&&World.setPawn(P2));
         const C::Roster Roster{{{1,1,P1,30,86,80},{2,1,P2,30,86,80}}};
         TOptional<FBeamLane> AuthorityLane,ClientLane;
-        const auto AuthorityContract=AuthoredBeamContract(17,9,Roster,&AuthorityLane);
-        const auto ClientContract=AuthoredBeamContract(17,9,Roster,&ClientLane);
+        const auto AuthorityContract=AuthoredBeamContract(17,9,Roster,&AuthorityLane,bWalkOn);
+        const auto ClientContract=AuthoredBeamContract(17,9,Roster,&ClientLane,bWalkOn);
         BMC(AuthorityContract&&ClientContract&&AuthorityContract->objects.size()==1&&ClientContract->objects.size()==1);
         BMC(AuthorityLane&&ClientLane&&AuthorityLane->InstanceId==ClientLane->InstanceId&&
             AuthorityLane->Section==ClientLane->Section&&AuthorityLane->LocalId==ClientLane->LocalId&&
@@ -91,7 +93,7 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
         BMC(Runtime.pump()==BJ::Code::Ok&&Runtime.initialReady()&&Runtime.attach(Clock));
         std::vector<D::Event> Events;
         const auto First=Runtime.step(Clock.nextNative(),Events);
-        AddInfo(FString::Printf(TEXT("BEAM_FIRST_INSTALL code=%d stepped=%d committed=%d healthy=%d"),int(First.code),int(First.stepped),int(First.committed),int(Runtime.healthy())));
+        Test.AddInfo(FString::Printf(TEXT("BEAM_FIRST_INSTALL code=%d stepped=%d committed=%d healthy=%d"),int(First.code),int(First.stepped),int(First.committed),int(Runtime.healthy())));
         BMC(First.stepped&&First.committed&&Runtime.healthy());BMC(Runtime.pump()==BJ::Code::Ok&&Runtime.bundle());
         for(int I=0;I<40;++I){
             Events.clear();const auto Next=Runtime.step(Clock.nextNative(),Events);
@@ -102,10 +104,10 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
             const auto OwnSubmit=Clock.submit(Clock.nextNative(),Input);
             const auto OtherSubmit=Clock.submit(Clock.nextNative(),{Other,0,0,false});
             if(OwnSubmit!=D::SubmitResult::Accepted||OtherSubmit!=D::SubmitResult::Accepted){
-                AddError(FString::Printf(TEXT("BEAM_SUBMIT_FAIL frame=%llu own=%d other=%d"),(unsigned long long)World.tick(),int(OwnSubmit),int(OtherSubmit)));return false;
+                Test.AddError(FString::Printf(TEXT("BEAM_SUBMIT_FAIL frame=%llu own=%d other=%d"),(unsigned long long)World.tick(),int(OwnSubmit),int(OtherSubmit)));return false;
             }
             Events.clear();const auto Step=Runtime.step(Clock.nextNative(),Events);
-            if(!Step.stepped||!Runtime.healthy()){AddError(FString::Printf(TEXT("BEAM_STEP_FAIL frame=%llu code=%d stepped=%d healthy=%d"),(unsigned long long)World.tick(),int(Step.code),int(Step.stepped),int(Runtime.healthy())));return false;}
+            if(!Step.stepped||!Runtime.healthy()){Test.AddError(FString::Printf(TEXT("BEAM_STEP_FAIL frame=%llu code=%d stepped=%d healthy=%d"),(unsigned long long)World.tick(),int(Step.code),int(Step.stepped),int(Runtime.healthy())));return false;}
             const auto Code=Runtime.pump();
             return Code==BJ::Code::Ok||Code==BJ::Code::Pending||Code==BJ::Code::NotReady;
         };
@@ -159,7 +161,7 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
             const bool Good=HostHit==Supported&&APHit==Supported&&!WrongHost&&!WrongAP&&!OutsideHost&&!OutsideAP&&
                 World.stateHash()==Hash&&BeforeWire&&AfterWire&&*BeforeWire==*AfterWire;
             if(Good)++EntryReads;
-            AddInfo(FString::Printf(TEXT("BEAM_ENTRY_PAIR profile=%u side=%d expected=%d host=%d ap=%d read_only=%d"),
+            Test.AddInfo(FString::Printf(TEXT("BEAM_ENTRY_PAIR profile=%u side=%d expected=%d host=%d ap=%d read_only=%d"),
                 Resolution,Direction,int(Supported),int(HostHit),int(APHit),int(Good)));
             return Good;
         };
@@ -188,12 +190,13 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
         for(;JumpTicks<100&&!Landed;++JumpTicks){
             const auto Pose=World.pose(Pawn);
             const float Speed=Direction*(Direction*(Pose.p.x-Mid)<-4.f?165.f:0.f);
-            BMC(Advance(Speed,JumpTicks==0?484.320f:0.f));
+            BMC(Advance(Speed,!bWalkOn&&JumpTicks==0?484.320f:0.f));
             const auto Now=World.pose(Pawn);const auto Ground=World.ground(Pawn);
             Airborne|=!Ground.support.id;Peak=FMath::Max(Peak,Now.p.z-86.f);
-            Landed=Airborne&&Peak>Top&&Ground.support==Support&&Ground.nz>.9f;
+            Landed=(bWalkOn?std::abs(Now.p.z-86.f-Top)<2.f:Airborne&&Peak>Top)&&Ground.support==Support&&Ground.nz>.9f;
         }
         BMC(Landed&&ClientLanded);
+        if(bWalkOn)BMC(!Airborne&&std::abs(Peak-Top)<2.f);
         const auto Land=World.pose(Pawn);unsigned Walk=0;
         for(;Walk<90&&Direction*(World.pose(Pawn).p.x-Mid)<-20.f;++Walk){
             const auto Pose=World.pose(Pawn);const FVector P(Pose.p.x,0,Pose.p.z);
@@ -202,7 +205,9 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
             BMC(Advance(float(Move->AxisX*60.),0.f,Walk==5));
         }
         for(int I=0;I<20;++I){BMC(World.ground(Pawn).support==Support);BMC(Advance(0,0));}
-        BMC(Corrected&&World.ground(Pawn).support==Support&&std::abs(World.pose(Pawn).v.x)<1.f);
+        BMC(World.ground(Pawn).support==Support&&std::abs(World.pose(Pawn).v.x)<1.f);
+        if(!Corrected&&bWalkOn){BMC(Advance(0,0));BMC(Advance(Direction*60.f,0,true));for(int I=0;I<20;++I)BMC(Advance(0,0));}
+        BMC(Corrected&&World.ground(Pawn).support==Support);
         BMC(EntryPair(true));
         bool EndIntent=false,FloorAgain=false;
         for(int I=0;I<180&&!EndIntent;++I){
@@ -224,12 +229,17 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
         const auto FinalResult=AP.receive(*FinalBytes,Roster,Installed);
         BMC(FinalResult==C::Receive::Reused||FinalResult==C::Receive::Reseeded||FinalResult==C::Receive::Restored);
         BMC(EntryPair(false)&&EntryReads==3);
-        AddInfo(FString::Printf(TEXT("BEAM_OWNER_PASS profile=%u side=%d recipient=%llu landing_x=%.5f peak=%.5f steps=%u corrections=%u forced=%d AP_landed=%d"),
+        Test.AddInfo(FString::Printf(TEXT("BEAM_OWNER_PASS profile=%u side=%d recipient=%llu landing_x=%.5f peak=%.5f steps=%u corrections=%u forced=%d AP_landed=%d"),
             Resolution,Direction,(unsigned long long)Recipient,Land.p.x,Peak,Steps,Corrections,int(Corrected),int(ClientLanded)));
         ++Passed;
     }
 #undef BMC
-    TestEqual(TEXT("actual authored owner, NP10 native prediction, landing/exit, correction"),Passed,4u);
+    Test.TestEqual(TEXT("actual authored owner, NP10 native prediction, landing/exit, correction"),Passed,4u);
     return Passed==4;
 }
+}
+bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){return RunBeamOwnerPrediction(*this,false);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamWalkOn,
+    "PWGv3.GP040.C10.AuthoredBeamWalkOn",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FPWGv3AuthoredBeamWalkOn::RunTest(const FString&){return RunBeamOwnerPrediction(*this,true);}
 #endif

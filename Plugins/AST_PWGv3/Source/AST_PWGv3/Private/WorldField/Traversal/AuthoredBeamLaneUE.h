@@ -340,24 +340,58 @@ inline TOptional<FBeamLane> DescribeSectionBeam(const UDataTable& Table,FName Ro
     }
     return Out;
 }
-// Independently loaded exact static object contract for the existing
-// NP10 harness. The actual published source is placed into the native
-// X/Z test lane at reachable jump height. Host and AP derive the same
-// immutable descriptor before accepting any receipt. No new writer.
-inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredBeamContract(
-        uint64_t WorldId,uint64_t Epoch,const d32::terrain::j3::Roster& Roster,TOptional<FBeamLane>* OutLane=nullptr){
-    if(OutLane)OutLane->Reset();
-    namespace C=d32::terrain::j3;
-    auto Out=C::authoredNativeBodyAdmission32(WorldId,Epoch,Roster);
-    if(!Out||!IsInGameThread())return {};
+// Same exact published source, with an explicit walk-on harness placement.
+inline TOptional<FBeamLane> AuthoredBeamLane(uint64_t WorldId,uint64_t Epoch,bool bWalkOn){
+    if(!WorldId||!Epoch||!IsInGameThread())return {};
     const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserShaftModules.DT_UserShaftModules"));
     if(!Table)return {};
     const FString Instance=FString::Printf(TEXT("GP040/Showcase/%llu/%llu/Beam"),
         (unsigned long long)WorldId,(unsigned long long)Epoch);
     const auto Lane=DescribeSectionBeam(*Table,TEXT("L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_Layer0"),
-        Instance,TEXT("BeamActor_C_2"),FTransform(FQuat::Identity,FVector(0,20,-160)),0.);
+        Instance,TEXT("BeamActor_C_2"),FTransform(FQuat::Identity,FVector(0,20,bWalkOn?-255.:-160.)),0.);
     if(!Lane||Lane->Section.GetLongPackageName()!=TEXT("/Game/POIKit/Published/L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_730d2f3f1b00"))
         return {};
+    return Lane;
+}
+// Carve the actual canonical terrain under the exact projected beam only.
+// Adjacent floor remains at z30; no overlapping floor or invented support
+// inside the gap. Opt-in harness only, both cell sizes use identical bounds.
+inline bool PrepareBeamWalkOnField(const Config& C,const Registry& Reg,uint64_t Epoch,
+                                   Chunks& Field,const FBeamLane& Lane){
+    const auto S=Lane.ExactStaticSection();
+    const int N=C.side,Cell=C.cellCmNumerator;
+    if(!S||!Epoch||C.cellCmDenominator!=1||
+       !((N==128&&Cell==10)||(N==256&&Cell==5))||
+       !FMath::IsNearlyEqual(S->MinX,300.,1.e-6)||!FMath::IsNearlyEqual(S->MaxX,400.,1.e-6)||
+       !FMath::IsNearlyEqual(S->BottomZ,25.,1.e-6)||!FMath::IsNearlyEqual(S->TopZ,30.,1.e-6))return false;
+    auto Next=Field;
+    for(int KZ:{-1,0}){
+        const Key K{0,KZ};const auto It=Field.find(K);
+        if(It==Field.end()||!It->second||It->second->side()!=N||It->second->stamp()!=Stamp{K,Epoch,1})return false;
+        const auto& Old=*It->second;
+        std::vector<MaterialId> Cells(size_t(N)*N);
+        for(int Z=0;Z<N;++Z)for(int X=0;X<N;++X){
+            const int WX=X*Cell,WZ=KZ*1280+Z*Cell;
+            const auto M=Old.at(X,Z);const auto* Mat=Reg.find(M);
+            if(!Mat)return false;
+            const bool bGap=WX>=300&&WX<400&&WZ>=-140&&WZ<30;
+            if(WZ==30-Cell&&(bGap||WX==300-Cell||WX==400)&&!Mat->solid)return false;
+            Cells[size_t(Z)*N+X]=bGap?MaterialId(0):M;
+        }
+        auto Ch=Chunk::create(Old.stamp(),C.side,std::move(Cells),Reg);
+        if(!Ch)return false;Next[K]=std::move(Ch);
+    }
+    Field=std::move(Next);return true;
+}
+// Host and AP independently load the exact same immutable descriptor.
+inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredBeamContract(
+        uint64_t WorldId,uint64_t Epoch,const d32::terrain::j3::Roster& Roster,TOptional<FBeamLane>* OutLane=nullptr,bool bWalkOn=false){
+    if(OutLane)OutLane->Reset();
+    namespace C=d32::terrain::j3;
+    auto Out=C::authoredNativeBodyAdmission32(WorldId,Epoch,Roster);
+    if(!Out||!IsInGameThread())return {};
+    const auto Lane=AuthoredBeamLane(WorldId,Epoch,bWalkOn);
+    if(!Lane)return {};
     const auto Section=Lane->ExactStaticSection();
     if(!Section)return {};
     // The independently proved projection is the *entire* solid section,

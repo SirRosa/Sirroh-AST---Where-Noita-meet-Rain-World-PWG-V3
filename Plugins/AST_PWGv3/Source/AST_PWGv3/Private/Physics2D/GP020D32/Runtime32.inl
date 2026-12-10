@@ -1306,6 +1306,15 @@ struct FPWGv3DynamicWorld {
             (bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
              F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active));
         if(Chunks.size()!=J1Active.resident().size())return false;
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))){
+            if(!bJ3||bAttached||!*Scaled||!Showcase||APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=10||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+            using namespace pwg::field::traversal32::authored;
+            const auto Lane=AuthoredBeamLane(C.world,Epoch,true);
+            if(!Lane||!PrepareBeamWalkOnField(C,*Registry,Epoch,Chunks,*Lane))return false;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_BEAM_WALKON_FIELD x=(300,400) floor=30 gap_bottom=-140 profile=%u"),unsigned(C.side));
+        }
         // Opt-in non-attached MP mutation fixture only. The removed upper
         // strip is still canonical field terrain. An independent retained
         // lower row catches the actual falling capsule, without changing
@@ -3709,7 +3718,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))return false;
             auto Contract=AuthoredBeam?
-                pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster(),&BeamLane):
+                pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster(),&BeamLane,FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
                 C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster(),VaultFixture,ExtendedRunFixture);
             if(!Contract){UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY contract"));return false;}
@@ -7116,7 +7125,7 @@ struct FPWGv3J3Client {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))
                 throw std::invalid_argument("J3 mutually exclusive authored source");
             auto Contract=AuthoredBeam?
-                pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members,&BeamLane):
+                pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members,&BeamLane,FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
                 C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members,VaultFixture,ExtendedRunFixture);
             if(!Contract)throw std::invalid_argument("J3 NP10 authored native object roster");

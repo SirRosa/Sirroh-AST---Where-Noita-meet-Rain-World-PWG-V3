@@ -111,6 +111,25 @@ int32 InvokeOriginalAstHangCheck(APawn& Pawn){
     FStructOnScope Args(Fn);BPC->ProcessEvent(Fn,Args.GetStructMemory());
     return Output->GetPropertyValue_InContainer(Args.GetStructMemory())?0:5;
 }
+int32 InvokeOriginalAstBeamCheck(APawn& Pawn){
+    if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!OwnerToken||!Hooks.Beam)return 4;
+    FPWGv3AstBeamRead Scope;
+    if(!Hooks.Beam(Pawn,0.,0.,Scope))return 4;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    UActorComponent* BPC=nullptr;
+    for(auto* C:Components)if(ParkourPawn(C)==&Pawn){if(BPC)return 3;BPC=C;}
+    if(!BPC)return 3;
+    auto* Fn=BPC->FindFunction(TEXT("Check Beam Walk"));
+    if(!Fn||Fn->NumParms!=1||Fn->HasAnyFunctionFlags(FUNC_Net))return 4;
+    const FBoolProperty* Output=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It;++It)if(It->HasAnyPropertyFlags(CPF_Parm)){
+        if(Output||!It->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return 4;
+        Output=CastField<FBoolProperty>(*It);if(!Output)return 4;
+    }
+    if(!Output)return 4;
+    FStructOnScope Args(Fn);BPC->ProcessEvent(Fn,Args.GetStructMemory());
+    return 0;
+}
 bool OriginalAstReachReady(APawn& Pawn,double ExpectedDegree){
     if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!FMath::IsFinite(ExpectedDegree))return false;
     TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
@@ -277,12 +296,17 @@ bool ReadBeamState(UActorComponent& C,int64& State,UEnum*& Enum){
     if(!Out)return false;
     Enum=BeamEnum(Out);
     FStructOnScope Args(Fn);C.ProcessEvent(Fn,Args.GetStructMemory());State=BeamEnumValue(Out,Args.GetStructMemory());
-    return Enum&&Enum->IsValidEnumValue(State)&&Enum->GetValueByNameString(TEXT("NewEnumerator0"))==0&&
-        Enum->GetValueByNameString(TEXT("NewEnumerator14"))==14;
+    return Enum&&Enum->IsValidEnumValue(State)&&
+        Enum->GetValueByNameString(TEXT("NewEnumerator0"))!=INDEX_NONE&&
+        Enum->GetValueByNameString(TEXT("NewEnumerator14"))!=INDEX_NONE&&
+        Enum->GetValueByNameString(TEXT("NewEnumerator0"))!=Enum->GetValueByNameString(TEXT("NewEnumerator14"));
 }
 bool SetVerifiedBeamState(UActorComponent& C,UEnum* Enum,int64 Before,int64 Next){
-    if(!IsBeamStateManager(&C)||!Enum||BeamRadiusGuard||
-       !((Before==0&&Next==14)||(Before==14&&Next==0)))return false;
+    if(!IsBeamStateManager(&C)||!Enum||BeamRadiusGuard)return false;
+    const auto Ground=Enum->GetValueByNameString(TEXT("NewEnumerator0"));
+    const auto Beam=Enum->GetValueByNameString(TEXT("NewEnumerator14"));
+    if(Ground==INDEX_NONE||Beam==INDEX_NONE||Ground==Beam||
+       !((Before==Ground&&Next==Beam)||(Before==Beam&&Next==Ground)))return false;
     auto* Fn=C.FindFunction(TEXT("Set Parkour State"));
     if(!Fn||Fn->NumParms!=2||Fn->HasAnyFunctionFlags(FUNC_Net))return false;
     const FProperty* Input=nullptr;const FBoolProperty* Output=nullptr;
@@ -327,25 +351,36 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstBeam(UActorComponent* Parkour,bool 
     if(!Hooks.Beam(*P,0.,0.,Scope))return false;
     const auto* StateProp=FindFProperty<FObjectPropertyBase>(Parkour->GetClass(),TEXT("StateManager"));
     auto* StateManager=StateProp?Cast<UActorComponent>(StateProp->GetObjectPropertyValue_InContainer(Parkour)):nullptr;
-    if(!IsBeamStateManager(StateManager)||StateManager->GetOwner()!=P)return true;
+    if(!IsBeamStateManager(StateManager)||StateManager->GetOwner()!=P){
+        if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_ROUTE pawn=%s role=%d gate=manager scope_ready=%d"),*GetNameSafe(P),int32(P->GetLocalRole()),int32(Scope.bReady));
+        return true;
+    }
     double Right=0.,Forward=0.;
     const bool Axes=bWalk?
         ReadBeamAxis(*Parkour,TEXT("Get Movement Y"),Right)&&ReadBeamAxis(*Parkour,TEXT("Get Movement X"),Forward):
         ReadBeamAxis(*StateManager,TEXT("Get Movement Input X"),Right)&&ReadBeamAxis(*StateManager,TEXT("Get Movement Input Y"),Forward);
     FPWGv3AstBeamRead Read;
-    if(!Axes||!Hooks.Beam(*P,Right,Forward,Read)||!Read.bReady)return true;
+    const bool bRead=Axes&&Hooks.Beam(*P,Right,Forward,Read)&&Read.bReady;
     int64 State=INDEX_NONE;UEnum* Enum=nullptr;
-    if(!ReadBeamState(*StateManager,State,Enum))return true;
-    if(!bWalk){
-        if(State==0&&Read.bSupported&&Read.bCanEnter&&!Read.bAtEnd)
-            SetVerifiedBeamState(*StateManager,Enum,State,14);
+    const bool bState=ReadBeamState(*StateManager,State,Enum);
+    if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_ROUTE pawn=%s role=%d walk=%d axes=%d ready=%d support=%d enter=%d end=%d state_ok=%d state=%lld right=%.3f forward=%.3f"),
+        *GetNameSafe(P),int32(P->GetLocalRole()),int32(bWalk),int32(Axes),int32(bRead),int32(Read.bSupported),int32(Read.bCanEnter),int32(Read.bAtEnd),int32(bState),(long long)State,Right,Forward);
+    if(!bRead||!bState)return true;
+    const auto Ground=Enum->GetValueByNameString(TEXT("NewEnumerator0"));
+    const auto Beam=Enum->GetValueByNameString(TEXT("NewEnumerator14"));
+    // The automatic check also releases Beam if the old movement dispatch
+    // skips BeamMovement. Keep the existing native movement owner.
+    if(State==Beam){
+        if(!Read.bSupported||Read.bAtEnd){
+            const bool Ok=SetVerifiedBeamState(*StateManager,Enum,State,Ground);
+            UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_TRANSITION pawn=%s role=%d kind=exit support=%d end=%d ok=%d"),*GetNameSafe(P),int32(P->GetLocalRole()),int32(Read.bSupported),int32(Read.bAtEnd),int32(Ok));
+        }else if(bWalk)Direction=Read.Direction;
         return true;
     }
-    if(State!=14)return true;
-    if(!Read.bSupported||Read.bAtEnd){
-        SetVerifiedBeamState(*StateManager,Enum,State,0);return true;
+    if(!bWalk&&State==Ground&&Read.bSupported&&Read.bCanEnter&&!Read.bAtEnd&&!Read.Direction.IsNearlyZero()){
+        const bool Ok=SetVerifiedBeamState(*StateManager,Enum,State,Beam);
+        UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_TRANSITION pawn=%s role=%d kind=enter support=1 ok=%d"),*GetNameSafe(P),int32(P->GetLocalRole()),int32(Ok));
     }
-    Direction=Read.Direction;
     return true;
 }
 bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual) {
@@ -569,6 +604,22 @@ void UPWGv3AstBlueprintBridge::UpdateNativeAstLayer(UAnimInstance* Anim) {
     auto* Style=FindFProperty<FProperty>(Anim->GetClass(),TEXT("Climb Style"));
     const auto Old=EnumRead(State,Anim);
     if(!Visual.bValid){
+        // Beam is an original locomotion state, not a held catch montage.
+        // Do not clear the original graph just because no catch is active.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))){
+            auto* Pawn=Anim->TryGetPawnOwner();
+            TArray<UActorComponent*> Components;if(Pawn)Pawn->GetComponents(Components);
+            UActorComponent* Manager=nullptr;
+            for(auto* C:Components)if(IsBeamStateManager(C)){if(Manager){Manager=nullptr;break;}Manager=C;}
+            int64 Current=INDEX_NONE;UEnum* Enum=nullptr;
+            const auto Beam=EnumNamed(State,TEXT("NewEnumerator14"));
+            if(Manager&&ReadBeamState(*Manager,Current,Enum)&&Current==Enum->GetValueByNameString(TEXT("NewEnumerator14"))&&
+               Beam>=0&&Beam<=255&&CanSetEnum(State,uint8(Beam))){
+                SetEnum(State,Anim,uint8(Beam));
+                if(Old!=Beam)UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_LAYER pawn=%s role=%d state=%lld"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),(long long)Beam);
+                return;
+            }
+        }
         const auto Neutral=EnumNamed(State,TEXT("NewEnumerator0"));
         if(Neutral>=0&&Neutral<=255&&CanSetEnum(State,uint8(Neutral))){
             SetEnum(State,Anim,uint8(Neutral));

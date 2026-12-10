@@ -83,6 +83,8 @@ AST_PWGV3_API int32 InvokeOriginalAstDropCheck(APawn& Pawn);
 // Original parameterless Check Parkour, single bool output. Only invoked
 // on an actual local Space edge when the existing native hang owns it.
 AST_PWGV3_API int32 InvokeOriginalAstHangCheck(APawn& Pawn);
+// Automatic authored Check Beam Walk at the existing admitted local producer.
+AST_PWGV3_API int32 InvokeOriginalAstBeamCheck(APawn& Pawn);
 // Read the actual Get Reach Ledge output (Reach Alpha), without modifying it.
 AST_PWGV3_API bool OriginalAstReachReady(APawn& Pawn,double ExpectedDegree);
 
