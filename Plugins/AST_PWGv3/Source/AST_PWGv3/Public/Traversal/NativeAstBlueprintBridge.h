@@ -34,7 +34,7 @@ struct FPWGv3AstVisual {
 namespace pwg::traversal {
 struct FPresentedIK;
 enum class Role:uint8_t;
-enum class EAstInputRoute:uint8 { Legacy, NoAction, Consumed, Suppressed };
+enum class EAstInputRoute:uint8 { Legacy, NoAction, Consumed, Suppressed, AttachedRelease };
 
 // These are routes to the EXISTING Runtime32/NP owner; this bridge holds no
 // request queue, input state, action registry, history, tick or replication.
