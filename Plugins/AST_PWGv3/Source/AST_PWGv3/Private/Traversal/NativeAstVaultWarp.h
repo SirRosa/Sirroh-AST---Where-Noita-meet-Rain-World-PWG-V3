@@ -233,8 +233,9 @@ inline bool targets(const Profile& p,const FVector& front,const FVector& back,do
 // Raw native window math. No planar projection or velocity cap here:
 // first measure authored motion and collisions, then choose explicit
 // adaptation if required. Actor is passed by value; no side effects.
-template<bool LegacyHurdle=false>
+template<bool LegacyHurdle=false,bool VaultToBracedProof=false>
 inline bool stepWindows(const Profile& p,const Targets& t,float from,float to,FTransform& actor){
+    static_assert(!VaultToBracedProof||LegacyHurdle);
     auto* m=p.asset.Get();
     if(!IsInGameThread()||!IsValid(m)||(LegacyHurdle?(p.windows.Num()<2||p.windows.Num()>3):p.windows.Num()!=3)||p.length!=m->GetPlayLength()||
        !FMath::IsFinite(from)||!FMath::IsFinite(to)||from<0||to<from||to>p.length||!rigid(actor))return false;
@@ -249,11 +250,18 @@ inline bool stepWindows(const Profile& p,const Targets& t,float from,float to,FT
         if(f==end)return true;
         const auto mesh=p.visual*current;
         auto delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(m,f,end);
-        if(!rigid(delta))return false;
+        const auto inspect=[&](const FTransform& T,const TCHAR* Stage){
+            const bool Good=rigid(T);
+            if constexpr(VaultToBracedProof){
+                if(!Good)UE_LOG(LogTemp,Display,TEXT("VAULT5_RIGID_DENY stage=%s f=%.9f end=%.9f index=%d qnorm=%.17g scale=%.17g,%.17g,%.17g nan=%d"),Stage,f,end,index,T.GetRotation().SizeSquared(),T.GetScale3D().X,T.GetScale3D().Y,T.GetScale3D().Z,int32(T.ContainsNaN()));
+            }
+            return Good;
+        };
+        if(!inspect(delta,TEXT("raw_delta")))return false;
         if(index>=0){
             const auto& w=p.windows[index];
             const auto total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(m,f,w.end);
-            if(!rigid(total)||!rigid(t.feet[index]))return false;
+            if(!inspect(total,TEXT("raw_total"))||!inspect(t.feet[index],TEXT("target")))return false;
             if(!delta.GetTranslation().IsNearlyZero(2.e-4)){
                 if(total.GetTranslation().IsNearlyZero(2.e-4))return false;
                 delta.SetTranslation(URootMotionModifier_SkewWarp::WarpTranslation(FTransform::Identity,
@@ -266,9 +274,23 @@ inline bool stepWindows(const Profile& p,const Targets& t,float from,float to,FT
                 delta.SetRotation((FQuat::Slerp(remaining,target,alpha)*remaining.Inverse()*delta.GetRotation()).GetNormalized());
             }
         }
-        if(!rigid(delta))return false;
-        current=current.GetRelativeTransform(mesh)*(delta*mesh);
-        return rigid(current);
+        if(!inspect(delta,TEXT("warped_delta")))return false;
+        if constexpr(VaultToBracedProof){
+            // All source transforms have passed rigid() above. Normalize each
+            // intermediate composition rather than accumulating tolerated error.
+            // Keep the relative translation/rotation composition and unit scale.
+            auto relative=current.GetRelativeTransform(mesh);
+            auto moved=delta*mesh;
+            if(relative.ContainsNaN()||moved.ContainsNaN()||
+               !relative.GetScale3D().Equals(FVector::OneVector,1.e-5)||
+               !moved.GetScale3D().Equals(FVector::OneVector,1.e-5)||
+               relative.GetRotation().SizeSquared()<.98||relative.GetRotation().SizeSquared()>1.02||
+               moved.GetRotation().SizeSquared()<.98||moved.GetRotation().SizeSquared()>1.02)return false;
+            relative.NormalizeRotation();moved.NormalizeRotation();
+            current=relative*moved;
+            current.NormalizeRotation();
+        }else current=current.GetRelativeTransform(mesh)*(delta*mesh);
+        return inspect(current,TEXT("composed"));
     };
     float pos=from;
     for(int32 i=0;i<p.windows.Num()&&pos<to;++i){
@@ -424,5 +446,85 @@ inline bool stepLegacyHurdle(const LegacyHurdleProfile& p,const Targets& t,float
     const auto* path=legacyHurdlePath(p.type);
     return path&&p.warp.asset.IsValid()&&p.warp.asset->GetPathName()==path&&
         p.warp.windows.Num()==(p.type==8?3:2)&&stepWindows<true>(p.warp,t,from,to,actor);
+}
+// CP643: independent VaultToBraced contract, not a grounded hurdle.
+// The overlapping BackLedge modifier is authored with both operations
+// disabled; retain its interval as evidence but do not apply a fake warp.
+inline constexpr TCHAR AssetPath5[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/M_Neutral_Traversal_VaultToBraced_1_0_stand_F_Lfoot_Montage.M_Neutral_Traversal_VaultToBraced_1_0_stand_F_Lfoot_Montage");
+struct VaultToBracedProfile {
+    Profile active;
+    Window inactiveBack;
+};
+inline bool captureVaultToBraced(UAnimMontage* m,USkeletalMeshComponent* mesh,VaultToBracedProfile& out,const TCHAR** why=nullptr){
+    out={};auto deny=[&](const TCHAR* w){if(why)*why=w;return false;};
+    if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=AssetPath5||
+       !IsValid(mesh)||!mesh->GetSkeletalMeshAsset()||m->SlotAnimTracks.Num()!=1||
+       m->CompositeSections.Num()!=1||m->RateScale!=1.)return deny(TEXT("identity"));
+    VaultToBracedProfile result;auto& p=result.active;
+    p.asset=m;p.meshAsset=mesh->GetSkeletalMeshAsset();p.length=m->GetPlayLength();
+    p.visual=FTransform(mesh->GetRelativeRotation().Quaternion(),mesh->GetRelativeLocation());
+    if(!rigid(p.visual)||!FMath::IsFinite(p.length)||p.length<=0)return deny(TEXT("basis"));
+    TArray<FMotionWarpingWindowData> windows;
+    UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(m,windows);
+    if(windows.Num()!=3)return deny(TEXT("count"));
+    windows.Sort([](const auto& a,const auto& b){return a.StartTime<b.StartTime;});
+    const FName names[]{TEXT("FrontLedge"),TEXT("BackLedge"),TEXT("VaultLedge")};
+    FMemMark mark(FMemStack::Get());
+    for(int32 i=0;i<3;++i){
+        const auto& w=windows[i];const auto* mod=w.AnimNotify?Cast<URootMotionModifier_SkewWarp>(w.AnimNotify->RootMotionModifier):nullptr;
+        const auto* clamp=mod?FindFProperty<FFloatProperty>(mod->GetClass(),TEXT("MaxSpeedClampRatio")):nullptr;
+        if(!mod||mod->GetClass()!=URootMotionModifier_SkewWarp::StaticClass()||
+           mod->WarpTargetName!=names[i]||mod->bWarpTranslation!=(i!=1)||mod->bWarpRotation!=(i==0)||
+           !mod->bWarpToFeetLocation||mod->bIgnoreZAxis||mod->bSubtractRemainingRootMotion||
+           !clamp||clamp->GetPropertyValue_InContainer(mod)!=0||
+           !(w.StartTime>=0&&w.EndTime>w.StartTime&&w.EndTime<=p.length))return deny(TEXT("modifier"));
+        Window spec;spec.begin=w.StartTime;spec.end=w.EndTime;spec.target=names[i];spec.rotation=i==0;
+        if(i==1){result.inactiveBack=spec;continue;}
+        if(i==0){
+            if(mod->RotationType!=EMotionWarpRotationType::Default||mod->RotationMethod!=EMotionWarpRotationMethod::Slerp||
+               !FMath::IsFinite(mod->WarpRotationTimeMultiplier)||mod->WarpRotationTimeMultiplier<=0||
+               mod->AdditionalRotationOffset.ContainsNaN())return deny(TEXT("rotation"));
+            spec.additional=mod->AdditionalRotationOffset.Quaternion();spec.rotationMultiplier=mod->WarpRotationTimeMultiplier;
+        }
+        if(mod->WarpPointAnimProvider==EWarpPointAnimProvider::Bone){
+            if(mod->WarpPointAnimBoneName!=TEXT("attach"))return deny(TEXT("bone"));
+            auto* asset=mesh->GetSkeletalMeshAsset();const auto& skeleton=asset->GetRefSkeleton();
+            const int32 index=skeleton.FindBoneIndex(TEXT("attach"));if(index<=0)return deny(TEXT("bone_index"));
+            TArray<FBoneIndexType> indices{0,FBoneIndexType(index)};skeleton.EnsureParentsExistAndSort(indices);
+            if(indices.Num()!=2||indices[1]!=index)return deny(TEXT("bone_parent"));
+            FBoneContainer bones(indices,UE::Anim::FCurveFilterSettings(UE::Anim::ECurveFilterMode::DisallowAll),*asset);
+            FCSPose<FCompactPose> pose;
+            UMotionWarpingUtilities::ExtractComponentSpacePose(m,bones,w.EndTime,false,pose);
+            const FTransform inv(p.visual.GetRotation().Inverse());
+            spec.rootRelative=(inv*pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(0))).GetRelativeTransform(
+                inv*pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(1)));
+        }else if(i==0||mod->WarpPointAnimProvider!=EWarpPointAnimProvider::None)return deny(TEXT("provider"));
+        if(!rigid(spec.rootRelative)||!spec.additional.IsNormalized())return deny(TEXT("offset"));
+        const auto total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(m,w.StartTime,w.EndTime);
+        if(!rigid(total)||total.GetTranslation().IsNearlyZero(2.e-4))return deny(TEXT("root"));
+        p.windows.Add(spec);
+    }
+    if(p.windows.Num()!=2||p.windows[0].end>result.inactiveBack.begin||
+       result.inactiveBack.begin>=p.windows[1].begin||result.inactiveBack.end<=p.windows[1].begin||
+       result.inactiveBack.end>=p.windows[1].end)return deny(TEXT("overlap"));
+    out=MoveTemp(result);if(why)*why=TEXT("pass");return true;
+}
+inline bool vaultToBracedTargets(const VaultToBracedProfile& profile,const FVector& front,const FVector& back,int side,Targets& out){
+    out={};const auto& p=profile.active;
+    if(!IsInGameThread()||!p.asset.IsValid()||p.asset->GetPathName()!=AssetPath5||p.windows.Num()!=2||
+       p.windows[0].target!=TEXT("FrontLedge")||p.windows[1].target!=TEXT("VaultLedge")||
+       profile.inactiveBack.target!=TEXT("BackLedge")||front.ContainsNaN()||back.ContainsNaN()||
+       (side!=-1&&side!=1)||front.Y!=back.Y||front.Z!=back.Z||
+       (side*(front.X-back.X)!=20.&&side*(front.X-back.X)!=50.&&side*(front.X-back.X)!=60.))return false;
+    const auto facing=FRotationMatrix::MakeFromX(FVector(-side,0,0)).ToQuat();
+    out.feet[0]=p.windows[0].rootRelative*FTransform(facing,front+FVector(0,0,.5));
+    // Original SetWarpTargets graph: BackLedge + outward normal * 50, Z -160, zero rotation.
+    out.feet[1]=p.windows[1].rootRelative*FTransform(back+FVector(-side*50.,0,-160.));
+    return rigid(out.feet[0])&&rigid(out.feet[1]);
+}
+inline bool stepVaultToBraced(const VaultToBracedProfile& profile,const Targets& targets,float from,float to,FTransform& actor){
+    const auto& p=profile.active;
+    return p.asset.IsValid()&&p.asset->GetPathName()==AssetPath5&&p.windows.Num()==2&&
+        profile.inactiveBack.target==TEXT("BackLedge")&&stepWindows<true,true>(p,targets,from,to,actor);
 }
 }

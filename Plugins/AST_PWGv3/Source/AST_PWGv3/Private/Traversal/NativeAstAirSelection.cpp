@@ -2272,6 +2272,75 @@ bool FGP040LegacyHurdleContracts::RunTest(const FString&){
     AddInfo(FString::Printf(TEXT("LEGACY_HURDLE_SUMMARY cases=%u intervals=%u"),Passed,Intervals));
     return TestEqual(TEXT("four actual old hurdle assets, both directions, no gameplay admission"),Passed,8u);
 }
+// CP643: actual original VaultToBraced asset contract and raw trajectory.
+// This is not a supported hang owner, collision proof or gameplay admission.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultToBracedContract,"PWGv3.GP040.C05.VaultToBracedContract",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultToBracedContract::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestTrue(TEXT("original chooser and library"),Table&&Library&&GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    World->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    unsigned Cases=0,Intervals=0;
+    for(double Width:{20.,50.,60.}){
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=Width;G.VaultHeight=200;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=0.;
+        TArray<FNativeAstAirCandidate> Candidates;
+        if(!TestTrue(TEXT("original VaultToBraced chooser"),ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)==EAstAirCapture::Captured))return false;
+        const auto* Row=Candidates.FindByPredicate([](const auto& X){return X.ParkourType==5;});
+        if(!TestTrue(TEXT("unique distinct type5 climb transition"),Row&&Row->InState==4&&Row->OutState==3&&
+            Candidates.FilterByPredicate([](const auto& X){return X.ParkourType==5;}).Num()==1))return false;
+        auto* Asset=Row->Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        vault11::VaultToBracedProfile Profile,Again;const TCHAR* Why=TEXT("unset");
+        const bool Captured=vault11::captureVaultToBraced(Asset,Mesh,Profile,&Why);
+        AddInfo(FString::Printf(TEXT("VAULT5_CAPTURE width=%.0f result=%d reason=%s"),Width,int32(Captured),Why));
+        if(!TestTrue(TEXT("exact actual modifier contract"),Captured&&vault11::captureVaultToBraced(Asset,Mesh,Again)))return false;
+        vault11::LegacyHurdleProfile Wrong;vault11::Profile WrongGround;
+        if(!TestTrue(TEXT("grounded hurdle contracts refuse type5"),!vault11::captureLegacyHurdle(Asset,Mesh,7,Wrong)&&!vault11::capture(Asset,Mesh,WrongGround)))return false;
+        const auto& P=Profile.active;
+        AddInfo(FString::Printf(TEXT("VAULT5_PROFILE length=%.9f inactive_back=%.9f-%.9f style=%u"),P.length,Profile.inactiveBack.begin,Profile.inactiveBack.end,unsigned(Row->ClimbStyle)));
+        for(const auto& W:P.windows)AddInfo(FString::Printf(TEXT("VAULT5_WINDOW target=%s begin=%.9f end=%.9f offset=%s"),*W.target.ToString(),W.begin,W.end,*W.rootRelative.ToString()));
+        for(int Side:{-1,1}){
+            vault11::Targets Targets,Other,Invalid;
+            const FVector Front(0,0,90),Back(-Side*Width,0,90);
+            if(!TestTrue(TEXT("exact original graph targets"),vault11::vaultToBracedTargets(Profile,Front,Back,Side,Targets)&&vault11::vaultToBracedTargets(Again,Front,Back,Side,Other)))return false;
+            if(!TestTrue(TEXT("invalid geometry denied"),!vault11::vaultToBracedTargets(Profile,Front,Back,0,Invalid)&&!vault11::vaultToBracedTargets(Profile,Front,Back+FVector(0,0,1),Side,Invalid)))return false;
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            FTransform Current(Facing,FVector(Side*50.,0,86.)),Replay=Current;
+            float From=0.f;unsigned N=0;double Peak=0.,Lateral=0.;
+            while(From<float(P.length)&&N<300){
+                const float To=FMath::Min(float(P.length),float(double(N+1)/60.));if(To<=From)return false;
+                const auto Old=Current.GetLocation();
+                const bool A=vault11::stepVaultToBraced(Profile,Targets,From,To,Current);
+                const bool B=vault11::stepVaultToBraced(Again,Other,From,To,Replay);
+                const bool Equal=Current.Equals(Replay,1.e-8);
+                if(!A||!B||!Equal){
+                    for(const auto& W:P.windows)if(From>=W.begin&&From<W.end){
+                        const auto Delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,From,FMath::Min(To,W.end));
+                        const auto Total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,From,W.end);
+                        AddInfo(FString::Printf(TEXT("VAULT5_RAW_ROOT delta=%s total=%s"),*Delta.ToString(),*Total.ToString()));
+                    }
+                    AddInfo(FString::Printf(TEXT("VAULT5_RAW_DENY width=%.0f side=%d interval=%u from=%.9f to=%.9f a=%d b=%d equal=%d current=%s replay=%s"),Width,Side,N,From,To,int32(A),int32(B),int32(Equal),*Current.ToString(),*Replay.ToString()));
+                }
+                if(!TestTrue(TEXT("actual authored interval and independent capture replay"),A&&B&&Equal))return false;
+                Peak=FMath::Max(Peak,(Current.GetLocation()-Old).Size()/double(To-From));Lateral=FMath::Max(Lateral,FMath::Abs(Current.GetLocation().Y));
+                ++N;From=To;
+            }
+            if(!TestTrue(TEXT("complete authored raw clip"),From==float(P.length)&&N>0))return false;
+            AddInfo(FString::Printf(TEXT("VAULT5_RAW width=%.0f side=%d intervals=%u peak=%.6f lateral=%.6f front=%s vault=%s terminal=%s"),Width,Side,N,Peak,Lateral,*Targets.feet[0].ToString(),*Targets.feet[1].ToString(),*Current.ToString()));
+            ++Cases;Intervals+=N;
+        }
+    }
+    AddInfo(FString::Printf(TEXT("VAULT5_SUMMARY cases=%u intervals=%u"),Cases,Intervals));
+    return TestEqual(TEXT("three actual widths, both directions, no gameplay admission"),Cases,6u);
+}
 // CP177: real native ground drive during the existing 30-tick offer lead.
 // Diagnostic only. No selection, dependency, production activation or body writes.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunLeadAudit,"PWGv3.GP040.VaultRunLeadAudit",
