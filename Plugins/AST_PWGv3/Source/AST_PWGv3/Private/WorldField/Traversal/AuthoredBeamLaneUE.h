@@ -231,9 +231,9 @@ struct FBeamLane {
     // transition band. No new input, motor, contact or collision owner.
     bool IsNativeTransitionInterior(const FVector& Pawn)const{
         if(Pawn.ContainsNaN()||FMath::Abs(Pawn.Y-A.Y)>1.e-6)return false;
-        const auto Section=ExactStaticSection();
-        if(!Section)return false;
-        return Pawn.X>Section->MinX+1.&&Pawn.X<Section->MaxX-1.;
+        const auto Bounds=ExactStaticSection();
+        if(!Bounds)return false;
+        return Pawn.X>Bounds->MinX+1.&&Pawn.X<Bounds->MaxX-1.;
     }
     // Read-only directional probe position of CheckDesiredDirectionOnBeam:
     // closest spline point + forward * MovementValue * 5; trace Z+15/-20.
