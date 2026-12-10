@@ -55,19 +55,19 @@ int main(){
         }
         t.parameter=parameter;return t;
     };
-    for(uint64_t type:{7u,8u,12u,13u})for(int side:{-1,1})for(double pos:{double(.4f),double(.5f)}){
+    for(uint64_t type:{7u,8u,9u,10u,12u,13u})for(int side:{-1,1})for(double pos:(type==9||type==10)?std::array<double,2>{0.,.45}:std::array<double,2>{double(.4f),double(.5f)}){
         auto v=d;v.nativeFront.reset();v.asset=type;v.definition=2*type+uint64_t(side>0);v.expires=v.start+300;
         v.initial=C::TerrainStartClip{1,pos,1.};
-        v.targets[0]=target(0,(type==7||type==8)?2:5,9,side>0?0:T::ParameterOne);
-        v.targets[1]=target(0,(type==7||type==8)?2:5,9,side>0?T::ParameterOne:0);
+        v.targets[0]=target(0,(type==7||type==8||type==9||type==10)?2:5,9,side>0?0:T::ParameterOne);
+        v.targets[1]=target(0,(type==7||type==8||type==9||type==10)?2:5,9,side>0?T::ParameterOne:0);
         v.targets[2]=target(-120,120,0,T::ParameterOne/2);
-        CHECK(C::vaultRunDependencyShape(v));CHECK(C::vaultRunStartSpeed(pos,type)==165.);
+        CHECK(C::vaultRunDependencyShape(v));CHECK(C::vaultRunStartSpeed(pos,type)==((type==9||type==10)?300.:165.));
         const auto legacy=TW::encode(v),modern=TW::encode(v,Mode);CHECK(legacy&&modern&&legacy==modern);
         CHECK(TW::decode(*legacy)&&TW::decode(*modern,Mode));
         CHECK(TW::encode(*TW::decode(*legacy))==legacy&&TW::encode(*TW::decode(*modern,Mode),Mode)==modern);
         CHECK(!TW::decodeReachPreview(*legacy)&&!TW::encodeReachPreview(v));
         auto wrong=v;wrong.initial->position=std::nextafter(pos,1.);CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));
-        wrong=v;wrong.initial->position=0.;CHECK(!TW::encode(wrong));
+        wrong=v;wrong.initial->position=(type==9||type==10)?double(.4f):0.;CHECK(!TW::encode(wrong));
         wrong=v;wrong.initial->rate=.5;CHECK(!TW::encode(wrong));
         wrong=v;wrong.initial->section=2;CHECK(!TW::encode(wrong));
         wrong=v;wrong.expires=wrong.start+299;CHECK(!TW::encode(wrong));
@@ -82,9 +82,9 @@ int main(){
         wrong=v;wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
         wrong=v;wrong.targets={};wrong.nativeFront=n;CHECK(!TW::encode(wrong,Mode));
         wrong=v;wrong.asset=14;CHECK(!TW::encode(wrong));
-        for(uint64_t other:{7u,8u,12u,13u})if(other!=type){wrong=v;wrong.asset=other;CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));}
+        for(uint64_t other:{7u,8u,9u,10u,12u,13u})if(other!=type){wrong=v;wrong.asset=other;CHECK(!TW::encode(wrong)&&!TW::encode(wrong,Mode));}
         // New type must not widen the original run variant's start policy.
-        CHECK(!C::vaultRunStartSpeed(pos,15));
+        CHECK((type==9||type==10)?C::vaultRunStartSpeed(pos,15)==(pos==0.?150.:300.):!C::vaultRunStartSpeed(pos,15));
         std::cout<<"VAULT_WIRE type="<<type<<" side="<<side<<" start="<<pos<<" bytes="<<legacy->size()<<" PASS\n";
     }
     std::cout<<"PASS "<<checks<<" native dependency wire checks\n";
