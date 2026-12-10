@@ -68,9 +68,17 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
         BMC(World.capsule(P1,Recipient==1?Start:Idle,30,86,80)&&World.capsule(P2,Recipient==2?Start:Idle,30,86,80));
         BMC(World.setPawn(P1)&&World.setPawn(P2));
         const C::Roster Roster{{{1,1,P1,30,86,80},{2,1,P2,30,86,80}}};
-        const auto AuthorityContract=AuthoredBeamContract(17,9,Roster);
-        const auto ClientContract=AuthoredBeamContract(17,9,Roster);
+        TOptional<FBeamLane> AuthorityLane,ClientLane;
+        const auto AuthorityContract=AuthoredBeamContract(17,9,Roster,&AuthorityLane);
+        const auto ClientContract=AuthoredBeamContract(17,9,Roster,&ClientLane);
         BMC(AuthorityContract&&ClientContract&&AuthorityContract->objects.size()==1&&ClientContract->objects.size()==1);
+        BMC(AuthorityLane&&ClientLane&&AuthorityLane->InstanceId==ClientLane->InstanceId&&
+            AuthorityLane->Section==ClientLane->Section&&AuthorityLane->LocalId==ClientLane->LocalId&&
+            AuthorityLane->ComponentId==ClientLane->ComponentId&&AuthorityLane->A.Equals(ClientLane->A,1.e-6)&&
+            AuthorityLane->B.Equals(ClientLane->B,1.e-6)&&AuthorityLane->A.Equals(Lane->A,1.e-6)&&
+            AuthorityLane->B.Equals(Lane->B,1.e-6));
+        auto InvalidLane=AuthorityLane;
+        BMC(!AuthoredBeamContract(17,0,Roster,&InvalidLane)&&!InvalidLane);
         const auto& Body=AuthorityContract->objects.front().body;
         BMC(Body.key==Support&&Body.shape==D::topology::Shape::StaticBox);
         BMC(World.box(Body.key,Body.pose.p,Body.half,Body.mass,Body.lock,Body.friction));
@@ -123,6 +131,39 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
             std::make_shared<const C::ObjectAdmission>(*ClientContract));
         auto Bytes=W::encode(*InitialReceipt,W::Profile::Legacy,Transport,Mode);BMC(Bytes);
         BMC(AP.receive(*Bytes,Roster,Installed)==C::Receive::Reseeded);
+        unsigned EntryReads=0;
+        // New CP18 read seam: exact retained authored descriptor and support
+        // on actual native authority and independently restored AP owner.
+        // Querying is read-only and cannot move either owner or mint a base.
+        auto EntryPair=[&](bool Supported){
+            const auto* Before=AP.gameplay(Roster,Installed);
+            if(!Before)return false;
+            const auto It=std::find_if(Before->bodies.begin(),Before->bodies.end(),[&](const auto& B){return B.key==Pawn;});
+            if(It==Before->bodies.end())return false;
+            const auto Pose=World.pose(Pawn);
+            const auto H=AuthorityLane->DesiredProbe(FVector(Pose.p.x,0,Pose.p.z),0);
+            const auto A=ClientLane->DesiredProbe(FVector(It->pose.p.x,0,It->pose.p.z),0);
+            if(!H||!A||!AuthorityLane->HasAuthoredSupport(*H)||!ClientLane->HasAuthoredSupport(*A))return false;
+            const auto BeforeWire=W::encode({InitialReceipt->geometry,*Before,InitialReceipt->assembly},W::Profile::Legacy,Transport,Mode);
+            const auto Hash=World.stateHash();
+            const D::XZ HS{float(H->X),float(H->Z+15.)},AS{float(A->X),float(A->Z+15.)},Delta{0,-35.f};
+            const bool HostHit=World.beamEntryRay(Pawn,Support,HS,Delta);
+            const bool APHit=AP.beamEntryRay(Pawn,Support,AS,Delta,Roster,Installed);
+            const bool WrongHost=World.beamEntryRay(Other,Support,HS,Delta);
+            const bool WrongAP=AP.beamEntryRay(Pawn,{8,Support.id},AS,Delta,Roster,Installed);
+            const D::XZ Outside{Right+10.f,HS.z};
+            const bool OutsideHost=World.beamEntryRay(Pawn,Support,Outside,Delta);
+            const bool OutsideAP=AP.beamEntryRay(Pawn,Support,Outside,Delta,Roster,Installed);
+            const auto* After=AP.gameplay(Roster,Installed);
+            const auto AfterWire=After?W::encode({InitialReceipt->geometry,*After,InitialReceipt->assembly},W::Profile::Legacy,Transport,Mode):std::nullopt;
+            const bool Good=HostHit==Supported&&APHit==Supported&&!WrongHost&&!WrongAP&&!OutsideHost&&!OutsideAP&&
+                World.stateHash()==Hash&&BeforeWire&&AfterWire&&*BeforeWire==*AfterWire;
+            if(Good)++EntryReads;
+            AddInfo(FString::Printf(TEXT("BEAM_ENTRY_PAIR profile=%u side=%d expected=%d host=%d ap=%d read_only=%d"),
+                Resolution,Direction,int(Supported),int(HostHit),int(APHit),int(Good)));
+            return Good;
+        };
+        BMC(EntryPair(false));
         bool ClientLanded=false,Corrected=false;unsigned Steps=0,Corrections=0;float Peak=-1000.f;
         auto Advance=[&](float Speed,float Up,bool Inject=false){
             D::Input Input{Pawn,Speed,Up,Speed!=0};
@@ -162,6 +203,7 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
         }
         for(int I=0;I<20;++I){BMC(World.ground(Pawn).support==Support);BMC(Advance(0,0));}
         BMC(Corrected&&World.ground(Pawn).support==Support&&std::abs(World.pose(Pawn).v.x)<1.f);
+        BMC(EntryPair(true));
         bool EndIntent=false,FloorAgain=false;
         for(int I=0;I<180&&!EndIntent;++I){
             const auto Pose=World.pose(Pawn);const FVector P(Pose.p.x,0,Pose.p.z);
@@ -176,6 +218,12 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){
             const auto G=World.ground(Pawn);FloorAgain=G.support.id&&G.support!=Support&&G.nz>.9f;
         }
         BMC(FloorAgain);
+        // Reconcile the actual final owner receipt before comparing reads.
+        const auto FinalReceipt=Capture();BMC(FinalReceipt);
+        const auto FinalBytes=W::encode(*FinalReceipt,W::Profile::Legacy,Transport,Mode);BMC(FinalBytes);
+        const auto FinalResult=AP.receive(*FinalBytes,Roster,Installed);
+        BMC(FinalResult==C::Receive::Reused||FinalResult==C::Receive::Reseeded||FinalResult==C::Receive::Restored);
+        BMC(EntryPair(false)&&EntryReads==3);
         AddInfo(FString::Printf(TEXT("BEAM_OWNER_PASS profile=%u side=%d recipient=%llu landing_x=%.5f peak=%.5f steps=%u corrections=%u forced=%d AP_landed=%d"),
             Resolution,Direction,(unsigned long long)Recipient,Land.p.x,Peak,Steps,Corrections,int(Corrected),int(ClientLanded)));
         ++Passed;
