@@ -251,7 +251,7 @@ Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-01
 4. Ustalić odzyskiwalny checkpoint i listę zatwierdzonych elementów do wycofania; usuwać wyłącznie potwierdzone zbędne elementy w odwracalnych pakietach. Zachować potrzebne archiwum kodu i zasobów bez powielania całego projektu bez potrzeby. Uporządkować pozostałe referencje, zależności, konfigurację i dokumentację.
 5. Zweryfikować pełny build i cook/package właściwego celu oraz regresję rzeczywistego PWG v3: start gry, SP/MP, zapis/odczyt, generacja i streaming, traversal, destrukcja i pozostałe zatwierdzone mechaniki. Porównać rozmiar projektu i liczbę wycofanych elementów, nie deklarować z góry konkretnych oszczędności.
 
-**Bramka:** PWG v3 nadal w pełni funkcjonalne po usunięciu potwierdzonego legacy, brak uszkodzonych referencji i regresji, udokumentowany rollback oraz akceptacja użytkownika. Do chwili osobnej aktywacji GP-170 obowiązują dotychczasowe zasady ochrony PWG v1/v2 i zasobów współdzielonych. Nie rozpoczynać teraz audytu ani porządków GP-170.
+**Bramka:** PWG v3 nadal w pełni funkcjonalne po usunięciu potwierdzonego legacy, brak uszkodzonych referencji i regresji, udokumentowany rollback oraz akceptacja użytkownika. Przed osobną aktywacją GP-170 nie usuwać starego trybu i chronić zasoby współdzielone oraz zapisy. Zgodność wyłącznie ze starym trybem nie ma pierwszeństwa nad rozwojem lub jakością PWG v3 i nie jest bramką odbioru v3. Kontrakty używane przez PWG v3 nadal wymagają weryfikacji. Nie rozpoczynać teraz audytu ani porządków GP-170.
 
 ## 5. Wydajność — plan pomiarów i decyzji
 
