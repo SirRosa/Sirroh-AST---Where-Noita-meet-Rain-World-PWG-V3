@@ -758,7 +758,18 @@ bool PWGv3PhysicsRuntime::InstallAstInputHooks(const void* Module){
                    GFrameCounter-D->AstLastBackHopSampleFrame>1)V.ReachSequence=0;
             }
             return true;
-        },&AstPartialOwns,&AstLedgeIntent});
+        },&AstPartialOwns,&AstLedgeIntent,
+        [](const APawn& P,double Right,double Forward,FPWGv3AstBeamRead& Out){
+            Out={};
+            if(!IsInGameThread()||!P.IsLocallyControlled()||!PWGv3PhysicsRuntime::NativeAstInputRequested()||
+               APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=10||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam")))return false;
+            const auto* M=P.FindComponentByClass<UMoverComponent>();
+            auto* W=APWGv3DynamicPlayground::Find(P.GetWorld());
+            if(!M||!W||!PWGv3PhysicsRuntime::IsInstalled(*M))return false;
+            if(!GAstReplay&&AstProducer(P))W->NativeAstBeam(P,Right,Forward,Out);
+            return true;
+        }});
 }
 void PWGv3PhysicsRuntime::RemoveAstInputHooks(const void* Module){
     pwg::traversal::RemoveAstBlueprintHooks(Module);
