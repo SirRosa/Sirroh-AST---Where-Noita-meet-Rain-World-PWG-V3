@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(GP040_LEGACY_(?:SAMPLE|BASE_FRAME|ANIM|IK|WARP_COUNT|WARP)|GP040_AST_BPC_ENTRY|GP040_AST_HOOKS)\s+")
+MARKER = re.compile(r"\b(GP040_LEGACY_(?:SAMPLE|BASE_FRAME|ANIM|IK|WARP_COUNT|WARP|WITNESS_LIMIT)|GP040_AST_BPC_ENTRY|GP040_AST_HOOKS)\s+")
 # Unreal vector/quaternion ToString uses spaces; keep nested X= Y= Z= W=
 # attached to the named field rather than treating them as top-level keys.
 KEY = re.compile(r"(?<!\S)([a-z][a-z0-9_]*)=")
@@ -57,7 +57,7 @@ def same_angle(a,b):
 def reduce_log(path):
     raw=path.read_bytes()
     samples=collections.defaultdict(lambda: collections.defaultdict(list))
-    hooks, entries, malformed=[],[],0
+    hooks, entries, limits, malformed=[],[],[],0
     for line in raw.decode(errors="replace").splitlines():
         if "Command Line:" in line: continue
         m=MARKER.search(line)
@@ -68,6 +68,8 @@ def reduce_log(path):
             hooks.append(d);continue
         if name=="GP040_AST_BPC_ENTRY":
             entries.append(d);continue
+        if name=="GP040_LEGACY_WITNESS_LIMIT":
+            limits.append(d);continue
         try:
             n=int(d["sample"])
             if n<=0:raise ValueError()
@@ -76,20 +78,36 @@ def reduce_log(path):
         samples[n][name].append(d)
     result=[]
     prev=None
+    previous_observed=None
+    transitions=[]
     for n, rows in sorted(samples.items()):
         s=rows["GP040_LEGACY_SAMPLE"]
         b=rows["GP040_LEGACY_BASE_FRAME"]
         item=dict(sample=n, records={k:len(v) for k,v in rows.items() if v},
                   available=False, base_frame_available=False)
         if len(s)!=1:
-            item["reason"]="missing_or_duplicate_sample";result.append(item);prev=None;continue
+            item["reason"]="missing_or_duplicate_sample";result.append(item);prev=None;previous_observed=None;continue
         s=s[0]
         if any(s.get(k)!="1" for k in ("possessed","begun","sync")):
-            item["reason"]="not_possessed_begun_sync";result.append(item);prev=None;continue
+            item["reason"]="not_possessed_begun_sync";result.append(item);prev=None;previous_observed=None;continue
         item.update(available=True, map=s.get("map"), pawn_class=s.get("pawn_class"), frame=s.get("frame"),
                     native_owned=s.get("native_owned"), native_installed=s.get("native_installed"),
                     mode=s.get("mode"), doing=s.get("doing"), base=s.get("base"),
-                    base_owner_class=s.get("base_owner_class"), base_bone=s.get("base_bone"))
+                    base_owner_class=s.get("base_owner_class"), base_bone=s.get("base_bone"), pawn_id=s.get("pawn_id"))
+        # Observe base acquisition/release/switch, including the no-base row.
+        # Never connect across a lost sample or a different possessed pawn.
+        try: frame=int(s["frame"]);wall=float(s["wall"])
+        except (KeyError,ValueError):frame=-1;wall=float("nan")
+        identity=(s.get("map"),s.get("pawn_id"))
+        base=(s.get("base"),s.get("base_bone"))
+        old=previous_observed
+        if (old and identity==old["identity"] and all(identity) and n==old["sample"]+1 and
+            frame>old["frame"] and math.isfinite(wall) and wall>old["wall"] and
+            base[0] and old["base"][0] and base!=old["base"]):
+            kind="attach" if old["base"][0]=="none" else "detach" if base[0]=="none" else "switch"
+            transitions.append(dict(sample=n,kind=kind,pawn_id=identity[1],before=old["base"],after=base,
+                                    before_mode=old["mode"],after_mode=s.get("mode")))
+        previous_observed=dict(sample=n,frame=frame,wall=wall,identity=identity,base=base,mode=s.get("mode"))
         item["animation"]=[{k:d.get(k) for k in ("role","class","montage","position","unavailable")}
                            for d in rows["GP040_LEGACY_ANIM"]]
         item["ik"]=[{k:d.get(k) for k in ("class","point_valid","socket_mask")}
@@ -106,7 +124,7 @@ def reduce_log(path):
         b=b[0]
         cap=vector(b.get("captured_pos"));rot=vector(b.get("captured_rot"),True)
         local=vector(s.get("base_local"));current=vector(s.get("base_pos"));currot=vector(s.get("base_rot"),True)
-        if None in (cap,rot,local,sync) or transform(cap,rot,local) is None or not b.get("pawn_id"):
+        if None in (cap,rot,local,sync) or transform(cap,rot,local) is None or not b.get("pawn_id") or (s.get("pawn_id") and s["pawn_id"]!=b["pawn_id"]):
             item["reason"]="invalid_captured_frame";result.append(item);prev=None;continue
         item.update(base_frame_available=True,pawn_id=b["pawn_id"],captured_base_position=cap,
                     captured_base_rotation=rot,base_local=local,sync_position=sync,
@@ -162,7 +180,9 @@ def reduce_log(path):
                 malformed_markers=malformed, samples=len(result), possessed_samples=len(good),
                 captured_samples=sum(s["base_frame_available"] for s in good),
                 based_intervals=len(intervals),moving_base_intervals=len(moving),
-                stationary_or_unavailable=not moving, hook_markers=hooks,bpc_entries=entries,
+                observation="motion_observed" if moving else "no_motion_in_sampled_intervals" if intervals else "insufficient_captured_samples",
+                observed_base_transitions=transitions, witness_limit_markers=limits,
+                hook_markers=hooks,bpc_entries=entries,
                 observed_bases=sorted({s["base"] for s in good if s.get("base") and s["base"]!="none"}),
                 scope="Read-only diagnostics. No gameplay PASS from algebraic closure, input intent, timestamps or a base class. Current/captured transforms and point velocity have distinct observation clocks. No direct hook-on/off frame matching.",
                 records=result)
