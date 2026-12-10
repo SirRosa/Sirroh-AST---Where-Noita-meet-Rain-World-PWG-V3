@@ -26,7 +26,7 @@ inline float dot(b2Vec2 a,b2Vec2 b){return a.x*b.x+a.y*b.y;}
 inline float cross(b2Vec2 a,b2Vec2 b){return a.x*b.y-a.y*b.x;}
 // CP782: ordinary ride platform, not the legacy RagdollLevel trap.
 namespace ride32 {
-inline constexpr XZ half{150.f,5.f}, initial{-200.f,35.f};
+inline constexpr XZ half{150.f,5.f}, initial{-200.f,40.f};
 inline constexpr float speed=40.f, turn=450.f, acceleration=60.f;
 inline bool poseValid(XZ p,XZ v){return finite(p)&&finite(v)&&std::abs(p.x)<=470.f&&std::abs(p.z-initial.z)<.01f&&std::abs(v.x)<=speed+.01f&&std::abs(v.z)<.01f;}
 inline float nextV(XZ p,XZ v){const float target=p.x>=turn?-speed:p.x<=-turn?speed:v.x<0?-speed:speed;return std::clamp(target,v.x-acceleration/60.f,v.x+acceleration/60.f);}
