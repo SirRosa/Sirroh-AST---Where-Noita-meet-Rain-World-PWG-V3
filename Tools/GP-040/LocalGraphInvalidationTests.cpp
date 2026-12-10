@@ -1,0 +1,133 @@
+#include "Traversal/GroundObstacleMeasure.h"
+#include "Traversal/LocalDropGraph.h"
+#include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "Traversal/MovingFeatureView.h"
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/J1FieldOwner.h"
+#include "WorldField/J1RenderOwner.h"
+#include "WorldField/ScaledFixtureA.h"
+#include "WorldField/Visual/ShowcaseField.h"
+#include <iostream>
+#include <cstdlib>
+namespace F=pwg::field;namespace A=F::a2;namespace J=pwg::j1;namespace D=d32;
+using namespace pwg::traversal;
+static int checks=0;
+#define CHECK(x) do{++checks;if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<" "<<#x<<std::endl;std::exit(1);}}while(false)
+struct Batch:A::J1RenderOwner::Batch{};
+struct Backend:A::J1RenderOwner::Backend {
+ using R=A::J1RenderOwner;
+ uint64_t count=0;
+ J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::PortableMock;}
+ R::Build buildHidden(const J::ContentLease&)override{return {J::Code::Ok,std::make_unique<::Batch>()};}
+ J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
+ J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& f)override{f=++count;return J::Code::Ok;}
+ J::Code pollVisibility(R::Batch&)override{return J::Code::Ok;}
+ J::Code beginRetire(R::Batch&)override{return J::Code::Ok;}
+ J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
+};
+// C18: independent canonical idle cutover, disjoint owner+halo dependency.
+// Uses two explicitly admitted non-adjacent owners in an isolated fixture.
+// No claim of live game, real AST montage, active-grip mutation or MP.
+int main(){
+ for(uint16_t side:{uint16_t(128),uint16_t(256)}){
+    F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+    cfg.side=side;cfg.cellCmNumerator=side==256?5:10;cfg.cellCmDenominator=1;
+    auto active=A::ActiveSet::create(cfg,{{0,0},{2,0}},512);CHECK(active&&active->resident().size()==15);
+    auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true}});
+    CHECK(reg);
+    F::Chunks chunks;const int cm=int(cfg.cellCmNumerator);
+    for(auto k:active->resident()){
+        std::vector<F::MaterialId> cells(size_t(side)*side);
+        for(int z=0;z<side;++z)for(int x=0;x<side;++x){
+            const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
+            const bool solid=(wz>=20&&wz<30)||
+                (((wx>=400&&wx<600)||(wx>=2960&&wx<3160))&&wz>=30&&wz<240);
+            cells[size_t(z)*side+x]=solid?7:0;
+        }
+        auto ch=F::Chunk::create({k,1,1},side,std::move(cells),*reg);CHECK(ch);
+        chunks.emplace(k,std::move(ch));
+    }
+    std::thread task;
+    auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+    CHECK(owner);auto initial=owner->diagnosticRoot();
+    D::World world(9);D::Key p1{9,1},p2{9,2};
+    CHECK(world.capsule(p1,{220,400},30,86,80)&&world.capsule(p2,{2780,400},30,86,80));
+    CHECK(world.setPawn(p1)&&world.setPawn(p2));
+    D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+    auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+    D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+        [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+        A::scaledfixture::FixtureLimits(*active),*active);
+    const J::Origin origin{{0,0},1,3};
+    CHECK(runtime.begin(9,1,origin));task.join();CHECK(runtime.pump()==J::Code::Ok);
+    CHECK(runtime.initialReady()&&runtime.attach(clock));
+    std::vector<D::Event> events;
+    const auto step=runtime.step(clock.nextNative(),events);
+    CHECK(step.stepped&&step.committed&&runtime.healthy()&&runtime.pump()==J::Code::Ok);
+    CHECK(runtime.bundle()&&runtime.interactive());
+    const CapsuleProfile cap{610,30,86,.1};
+    ActionDefinition def;def.id=157;def.revision=def.profile=610;def.asset=78;def.assetRevision=3;def.length=1;
+    def.modes={DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
+    def.supportRoles.fill(Role::Front);def.limits[0]=def.limits[1]={600,235440,20,12};
+    def.gripOffsets[1]={55.,-75.};
+    const auto row=ledgeCapabilityForShape(def,cap,{1,1,0,0},{0,1,0,0},1,0,30,86);CHECK(row);
+    const Scope scope{17,9,1,1};
+    auto frame=[&](int i){
+        const auto lease=runtime.bundle()->bound;
+        const double x=2560.*i;
+        const FeatureCoverage coverage{{x+100.,0.},{x+1100.,700.}};
+        const View v{scope,world.tick(),cap.revision,lease->id.content.job,true};
+        return BoundFieldTraversal::build(v,lease,lease,v.tick,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+    };
+    auto build=[&](const BoundFieldTraversal& f,int i)->std::optional<LocalDropRoute>{
+        const Vec2 center{540.+2560.*i,326.};
+        const auto q=lowerDropGeometry(f,*row,center,240.);
+        if(q.status!=Availability::Valid||!q.target)return {};
+        return localDropRoute(f,*row,q.target->descriptor,center,240.);
+    };
+    auto f0=frame(0),f1=frame(1);CHECK(f0&&f1);
+    auto left=build(*f0,0),right=build(*f1,1);CHECK(left&&right);
+    CHECK(left->graph.edges().size()==1&&right->graph.edges().size()==1);
+    CHECK(left->graph.edges()[0].dependencies.size()==1&&right->graph.edges()[0].dependencies.size()==1);
+    CHECK((left->graph.edges()[0].dependencies[0].key==F::Key{0,0}));
+    CHECK((right->graph.edges()[0].dependencies[0].key==F::Key{2,0}));
+    CHECK(left->graph.edgeFreshness(0,*f0)==GraphFreshness::Current&&right->graph.edgeFreshness(0,*f1)==GraphFreshness::Current);
+    std::weak_ptr<const BoundFieldTraversal> w0=f0,w1=f1;f0.reset();f1.reset();CHECK(w0.expired()&&w1.expired());
+    auto cut=[&](double x,uint64_t id){
+        const auto b=runtime.bundle()->bound;
+        const auto address=A::addressFromLocalCm(cfg,origin,x+.1,239.9);CHECK(address);
+        const auto ch=b->finalRoot->chunks().at(address->chunk);
+        const auto mat=ch->at(address->x,address->z);CHECK(mat&&reg->find(mat)->solid);
+        J::Request req;req.key=b->id.content.request;req.key.id=id;req.authorityPlayer=1;
+        req.intentTick=clock.tick();req.baseTransaction=b->id.content.nextTx;
+        req.cells.push_back({*address,ch->stamp(),mat});
+        CHECK(runtime.submit(req).code==J::Code::Pending);CHECK(task.joinable());task.join();
+        CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
+        const auto s=runtime.step(clock.nextNative(),events);
+        CHECK(s.stepped&&s.committed&&runtime.healthy()&&runtime.pump()==J::Code::Ok&&runtime.interactive());
+        CHECK(runtime.bundle()->bound->id.content.nextTx==id+1);
+    };
+    // Right owner is two chunks away: left graph's owner+halo unchanged.
+    cut(3100.,1);
+    f0=frame(0);f1=frame(1);CHECK(f0&&f1);
+    CHECK(left->graph.edgeFreshness(0,*f0)==GraphFreshness::NeedsRecheck);
+    CHECK(left->graph.nodeFreshness(0,*f0)==GraphFreshness::NeedsRecheck);
+    CHECK(right->graph.edgeFreshness(0,*f1)==GraphFreshness::Dirty);
+    unsigned calls=0;
+    CHECK(left->revalidate(*f0,[&](auto&&...){++calls;return Availability::Valid;})==Availability::Stale&&calls==0);
+    CHECK(right->revalidate(*f1,[&](auto&&...){++calls;return Availability::Valid;})==Availability::Stale&&calls==0);
+    auto newLeft=build(*f0,0);CHECK(newLeft&&newLeft->graph.edgeFreshness(0,*f0)==GraphFreshness::Current);
+    CHECK(!build(*f1,1));
+    CHECK(newLeft->graph.edges()[0].launch.x==left->graph.edges()[0].launch.x);
+    CHECK(newLeft->graph.edges()[0].terminal.x==left->graph.edges()[0].terminal.x);
+    CHECK(newLeft->revalidate(*f0,[&](auto&&...){++calls;return Availability::Unavailable;})==Availability::Unavailable&&calls==1);
+    f0.reset();f1.reset();
+    // Same physical edit in the left dependency itself must dirty it.
+    cut(540.,2);f0=frame(0);CHECK(f0);
+    CHECK(newLeft->graph.edgeFreshness(0,*f0)==GraphFreshness::Dirty);
+    CHECK(!build(*f0,0));
+    CHECK(!world.traversalAction(p1)&&!world.traversalAction(p2));
+    std::cout<<"LOCAL_GRAPH_DIRTY profile="<<side<<" disjoint=NeedsRecheck affected=Dirty fresh_rebuild=1 stale_witness_calls=0 tx=3 PASS"<<std::endl;
+ }
+ std::cout<<"PASS "<<checks<<" selective graph invalidation checks"<<std::endl;
+}
