@@ -50,6 +50,9 @@ gp040_native_test(beam_prediction BeamOwnerPredictionTests.cpp GP040BeamPredicti
 
 gp040_native_test(dependency_wire NativeDependencyWireTests.cpp GP040DependencyWire)
 
+gp040_native_test(local_graph_invalidation LocalGraphInvalidationTests.cpp GP040LocalGraphInvalidation)
+add_test(NAME GP040LocalGraphProjection COMMAND local_graph_invalidation --projection-only)
+
 # Pure input boundary checks; no dependency on the solver.
 add_executable(backhop_input BackHopInputTests.cpp)
 target_include_directories(backhop_input PRIVATE "${SRC}/AST_PWGv3/Public")

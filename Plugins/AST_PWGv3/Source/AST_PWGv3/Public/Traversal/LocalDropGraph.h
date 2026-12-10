@@ -235,10 +235,9 @@ inline std::optional<LocalDropRoute> localDropRoute(const BoundFieldTraversal& f
     return LocalDropRoute{std::move(*graph),stand};
 }
 
-// Directed Hang -> Hang projection of the native owner's *scheduled start*
-// proof. This is not a preview edge, admission token, or replacement for
-// per-frame motor validation. No graph retains a lease or solver pointer.
-struct LocalHopRoute {
+// Directed exact-frame projection of an existing owner witness. Value only:
+// no retained lease, simulated body, or second gameplay admission.
+struct LocalDirectedRoute {
     Scope scope;
     CapsuleProfile capsule;
     j1::ActivationId activation;
@@ -261,36 +260,66 @@ struct LocalHopRoute {
         return lease->id==activation&&frame.view().tick==tick?GraphFreshness::Current:GraphFreshness::NeedsRecheck;
     }
 };
+using LocalHopRoute=LocalDirectedRoute;
 struct LocalHopWitness {
     bool ownerAccepted=false;
     std::optional<LocalHopRoute> graph;
 };
-// The caller has already checked exact predecessor/source, selected asset,
-// target, inventory and native owner start gates. Always invoke the same
-// root witness once, even when graph projection is unavailable. Geometry
-// alone cannot create a witnessed edge and projection cannot block gameplay.
+namespace local_graph_detail {
+// Call only after a real action-specific frozen owner witness. Exact source
+// and destination must be valid; a different parameter on the same run may
+// be a distinct directed action (e.g. Hang -> Stand on a ledge top).
+inline std::optional<LocalDirectedRoute> project(const BoundFieldTraversal& frame,const CapsuleProfile& capsule,
+        const TerrainTargetDescriptor& source,const TerrainTargetDescriptor& target,
+        Vec2 launch,Vec2 terminal,Bounds2 coverage,uint64_t asset,uint64_t sequence,uint64_t predecessor,
+        LocalNodeKind destination){
+    if(!capsule.valid()||capsule.revision!=frame.view().profile||
+       !asset||!predecessor||sequence<=predecessor||!launch.finite()||!terminal.finite()||
+       source.activation!=frame.lease()->id||target.activation!=frame.lease()->id||exactTerrainTarget(source,target)||
+       frame.resolve(source).status!=Availability::Valid||frame.resolve(target).status!=Availability::Valid)return {};
+    auto deps=graphDependencies(frame,coverage);
+    auto src=graphDependencies(frame,capsuleEnvelope(launch,launch,capsule));
+    auto dst=graphDependencies(frame,capsuleEnvelope(terminal,terminal,capsule));
+    if(!deps||!src||!dst||!addFeatureDependency(frame,source,*src)||!addFeatureDependency(frame,target,*dst))return {};
+    addGraphDependencies(*deps,*src);addGraphDependencies(*deps,*dst);
+    return LocalDirectedRoute{frame.view().scope,capsule,frame.lease()->id,frame.view().tick,asset,sequence,predecessor,
+        {LocalNode{LocalNodeKind::Hang,source,source.parameter,source.parameter,launch,launch,std::move(*src)},
+         LocalNode{destination,target,target.parameter,target.parameter,terminal,terminal,std::move(*dst)}},
+        LocalDropEdge{0,1,launch,terminal,coverage,std::move(*deps)}};
+}
+}
+// Always invoke the same Hop root witness once, even when projection fails.
+// A preflight or far preview cannot create this edge.
 template<class FullWitness>
 LocalHopWitness witnessLocalHop(const BoundFieldTraversal& frame,const CapsuleProfile& capsule,
         const TerrainTargetDescriptor& source,const TerrainTargetDescriptor& target,
         Vec2 launch,Vec2 terminal,Bounds2 coverage,uint64_t asset,uint64_t sequence,uint64_t predecessor,
         FullWitness&& fullWitness){
     LocalHopWitness result;result.ownerAccepted=bool(fullWitness());
-    if(!result.ownerAccepted||!capsule.valid()||capsule.revision!=frame.view().profile||
-       !asset||!predecessor||sequence<=predecessor||!launch.finite()||!terminal.finite()||
-       source.activation!=frame.lease()->id||target.activation!=frame.lease()->id||exactTerrainTarget(source,target)||
-       frame.resolve(source).status!=Availability::Valid||frame.resolve(target).status!=Availability::Valid)return result;
-    // Conservative actual queried coverage, not an assumed straight root path.
-    auto deps=graphDependencies(frame,coverage);
-    auto src=graphDependencies(frame,capsuleEnvelope(launch,launch,capsule));
-    auto dst=graphDependencies(frame,capsuleEnvelope(terminal,terminal,capsule));
-    if(!deps||!src||!dst||!addFeatureDependency(frame,source,*src)||!addFeatureDependency(frame,target,*dst))return result;
-    addGraphDependencies(*deps,*src);addGraphDependencies(*deps,*dst);
-    LocalHopRoute graph{frame.view().scope,capsule,frame.lease()->id,frame.view().tick,asset,sequence,predecessor,
-        {LocalNode{LocalNodeKind::Hang,source,source.parameter,source.parameter,launch,launch,std::move(*src)},
-         LocalNode{LocalNodeKind::Hang,target,target.parameter,target.parameter,terminal,terminal,std::move(*dst)}},
-        LocalDropEdge{0,1,launch,terminal,coverage,std::move(*deps)}};
-    result.graph=std::move(graph);
+    if(result.ownerAccepted&&nativeLedgeHopAsset(asset))
+        result.graph=local_graph_detail::project(frame,capsule,source,target,launch,terminal,coverage,asset,sequence,predecessor,LocalNodeKind::Hang);
     return result;
+}
+// HangUp has a different authored root/landing witness. Do not reverse a
+// Lower Drop edge. The current native support is checked by the owner; the
+// standing endpoint must be on that exact top feature, not a nearby run.
+template<class FullWitness>
+std::optional<LocalDirectedRoute> witnessLocalClimb(const BoundFieldTraversal& frame,const CapsuleProfile& capsule,
+        const TerrainTargetDescriptor& source,Vec2 launch,Vec2 terminal,Bounds2 coverage,
+        uint64_t asset,uint64_t sequence,uint64_t predecessor,FullWitness&& fullWitness){
+    if((asset!=25&&asset!=26)||!capsule.valid()||capsule.revision!=frame.view().profile||
+       !launch.finite()||!terminal.finite()||source.run.direction!=2||
+       !predecessor||sequence<=predecessor||source.activation!=frame.lease()->id)return {};
+    auto right=source,left=source;right.parameter=0;left.parameter=ParameterOne;
+    const auto a=frame.resolve(left),b=frame.resolve(right);
+    if(a.status!=Availability::Valid||b.status!=Availability::Valid||a.anchor.nz!=1.||b.anchor.nz!=1.||
+       a.anchor.z!=b.anchor.z||b.anchor.x<=a.anchor.x||terminal.x<a.anchor.x+capsule.radiusCm||
+       terminal.x>b.anchor.x-capsule.radiusCm||
+       std::abs(terminal.z-a.anchor.z-capsule.halfHeightCm)>.05)return {};
+    const auto u=encodeParameter((b.anchor.x-terminal.x)/(b.anchor.x-a.anchor.x));if(!u)return {};
+    auto target=source;target.parameter=*u;
+    if(!fullWitness())return {};
+    return local_graph_detail::project(frame,capsule,source,target,launch,terminal,coverage,asset,sequence,predecessor,LocalNodeKind::Stand);
 }
 
 }
