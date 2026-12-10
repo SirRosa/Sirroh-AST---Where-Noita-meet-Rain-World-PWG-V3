@@ -1,3 +1,5 @@
+> **Aktualizacja organizacyjna DEC-040-046 (10.12.2026):** decyzja Pawła zastępuje wcześniejszy organizacyjny zakaz wielu wykonawców DEC021/022. A32 zachowuje całość mandatu i zostaje MAIN (integracja/testy), B/C/D wykonują równoległe odrębne zadania, bez konkurencyjnego zapisu na wspólnym stanowisku. [Podział obowiązków i reguły współpracy](Tasks/ParallelClosure-DEC-040-046.md), commit 7a734c292108e28e6997febc988679146a1ee0e9. C01–C22, V40-1…9, zakres i kryteria odbioru bez zmian; poniższe wcześniejsze zapisy o pracy wyłącznie A są historyczne w zakresie organizacyjnym.
+
 > **Aktualizacja organizacyjna DEC-040-021:** lista C01–C22 i kryteria odbioru pozostają niezmienione. A realizuje całość; propozycje uruchomienia B/C lub nowego zespołu nie obowiązują. Nie zmieniono zakresu technicznego.
 
 # GP-040 — zamknięta lista warunków ukończenia (DEC-040-019)
