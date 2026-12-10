@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(GP040_LEGACY_(?:SAMPLE|BASE_FRAME|ANIM|IK|WARP_COUNT|WARP|WITNESS_LIMIT)|GP040_AST_BPC_ENTRY|GP040_AST_HOOKS)\s+")
+MARKER = re.compile(r"\b(GP040_LEGACY_(?:SAMPLE|BASE_FRAME|INPUT|ANIM|IK|WARP_COUNT|WARP|WITNESS_LIMIT|BPC_EVENT)|GP040_AST_BPC_ENTRY|GP040_AST_HOOKS)\s+")
 # Unreal vector/quaternion ToString uses spaces; keep nested X= Y= Z= W=
 # attached to the named field rather than treating them as top-level keys.
 KEY = re.compile(r"(?<!\S)([a-z][a-z0-9_]*)=")
@@ -57,7 +57,7 @@ def same_angle(a,b):
 def reduce_log(path):
     raw=path.read_bytes()
     samples=collections.defaultdict(lambda: collections.defaultdict(list))
-    hooks, entries, limits, malformed=[],[],[],0
+    hooks, entries, explicit_events, limits, malformed=[],[],[],[],0
     for line in raw.decode(errors="replace").splitlines():
         if "Command Line:" in line: continue
         m=MARKER.search(line)
@@ -68,6 +68,8 @@ def reduce_log(path):
             hooks.append(d);continue
         if name=="GP040_AST_BPC_ENTRY":
             entries.append(d);continue
+        if name=="GP040_LEGACY_BPC_EVENT":
+            explicit_events.append(d);continue
         if name=="GP040_LEGACY_WITNESS_LIMIT":
             limits.append(d);continue
         try:
@@ -108,6 +110,11 @@ def reduce_log(path):
             transitions.append(dict(sample=n,kind=kind,pawn_id=identity[1],before=old["base"],after=base,
                                     before_mode=old["mode"],after_mode=s.get("mode")))
         previous_observed=dict(sample=n,frame=frame,wall=wall,identity=identity,base=base,mode=s.get("mode"))
+        commands=rows["GP040_LEGACY_INPUT"]
+        item["cached_input"]=commands[0] if len(commands)==1 else None
+        command=item["cached_input"]
+        move=vector(command.get("move")) if command else None
+        item["cached_command_neutral"]=(length(move)==0 and command.get("jump")=="0" and command.get("jump_edge")=="0") if move is not None else None
         item["animation"]=[{k:d.get(k) for k in ("role","class","montage","position","unavailable")}
                            for d in rows["GP040_LEGACY_ANIM"]]
         item["ik"]=[{k:d.get(k) for k in ("class","point_valid","socket_mask")}
@@ -167,8 +174,9 @@ def reduce_log(path):
                             base_rotation_deg=same_angle(rot,old["rot"]),
                             base_translation_cm=length(sub(cap,old["cap"])),
                             closure_error_cm=length(sub(observed,add(base_delta,relative))),
-                            relative_without_intent=(item["intent_magnitude"]==0 and old["intent"]==0))
-        prev=dict(sample=n,identity=identity,frame=frame,wall=wall,local=local,sync=sync,rot=rot,cap=cap,intent=item["intent_magnitude"])
+                            relative_without_intent=(item["intent_magnitude"]==0 and old["intent"]==0),
+                            cached_neutral_endpoints=(item["cached_command_neutral"] is True and old["command_neutral"] is True))
+        prev=dict(sample=n,identity=identity,frame=frame,wall=wall,local=local,sync=sync,rot=rot,cap=cap,intent=item["intent_magnitude"],command_neutral=item["cached_command_neutral"])
         result.append(item)
     good=[s for s in result if s["available"]]
     intervals=[s["interval"] for s in good if "interval" in s]
@@ -182,7 +190,7 @@ def reduce_log(path):
                 based_intervals=len(intervals),moving_base_intervals=len(moving),
                 observation="motion_observed" if moving else "no_motion_in_sampled_intervals" if intervals else "insufficient_captured_samples",
                 observed_base_transitions=transitions, witness_limit_markers=limits,
-                hook_markers=hooks,bpc_entries=entries,
+                hook_markers=hooks,bpc_entries=entries,explicit_bpc_events=explicit_events,
                 observed_bases=sorted({s["base"] for s in good if s.get("base") and s["base"]!="none"}),
                 scope="Read-only diagnostics. No gameplay PASS from algebraic closure, input intent, timestamps or a base class. Current/captured transforms and point velocity have distinct observation clocks. No direct hook-on/off frame matching.",
                 records=result)
