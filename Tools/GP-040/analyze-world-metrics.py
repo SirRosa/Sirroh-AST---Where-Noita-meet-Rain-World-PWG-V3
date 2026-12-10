@@ -23,6 +23,7 @@ MARKERS = {
     "GP040_CLIMB_GRAPH": ("query_ms", "deps"),
     "GP040_APPROACH_GRAPH": ("query_ms", "deps"),
     "GP040_WORLD_ACTION_COST": ("ms", "runs"),
+    "GP040_NATIVE_OWNER_COST": ("receipt_ms", "batch_ms", "field_ms", "prepare_ms", "field_prepare_ms", "runs"),
     "GP040_MOTOR_FIELD_PERF": ("current_ms", "next_ms", "runs"),
     "GP040_NATIVE_AP_PREPARE": ("batch_ms", "total_ms", "keys"),
     "GP040_VAULT11_AP_DETAIL": ("field_ms", "ground_ms", "step_ms", "anchor_ms", "binding_ms", "binding_count", "batch_ms", "batch_keys", "runs"),
@@ -157,11 +158,12 @@ def summarize(directory):
             ready = d.get("ready", d.get("accepted", d.get("valid", d.get("ok", d.get("commit", "?")))))
             key = (marker, file_role, d.get("role", "?"), d.get("player", "?"), d.get("asset", "?"),
                    d.get("profile", "?"), d.get("side", "?"), replay, ready,
-                   d.get("stage", d.get("phase", "?")), d.get("tx", "?"))
+                   d.get("stage", d.get("phase", "?")), d.get("tx", "?"), d.get("sequence", "?"),
+                   d.get("body", "?"), d.get("held", "?"), d.get("runs", d.get("segments", "?")))
             groups[key].append(d)
     out = []
     for key, rows in sorted(groups.items()):
-        marker, file_role, role, player, asset, profile, side, replay, ready, stage, tx = key
+        marker, file_role, role, player, asset, profile, side, replay, ready, stage, tx, sequence, body, held, runs = key
         stats = {}
         for name in MARKERS[marker]:
             v = [numeric(r.get(name)) for r in rows]
@@ -172,6 +174,7 @@ def summarize(directory):
         frames = [int(x) for x in frames if x is not None and x.isdigit()]
         out.append(dict(marker=marker, file_role=file_role, role=role, player=player, asset=asset,
                         profile=profile, terrain_side=side, replay=replay, ready=ready, stage=stage, tx=tx,
+                        sequence=sequence, body=body, held=held, contour_runs=runs,
                         first_frame=frames[0] if frames else None, last_frame=frames[-1] if frames else None,
                         records=len(rows), stats=stats))
     observed = {key[0] for key in groups}
