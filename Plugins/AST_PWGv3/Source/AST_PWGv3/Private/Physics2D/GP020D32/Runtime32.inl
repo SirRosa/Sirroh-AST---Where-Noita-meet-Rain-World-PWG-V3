@@ -7466,6 +7466,7 @@ struct FPWGv3J3Client {
             if(!Contract||!Scratch||Successor)return false;
             const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
             const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding,Replica->Ground(In.pawn,Roster));
+            const double NativeTotalMs=NativeDetail?(FPlatformTime::Seconds()-NativeBegin)*1000.:0.;
             if(NativeDetail){
                 // Diagnostic only: a prepared terminal release is NOT an
                 // active grip. Bind the witness to the exact admitted owner,
@@ -7473,7 +7474,7 @@ struct FPWGv3J3Client {
                 const bool Grip=Frame&&Frame->drive&&Frame->drive->command.mode==T::DriveMode::Grip;
                 UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_AP_PREPARE player=%llu tick=%llu keys=%u batch_ms=%.3f total_ms=%.3f accepted=%d replay=%d sequence=%llu generation=%llu tx=%llu body=%llu active=%d phase=%d held=%u grip=%d expires=%llu"),
                     (unsigned long long)Member->player,(unsigned long long)Next,unsigned(VaultKeys->size()),NativeBatchMs,
-                    (FPlatformTime::Seconds()-NativeBegin)*1000.,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating),
+                    NativeTotalMs,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating),
                     (unsigned long long)Offer->sequence,(unsigned long long)Member->generation,
                     (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Offer->nativeFront->body.id,
                     int32(Frame&&Frame->state.ticket.active&&!Frame->state.suspended),
@@ -7482,7 +7483,7 @@ struct FPWGv3J3Client {
             }
             if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=autonomous player=%llu tick=%llu sequence=%llu asset=%u resim=%d runs=%llu ready=%d ms=%.6f"),
                 (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(Params.TimeStep.bIsResimulating),
-                (unsigned long long)Bound->source->totalRuns,int32(bool(Frame)),(FPlatformTime::Seconds()-NativeBegin)*1000.);
+                (unsigned long long)Bound->source->totalRuns,int32(bool(Frame)),NativeTotalMs);
             if(!Frame)return false;
             In={In.pawn,0,0,false,*Frame};return true;
         }
