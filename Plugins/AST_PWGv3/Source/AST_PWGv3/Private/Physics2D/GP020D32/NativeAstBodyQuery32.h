@@ -102,7 +102,7 @@ struct FRecord {
             Disable();return false;
         }
         auto* C=Component.Get();
-        auto* Asset=C?C->GetStaticMesh():LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+        auto* Asset=C?C->GetStaticMesh().Get():LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
         if(!Asset||!Asset->GetBodySetup()){Disable();return false;}
         const auto Bounds=Asset->GetBounds();
         // This is the known 100cm engine cube, not arbitrary authored
