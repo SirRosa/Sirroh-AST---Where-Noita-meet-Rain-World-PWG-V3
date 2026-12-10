@@ -7683,7 +7683,7 @@ bool FGP040Vault10RunGrid::RunTest(const FString&){
         TestTrue(TEXT("exact actual run grid"),C::vaultRunStartSpeed(double(p),10)==375.);
         TestFalse(TEXT("neighbor below refused"),bool(C::vaultRunStartSpeed(double(std::nextafter(p,0.f)),10)));
         TestFalse(TEXT("neighbor above refused"),bool(C::vaultRunStartSpeed(double(std::nextafter(p,1.f)),10)));
-        TestFalse(TEXT("unproved Vault9 unchanged"),bool(C::vaultRunStartSpeed(double(p),9)));
+        TestTrue(TEXT("independent Vault9 grid admitted"),C::vaultRunStartSpeed(double(p),9)==375.);
     }
     TestFalse(TEXT("outside lower bound refused"),bool(C::vaultRunStartSpeed(double(6.f/30.f),10)));
     TestFalse(TEXT("outside upper bound refused"),bool(C::vaultRunStartSpeed(double(12.f/30.f),10)));
@@ -7693,6 +7693,23 @@ bool FGP040Vault10RunGrid::RunTest(const FString&){
         TestTrue(TEXT("original 300 float .45 retained"),C::vaultRunStartSpeed(double(.45f),a)==300.);
     }
     return RunVaultOwnerSeam(*this,false,false,0,10,false,false,false,false,true);
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault9RunGrid,"PWGv3.GP040.C05.Vault9RunGrid",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault9RunGrid::RunTest(const FString&){
+    namespace C=vault_owner_test::C;
+    for(int i=7;i<=11;++i){
+        const float p=float(i)/30.f;
+        TestTrue(TEXT("exact actual Vault9 run grid"),C::vaultRunStartSpeed(double(p),9)==375.);
+        TestFalse(TEXT("neighbor below refused"),bool(C::vaultRunStartSpeed(double(std::nextafter(p,0.f)),9)));
+        TestFalse(TEXT("neighbor above refused"),bool(C::vaultRunStartSpeed(double(std::nextafter(p,1.f)),9)));
+    }
+    TestFalse(TEXT("outside lower bound refused"),bool(C::vaultRunStartSpeed(double(6.f/30.f),9)));
+    TestFalse(TEXT("outside upper bound refused"),bool(C::vaultRunStartSpeed(double(12.f/30.f),9)));
+    TestTrue(TEXT("original 300 zero retained"),C::vaultRunStartSpeed(0.,9)==300.);
+    TestTrue(TEXT("original 300 .45 retained"),C::vaultRunStartSpeed(.45,9)==300.);
+    TestTrue(TEXT("original 300 float .45 retained"),C::vaultRunStartSpeed(double(.45f),9)==300.);
+    return RunVaultOwnerSeam(*this,false,false,0,9,false,false,false,false,true);
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10Owner,"PWGv3.GP040.C05.Vault12NP10Owner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

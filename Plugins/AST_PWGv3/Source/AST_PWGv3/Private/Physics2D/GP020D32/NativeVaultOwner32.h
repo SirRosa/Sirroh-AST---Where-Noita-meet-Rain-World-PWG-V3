@@ -147,9 +147,9 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
     constexpr double SpeedA=Walk||ObserveActualGait?165.:ThinRun?300.:150.,SpeedB=Walk?165.:ObserveActualGait?375.:300.;
     // CP508 original selector actually chose type15 at the same measured gait.
     // The precise type15 clip, lead corridor and physical proof remain separate gates.
-    // CP833 confirms original thin type10 chooser at the same authored 375 gait.
+    // CP833/837 confirm original thin type10/type9 chooser at authored 375 gait.
     // Selected asset, exact pose grid, lead and swept path remain separately proved.
-    const bool observed375=(Type==10||Type==14||Type==15)&&std::abs(-side*inv.pose.v.x-375.)<5.;
+    const bool observed375=(Type==9||Type==10||Type==14||Type==15)&&std::abs(-side*inv.pose.v.x-375.)<5.;
     if((side!=-1&&side!=1)||!center.finite()||!cap.valid()||cap.revision!=frame.view().profile||
        !inv.ground.support.id||inv.ground.nz<.9f||
        (Moving?(std::abs(inv.pose.v.z)>1.||
