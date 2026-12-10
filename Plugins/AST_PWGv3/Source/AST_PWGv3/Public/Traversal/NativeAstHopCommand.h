@@ -26,6 +26,13 @@ inline bool NativeAstReachConfirmValid(unsigned direction,std::uint64_t confirm,
     return (direction==1||direction==2)&&confirm&&AirPresent&&
         !Air&&!Drop&&!Ground&&!Up&&!Down&&!Back;
 }
+// A grounded LowerDrop starts a new traversal, unlike terminal release.
+// Its original X producer suppresses all other edge/held reach commands.
+inline bool NativeAstLowerDropCommandValid(bool AirPresent,unsigned Air,unsigned Drop,
+                                           unsigned Ground,unsigned Up,unsigned Down,unsigned Back,
+                                           unsigned ReachDirection,std::uint64_t ReachConfirm) {
+    return AirPresent&&Drop==1&&!Air&&!Ground&&!Up&&!Down&&!Back&&!ReachDirection&&!ReachConfirm;
+}
 // Keep the existing attached direction threshold and BackHop suppression.
 inline bool NativeAstOutwardRelease(bool hasDirection,double x,int outwardSide,bool backHeld){
     return !backHeld&&hasDirection&&x*outwardSide>.25;
