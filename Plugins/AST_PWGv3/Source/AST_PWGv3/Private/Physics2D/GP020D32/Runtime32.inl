@@ -610,7 +610,12 @@ struct FCatchMontageConsumer {
         NativeVisual.ApproachState=Def.Candidate.InState;
         const bool HangUp=!Vault5Braced&&(Vault5||T::NativeAstHangUpAsset(Def.Definition.asset)||T::NativeAstVaultAsset(Def.Definition.asset)||bool(Def.VerticalStart));
         NativeVisual.ParkourState=!HangUp&&State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
-        NativeVisual.ClimbStyle=Vault5Braced?0:Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;NativeVisual.bValid=true;
+        NativeVisual.ClimbStyle=Vault5Braced?0:Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;
+        // Only called after successful Publish or exact IsCurrent. The
+        // linked graph must still consume that very instance and sample.
+        NativeVisual.MontageInstanceId=Montage.InstanceId();
+        NativeVisual.MontagePosition=State.clip.position;
+        NativeVisual.bValid=NativeVisual.MontageInstanceId!=INDEX_NONE;
     }
     // A transfer can temporarily close ordinary gameplay while the
     // authoritative native grip is retained. The published visual must
@@ -1687,6 +1692,16 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||Params.TimeStep.bIsResimulating)return false;
         const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
         const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        if(Cmd&&Cmd->Confirm){
+            const auto* Up=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopCheckCmd>();
+            const auto* Down=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+            const auto* Back=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+            if(!T::NativeAstReachConfirmValid(Cmd->Direction,Cmd->Confirm,Air!=nullptr,
+                Air?Air->AirCheck:0,Air?Air->DropCheck:0,GroundCmd?GroundCmd->GroundCheck:0,
+                Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0)){
+                ClearReachOffer(V);return true;
+            }
+        }
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         const auto Old=Solver->traversalAction(V.Key);
         const auto& P=V.ReachOffer->Dependency;
