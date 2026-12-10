@@ -52,7 +52,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
        std::any_of(d.targets.begin(),d.targets.end(),[](const auto& t){return bool(t);})||
        tr::nativeExplicitSuccessorAsset(d.asset)||tr::nativeLowerDropAsset(d.asset)||
        tr::nativeVerticalStartAsset(d.asset)||tr::nativeVerticalSuccessAsset(d.asset)||
-       d.asset==6||d.asset==11||vaultRunAsset(d.asset)))return {};
+       d.asset==5||d.asset==6||d.asset==11||vaultRunAsset(d.asset)))return {};
     // Preview dates describe validity, not a scheduled physical start.
     if(preview&&(cutover||!tr::nativeVerticalHopAsset(d.asset)||!d.targets[0]||
        !d.targets[unsigned(tr::Role::Support)]||d.targets[unsigned(tr::Role::Back)]||
@@ -63,6 +63,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     if((tr::nativeLowerDropAsset(d.asset)||tr::nativeVerticalStartAsset(d.asset))&&(!d.initial||cutover))return {};
     if((d.asset==11||d.asset==6)&&(cutover||!(d.asset==6?vault11DependencyShape<6>(d):vault11DependencyShape(d))))return {};
     if(vaultRunAsset(d.asset)&&(cutover||!vaultRunDependencyShape(d)))return {};
+    if(d.asset==5&&(cutover||!vault5DependencyShape(d)))return {};
     if(hop?(!d.initial||!d.predecessor||d.predecessor>=d.sequence||cutover):bool(d.predecessor))return {};
     const j::ActivationId* activation=native?&d.nativeFront->activation:nullptr;uint8_t mask=native?tr::bit(tr::Role::Front):0;
     for(unsigned i=0;i<tr::RoleCount;++i)if(d.targets[i]){
