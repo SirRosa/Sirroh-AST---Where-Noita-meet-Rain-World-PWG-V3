@@ -137,7 +137,7 @@ Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-01
 2. Wprowadzić indeks przestrzenny segmentów w aktywnych chunkach, zapytania C++ w zasięgu postaci, ciągłe punkty chwytu obliczane na żądanie, testy prześwitu i miejsca lądowania. Uchwyt z rewizją i lokalnym transformem dla brył ruchomych. Legacy adapter POI nie jest docelową reprezentacją terenu.
 3. Adaptować konsumentów AST do wspólnego kontraktu, zachować animacje, IK, wybór akcji, Mover/kompatybilne wejście. Ograniczony pool proxy dopuszczalny jedynie jako przejściowa próba z pomiarem, nie per-edge rozwiązanie.
 4. Zmierzyć rzeczywisty profil ruchu: zakresy skoku, vault, mantle, braced/free hang, hop/drop, wall run, nachylenie, szerokość chwytu i bezpieczne lądowanie. Stworzyć graf osiągalności z kierunkowymi przejściami, zależny od poziomu zdolności.
-5. Testy realnego inputu dla każdej dostępnej akcji w obu kierunkach, nieosiągalnych uchwytów, granic chunków, fałszywych podpór, legacy POI, host/klient. Porównać liczbę Actorów/komponentów, trace, koszt zapytań i pamięć z obecnym modelem.
+5. Testy normalnej ścieżki wejścia działającej gry, również dozwolonym sterowaniem w tle bez udziału użytkownika, dla każdej dostępnej akcji w obu kierunkach, nieosiągalnych uchwytów, granic chunków, fałszywych podpór, legacy POI, host/klient. Porównać liczbę Actorów/komponentów, trace, koszt zapytań i pamięć z obecnym modelem.
 **Bramka:** rzeczywista postać wykonuje akcje, brak rosnącej liczby Actorów wraz z rozdzielczością terenu/krawędziami, klient i serwer uzgadniają cel, pomiary i regressions PASS. **Nie przechodzi**, jeżeli jedynie wygenerowano punkty chwytu bez wykonania animacji i ruchu.
 
 ### GP-050 — Destrukcja i minimalny kompletny protokół sieci
