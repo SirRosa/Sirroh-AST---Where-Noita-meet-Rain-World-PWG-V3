@@ -51,4 +51,13 @@ with tempfile.TemporaryDirectory() as temp:
  assert run(s1+s2.replace('pawn_id=Pawn1','pawn_id=Pawn2'))['observed_base_transitions']==[]
  assert run(s1+s2.replace('pawn_id=Pawn1 captured_pos','pawn_id=Other captured_pos'))['captured_samples']==1
  assert run(s1.splitlines()[0]+'\n')['observation']=='insufficient_captured_samples'
+ input1='GP040_LEGACY_INPUT sample=1 sim_frame=11 sim_ms=100 resim=0 type=1 move=X=0 Y=0 Z=0 jump=0 jump_edge=0\n'
+ input2=input1.replace('sample=1','sample=2').replace('sim_frame=11','sim_frame=12')
+ event='GP040_LEGACY_BPC_EVENT event=1 frame=12 pawn_id=Pawn1 intent=0 owned=0\n'
+ a=run(s1+input1+s2+input2+event)
+ assert a['records'][1]['interval']['cached_neutral_endpoints'] and len(a['explicit_bpc_events'])==1
+ assert a['records'][0]['cached_input']['sim_frame']=='11'
+ assert not run(s1+input1+s2)['records'][1]['interval']['cached_neutral_endpoints']
+ assert not run(s1+input1+s2+input2.replace('jump=0','jump=1'))['records'][1]['interval']['cached_neutral_endpoints']
+ assert run(s1+input1+s2+input2+input2)['records'][1]['cached_input'] is None
 print('LEGACY_BASE_MOTION_REDUCER_CONTRACT PASS')
