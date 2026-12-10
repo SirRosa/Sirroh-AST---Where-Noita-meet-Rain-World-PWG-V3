@@ -874,6 +874,27 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                 if(BackCmd->Intent==1)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_BACKHOP pawn=%s role=%d engine=%llu"),
                     *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
             }else if(AstLastBackHopSampleFrame>GFrameCounter||GFrameCounter-AstLastBackHopSampleFrame>1)bAstBackHopHeld=false;
+            if(BackCmd&&!GAstReplay&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopWitness"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))){
+                FPWGv3AstVisual V;
+                auto* W=APWGv3DynamicPlayground::Find(Pn->GetWorld());
+                auto* PC=Cast<APlayerController>(Pn->GetController());
+                if(W&&PC&&W->NativeAstVisual(*Pn,V)&&V.bValid&&V.bAttached){
+                    const auto Control=Pn->GetControlRotation();
+                    const auto Delta=(Control-V.ClimbPoint.Rotator()).GetNormalized();
+                    const auto* Current=InputCmdResult.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+                    const auto* Last=M->GetLastInputCmd().InputCollection.FindDataByType<FCharacterDefaultInputs>();
+                    const FVector Cur=Current?Current->GetMoveInput_WorldSpace():FVector::ZeroVector;
+                    const FVector Prev=Last?Last->GetMoveInput_WorldSpace():FVector::ZeroVector;
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_BACKHOP_PRODUCER pawn=%s role=%d engine=%llu player=%llu epoch=%llu sequence=%llu tick=%llu state=%u approach=%u style=%u mode=%s control_yaw=%.6f ledge_yaw=%.6f delta_yaw=%.6f key_a=%d key_d=%d has_current=%d current_x=%.6f current_y=%.6f current_z=%.6f has_last=%d last_x=%.6f last_y=%.6f last_z=%.6f hop_owned=%d last_ledge_frame=%llu held=%d edge=%d intent=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter,
+                        (unsigned long long)V.WitnessPlayer,(unsigned long long)V.WitnessPawnEpoch,(unsigned long long)V.WitnessSequence,(unsigned long long)V.WitnessTick,
+                        unsigned(V.ParkourState),unsigned(V.ApproachState),unsigned(V.ClimbStyle),*M->GetMovementModeName().ToString(),
+                        Control.Yaw,V.ClimbPoint.Rotator().Yaw,Delta.Yaw,int32(PC->IsInputKeyDown(EKeys::A)),int32(PC->IsInputKeyDown(EKeys::D)),
+                        int32(Current!=nullptr),Cur.X,Cur.Y,Cur.Z,int32(Last!=nullptr),Prev.X,Prev.Y,Prev.Z,
+                        int32(HopOwned),(unsigned long long)AstLastBackHopSampleFrame,int32(bAstBackHopHeld),int32(bAstBackHopCheck),int32(BackCmd->Intent));
+                }
+            }
             if(ReachCmd&&HopOwned&&AstLastBackHopSampleFrame<=GFrameCounter&&GFrameCounter-AstLastBackHopSampleFrame<=1&&
                !bAstDropCheck&&HopVisual.ParkourState==3){
                 ReachCmd->Direction=AstHopHeld==1?1:AstHopHeld==-1?2:0;

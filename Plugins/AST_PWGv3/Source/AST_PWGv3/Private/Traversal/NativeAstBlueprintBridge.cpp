@@ -238,7 +238,16 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
 bool UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(UActorComponent* Parkour,double Horizontal,double Vertical,bool bAim,bool bWeaponAllowed){
     using namespace pwg::traversal;
     APawn* P=ParkourPawn(Parkour);
-    if(!P||!OwnerToken||!Hooks.InputOwns||!Hooks.InputOwns(*P,EPWGv3AstInput::LedgeMovement))return false;
+    const bool bInputOwned=P&&OwnerToken&&Hooks.InputOwns&&Hooks.InputOwns(*P,EPWGv3AstInput::LedgeMovement);
+    // Diagnostic only: the existing BPC caller must actually reach this
+    // native seam. Do not recover/synthesize a missing graph invocation.
+    if(P&&P->IsLocallyControlled()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopWitness"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))){
+        UE_LOG(LogTemp,Display,TEXT("GP040_BACKHOP_LEDGE_BRIDGE pawn=%s role=%d engine=%llu owned=%d hook=%d horizontal=%.6f vertical=%.6f aim=%d weapon_allowed=%d"),
+            *GetNameSafe(P),int32(P->GetLocalRole()),(unsigned long long)GFrameCounter,int32(bInputOwned),int32(Hooks.LedgeIntent!=nullptr),
+            Horizontal,Vertical,int32(bAim),int32(bWeaponAllowed));
+    }
+    if(!bInputOwned)return false;
     // Original LedgeMovement B38AF3E1/F7DA20C0 tests Abs(Vertical),
     // then Ledge Montage Control B456A519 uses signed Vertical * 90.
     // Only the same-side vertical intent crosses this existing hook.
