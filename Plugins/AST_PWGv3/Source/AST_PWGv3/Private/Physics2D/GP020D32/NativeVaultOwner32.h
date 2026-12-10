@@ -139,7 +139,7 @@ struct GroundProbe11 {
 template<unsigned Type=11,bool ObserveActualGait=false>
 inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,const Frame11& inv,
         const T::CapsuleProfile& cap,int side){
-    static_assert(!ObserveActualGait||Type==14||Type==15);
+    static_assert(!ObserveActualGait||Type==9||Type==14||Type==15);
     const T::Vec2 center{inv.pose.p.x,inv.pose.p.z};
     constexpr bool Walk=Type==7||Type==8||Type==12||Type==13;
     constexpr bool ThinRun=Type==9||Type==10;

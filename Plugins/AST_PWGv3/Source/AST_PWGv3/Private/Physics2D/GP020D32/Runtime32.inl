@@ -362,9 +362,9 @@ bool CatchReleaseDrop32(const pwg::traversal::ActionState& State,const FSimulati
 bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
     const pwg::traversal::FNativeAstCatchDefinition& Def,const FSimulationTickParams& Params){
     const auto* Back=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstBackHopCheckCmd>();
-    if(Back&&Back->Intent>0&&Back->Intent<=2&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop")))return false;
-    return !pwg::traversal::nativeVerticalStartAsset(State.definition.asset)&&!pwg::traversal::NativeAstVaultAsset(State.definition.asset)&&!pwg::traversal::NativeAstHangUpAsset(State.definition.asset)&&State.ticket.phase==pwg::traversal::Phase::Attached&&Params.ProposedMove.bHasDirIntent&&
-        Params.ProposedMove.DirectionIntent.X*Def.OutwardSide>.25;
+    const bool BackHeld=Back&&Back->Intent>0&&Back->Intent<=2&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"));
+    return !pwg::traversal::nativeVerticalStartAsset(State.definition.asset)&&!pwg::traversal::NativeAstVaultAsset(State.definition.asset)&&!pwg::traversal::NativeAstHangUpAsset(State.definition.asset)&&State.ticket.phase==pwg::traversal::Phase::Attached&&
+        pwg::traversal::NativeAstOutwardRelease(Params.ProposedMove.bHasDirIntent,Params.ProposedMove.DirectionIntent.X,Def.OutwardSide,BackHeld);
 }
 // Resolve the scalar start selection against the actual trusted asset.
 // No live animation state or PoseSearch is sampled during correction.
@@ -1314,6 +1314,8 @@ struct FPWGv3DynamicWorld {
             if(VerticalNearFixture&&!VerticalFixture)return false;
             const bool HostVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultFixture"));
             if(HostVaultFixture&&(!VaultRun||AP))return false;
+            const bool ThinVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040ThinVaultFixture"));
+            if(ThinVaultFixture&&!VaultRun)return false;
             if(int(Vault11)+int(Vault6)+int(VaultRun)+int(VerticalFixture)>1)return false;
             if(VerticalFixture&&(Wide||Shallow||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
@@ -1326,13 +1328,17 @@ struct FPWGv3DynamicWorld {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
-            const int Width=Vault6?20:Wide?120:(Shallow||Vault)?50:80;
+            const int Width=(Vault6||ThinVaultFixture)?20:Wide?120:(Shallow||Vault)?50:80;
             const int FixtureTop=Vault?120:240;
             // CP517: the original host selector succeeded, but predicted
             // entry crossed the x0 source-material seam. In this explicit
             // isolated fixture place the obstacle at [-90,-40], preserving
             // the whole existing source margin and negative run-out.
-            const int Left=HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
+            // The narrow moving-hurdle rows use the same proven front
+            // face (+40 AP / -40 host), not a different run-up or source
+            // support. Only the obstacle width changes.
+            const int Left=ThinVaultFixture?(AP?40:-40-Width):
+                HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
 const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
@@ -1867,6 +1873,20 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             return;
         }
     }
+    static bool NativeAstGroundEdge32(const FSimulationTickParams& Params){
+        const auto& Input=Params.StartState.InputCmd.InputCollection;
+        const auto* G=Input.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        if(!G||G->GroundCheck!=1)return false;
+        const auto* A=Input.FindDataByType<FPWGv3AstInputCmd>();
+        const auto* Up=Input.FindDataByType<FPWGv3AstHopCheckCmd>();
+        const auto* Down=Input.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+        const auto* Back=Input.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+        const auto* Reach=Input.FindDataByType<FPWGv3AstReachCmd>();
+        return pwg::traversal::NativeAstGroundCommandValid(
+            G->GroundCheck,A!=nullptr,A?A->AirCheck:0,A?A->DropCheck:0,
+            Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0,
+            Reach&&Reach->Confirm!=0);
+    }
     void CaptureHangUpIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
         namespace T=pwg::traversal;
         namespace F=pwg::field::traversal32;
@@ -1874,9 +1894,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
            !V.CatchOffer||V.HangUpOffer||Ground.support.id||Params.TimeStep.bIsResimulating)return;
-        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
-        const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
-        if(!Cmd||Cmd->GroundCheck!=1||!Air||Air->DropCheck)return;
+        if(!NativeAstGroundEdge32(Params))return;
         const auto Old=Solver->traversalAction(V.Key);
         const auto& O=V.CatchOffer->Dependency;
         if(!Old||!Old->ticket.active||Old->ticket.phase!=T::Phase::Attached||Old->ticket.plan.sequence!=O.sequence||
@@ -1975,6 +1993,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
         // Width is measured by the same native probe, not guessed from the selected clip.
         if(Walk&&!Probe)Probe=O::Probe11<8>(*Field.field,*Inventory,Cap,Side);
+        // Thin moving rows need their own measured 20cm probe for the
+        // read-only native gait audit. Never use the observation-only
+        // envelope for a motor offer; GaitAudit returns before admission.
+        if(GaitAudit&&!Walk&&!Probe)Probe=O::Probe11<9,true>(*Field.field,*Inventory,Cap,Side);
         if(VaultRun&&!Walk&&!Probe)Probe=O::Probe11<9>(*Field.field,*Inventory,Cap,Side);
         if(!Probe){
             if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
@@ -2246,8 +2268,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool Grounded=bool(Ground.support.id);
         const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
         if(Grounded){
-            const auto* G=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
-            if(!G||G->GroundCheck!=1||!Cmd||Cmd->AirCheck||Cmd->DropCheck||
+            if(!NativeAstGroundEdge32(Params)||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return;
         }else if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck))return;
@@ -2514,7 +2535,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Offer.asset));
             return;
         }
-        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&AirCmd&&!AirCmd->AirCheck&&!AirCmd->DropCheck&&
+        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&NativeAstGroundEdge32(Params)&&
            !Params.TimeStep.bIsResimulating&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
             const auto Pose=Solver->pose(V.Key);
             const T::Vec2 Center{Pose.p.x,Pose.p.z};
@@ -2838,8 +2859,17 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            Prior->ticket.phase!=T::Phase::Attached||Prior->ticket.plan.sequence!=V.ReachOffer->Dependency.predecessor||
            !JointInteractive()||(Joint&&Joint->busy())||Tick>=V.ReachOffer->Dependency.expires))ClearReachOffer(V);
         if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start||!JointInteractive()||(Joint&&Joint->busy())))V.HangUpOffer.reset();
-        const bool Successor=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start&&
-            !CatchReleaseDrop32(*Prior,Params);
+        const bool SuccessorDue=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start;
+        // Match AP's pending release-before-successor order. The away
+        // direction belongs to the currently held grip, never the future
+        // successor (whose side can be reversed by BackHop).
+        const auto* SourceDef=SuccessorDue?V.CatchCatalogue.FindByPredicate([&](const auto& Row){
+            const auto& A=Row.Definition;const auto& P=Prior->definition;
+            return A.id==P.id&&A.revision==P.revision&&A.asset==P.asset&&A.assetRevision==P.assetRevision&&A.profile==P.profile;
+        }):nullptr;
+        const bool Successor=T::NativeAstSuccessorAllowed(SuccessorDue,SourceDef!=nullptr,
+            SuccessorDue&&CatchReleaseDrop32(*Prior,Params),
+            SourceDef&&CatchReleaseDirection32(*Prior,*SourceDef,Params));
         const bool Starting=!Active||Successor;
         auto Refuse=[&](const TCHAR* Why){
             if(Successor){

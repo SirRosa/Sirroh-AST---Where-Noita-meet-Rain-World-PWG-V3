@@ -7644,6 +7644,17 @@ bool FGP040VaultFloatSampleNP10::RunTest(const FString&){
     const bool Broad=RunVaultOwnerSeam(*this,false,true,3,12,false,true);
     return Nine&&Ten&&Broad;
 }
+// Actual thin fixture geometry uses the existing material seam and
+// extended NP10 authored boxes, not the uniform-floor owner fixture.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040ThinVaultNP10Fixture,"PWGv3.GP040.C05.ThinVaultNP10Fixture",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040ThinVaultNP10Fixture::RunTest(const FString&){
+    const bool Seven=RunVaultOwnerSeam(*this,true,true,3,7);
+    const bool Eight=RunVaultOwnerSeam(*this,true,true,3,8);
+    const bool Nine=RunVaultOwnerSeam(*this,false,true,3,9);
+    const bool Ten=RunVaultOwnerSeam(*this,false,true,3,10);
+    return Seven&&Eight&&Nine&&Ten;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10Owner,"PWGv3.GP040.C05.Vault12NP10Owner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault12NP10Owner::RunTest(const FString&){return RunVaultOwnerSeam(*this,true,true);}
