@@ -234,4 +234,63 @@ inline std::optional<LocalDropRoute> localDropRoute(const BoundFieldTraversal& f
        !exactTerrainTarget(graph->nodes()[graph->edges()[0].to].feature,expected))return {};
     return LocalDropRoute{std::move(*graph),stand};
 }
+
+// Directed Hang -> Hang projection of the native owner's *scheduled start*
+// proof. This is not a preview edge, admission token, or replacement for
+// per-frame motor validation. No graph retains a lease or solver pointer.
+struct LocalHopRoute {
+    Scope scope;
+    CapsuleProfile capsule;
+    j1::ActivationId activation;
+    uint64_t tick=0,asset=0,sequence=0,predecessor=0;
+    std::array<LocalNode,2> nodes;
+    LocalDropEdge edge;
+    GraphFreshness terrainFreshness(const BoundFieldTraversal& frame)const{
+        const auto& lease=frame.lease();
+        if(!lease||frame.view().scope!=scope||frame.view().profile!=capsule.revision||frame.view().tick<tick||
+           lease->id.content.request.world!=activation.content.request.world||
+           lease->id.content.request.fieldEpoch!=activation.content.request.fieldEpoch||
+           lease->id.content.request.domainEpoch!=activation.content.request.domainEpoch||
+           lease->id.content.origin!=activation.content.origin||
+           lease->id.content.nextTx<activation.content.nextTx)return GraphFreshness::Unavailable;
+        for(const auto& dep:edge.dependencies){
+            const auto& owners=lease->source->owners;
+            const auto now=std::find_if(owners.begin(),owners.end(),[&](const auto& o){return o.key==dep.key;});
+            if(now==owners.end()||now->owner!=dep.owner||now->halo!=dep.halo)return GraphFreshness::Dirty;
+        }
+        return lease->id==activation&&frame.view().tick==tick?GraphFreshness::Current:GraphFreshness::NeedsRecheck;
+    }
+};
+struct LocalHopWitness {
+    bool ownerAccepted=false;
+    std::optional<LocalHopRoute> graph;
+};
+// The caller has already checked exact predecessor/source, selected asset,
+// target, inventory and native owner start gates. Always invoke the same
+// root witness once, even when graph projection is unavailable. Geometry
+// alone cannot create a witnessed edge and projection cannot block gameplay.
+template<class FullWitness>
+LocalHopWitness witnessLocalHop(const BoundFieldTraversal& frame,const CapsuleProfile& capsule,
+        const TerrainTargetDescriptor& source,const TerrainTargetDescriptor& target,
+        Vec2 launch,Vec2 terminal,Bounds2 coverage,uint64_t asset,uint64_t sequence,uint64_t predecessor,
+        FullWitness&& fullWitness){
+    LocalHopWitness result;result.ownerAccepted=bool(fullWitness());
+    if(!result.ownerAccepted||!capsule.valid()||capsule.revision!=frame.view().profile||
+       !asset||!predecessor||sequence<=predecessor||!launch.finite()||!terminal.finite()||
+       source.activation!=frame.lease()->id||target.activation!=frame.lease()->id||exactTerrainTarget(source,target)||
+       frame.resolve(source).status!=Availability::Valid||frame.resolve(target).status!=Availability::Valid)return result;
+    // Conservative actual queried coverage, not an assumed straight root path.
+    auto deps=graphDependencies(frame,coverage);
+    auto src=graphDependencies(frame,capsuleEnvelope(launch,launch,capsule));
+    auto dst=graphDependencies(frame,capsuleEnvelope(terminal,terminal,capsule));
+    if(!deps||!src||!dst||!addFeatureDependency(frame,source,*src)||!addFeatureDependency(frame,target,*dst))return result;
+    addGraphDependencies(*deps,*src);addGraphDependencies(*deps,*dst);
+    LocalHopRoute graph{frame.view().scope,capsule,frame.lease()->id,frame.view().tick,asset,sequence,predecessor,
+        {LocalNode{LocalNodeKind::Hang,source,source.parameter,source.parameter,launch,launch,std::move(*src)},
+         LocalNode{LocalNodeKind::Hang,target,target.parameter,target.parameter,terminal,terminal,std::move(*dst)}},
+        LocalDropEdge{0,1,launch,terminal,coverage,std::move(*deps)}};
+    result.graph=std::move(graph);
+    return result;
+}
+
 }
