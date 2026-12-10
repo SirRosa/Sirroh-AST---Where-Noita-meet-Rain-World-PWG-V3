@@ -6275,6 +6275,7 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
     namespace O=d32::vaultbraced;
 #define VAULT5_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
     const bool BackSuccessor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5BackSuccessor"));
+    const bool MeasureWitness=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5MeasureWitness"));
     auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
@@ -6313,7 +6314,11 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
                 const double rearDistance=-sourceSide*(midpoint-rearX);
                 const int h=BackSuccessor&&rearDistance>=200.&&rearDistance<280.?120:
                     sourceSide*(midpoint-frontX)>0?30:sourceSide*(midpoint-rearX)<0?-80:120;
-                cells[size_t(z)*cfg.side+x]=wz<h?7:0;
+                // Measurement-only real front-foot recess. This is separate
+                // from the admitted owner trial; no new eligibility or motor.
+                const bool recess=MeasureWitness&&sourceSide*(midpoint-frontX)<0&&
+                    sourceSide*(midpoint-frontX)>=-20.&&wz>=30&&wz<50;
+                cells[size_t(z)*cfg.side+x]=wz<h&&!recess?7:0;
             }
             auto next=F::Chunk::create(old.stamp(),cfg.side,std::move(cells),*reg);VAULT5_CHECK(next);
             entry.second=std::move(next);
@@ -6354,6 +6359,34 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
         auto binding=[&](D::Key k){return world.bindingValid(k);};
         auto current=field();auto packet=receipt();VAULT5_CHECK(current.field&&packet);
         const auto front=exactFront(*current.field,{double(frontX),120.},sourceSide);VAULT5_CHECK(front);
+        if(MeasureWitness){
+            // Exact existing measurement functions and actual original chooser,
+            // no altered Probe11 eligibility, no offer and no traversal start.
+            const auto prior=world.stateHash();
+            const auto center=current.capsuleCenter;
+            const auto inventory=D::vaultowner::Inventory11(current,packet->seed,p1,world.ground(p1),coverage,binding);
+            VAULT5_CHECK(inventory);
+            const auto measured=measureNativeVaultLanding(*current.field,*front,center,cap);
+            const auto interior=current.field->geometry().interior({double(frontX-sourceSide),120.-cap.halfHeightCm},current.field->view());
+            const auto terminalInterior=current.field->geometry().interior({double(rearX+sourceSide),120.-cap.halfHeightCm},current.field->view());
+            VAULT5_CHECK(measured.status==Availability::Valid&&measured.wallDepthCm==50.&&
+                std::abs(measured.wallHeightCm-90.)<.05&&measured.vaultHeightCm==200.&&
+                interior==Interior::Air&&terminalInterior==Interior::Solid);
+            FNativeAstGroundChooserInput actual;
+            actual.WallHeight=measured.wallHeightCm;actual.WallDepth=measured.wallDepthCm;actual.VaultHeight=measured.vaultHeightCm;
+            actual.LedgeType=1;actual.NextClimbStyle=uint8(interior==Interior::Air);
+            actual.CharacterMovementSpeed=std::abs(double(inventory->pose.v.x));
+            TArray<FNativeAstAirCandidate> rows;
+            const auto status=ReadAstCandidatesInWorld(Scene,Table,Library,actual.NextClimbStyle,&actual,rows);
+            VAULT5_CHECK(status==EAstAirCapture::Captured&&rows.Num()>0);
+            const auto* chosen=rows.FindByPredicate([](const auto& row){return row.ParkourType==5;});
+            VAULT5_CHECK(chosen&&chosen->Montage==Candidate->Montage);
+            const auto originalProbe=D::vaultowner::Probe11<5>(*current.field,*inventory,cap,sourceSide);
+            VAULT5_CHECK(!originalProbe&&world.stateHash()==prior);
+            AddInfo(FString::Printf(TEXT("VAULT5_MEASURE_WITNESS resolution=%u side=%d wall=%.6f depth=%.6f rear_floor_delta=%.6f style=%u rows=%d exact_type5=1 existing_probe_denied=1 no_offer=1"),
+                unsigned(resolution),sourceSide,actual.WallHeight,actual.WallDepth,actual.VaultHeight,unsigned(actual.NextClimbStyle),rows.Num()));
+            ++Passed;continue;
+        }
         const uint64 start=world.tick()+30;const auto before=world.stateHash();
         const auto offer=O::Draft5(*def,*current.field,*front,1,start,start+300);VAULT5_CHECK(offer);
         const auto proof=O::Prove5(*def,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding);
