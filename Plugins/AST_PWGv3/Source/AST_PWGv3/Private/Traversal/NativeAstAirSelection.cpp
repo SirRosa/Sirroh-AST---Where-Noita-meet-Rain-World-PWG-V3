@@ -1763,6 +1763,14 @@ bool FGP040ActualLinkedClip::RunTest(const FString&){
     TArray<UAnimMontage*> Catalogue;LINK_CHECK(OriginalCatalogue(Library,Scene,Catalogue));
     const auto transform=Pawn->GetActorTransform();
     const FName bones[]{TEXT("attach"),TEXT("hand_l"),TEXT("hand_r"),TEXT("foot_l"),TEXT("foot_r"),TEXT("root"),TEXT("pelvis")};
+    const auto& skeleton=Mesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+    TArray<FBoneIndexType> indices{0};
+    std::array<int32,7> boneIndices{};
+    for(unsigned i=0;i<7;++i){
+        boneIndices[i]=skeleton.FindBoneIndex(bones[i]);LINK_CHECK(boneIndices[i]!=INDEX_NONE);
+        indices.AddUnique(FBoneIndexType(boneIndices[i]));
+    }
+    skeleton.EnsureParentsExistAndSort(indices);
     unsigned samples=0;
     for(uint64 type:{5,94}){
         LINK_CHECK(Catalogue.IsValidIndex(int32(type)-1));
@@ -1784,8 +1792,22 @@ bool FGP040ActualLinkedClip::RunTest(const FString&){
             LINK_CHECK(owned&&!owned->IsPlaying()&&owned->IsRootMotionDisabled());
             LINK_CHECK(static_cast<const USkeletalMeshComponent*>(Mesh)->GetLinkedAnimInstances().Contains(IK)&&
                 static_cast<const USkeletalMeshComponent*>(Mesh)->GetLinkedAnimInstances().Contains(Layer));
+            FMemMark mark(FMemStack::Get());
+            FBoneContainer container(indices,UE::Anim::FCurveFilterSettings(UE::Anim::ECurveFilterMode::DisallowAll),*Mesh->GetSkeletalMeshAsset());
+            FCSPose<FCompactPose> authored;
+            UMotionWarpingUtilities::ExtractComponentSpacePose(Asset,container,float(sample.position),false,authored);
+            const auto root=authored.GetComponentSpaceTransform(FCompactPoseBoneIndex(0));
+            LINK_CHECK(!root.ContainsNaN()&&root.GetRotation().IsNormalized());
             for(unsigned i=0;i<7;++i){
                 LINK_CHECK(Mesh->GetBoneIndex(bones[i])!=INDEX_NONE);
+                const auto index=container.MakeCompactPoseIndex(FMeshPoseBoneIndex(boneIndices[i]));
+                LINK_CHECK(index.GetInt()>=0&&index.GetInt()<container.GetCompactPoseNumBones());
+                const auto source=authored.GetComponentSpaceTransform(index).GetLocation();
+                const auto relative=root.InverseTransformPosition(source);
+                const auto graph=Mesh->GetSocketTransform(bones[i],RTS_Component).GetLocation();
+                LINK_CHECK(!relative.ContainsNaN()&&!graph.ContainsNaN());
+                AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_SOURCE type=%llu sample=%llu name=%s source=%s root_relative=%s graph_delta=%.6f"),
+                    (unsigned long long)type,(unsigned long long)serial,*bones[i].ToString(),*source.ToString(),*relative.ToString(),FVector::Dist(graph,relative)));
                 const auto point=Mesh->GetSocketTransform(bones[i],RTS_Component).GetLocation();
                 LINK_CHECK(!point.ContainsNaN());
                 const double delta=serial>1?FVector::Dist(point,previous[i]):0.;
@@ -1800,6 +1822,22 @@ bool FGP040ActualLinkedClip::RunTest(const FString&){
             AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_CURVES type=%llu sample=%llu lh=%.6f rh=%.6f lf=%.6f rf=%.6f"),
                 (unsigned long long)type,(unsigned long long)serial,Main->GetCurveValue(TEXT("LeftHandIK")),
                 Main->GetCurveValue(TEXT("RightHandIK")),Main->GetCurveValue(TEXT("LeftFootIK")),Main->GetCurveValue(TEXT("RightFootIK"))));
+            if(serial==3){
+                // Same accepted sample, no new clip command: test whether
+                // the observed hand residual is transient graph history.
+                for(unsigned frame=1;frame<=30;++frame){
+                    Mesh->TickAnimation(1.f/60.f,false);Mesh->RefreshBoneTransforms(nullptr);
+                    LINK_CHECK(consumer.IsCurrent(Main,Asset,sample,1.f)&&Pawn->GetActorTransform().Equals(transform,.001)&&
+                        !Mesh->IsRunningParallelEvaluation()&&Mesh->GetAnimInstance()==Main);
+                    if(frame==1||frame==2||frame==5||frame==10||frame==30){
+                        const auto left=Mesh->GetSocketTransform(bones[1],RTS_Component).GetLocation();
+                        const auto right=Mesh->GetSocketTransform(bones[2],RTS_Component).GetLocation();
+                        LINK_CHECK(!left.ContainsNaN()&&!right.ContainsNaN());
+                        AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_SETTLE type=%llu frame=%u left_return=%.6f right_return=%.6f"),
+                            (unsigned long long)type,frame,FVector::Dist(left,first[1]),FVector::Dist(right,first[2])));
+                    }
+                }
+            }
             ++samples;
         }
         LINK_CHECK(changed>.001);
