@@ -2191,6 +2191,44 @@ bool FGP040RetainedGripVisualPublication::RunTest(const FString&){
 #endif
 
 #if PWGV3_WITH_BOX2D32 && WITH_DEV_AUTOMATION_TESTS
+#include "GameFramework/DefaultPawn.h"
+// Local consumer regression only: no installed fake Visual hook and no
+// gameplay/AnimBP field writes. Native owner/linked pose acceptance is separate.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040FirstNativeVisualOwnership,"PWGv3.GP040.C03.FirstNativeVisualOwnership",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040FirstNativeVisualOwnership::RunTest(const FString&){
+    namespace T=pwg::traversal;
+    if(!TestTrue(TEXT("Run with -PWGv3GP040NativeAstVisual"),
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"))))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("Isolated world"),World))return false;
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=World->SpawnActor<ADefaultPawn>(ADefaultPawn::StaticClass(),FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    auto* Other=World->SpawnActor<ADefaultPawn>(ADefaultPawn::StaticClass(),FVector(100,0,0),FRotator::ZeroRotator,Spawn);
+    if(!Pawn||!Other){AddError(TEXT("Transient pawn spawn failed"));World->DestroyWorld(false);return false;}
+    {
+        FCatchMontageConsumer Consumer;
+        TArray<T::FNativeAstCatchDefinition> EmptyCatalogue;
+        Consumer.Present(*Pawn,std::nullopt,EmptyCatalogue,nullptr);
+        TestNull(TEXT("Idle never claims native presentation"),Consumer.VisualPawn.Get());
+        std::optional<T::ActionState> Active{T::ActionState{}};
+        Active->ticket.active=true;Active->suspended=false;Active->clip.phase=T::ClipPhase::Playing;
+        Active->ticket.plan.targets[0].source=T::Source::Terrain;
+        // First presentation has no usable montage or mesh: actual refusal path.
+        Consumer.Present(*Pawn,Active,EmptyCatalogue,nullptr);
+        TestTrue(TEXT("Refused first native publication still owns invalid sample"),Consumer.VisualPawn.Get()==Pawn);
+        TestFalse(TEXT("Refused publication never fabricates IK"),Consumer.NativeVisual.bValid);
+        TestFalse(TEXT("Refused publication has no visible montage"),Consumer.bVisible);
+        Consumer.Present(*Pawn,std::nullopt,EmptyCatalogue,nullptr);
+        TestTrue(TEXT("Release retains explicit cleared sample for same pawn"),Consumer.VisualPawn.Get()==Pawn&&!Consumer.NativeVisual.bValid);
+        Active->suspended=true;
+        Consumer.Present(*Other,Active,EmptyCatalogue,nullptr);
+        TestTrue(TEXT("Replacement with suspended ticket cannot retain old pawn"),Consumer.VisualPawn.Get()==Other&&!Consumer.NativeVisual.bValid);
+        TestFalse(TEXT("Replacement leaves no stale anchor"),Consumer.VisualAnchor.has_value());
+    }
+    World->DestroyWorld(false);
+    return true;
+}
 #include "Physics2D/GP020Terrain/J3CutoverCompressionUE.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"

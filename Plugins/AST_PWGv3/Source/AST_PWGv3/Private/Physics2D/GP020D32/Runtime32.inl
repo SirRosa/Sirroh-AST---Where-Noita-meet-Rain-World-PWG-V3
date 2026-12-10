@@ -417,14 +417,23 @@ struct FCatchMontageConsumer {
         NativeVisual.ReachSequence=Preview->sequence;NativeVisual.ReachDegree=Degree;
         NativeVisual.ReachDirection=T::nativeDownHopAsset(Preview->asset)?-1:1;
     }
+    // The accepted native ticket owns presentation even while its first
+    // montage publication is busy/refused. Invalid native data must clear
+    // the linked graph, not fall back to the legacy BPC target copy.
+    void BindVisualPawn(APawn& Pawn){
+        if(VisualPawn.Get()!=&Pawn){
+            VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
+            CachedReachSequence=0;CachedReachActivation.reset();
+        }
+        VisualPawn=&Pawn;
+    }
     void RefreshNativeVisual(APawn& Pawn,const pwg::traversal::ActionState& State,
         const pwg::traversal::FNativeAstCatchDefinition& Def,
         const d32::terrain::j3::TerrainActionDependency* Offer,const pwg::j1::BoundLease& B,d32::XZ Center,
         const std::optional<pwg::traversal::Anchor>& NativeAnchor){
         namespace T=pwg::traversal;
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return;
-        if(VisualPawn.Get()!=&Pawn){VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;CachedReachSequence=0;CachedReachActivation.reset();}
-        VisualPawn=&Pawn;NativeVisual={};
+        BindVisualPawn(Pawn);NativeVisual={};
         const auto& P=State.ticket.plan;
         if(!Offer||!B||Offer->scope!=P.scope||Offer->sequence!=P.sequence)return;
         if(Offer->nativeFront){
@@ -507,6 +516,8 @@ struct FCatchMontageConsumer {
         // leave last frame's IK enabled for a corrected or retired action.
         // The owned montage is still retired/retried by its existing policy.
         NativeVisual={};
+        if(State&&State->ticket.active&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))
+            BindVisualPawn(Pawn);
         if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
         if((State->ticket.plan.targets[0].source==T::Source::Body||State->ticket.plan.targets[0].source==T::Source::POI)&&
            (!Offer||!Offer->nativeFront||!NativeAnchor)){Clear();return;}
