@@ -331,16 +331,24 @@ template<class FullWitness>
 std::optional<LocalDirectedRoute> witnessLocalApproach(const BoundFieldTraversal& frame,
         const CapsuleProfile& capsule,const std::optional<StandSample>& stand,
         const TerrainTargetDescriptor& target,Vec2 launch,Vec2 terminal,
-        Bounds2 coverage,uint64_t asset,uint64_t sequence,FullWitness&& fullWitness){
+        Bounds2 coverage,const ActionDefinition& definition,uint64_t sequence,FullWitness&& fullWitness){
+    const auto asset=definition.asset;
     const bool ground=asset>=1&&asset<=4;
     if((!ground&&asset!=94&&asset!=95)||ground!=bool(stand)||!sequence||
-       !capsule.valid()||capsule.revision!=frame.view().profile||
+       !capsule.valid()||capsule.revision!=frame.view().profile||!definition.valid()||
+       definition.profile!=capsule.revision||definition.modes[0]!=DriveMode::Supported||
+       definition.modes[1]!=DriveMode::Grip||definition.supportRoles[0]!=Role::Front||
+       definition.supportRoles[1]!=Role::Front||
        !launch.finite()||!terminal.finite()||target.activation!=frame.lease()->id||
        target.run.direction!=2||(target.parameter!=0&&target.parameter!=ParameterOne)||
        frame.resolve(target).status!=Availability::Valid)return {};
     const auto anchor=frame.resolve(target).anchor;
-    if(anchor.nx!=0.||anchor.nz!=1.||frame.convexGripCorner(target,
-       target.parameter==0?1:-1)!=LedgeStatus::Ready)return {};
+    const int side=target.parameter==0?1:-1;
+    const auto offset=definition.gripOffsets[1];
+    if(anchor.nx!=0.||anchor.nz!=1.||definition.id!=asset*2+uint64_t(side>0)||
+       side*offset.x<=capsule.radiusCm||offset.z>=0||
+       std::hypot(terminal.x-anchor.x-offset.x,terminal.z-anchor.z-offset.z)>1.e-5||
+       frame.convexGripCorner(target,side)!=LedgeStatus::Ready)return {};
     if(stand&&(std::abs(stand->center.x-launch.x)>1.e-5||
        std::abs(stand->center.z-launch.z)>capsule.contactToleranceCm||
        exactTerrainTarget(stand->support,target)))return {};
