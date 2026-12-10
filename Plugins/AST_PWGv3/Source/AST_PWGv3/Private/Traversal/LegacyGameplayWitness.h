@@ -1,0 +1,119 @@
+#pragma once
+#include "Physics2D/PWGv3PlanarMode.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "DefaultMovementSet/LayeredMoves/AnimRootMotionWarpingTypes.h"
+#include "MoveLibrary/MoverBlackboard.h"
+#include "MoveLibrary/BasedMovementUtils.h"
+#include "MoverComponent.h"
+#include "MoverDataModelTypes.h"
+#include "MotionWarpingComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "UObject/UnrealType.h"
+#include "HAL/PlatformTime.h"
+
+// C20 read-only witness of *actual possessed* original gameplay. No
+// synthetic input, teleport, component write, montage playback or extra
+// movement owner. Explicit non-sandbox flag only; bounded local samples.
+namespace pwg::traversal {
+class FLegacyGameplayWitness {
+    TWeakObjectPtr<APawn> Pawn;
+    double Last=-1.;
+    int32 PreviousDoing=-1;
+    unsigned Samples=0;
+    static FString Path(const UObject* Object){return IsValid(Object)?Object->GetPathName():TEXT("none");}
+    static bool ExactClass(const UObject* Object,const TCHAR* Name){
+        if(!IsValid(Object))return false;
+        for(const auto* C=Object->GetClass();C;C=C->GetSuperClass())if(C->GetPathName()==Name)return true;
+        return false;
+    }
+    static void Montage(const TCHAR* Role,const UAnimInstance* Anim,unsigned Sample){
+        const auto* M=IsValid(Anim)?Anim->GetCurrentActiveMontage():nullptr;
+        UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_ANIM sample=%u role=%s class=%s montage=%s position=%.6f"),
+            Sample,Role,IsValid(Anim)?*Anim->GetClass()->GetPathName():TEXT("none"),*Path(M),M?double(Anim->Montage_GetPosition(M)):-1.);
+    }
+public:
+    void Tick(UWorld* World,ELevelTick,float Delta){
+        if(!IsInGameThread()||!World||!World->IsGameWorld()||!World->HasBegunPlay()||Samples>=2400)return;
+        auto* PC=World->GetFirstPlayerController();
+        auto* P=IsValid(PC)?PC->GetPawn():nullptr;
+        if(!IsValid(P)||!PC->IsLocalController()||!P->IsLocallyControlled()||!P->HasActorBegunPlay())return;
+        if(Pawn.Get()!=P){Pawn=P;Last=-1.;PreviousDoing=-1;}
+        TInlineComponentArray<UActorComponent*> Components(P);
+        UActorComponent* Parkour=nullptr;
+        for(auto* C:Components)if(ExactClass(C,TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))){
+            if(Parkour)return;Parkour=C;
+        }
+        auto* Mover=P->FindComponentByClass<UMoverComponent>();
+        if(!Parkour||!Mover||!Parkour->HasBegunPlay())return;
+        const auto* Doing=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("DoingTraversalAction"));
+        const auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb"));
+        if(!Doing||!Can)return;
+        const int32 Active=int32(Doing->GetPropertyValue_InContainer(Parkour));
+        const double Now=FPlatformTime::Seconds();
+        if(PreviousDoing==Active&&Last>=0.&&Now-Last<.10)return;
+        const double Interval=Last<0.?0.:Now-Last;Last=Now;PreviousDoing=Active;const unsigned Sample=++Samples;
+        const auto* Sync=Mover->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        if(!Sync){
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_SAMPLE sample=%u sync=0 pawn=%s"),Sample,*Path(P));return;
+        }
+        const auto Position=P->GetActorLocation(),SyncPosition=Sync->GetLocation_WorldSpace();
+        const auto Local=Sync->GetLocation_BaseSpace(),Vel=Sync->GetVelocity_WorldSpace();
+        auto* Base=Sync->GetMovementBase();
+        const bool BaseValid=IsValid(Base);
+        FVector BaseLocation=FVector::ZeroVector,PointVelocity=FVector::ZeroVector;
+        FQuat BaseRotation=FQuat::Identity;
+        const bool TransformValid=BaseValid&&UBasedMovementUtils::GetMovementBaseTransform(Base,Sync->GetMovementBaseBoneName(),BaseLocation,BaseRotation);
+        const bool VelocityValid=BaseValid&&UBasedMovementUtils::GetMovementBaseVelocityAtPoint(Base,SyncPosition,PointVelocity);
+        const bool Physics=BaseValid&&Base->IsSimulatingPhysics();
+        const auto Linear=BaseValid?Base->GetComponentVelocity():FVector::ZeroVector;
+        const auto Angular=Physics?Base->GetPhysicsAngularVelocityInRadians(Sync->GetMovementBaseBoneName()):FVector::ZeroVector;
+        const bool Owned=UPWGv3AstBlueprintBridge::IsNativeAstOwned(Parkour);
+        UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_SAMPLE sample=%u frame=%llu wall=%.6f interval=%.6f delta=%.6f map=%s pawn_class=%s possessed=1 begun=1 native_owned=%d native_installed=%d doing=%d air=%d mode=%s sync=1 pawn=%s sync_pos=%s sync_vel=%s base=%s base_owner_class=%s base_bone=%s base_local=%s base_transform_valid=%d base_pos=%s base_rot=%s physics=%d component_vel=%s omega=%s root_point_velocity_valid=%d root_point_velocity=%s"),
+            Sample,(unsigned long long)GFrameCounter,Now,Interval,double(Delta),*World->GetOutermost()->GetName(),*P->GetClass()->GetPathName(),
+            int32(Owned),int32(PWGv3PhysicsRuntime::IsInstalled(*Mover)),Active,int32(Can->GetPropertyValue_InContainer(Parkour)),*Mover->GetMovementModeName().ToString(),
+            *Position.ToString(),*SyncPosition.ToString(),*Vel.ToString(),*Path(Base),
+            BaseValid&&Base->GetOwner()?*Base->GetOwner()->GetClass()->GetPathName():TEXT("none"),*Sync->GetMovementBaseBoneName().ToString(),
+            *Local.ToString(),int32(TransformValid),*BaseLocation.ToString(),*BaseRotation.ToString(),int32(Physics),*Linear.ToString(),*Angular.ToString(),
+            int32(VelocityValid),*PointVelocity.ToString());
+        // Actual linked instance from BPC and actual evaluated mesh, not
+        // a separately spawned preview or manufactured clip.
+        const auto* LayerProp=FindFProperty<FObjectPropertyBase>(Parkour->GetClass(),TEXT("ParkourAnimInstance"));
+        auto* Layer=LayerProp?Cast<UAnimInstance>(LayerProp->GetObjectPropertyValue_InContainer(Parkour)):nullptr;
+        const auto* Mesh=IsValid(Layer)?Layer->GetSkelMeshComponent():P->FindComponentByClass<USkeletalMeshComponent>();
+        if(Mesh&&!Mesh->IsRunningParallelEvaluation()){
+            Montage(TEXT("main"),Mesh->GetAnimInstance(),Sample);
+            Montage(TEXT("parkour_layer"),Layer,Sample);
+            for(const auto* Linked:Mesh->GetLinkedAnimInstances()){
+                if(!ExactClass(Linked,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C")))continue;
+                const auto* Point=FindFProperty<FStructProperty>(Linked->GetClass(),TEXT("Climb Point Transform"));
+                const auto* Transform=Point&&Point->Struct==TBaseStructure<FTransform>::Get()?Point->ContainerPtrToValuePtr<FTransform>(Linked):nullptr;
+                UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_IK sample=%u class=%s point_valid=%d point=%s lh=%s rh=%s lf=%s rf=%s"),
+                    Sample,*Linked->GetClass()->GetPathName(),int32(Transform&&!Transform->ContainsNaN()),Transform?*Transform->ToString():TEXT("none"),
+                    *Mesh->GetSocketLocation(TEXT("hand_l")).ToString(),*Mesh->GetSocketLocation(TEXT("hand_r")).ToString(),
+                    *Mesh->GetSocketLocation(TEXT("foot_l")).ToString(),*Mesh->GetSocketLocation(TEXT("foot_r")).ToString());
+            }
+        }else UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_ANIM sample=%u unavailable=mesh_or_parallel"),Sample);
+        // Original GT target and actual native resolved snapshot are
+        // logged separately; either may be absent and is not invented.
+        const auto* Warp=P->FindComponentByClass<UMotionWarpingComponent>();
+        const auto* BB=Mover->GetSimBlackboard();
+        TArray<FMoverResolvedWarpTarget> Resolved;
+        const bool HasResolved=BB&&BB->TryGet(AnimRootMotionBlackboard::LastResolvedMotionWarpTargets,Resolved);
+        UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_WARP_COUNT sample=%u component=%d targets=%d snapshot=%d resolved=%d"),
+            Sample,int32(IsValid(Warp)),IsValid(Warp)?Warp->GetWarpTargets().Num():0,int32(HasResolved),Resolved.Num());
+        if(IsValid(Warp))for(const auto& Target:Warp->GetWarpTargets()){
+            const auto T=Target.GetTargetTrasform();
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_WARP sample=%u source=component name=%s transform=%s follow=%d"),
+                Sample,*Target.Name.ToString(),*T.ToString(),int32(Target.bFollowComponent));
+        }
+        for(const auto& Target:Resolved)UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_WARP sample=%u source=mover_snapshot name=%s pos=%s rot=%s"),
+            Sample,*Target.Name.ToString(),*Target.Location.ToString(),*Target.Rotation.ToString());
+    }
+};
+}
