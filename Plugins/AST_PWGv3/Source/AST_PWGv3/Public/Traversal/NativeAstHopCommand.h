@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 
 namespace pwg::traversal {
 // Match the existing producer: a new ledge edge is exclusive of another
@@ -16,6 +17,14 @@ inline bool NativeAstGroundCommandValid(unsigned Ground,bool AirPresent,
                                        unsigned Air,unsigned Drop,unsigned Up,
                                        unsigned Down,unsigned Back,bool ReachConfirm) {
     return Ground==1&&AirPresent&&!Air&&!Drop&&!Up&&!Down&&!Back&&!ReachConfirm;
+}
+// Confirm is the exclusive original CheckParkour branch. Held Reach
+// direction without confirmation remains a separate neutral/preview input.
+inline bool NativeAstReachConfirmValid(unsigned direction,std::uint64_t confirm,bool AirPresent,
+                                       unsigned Air,unsigned Drop,unsigned Ground,
+                                       unsigned Up,unsigned Down,unsigned Back){
+    return (direction==1||direction==2)&&confirm&&AirPresent&&
+        !Air&&!Drop&&!Ground&&!Up&&!Down&&!Back;
 }
 // Keep the existing attached direction threshold and BackHop suppression.
 inline bool NativeAstOutwardRelease(bool hasDirection,double x,int outwardSide,bool backHeld){

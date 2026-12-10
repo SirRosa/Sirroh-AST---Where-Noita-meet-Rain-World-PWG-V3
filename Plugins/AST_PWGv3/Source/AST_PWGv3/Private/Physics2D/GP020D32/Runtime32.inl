@@ -1529,6 +1529,16 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||Params.TimeStep.bIsResimulating)return false;
         const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
         const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        if(Cmd&&Cmd->Confirm){
+            const auto* Up=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopCheckCmd>();
+            const auto* Down=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+            const auto* Back=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+            if(!T::NativeAstReachConfirmValid(Cmd->Direction,Cmd->Confirm,Air!=nullptr,
+                Air?Air->AirCheck:0,Air?Air->DropCheck:0,GroundCmd?GroundCmd->GroundCheck:0,
+                Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0)){
+                ClearReachOffer(V);return true;
+            }
+        }
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         const auto Old=Solver->traversalAction(V.Key);
         const auto& P=V.ReachOffer->Dependency;

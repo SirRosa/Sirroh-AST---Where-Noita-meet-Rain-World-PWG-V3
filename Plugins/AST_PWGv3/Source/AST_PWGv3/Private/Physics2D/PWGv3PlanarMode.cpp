@@ -849,10 +849,14 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                !bAstDropCheck&&HopVisual.ParkourState==3){
                 ReachCmd->Direction=AstHopHeld==1?1:AstHopHeld==-1?2:0;
                 if(ReachCmd->Direction&&AstReachConfirm&&AstReachConfirm==HopVisual.ReachSequence&&
+                   !bAstGroundCheck&&!(BackCmd&&BackCmd->Intent)&&
                    PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&AstInputController.Get()==Pn->GetController())
                     ReachCmd->Confirm=AstReachConfirm;
             }
-            if(HopOwned&&HopCmd&&HopDownCmd&&AstHopCheck&&!(BackCmd&&BackCmd->Intent)&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
+            // Confirmation consumes the original CheckParkour branch,
+            // not a second new directional Hop or an automatic air check.
+            const bool ReachConfirmed=ReachCmd&&ReachCmd->Confirm;
+            if(HopOwned&&HopCmd&&HopDownCmd&&AstHopCheck&&!(BackCmd&&BackCmd->Intent)&&!ReachConfirmed&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
                 HopCmd->HopUp=AstHopCheck==1?1:0;HopDownCmd->HopDown=AstHopCheck==-1?1:0;
                 if(AstHopCheck>0){UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_UP pawn=%s role=%d engine=%llu"),
                     *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);}
@@ -864,7 +868,7 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                AstInputController.Get()==Pn->GetController()&&AstProducer(*Pn)==this){
                 Cmd.DropCheck=bAstDropCheck?1:0;
                 if(GroundCmd)GroundCmd->GroundCheck=bAstGroundCheck&&!bAstDropCheck?1:0;
-                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck&&!(GroundCmd&&GroundCmd->GroundCheck)&&!(HopCmd&&HopCmd->HopUp)&&!(HopDownCmd&&HopDownCmd->HopDown)&&!(BackCmd&&BackCmd->Intent)?1:0;
+                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck&&!ReachConfirmed&&!(GroundCmd&&GroundCmd->GroundCheck)&&!(HopCmd&&HopCmd->HopUp)&&!(HopDownCmd&&HopDownCmd->HopDown)&&!(BackCmd&&BackCmd->Intent)?1:0;
                 if(GroundCmd&&GroundCmd->GroundCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_GROUND pawn=%s role=%d engine=%llu"),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
                 if(Cmd.DropCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_DROP pawn=%s role=%d engine=%llu"),
                     *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
