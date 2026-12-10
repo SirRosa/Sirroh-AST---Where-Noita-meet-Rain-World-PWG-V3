@@ -1625,6 +1625,42 @@ static bool RunAuthoredClipCorrection(FAutomationTestBase& Test,uint8 WalkType){
             Update.command==ClipCommand::Seek&&Update.from==Update.to&&Consumer.InstanceId()==Id&&Verify()))return false;
         S.position=Walk13?OverlapStart-.001:.45*S.length;
         if(!Test.TestTrue(TEXT("same-tick authoritative correction"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&Verify()))return false;
+        if(WalkType==5){
+            // Type5 changes facing and warp support during the montage.
+            // Seek through its actual authored window boundaries, then
+            // hold the real terminal sample without an independent clock.
+            TArray<FMotionWarpingWindowData> Windows;
+            UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Asset,Windows);
+            if(!Test.TestTrue(TEXT("type5 actual three authored warp windows"),Windows.Num()==3))return false;
+            TArray<double> Positions{0.};
+            for(const auto& W:Windows){
+                if(!Test.TestTrue(TEXT("finite ordered authored type5 window"),std::isfinite(W.StartTime)&&std::isfinite(W.EndTime)&&
+                    W.StartTime>=0.&&W.StartTime<W.EndTime&&W.EndTime<=S.length))return false;
+                Positions.Add(W.StartTime);Positions.Add(W.EndTime);
+            }
+            Positions.Add(S.length);Positions.Sort();
+            const auto stableGeneration=Consumer.Cursor().generation;
+            S.position=Positions[0];++S.simTick;
+            if(!Test.TestTrue(TEXT("type5 seek to start"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&
+                Update.command==ClipCommand::Seek&&Update.from==Update.to&&Verify()))return false;
+            for(int32 N=1;N<Positions.Num();++N){
+                ++S.simTick;S.position=Positions[N];
+                if(!Test.TestTrue(TEXT("type5 forward authored boundary"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Forward,1.f,Update)==EClipPublish::Published&&
+                    Update.command==ClipCommand::AdvanceCosmeticRange&&Update.from==Positions[N-1]&&Update.to==Positions[N]&&
+                    Consumer.InstanceId()==Id&&Consumer.Cursor().generation==stableGeneration&&Verify()&&!Ended))return false;
+            }
+            const auto terminal=S;
+            for(unsigned N=0;N<30;++N){
+                ++S.simTick;
+                if(!Test.TestTrue(TEXT("type5 held terminal clip"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Forward,1.f,Update)==EClipPublish::Published&&
+                    Update.from==S.length&&Update.to==S.length&&Consumer.InstanceId()==Id&&Verify()&&!Ended))return false;
+            }
+            S=terminal;S.simTick-=3;S.position=Positions[Positions.Num()-3];
+            if(!Test.TestTrue(TEXT("type5 rewind from held terminal through actual warp"),Consumer.Publish(Anim,Asset,++Serial,S,SampleKind::Correction,1.f,Update)==EClipPublish::Published&&
+                Update.command==ClipCommand::Seek&&Update.from==Update.to&&Consumer.InstanceId()==Id&&
+                Consumer.Cursor().generation==stableGeneration&&Verify()&&!Ended))return false;
+            Test.AddInfo(FString::Printf(TEXT("VAULT5_CLIP_BOUNDARIES windows=%d samples=%d held=30 rewind=1 generation=%llu"),Windows.Num(),Positions.Num(),(unsigned long long)stableGeneration));
+        }
         const auto Before=I->GetPosition();I->Advance(.5f,nullptr,false);
         if(!Test.TestTrue(TEXT("no independent authored playback clock"),I->GetPosition()==Before&&!Ended))return false;
         auto* Foreign=new FAnimMontageInstance();Foreign->Initialize(Asset);Anim->MontageInstances.Add(Foreign);
@@ -1675,6 +1711,9 @@ bool FGP040Vault9ClipCorrection::RunTest(const FString&){return RunAuthoredClipC
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault10ClipCorrection,"PWGv3.GP040.C16.Vault10ClipCorrection",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault10ClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,10);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault5ClipCorrection,"PWGv3.GP040.C16.Vault5ClipCorrection",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault5ClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,5);}
 
 // C08: read-only audit of the actual original corner chooser, catalogue and
 // lateral locomotion. No pose publication, input, new action ID or motor.
