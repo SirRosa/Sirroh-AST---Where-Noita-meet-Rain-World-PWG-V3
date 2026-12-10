@@ -388,9 +388,22 @@ struct FCatchMontageConsumer {
     FPWGv3AstVisual NativeVisual;
     std::optional<pwg::j1::ActivationId> VisualActivation;
     std::optional<pwg::traversal::Anchor> VisualAnchor;
+    std::optional<pwg::traversal::Ref> VisualTerrainRef;
+    std::optional<pwg::traversal::TerrainTargetDescriptor> VisualTerrainDescriptor;
     uint64 VisualSequence=0,CachedReachSequence=0;
     std::optional<pwg::j1::ActivationId> CachedReachActivation;
     double CachedReachDegree=0.;
+    void ResetVisualAnchor(){
+        VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
+        VisualTerrainRef.reset();VisualTerrainDescriptor.reset();
+        CachedReachSequence=0;CachedReachActivation.reset();CachedReachDegree=0.;
+    }
+    bool MatchesTerrainVisualKey(const pwg::traversal::Ref& Ref,
+        const pwg::traversal::TerrainTargetDescriptor& Desc)const{
+        return VisualTerrainRef&&VisualTerrainDescriptor&&d32::sameRef(*VisualTerrainRef,Ref)&&
+            VisualTerrainDescriptor->activation==Desc.activation&&VisualTerrainDescriptor->feature==Desc.feature&&
+            VisualTerrainDescriptor->parameter==Desc.parameter&&pwg::traversal::equalRun(VisualTerrainDescriptor->run,Desc.run);
+    }
     void RefreshNativeReach(const d32::terrain::j3::TerrainActionDependency* Preview,const pwg::j1::BoundLease& B,uint64 Tick){
         namespace T=pwg::traversal;
         NativeVisual.ReachSequence=0;NativeVisual.ReachDegree=0.;
@@ -422,8 +435,7 @@ struct FCatchMontageConsumer {
     // the linked graph, not fall back to the legacy BPC target copy.
     void BindVisualPawn(APawn& Pawn){
         if(VisualPawn.Get()!=&Pawn){
-            VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
-            CachedReachSequence=0;CachedReachActivation.reset();
+            ResetVisualAnchor();
         }
         VisualPawn=&Pawn;
     }
@@ -439,13 +451,17 @@ struct FCatchMontageConsumer {
         if(Offer->nativeFront){
             // Moving target requires a newly validated anchor even when a
             // same-frame correction reuses the visible montage instance.
-            VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
+            ResetVisualAnchor();
             if(Offer->nativeFront->activation!=B->id||!NativeAnchor||!NativeAnchor->valid()||
                !d32::sameRef(Offer->nativeFront->ref,P.targets[0]))return;
             VisualAnchor=*NativeAnchor;VisualActivation=B->id;VisualSequence=P.sequence;
         }else if(!Offer->targets[0]||Offer->targets[0]->activation!=B->id)return;
-        else if(!VisualAnchor||!VisualActivation||*VisualActivation!=B->id||VisualSequence!=P.sequence){
-            VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
+        // Same clip/sequence can survive a correction while the accepted
+        // target or offer descriptor changes. Only the exact previously
+        // resolved terrain identity may reuse its cached presentation anchor.
+        else if(!VisualAnchor||!VisualActivation||*VisualActivation!=B->id||VisualSequence!=P.sequence||
+                !MatchesTerrainVisualKey(P.targets[0],*Offer->targets[0])){
+            ResetVisualAnchor();
             const T::View View{P.scope,State.clip.simTick,Def.Definition.profile,B->id.content.job,true};
             const T::FeatureCoverage Coverage=CatchCoverage32(Def,{Center.x,Center.z});
             auto Field=T::BoundFieldTraversal::build(View,B,B,View.tick,Coverage,
@@ -454,6 +470,7 @@ struct FCatchMontageConsumer {
             const auto Ref=Field->localRef(*Offer->targets[0]);const auto Result=Field->resolve(*Offer->targets[0]);
             if(!Ref||!d32::sameRef(*Ref,P.targets[0])||Result.status!=T::Availability::Valid)return;
             VisualAnchor=Result.anchor;VisualActivation=B->id;VisualSequence=P.sequence;
+            VisualTerrainRef=*Ref;VisualTerrainDescriptor=*Offer->targets[0];
         }
         // Type5's approach chooser style is not the final style. Only
         // an exact completed rear grip on a still-solid foot probe may
@@ -536,7 +553,7 @@ struct FCatchMontageConsumer {
     ~FCatchMontageConsumer(){Unorder();}
     void Clear(){
         Capture.Pump(nullptr,nullptr,false);
-        NativeVisual={};VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;CachedReachSequence=0;CachedReachActivation.reset();
+        NativeVisual={};ResetVisualAnchor();
         if(bVisible&&!Montage.Release())return;
         if(bVisible)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_CLEAR sequence=%llu tick=%llu"),(unsigned long long)LastSequence,(unsigned long long)LastFrame);
         bVisible=false;LastFrame=0;LastSequence=0;
