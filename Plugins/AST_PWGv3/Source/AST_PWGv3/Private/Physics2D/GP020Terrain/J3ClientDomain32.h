@@ -308,6 +308,24 @@ inline bool vault11DependencyShape(const TerrainActionDependency& d){
 inline bool vaultRunDependencyShape(const TerrainActionDependency& d){
     return d.asset==7?vault11DependencyShape<7>(d):d.asset==8?vault11DependencyShape<8>(d):d.asset==9?vault11DependencyShape<9>(d):d.asset==10?vault11DependencyShape<10>(d):d.asset==12?vault11DependencyShape<12>(d):d.asset==13?vault11DependencyShape<13>(d):d.asset==14?vault11DependencyShape<14>(d):d.asset==15&&vault11DependencyShape<15>(d);
 }
+// Type5 is a turning vault to a held rear ledge, not a grounded hurdle.
+// Both endpoints of the same top run, with the destination in Front.
+inline bool vault5DependencyShape(const TerrainActionDependency& d){
+    if(d.asset!=5||d.nativeFront||d.predecessor||!d.initial||d.initial->section!=1||
+       d.initial->position!=0.||d.initial->rate!=1.||!d.targets[0]||!d.targets[3]||
+       d.targets[1]||d.targets[2]||d.expires<=d.start||d.expires-d.start!=300)return false;
+    auto side=[](const tr::TerrainTargetDescriptor& t){
+        const auto& r=t.run;
+        if(r.direction!=2||r.a.z!=r.b.z||r.a.x<=r.b.x)return 0;
+        if(t.parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z)return 1;
+        if(t.parameter==tr::ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)return -1;
+        return 0;
+    };
+    const auto& rear=*d.targets[0];const auto& source=*d.targets[3];
+    const int outward=side(rear);
+    return outward&&side(source)==-outward&&d.definition==10+uint64_t(outward>0)&&
+        rear.activation==source.activation&&rear.feature==source.feature&&tr::equalRun(rear.run,source.run);
+}
 inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActionDependency& received,
         const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
         const std::array<uint8_t,tr::PhaseCount>& grips,const GeometryClosure& closure){
@@ -345,6 +363,17 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
            grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
            trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
            trusted.supportRoles[0]!=tr::Role::Front||trusted.supportRoles[1]!=tr::Role::Front)return {};
+    }
+    if(received.asset==5){
+        constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+        if(!vault5DependencyShape(received)||trusted.velocitySpace!=tr::RootVelocitySpace::World||
+           required!=std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}||
+           grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
+           trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
+           trusted.supportRoles[0]!=tr::Role::Support||trusted.supportRoles[1]!=tr::Role::Front||
+           trusted.limits[0].maxSpeedCmS!=600.||!sameLimits(trusted.limits[0],trusted.limits[1])||
+           trusted.gripOffsets[0].x!=0.||trusted.gripOffsets[0].z!=0.||
+           (trusted.id%2?1.:-1.)*trusted.gripOffsets[1].x<=30.||trusted.gripOffsets[1].z>=0.)return {};
     }
     if(received.asset==11||received.asset==6||vaultRunAsset(received.asset)){
         const bool shape=vaultRunAsset(received.asset)?vaultRunDependencyShape(received):
