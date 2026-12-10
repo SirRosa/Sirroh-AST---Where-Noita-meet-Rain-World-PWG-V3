@@ -28,6 +28,8 @@ class FLegacyGameplayWitness {
     TWeakObjectPtr<UPrimitiveComponent> PreviousBase;
     FName PreviousBone,PreviousMode;
     bool PreviousBaseValid=false,PreviousSync=false;
+    bool PreviousInputValid=false,PreviousMove=false,PreviousJump=false,PreviousJumpEdge=false;
+    uint8 PreviousInputType=0;
     double Last=-1.;
     int32 PreviousDoing=-1;
     unsigned Samples=0;
@@ -49,7 +51,8 @@ public:
         APawn* P=IsValid(PC)?PC->GetPawn().Get():nullptr;
         if(!IsValid(P)||!PC->IsLocalController()||!P->IsLocallyControlled()||!P->HasActorBegunPlay())return;
         if(Pawn.Get()!=P){Pawn=P;Last=-1.;PreviousDoing=-1;PreviousBase.Reset();
-            PreviousBone=NAME_None;PreviousMode=NAME_None;PreviousBaseValid=false;PreviousSync=false;}
+            PreviousBone=NAME_None;PreviousMode=NAME_None;PreviousBaseValid=false;PreviousSync=false;
+            PreviousInputValid=false;PreviousMove=false;PreviousJump=false;PreviousJumpEdge=false;PreviousInputType=0;}
         TInlineComponentArray<UActorComponent*> Components(P);
         UActorComponent* Parkour=nullptr;
         for(auto* C:Components)if(ExactClass(C,TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))){
@@ -66,8 +69,14 @@ public:
         const bool BaseValid=IsValid(Base);
         const FName Bone=Sync?Sync->GetMovementBaseBoneName():NAME_None;
         const FName Mode=Mover->GetMovementModeName();
+        const auto* Input=Mover->GetLastInputCmd().InputCollection.FindDataByType<FCharacterDefaultInputs>();
+        const bool Move=Input&&!Input->GetMoveInput().IsNearlyZero();
+        const bool Jump=Input&&Input->bIsJumpPressed,JumpEdge=Input&&Input->bIsJumpJustPressed;
+        const uint8 InputType=Input?uint8(Input->GetMoveInputType()):0;
         const bool Transition=PreviousSync!=bool(Sync)||PreviousBaseValid!=BaseValid||
-            PreviousBase.Get()!=Base||PreviousBone!=Bone||PreviousMode!=Mode||PreviousDoing!=Active;
+            PreviousBase.Get()!=Base||PreviousBone!=Bone||PreviousMode!=Mode||PreviousDoing!=Active||
+            PreviousInputValid!=bool(Input)||PreviousMove!=Move||PreviousJump!=Jump||
+            PreviousJumpEdge!=JumpEdge||PreviousInputType!=InputType;
         const double Now=FPlatformTime::Seconds();
         // Catch short attach/release or mode transitions even between 10Hz
         // samples. Still no extra tick or state write; same sample cap.
@@ -75,7 +84,17 @@ public:
         const double Interval=Last<0.?0.:Now-Last;Last=Now;PreviousDoing=Active;const unsigned Sample=++Samples;
         PreviousSync=bool(Sync);PreviousBaseValid=BaseValid;PreviousBase=BaseValid?Base:nullptr;
         PreviousBone=Bone;PreviousMode=Mode;
+        PreviousInputValid=bool(Input);PreviousMove=Move;PreviousJump=Jump;PreviousJumpEdge=JumpEdge;PreviousInputType=InputType;
         if(Sample==2400)UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_WITNESS_LIMIT sample=%u frame=%llu"),Sample,(unsigned long long)GFrameCounter);
+        if(Input){
+            // Most recently-used Mover command, NOT a new physical input or
+            // claim that it belongs to the current component-transform clock.
+            const auto& Time=Mover->GetLastTimeStep();
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_INPUT sample=%u sim_frame=%lld sim_ms=%.6f resim=%d type=%u move=%s orientation=%s jump=%d jump_edge=%d using_base=%d input_base=%s input_bone=%s suggested_mode=%s"),
+                Sample,(long long)Time.ServerFrame,double(Time.BaseSimTimeMs),int32(Time.bIsResimulating),unsigned(InputType),
+                *Input->GetMoveInput().ToString(),*Input->OrientationIntent.ToString(),int32(Jump),int32(JumpEdge),
+                int32(Input->bUsingMovementBase),*Path(Input->MovementBase.Get()),*Input->MovementBaseBoneName.ToString(),*Input->SuggestedMovementMode.ToString());
+        }else UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_INPUT sample=%u unavailable=1"),Sample);
         if(!Sync){
             UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_SAMPLE sample=%u frame=%llu wall=%.6f map=%s pawn_id=%s possessed=1 begun=1 sync=0"),Sample,(unsigned long long)GFrameCounter,Now,*World->GetPathName(),*Path(P));return;
         }
