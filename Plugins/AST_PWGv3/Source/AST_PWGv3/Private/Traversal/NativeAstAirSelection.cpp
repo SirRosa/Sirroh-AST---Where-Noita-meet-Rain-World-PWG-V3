@@ -1409,6 +1409,7 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 #if PWGV3_WITH_BOX2D32
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
 #include "Physics2D/GP020D32/NativeVaultMotor32.h"
+#include "Physics2D/GP020D32/NativeVaultToBraced32.h"
 #if WITH_EDITOR
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
 #include "Physics2D/GP020Terrain/J3FixedProfile32.h"
@@ -2341,7 +2342,8 @@ bool FGP040VaultToBracedContract::RunTest(const FString&){
     AddInfo(FString::Printf(TEXT("VAULT5_SUMMARY cases=%u intervals=%u"),Cases,Intervals));
     return TestEqual(TEXT("three actual widths, both directions, no gameplay admission"),Cases,6u);
 }
-// CP644: physical type5 fixture, not a production registration or MP proof.
+// CP645: canonical typed destination Front + source Support, shared native motor.
+// Scoped physical test, not a production registration or MP proof.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultToBracedPhysicalProof,"PWGv3.GP040.C05.VaultToBracedPhysicalProof",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040VaultToBracedPhysicalProof::RunTest(const FString&){
@@ -2402,12 +2404,23 @@ bool FGP040VaultToBracedPhysicalProof::RunTest(const FString&){
             uint64 Base=0;for(;Base<30;)if(!Physics.step(++Base,{})||!Physics.capture())return false;
             const auto Initial=Physics.pose(Pawn);
             if(!TestTrue(TEXT("native grounded entry"),Physics.ground(Pawn).support==Floor))return false;
-            // Test-local definition, deliberately not an admitted production identity.
-            ActionDefinition Def;Def.id=644;Def.revision=1;Def.asset=5;Def.assetRevision=1;Def.profile=644;Def.length=P.length;
-            Def.modes[0]=DriveMode::Supported;Def.modes[1]=DriveMode::Grip;
-            Def.supportRoles[0]=Role::Front;Def.supportRoles[1]=Role::Back;
-            Def.limits[0]={600.,80.*981.*3.,20.,12.};Def.limits[1]=Def.limits[0];
-            Def.gripOffsets[1]={Goal.x-Back.X,Goal.z-Back.Z};
+            const auto Typed=d32::vaultbraced::Capture5(*Row,Mesh,-Side,30.,86.,80.);
+            const auto Again=d32::vaultbraced::Capture5(*Row,Mesh,-Side,30.,86.,80.);
+            if(!TestTrue(TEXT("immutable type5 definition"),Typed&&Again&&Typed->action.revision==Again->action.revision))return false;
+            const auto& Def=Typed->action;
+            if(!TestTrue(TEXT("authored terminal offset, canonical destination side"),Def.id==10+uint64(-Side>0)&&
+                std::abs(Def.gripOffsets[1].x-(Goal.x-Back.X))<=.0051&&std::abs(Def.gripOffsets[1].z-(Goal.z-Back.Z))<=.0051))return false;
+            const d32::vaultbraced::Binding5 Binding{{Front.X,Front.Z},{Back.X,Back.Z}};
+            auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+            for(uint8 Style:{uint8(0),uint8(1)}){
+                TArray<FNativeAstAirCandidate> AirRows;FNativeAstAirWarpProfile AirWarp;FNativeAstCatchDefinition Catch;
+                if(!Air||ReadAstCandidatesInWorld(World,Air,Library,Style,nullptr,AirRows)!=EAstAirCapture::Captured||
+                   AirRows.Num()!=1||!CaptureWarpProfile(AirRows[0].Montage.Get(),Mesh,nullptr,AirWarp)||
+                   !BuildNativeAstCatchDefinition(AirRows[0],AirWarp,-Side,30.,86.,80.,Catch))return false;
+                const auto Diff=Catch.Definition.gripOffsets[1]-Def.gripOffsets[1];
+                AddInfo(FString::Printf(TEXT("VAULT5_CATCH_COMPARE type=%u side=%d width=%.0f offset=%.4f,%.4f difference=%.4f"),unsigned(Catch.Definition.asset),-Side,Width,
+                    Catch.Definition.gripOffsets[1].x,Catch.Definition.gripOffsets[1].z,std::hypot(Diff.x,Diff.z)));
+            }
             const Scope S{17,9,1,1};Fixture F;F.Cap={Def.profile,30,86,.01};F.Center={Initial.p.x,Initial.p.z};
             F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77}};
             F.Anchors={Anchor{0,90,0,1,0,0},Anchor{Back.X,90,0,1,0,0}};
@@ -2420,7 +2433,7 @@ bool FGP040VaultToBracedPhysicalProof::RunTest(const FString&){
                  {{0,0},{Far,0}},{{Far,0},{Far,-50}}};
             if(Side<0)for(auto& E:F.E)std::swap(E.a,E.b);
             Plan Ticket;Ticket.scope=S;Ticket.sequence=1;Ticket.startTick=101+Base;Ticket.expiresTick=Ticket.startTick+300;Ticket.profile=Def.profile;
-            Ticket.targets[0]=F.Refs[0];Ticket.targets[1]=F.Refs[1];Ticket.required[0]=bit(Role::Front)|bit(Role::Back);Ticket.required[1]=bit(Role::Back);Ticket.grips[1]=bit(Role::Back);
+            Ticket.targets[0]=F.Refs[1];Ticket.targets[3]=F.Refs[0];Ticket.required=d32::vaultbraced::Required;Ticket.grips=d32::vaultbraced::Grips;
             const View First{S,Ticket.startTick,Def.profile,77,true};
             FNativeAstAirSelection Sel;Sel.Montage=Asset;Sel.ParkourType=5;Sel.InState=Row->InState;Sel.OutState=Row->OutState;Sel.ClimbStyle=Row->ClimbStyle;Sel.Section=1;Sel.StartTime=0.;Sel.Rate=1.;
             ClipSample Clip;if(!MakeAcceptedAstAirClip(Sel,Def,Asset,Ticket,First,Clip))return false;
@@ -2433,7 +2446,7 @@ bool FGP040VaultToBracedPhysicalProof::RunTest(const FString&){
                 if(Step.status==ActionStatus::Ready){
                     if(Step.drive.status!=DriveStatus::Ready)return false;const auto& D=Step.drive.command;
                     if(!Clear(V,Center,Center+D.relativeVelocity*(1./60.)))return false;
-                    const auto A=D.supportRole==Role::Back?F.Anchors[1]:F.Anchors[0];
+                    const auto A=D.supportRole==Role::Front?F.Anchors[1]:F.Anchors[0];
                     const auto Local=d32::cm(b2Body_GetLocalPoint(Physics.nativeBody(Wall),d32::meters({float(A.x),float(A.z)})));
                     Accepted.drive=d32::NativeTraversalDrive{D,Wall,Local};
                 }
@@ -2449,21 +2462,8 @@ bool FGP040VaultToBracedPhysicalProof::RunTest(const FString&){
                 const auto Old=Physics.traversalAction(Pawn);if(!Old)return ActionStep{};
                 const auto Pose=Physics.pose(Pawn);F.Center={Pose.p.x,Pose.p.z};
                 const View V{S,100+Frame,Def.profile,77,true};
-                const auto Pos=Old->clip.position;
-                const double Top=90.+86.+8.;
-                const bool Across=std::abs(F.Center.x-Goal.x)<3.;
-                const bool Lifted=F.Center.z>=90.+86.+3.;
-                const bool Descend=Pos>=P.windows[1].begin;
-                Vec2 Target=Descend?Goal:Vec2{Lifted?Goal.x:F.Center.x,Top};
-                Vec2 Error=Target-F.Center;const double Dist=std::hypot(Error.x,Error.z);
-                const double Speed=FMath::Min(Descend?240.:420.,FMath::Min((Descend?8.:12.)*Dist,std::sqrt(2.*981.*Dist)));
-                Vec2 Vel=Dist>1.e-6?Error*(Speed/Dist):Vec2{};
-                double NextPos=FMath::Min(P.length,Pos+1./60.);
-                if(!Descend){NextPos=FMath::Min(NextPos,double(P.windows[1].begin));if(NextPos>=P.windows[1].begin&&(!Across||!Lifted))NextPos=Pos;}
-                const bool Grip=Old->ticket.phase==Phase::Attached||(Pos>=P.length&&std::hypot(F.Center.x-Goal.x,F.Center.z-Goal.z)<3.&&std::hypot(Pose.v.x,Pose.v.z)<20.);
-                if(Grip)Vel={};
-                ClipSample Sample=Old->clip;Sample.position=NextPos;Sample.simTick=V.tick;
-                return advanceAction(*Old,V,Grip?Phase::Attached:Phase::Approach,false,Sample,F,[&](const ClipSample&,const ClipSample&,const Decision&,Vec2& Out){Out=Vel;return true;});
+                auto Inventory=[&](Vec2 A,Vec2 B,const View& W){return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&W.scope==S&&W.profile==Def.profile;};
+                return d32::vaultbraced::Continue5(*Typed,Binding,*Old,Pose,V,F,F,F.Cap,Inventory);
             };
             struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
             auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Pawn),*Physics.traversalAction(Pawn)});};
@@ -2484,7 +2484,7 @@ bool FGP040VaultToBracedPhysicalProof::RunTest(const FString&){
                 if(!Good){AddInfo(FString::Printf(TEXT("VAULT5_DENY width=%.0f side=%d tick=%llu status=%d pos=%.6f center=%.4f,%.4f vel=%.4f,%.4f"),Width,Side,I-Base,int32(Next.status),Next.next.clip.position,A.p.x,A.p.z,A.v.x,A.v.z));break;}
                 Save();Finish=I;
                 const auto State=Physics.traversalAction(Pawn);
-                if(State&&State->ticket.active&&State->ticket.phase==Phase::Attached&&State->ticket.held==bit(Role::Back)&&
+                if(State&&State->ticket.active&&State->ticket.phase==Phase::Attached&&State->ticket.held==bit(Role::Front)&&
                     !Physics.ground(Pawn).support.id&&std::hypot(A.p.x-Goal.x,A.p.z-Goal.z)<5.)++Held;else Held=0;
                 if((I-Base)%80==0){Good=Replay(Last,I);Last=I;}
                 if(Held>=30)break;
