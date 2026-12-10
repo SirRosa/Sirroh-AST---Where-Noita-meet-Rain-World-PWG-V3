@@ -50,6 +50,12 @@ gp040_native_test(beam_prediction BeamOwnerPredictionTests.cpp GP040BeamPredicti
 
 gp040_native_test(dependency_wire NativeDependencyWireTests.cpp GP040DependencyWire)
 
+# C13: preserve the actual native cutover/held migration and exact receipt regressions in CI.
+gp040_native_test(native_dependency_cutover NativeDependencyCutoverTests.cpp GP040NativeDependencyCutover)
+gp040_native_test(native_grip_cutover NativeGripCutoverTests.cpp GP040NativeGripCutover)
+gp040_native_test(native_grip_wait NativeGripWaitTests.cpp GP040NativeGripWait)
+gp040_native_test(projected_cutover ProjectedCutoverTests.cpp GP040ProjectedCutover)
+
 gp040_native_test(local_graph_invalidation LocalGraphInvalidationTests.cpp GP040LocalGraphInvalidation)
 add_test(NAME GP040LocalGraphProjection COMMAND local_graph_invalidation --projection-only)
 gp040_native_test(world_density_fixture WorldDensityFixtureTests.cpp GP040WorldDensityFixture)

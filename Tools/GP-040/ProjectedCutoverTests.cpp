@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <chrono>
 #include <fstream>
+#include <filesystem>
 #include "WorldField/J3FieldWireA.h"
 #include "Physics2D/GP020Terrain/J3RepairPacking32.h"
 namespace F=pwg::field;namespace A=F::a2;namespace J=pwg::j1;namespace D=d32;
@@ -34,7 +35,12 @@ struct Backend:A::J1RenderOwner::Backend {
 #include "Physics2D/GP020Terrain/J3GripCutover32.h"
 #include "Physics2D/GP020Terrain/J3ProjectedCutover32.h"
 namespace C=D::terrain::j3;namespace W=D::wire;namespace N=F::traversal32;
-int main(){
+int main(int argc,char** argv){
+ // Historical raw fixture export is opt-in. The normal regression runs
+ // on any host without touching a report directory or previous evidence.
+ std::filesystem::path dumpDir;
+ CHECK(argc==1||(argc==3&&std::string(argv[1])=="--dump-dir"));
+ if(argc==3){dumpDir=argv[2];CHECK(std::filesystem::is_directory(dumpDir));}
  constexpr auto Mode=W::TraversalReceipt::Version2Owners;
  for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true}){
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
@@ -288,8 +294,10 @@ int main(){
     const auto staged=GC::stageNative(*reconstructed,index,*closure,*projectedClosure,*completed,*admission,roster,1);CHECK(staged);
     std::cout<<"PROJECTED_CUTOVER profile="<<side<<" active_raw="<<envelope->size()<<" active_projection="<<q->size()
         <<" single_raw="<<newBytes->size()<<" single_projection="<<one->size()<<std::endl;
-    for(const auto& [suffix,data]:std::vector<std::pair<std::string,W::Bytes>>{{"active",*q},{"single",*one}}){
-        std::ofstream out("D:/0 Sirro/Reports/GP-040-A/CP573/"+std::to_string(side)+"-"+suffix+".bin",std::ios::binary);
+    if(!dumpDir.empty())for(const auto& [suffix,data]:std::vector<std::pair<std::string,W::Bytes>>{{"active",*q},{"single",*one}}){
+        const auto path=dumpDir/(std::to_string(side)+(dense?"-dense-":"-sparse-")+suffix+".bin");
+        CHECK(!std::filesystem::exists(path));
+        std::ofstream out(path,std::ios::binary);
         out.write(reinterpret_cast<const char*>(data.data()),std::streamsize(data.size()));CHECK(out.good());
     }
     CHECK(!GC::stageNative(*decoded,index,*closure,*projectedClosure,*completed,*admission,roster,2));
