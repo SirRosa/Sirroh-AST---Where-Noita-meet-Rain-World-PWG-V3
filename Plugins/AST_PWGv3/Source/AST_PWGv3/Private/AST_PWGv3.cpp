@@ -12,6 +12,7 @@
 #include "Engine/NetDriver.h"
 #include "Engine/NetConnection.h"
 #include "CoreGlobals.h"
+#include "Traversal/LegacyGameplayWitness.h"
 
 // Opt-in sandbox integration only. The module remains inert outside the
 // exact client startup pilot. Native combat code and NP are unmodified.
@@ -50,6 +51,8 @@ struct FCombatWarmScan {
 class FPWGv3Module final:public FDefaultModuleImpl {
     FDelegateHandle Boot;
     FDelegateHandle StartupNetPre,StartupNetPost;
+    FDelegateHandle LegacyWitnessHandle;
+    pwg::traversal::FLegacyGameplayWitness LegacyWitness;
     TWeakObjectPtr<UNetConnection> StartupPeer;
     double StartupOwnedAt=-1.;
     struct FNetPhase {double Last=-1.;uint8 Mask=255;};
@@ -127,6 +130,8 @@ public:
             bAstHooks=PWGv3PhysicsRuntime::InstallAstInputHooks(this);
             UE_LOG(LogTemp,Display,TEXT("GP040_AST_HOOKS installed=%d"),int32(bAstHooks));
         }
+        if(FParse::Param(Cmd,TEXT("PWGv3GP040LegacyGameplayWitness"))&&!FParse::Param(Cmd,TEXT("PWGv3Sandbox")))
+            LegacyWitnessHandle=FWorldDelegates::OnWorldPostActorTick.AddRaw(&LegacyWitness,&pwg::traversal::FLegacyGameplayWitness::Tick);
         FString Role;
         if(FParse::Param(Cmd,TEXT("PWGv3Harness"))&&FParse::Param(Cmd,TEXT("PWGv3Sandbox"))&&
            FParse::Param(Cmd,TEXT("PWGv3GP040StartupNetWitness"))&&
@@ -143,6 +148,7 @@ public:
         if(Boot.IsValid())FCoreDelegates::GetOnPostEngineInit().Remove(Boot);
         if(StartupNetPre.IsValid())FWorldDelegates::OnWorldPostActorTick.Remove(StartupNetPre);
         if(StartupNetPost.IsValid())FWorldDelegates::OnWorldTickEnd.Remove(StartupNetPost);
+        if(LegacyWitnessHandle.IsValid())FWorldDelegates::OnWorldPostActorTick.Remove(LegacyWitnessHandle);
         if(bAstHooks)PWGv3PhysicsRuntime::RemoveAstInputHooks(this);
         Retained.Reset();
     }

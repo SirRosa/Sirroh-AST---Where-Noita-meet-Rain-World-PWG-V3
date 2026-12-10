@@ -143,7 +143,8 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     bParkourSuccess=false;
     APawn* P=ParkourPawn(Parkour);
     const bool bOwned=Owned(P)||(P&&OwnerToken&&Hooks.InputOwns&&Hooks.InputOwns(*P,Intent));
-    if(IsInGameThread()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"))){
+    if(IsInGameThread()&&(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"))||
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LegacyGameplayWitness")))){
         // Bounded witness BEFORE the ownership branch. No gameplay change.
         static TSet<uint64> Seen;
         const uint64 Key=(uint64(P?P->GetUniqueID():0)<<8)|(uint64(unsigned(Intent))<<1)|uint64(bOwned);
