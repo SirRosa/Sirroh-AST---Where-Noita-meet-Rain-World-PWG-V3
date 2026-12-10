@@ -9,6 +9,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/EngineTypes.h"
 #include "GameFramework/Actor.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace PWGv3AstBodyQuery32 {
 constexpr double HalfDepth=128.; // same presentation-only Y extrusion as J1
@@ -68,17 +70,60 @@ struct FRecord {
     TWeakObjectPtr<AActor> Presenter;
     d32::Key Body{};
     TWeakObjectPtr<UStaticMeshComponent> Component;
+    TWeakObjectPtr<UStaticMeshComponent> Visual;
+    uint64 VisualTick=0;
     TMap<const void*,FSample> Consumers;
     bool bConflict=false;
     void Disable(){
+        if(auto* V=Visual.Get())V->SetVisibility(false);
         if(auto* C=Component.Get())if(C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)
             C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     }
     ~FRecord(){
+        if(auto* V=Visual.Get();IsInGameThread()&&IsValid(V)){
+            V->SetVisibility(false);
+            if(auto* A=Presenter.Get())A->RemoveInstanceComponent(V);
+            V->DestroyComponent();
+        }
         if(auto* C=Component.Get();IsInGameThread()&&IsValid(C)){
             Disable();
             if(auto* A=Presenter.Get())A->RemoveInstanceComponent(C);
             C->DestroyComponent();
+        }
+    }
+    // Only the already accepted Body4 presentation lease. No extra physics,
+    // trace responses, actor replication, or independent transform source.
+    void PresentBody4(const FSample& S,UStaticMesh& Asset,const UStaticMeshComponent& Query){
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Body4Visual"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+           Body.id!=4||!Query.IsRegistered()||Query.GetCollisionEnabled()!=ECollisionEnabled::QueryOnly){
+            if(auto* V=Visual.Get())V->SetVisibility(false);return;
+        }
+        auto* A=Presenter.Get();if(!IsValid(A))return;
+        auto* V=Visual.Get();
+        if(!V){
+            V=NewObject<UStaticMeshComponent>(A,NAME_None,RF_Transient);
+            if(!V)return;
+            V->ComponentTags.Add(TEXT("PWGv3Body4AcceptedVisual"));
+            V->SetMobility(EComponentMobility::Movable);V->SetStaticMesh(&Asset);
+            V->SetCollisionEnabled(ECollisionEnabled::NoCollision);V->SetGenerateOverlapEvents(false);
+            V->SetCanEverAffectNavigation(false);V->SetIsReplicated(false);V->SetCastShadow(false);
+            V->SetVisibility(false);A->AddInstanceComponent(V);V->RegisterComponent();Visual=V;
+        }
+        FSample View=S;View.Half.Y=20.; // visual depth only; preserve exact X/Z silhouette and rotation.
+        const auto Desired=View.Transform(Asset.GetBounds());
+        if(!V->GetComponentTransform().Equals(Desired,.000001))V->SetWorldTransform(Desired);
+        const bool Ok=V->IsRegistered()&&V->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&
+            !V->IsSimulatingPhysics()&&V->GetComponentTransform().Equals(Desired,.000001)&&
+            Query.GetComponentTransform().GetLocation().Equals(V->GetComponentTransform().GetLocation(),.001)&&
+            Query.GetComponentQuat().Equals(V->GetComponentQuat(),.000001);
+        V->SetVisibility(Ok);
+        if(Ok&&(!VisualTick||S.Tick<VisualTick||S.Tick>=VisualTick+10)){
+            VisualTick=S.Tick;
+            UE_LOG(LogTemp,Display,TEXT("GP040_BODY4_ACCEPTED_VISUAL role=%s epoch=%llu body=%llu tx=%llu tick=%llu center=%s rotation=%s local_half=%s query=%s view=%s collision=%d"),
+                A->HasAuthority()?TEXT("host"):TEXT("AP"),(unsigned long long)S.Body.epoch,(unsigned long long)S.Body.id,
+                (unsigned long long)S.Tx,(unsigned long long)S.Tick,*S.Center.ToString(),*S.Rotation.ToString(),*View.Half.ToString(),
+                *GetNameSafe(&Query),*GetNameSafe(V),int32(V->GetCollisionEnabled()));
         }
     }
     bool Reconcile(){
@@ -132,13 +177,26 @@ struct FRecord {
         if(!C->IsRegistered()||C->IsSimulatingPhysics()){Disable();return false;}
         if(!C->GetComponentTransform().Equals(Desired,.000001))C->SetWorldTransform(Desired,false,nullptr,ETeleportType::TeleportPhysics);
         if(C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly)C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-        return C->IsRegistered()&&C->GetCollisionEnabled()==ECollisionEnabled::QueryOnly;
+        const bool Ready=C->IsRegistered()&&C->GetCollisionEnabled()==ECollisionEnabled::QueryOnly;
+        if(Ready)PresentBody4(*S,*Asset,*C);
+        else if(auto* V=Visual.Get())V->SetVisibility(false);
+        return Ready;
     }
 };
+inline TArray<TWeakPtr<FRecord>>& Records(){
+    static TArray<TWeakPtr<FRecord>> Registry;return Registry;
+}
+inline bool HasBody4Visual(const AActor& Presenter,d32::Key Body){
+    if(!IsInGameThread()||Body.id!=4)return false;
+    for(const auto& Weak:Records())if(const auto R=Weak.Pin();R&&R->Presenter.Get()==&Presenter&&R->Body==Body&&!R->bConflict){
+        const auto* V=R->Visual.Get();return V&&V->IsRegistered()&&V->IsVisible();
+    }
+    return false;
+}
 inline TSharedPtr<FRecord> Acquire(AActor& Presenter,d32::Key Body){
     // Weak registry: lifetime is the existing accepted presentation lease.
     // No persistent actor or object for each world cell/edge.
-    static TArray<TWeakPtr<FRecord>> Registry;
+    auto& Registry=Records();
     for(int32 I=Registry.Num()-1;I>=0;--I){
         auto R=Registry[I].Pin();
         if(!R){Registry.RemoveAtSwap(I);continue;}

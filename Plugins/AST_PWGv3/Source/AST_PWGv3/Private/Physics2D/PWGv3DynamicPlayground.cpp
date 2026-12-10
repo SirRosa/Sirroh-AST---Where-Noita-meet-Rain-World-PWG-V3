@@ -2233,6 +2233,9 @@ void APWGv3DynamicPlayground::Draw() const{
     // Rendering only, using authoritative samples. No UE collision components.
     for(const auto& S:Samples){
         if(S.bPawn||(S.Id==3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"))))continue;
+#if PWGV3_WITH_BOX2D32
+        if(S.Id==4&&PWGv3AstBodyQuery32::HasBody4Visual(*this,{uint64(S.WorldEpoch),uint64(S.Id)}))continue;
+#endif
         FVector P=S.Position;P.Y=-70;
         const float C=FMath::Cos(S.Angle),Q=FMath::Sin(S.Angle);
         auto At=[&](float X,float Z){return P+FVector(C*X-Q*Z,0,Q*X+C*Z);};
