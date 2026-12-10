@@ -16,7 +16,7 @@ Wynik każdego biletu: exact source manifest/build, konfiguracja (side/cell/Acti
 | V40-6 presentation | korekta do wcześniejszego ticku, reinit AnimInstance, obcy slot/warp, zamiana action generation | cudze cele/montaże zachowane; własne cleanup/IK bez wycieku i niezależnego czasu |
 | V40-7 mechanics | shimmy/corner, vault/mantle, hop/drop/backhop, air grab, vertical run, narrow/beam faktycznie dostępne w AST; oba kierunki | osobny wiersz wyniku każdej akcji; brak = udokumentowany brak w produkcie, nie milczący PASS |
 | V40-8 graph/perf | dwa profile zdolności, kierunkowy spadek, zniszczenie przejścia, gęstszy teren w tym samym obszarze | graf nie obiecuje powrotu bez akcji; dirty lokalne; Actors/components nie rosną z liczbą edges; liczby query/retention/p95 zapisane |
-| V40-9 legacy | dotknięte oryginalne AST/v2 POI i based movement | opt-in nie zmienia oryginalnego wyboru/warpu/prędkości podpory |
+| V40-9 legacy / native moving support (DEC-040-053) | dotknięte oryginalne kontrakty AST/POI używane przez PWG v3; osobna zwykła natywna ruchoma platforma PWG v3 od zera, bez celowego uderzania gracza i wymuszonego ragdolla; rzeczywiste wejście, jazda, ruch względem podpory i zamierzone zejście | zachowany oryginalny wybór/warp i poprawna prędkość podpory, carry raz; rzeczywisty input/animacja i dowody zgodnie z C21. Porównanie v1/v2 pomocnicze. CP774–778 dotyczą pułapki RagdollLevel, nie jazdy C20 ani defektu ragdolla. |
 
 Do V40-1 potrzebne co najmniej: ActionId/request, montage ID/revision/time, domain tick/native frame, geometry Tx/hash, target/role, drive mode/budget, actual pose/velocity, presentation serial. Brak tych danych uniemożliwia odróżnienie udanej animacji od drugiego writer transformu.
 
