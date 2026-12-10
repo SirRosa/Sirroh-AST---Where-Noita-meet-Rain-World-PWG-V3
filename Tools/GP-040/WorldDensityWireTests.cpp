@@ -100,7 +100,11 @@ int main(){
         const auto local=decoded.value->bound();CHECK(local&&local!=b&&local->id==b->id);
         const auto closure=C::GeometryClosure::deriveVerified(local,*active);CHECK(closure&&closure->matches(*packet));
         const C::InstalledField installed{closure,local->finalRoot,local,C::FieldInstall::Snapshot};
-        C::ClientDomain ap(2,{},W::Profile::Legacy,W::Profile::Legacy,TP,Mode,Mode,{},pinned);
+        // No traversal offer in this initial receipt; retain the required
+        // resolver and reject every unexpected action stamp.
+        C::traversalwire::Dependencies emptyIndex(Mode);
+        const auto resolver=[&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& a){return emptyIndex.resolve(g,m,tick,a);};
+        C::ClientDomain ap(2,{},W::Profile::Legacy,W::Profile::Legacy,TP,Mode,Mode,resolver,pinned);
         CHECK(ap.receive(cutover.forTransfer(transfer),roster,installed)==C::Receive::Reseeded);
         const auto* seed=ap.gameplay(roster,installed);CHECK(seed);
         const auto keys=ap.nativeObjectBindings(*seed,packet->geometry,roster,installed);
