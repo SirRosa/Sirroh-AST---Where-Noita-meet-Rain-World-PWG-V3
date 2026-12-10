@@ -157,11 +157,35 @@ inline AcceptedTraversalFrame abortTraversal(const tr::ActionState& prior,uint64
 // No generic active sequence replacement, history rewrite, or teleport.
 // The existing authority/AP dependency admission independently validates
 // the entire new plan and immutable definition against the exact lease.
+// Type5 retains its immutable authored offset and rear anchor. This only
+// classifies the exact rear-held contract, never converts it to asset94.
+inline bool canonicalVault5Plan(const tr::Plan& p,const tr::ActionDefinition& d){
+    constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+    const auto& rear=p.targets[0];const auto& approach=p.targets[3];
+    return d.asset==5&&d.id/2==5&&d.valid()&&p.valid()&&p.profile==d.profile&&
+        d.profile==d.revision&&!p.predecessor&&
+        p.required==std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}&&
+        p.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
+        d.modes==std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}&&
+        d.supportRoles[0]==tr::Role::Support&&d.supportRoles[1]==tr::Role::Front&&
+        rear.valid()&&approach.valid()&&rear.source==tr::Source::Terrain&&approach.source==tr::Source::Terrain&&
+        rear.owner==approach.owner&&rear.generation==approach.generation&&rear.feature==approach.feature&&rear.bundle==approach.bundle&&
+        ((rear.parameter==0&&approach.parameter==1)||(rear.parameter==1&&approach.parameter==0))&&
+        !p.targets[1].valid()&&!p.targets[2].valid();
+}
+inline bool canonicalVault5Terminal(const tr::ActionState& s){
+    const auto& t=s.ticket;const auto& p=t.plan;
+    return canonicalVault5Plan(p,s.definition)&&t.active&&!s.suspended&&
+        t.phase==tr::Phase::Attached&&t.held==tr::bit(tr::Role::Front)&&
+        s.clip.position==s.definition.length&&s.clip.section==1&&s.clip.rate==1.&&
+        t.lastTick>=p.startTick&&t.lastTick<p.expiresTick&&tr::visible(s.clip.phase)&&
+        tr::matchingClip(s.definition,p,s.clip,{p.scope,t.lastTick,p.profile,1,true});
+}
 inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
     const auto& t=old.ticket;const auto& a=t.plan;const auto& prior=old.definition;
     const auto front=tr::bit(tr::Role::Front);
     const auto asset=prior.asset;
-    const uint64_t expected=(asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86)?25:
+    const uint64_t expected=(canonicalVault5Terminal(old)||asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86)?25:
         (asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87||tr::nativeVerticalHopDestinationStyle(asset)==1)?26:0;
     if(!expected||def.asset!=expected||prior.id/2!=asset||def.id/2!=expected||
        prior.id%2!=def.id%2||!t.active||old.suspended||t.phase!=tr::Phase::Attached||t.held!=front||
@@ -191,7 +215,7 @@ inline bool compatibleBracedHopPlans(const tr::Plan& a,const tr::ActionDefinitio
     const auto& newFront=p.targets[unsigned(tr::Role::Front)];
     const auto& newSource=p.targets[unsigned(tr::Role::Support)];
     const bool back=tr::nativeBackHopAsset(def.asset);
-    const bool sourceBraced=asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86;
+    const bool sourceBraced=canonicalVault5Plan(a,prior)||asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86;
     const bool sourceFree=asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87||tr::nativeVerticalHopDestinationStyle(asset)==1;
     // Opposite-side BackHop is a distinct authenticated successor; the
     // original vertical Hop keeps its same-side, exact source-style contract.
@@ -215,6 +239,7 @@ inline bool permitsBracedHopSuccessor(const tr::ActionState& old,const tr::Plan&
     const auto& t=old.ticket;
     return t.active&&!old.suspended&&t.phase==tr::Phase::Attached&&t.held==tr::bit(tr::Role::Front)&&
         t.lastTick!=UINT64_MAX&&tick==t.lastTick+1&&p.startTick==tick&&
+        (old.definition.asset!=5||canonicalVault5Terminal(old))&&
         compatibleBracedHopPlans(t.plan,old.definition,p,def);
 }
 // Vertical success may replace only the exact active supported wall run.

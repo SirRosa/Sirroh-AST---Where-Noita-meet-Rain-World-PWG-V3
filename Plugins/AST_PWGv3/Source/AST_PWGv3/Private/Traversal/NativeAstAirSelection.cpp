@@ -6321,6 +6321,40 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
             }
         }
         VAULT5_CHECK(held>=30&&replayed==frames&&corrections>=3);
+        // Exact terminal predecessor on the independently stepped authority/AP.
+        const auto terminal=world.traversalAction(p1);
+        const auto& apSeed=ap->receipt();
+        const auto apMember=std::find_if(apSeed.members.begin(),apSeed.members.end(),[](const auto& m){return m.player==1;});
+        VAULT5_CHECK(terminal&&apMember!=apSeed.members.end()&&apMember->action&&D::sameAction(*terminal,*apMember->action));
+        VAULT5_CHECK(D::canonicalVault5Terminal(*terminal)&&D::canonicalVault5Terminal(*apMember->action));
+        current=field();VAULT5_CHECK(current.field);
+        const auto rear=proof->exact.geometry.rear;
+        VAULT5_CHECK(current.field->geometry().interior({rear.x-def->side,rear.z-cap.halfHeightCm},current.field->view())==Interior::Solid);
+        const auto hashBefore=world.stateHash(),apHashBefore=ap->hash();
+        unsigned successorChecks=0;
+        for(uint8 style:{uint8(0),uint8(1)}){
+            FNativeAstGroundChooserInput hg;hg.bFromHang=true;hg.WallHeight=165;hg.WallDepth=150;hg.LedgeType=2;hg.NextClimbStyle=style;
+            TArray<FNativeAstAirCandidate> rows;
+            VAULT5_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,style,&hg,rows)==EAstAirCapture::Captured&&rows.Num()==1&&rows[0].ParkourType==25+style);
+            FNativeAstAirWarpProfile warp;FNativeAstCatchDefinition next;
+            VAULT5_CHECK(CaptureWarpProfile(rows[0].Montage.Get(),Mesh,nullptr,warp)&&BuildNativeAstHangUpDefinition(rows[0],warp,def->side,30,86,80,next));
+            auto plan=terminal->ticket.plan;
+            plan.sequence++;plan.startTick=world.tick()+1;plan.expiresTick=plan.startTick+300;plan.profile=next.Definition.profile;
+            plan.required=next.Required;plan.grips=next.Grips;plan.targets[3]={};
+            VAULT5_CHECK(D::permitsHangUpSuccessor(*terminal,plan,next.Definition,plan.startTick)==(style==0));
+            VAULT5_CHECK(D::permitsHangUpSuccessor(*apMember->action,plan,next.Definition,plan.startTick)==(style==0));
+            successorChecks+=2;
+            if(style==0){
+                auto bad=*terminal;bad.clip.position-=1.;VAULT5_CHECK(!D::permitsHangUpSuccessor(bad,plan,next.Definition,plan.startTick));
+                bad=*terminal;bad.suspended=true;VAULT5_CHECK(!D::permitsHangUpSuccessor(bad,plan,next.Definition,plan.startTick));
+                bad=*terminal;bad.ticket.plan.targets[3]=bad.ticket.plan.targets[0];VAULT5_CHECK(!D::permitsHangUpSuccessor(bad,plan,next.Definition,plan.startTick));
+                auto wrongPlan=plan;wrongPlan.targets[0]=terminal->ticket.plan.targets[3];VAULT5_CHECK(!D::permitsHangUpSuccessor(*terminal,wrongPlan,next.Definition,wrongPlan.startTick));
+                VAULT5_CHECK(!D::permitsHangUpSuccessor(*terminal,plan,next.Definition,plan.startTick+1));
+                successorChecks+=5;
+            }
+        }
+        VAULT5_CHECK(world.stateHash()==hashBefore&&ap->hash()==apHashBefore);
+        AddInfo(FString::Printf(TEXT("VAULT5_TERMINAL_SOURCE resolution=%u side=%d checks=%u authority_ap=1 retained_pose=1"),unsigned(resolution),sourceSide,successorChecks));
         AddInfo(FString::Printf(TEXT("VAULT5_FIELD resolution=%u side=%d frames=%u held=%u peak=%.6f authority_ap=1 replay=%u corrections=%u PASS"),unsigned(resolution),sourceSide,frames,held,peak,replayed,corrections));
         ++Passed;
     }
