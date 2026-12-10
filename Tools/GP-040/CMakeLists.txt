@@ -49,3 +49,5 @@ gp040_native_test(backhop_source BackHopSourceProofTests.cpp GP040BackHopSource)
 gp040_native_test(beam_prediction BeamOwnerPredictionTests.cpp GP040BeamPrediction)
 
 gp040_native_test(dependency_wire NativeDependencyWireTests.cpp GP040DependencyWire)
+
+gp040_native_test(local_graph_invalidation LocalGraphInvalidationTests.cpp GP040LocalGraphInvalidation)
