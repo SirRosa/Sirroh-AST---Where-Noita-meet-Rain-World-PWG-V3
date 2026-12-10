@@ -4,6 +4,8 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/ActorComponent.h"
+#include "CoreGlobals.h"
 #include "Components/PrimitiveComponent.h"
 #include "DefaultMovementSet/LayeredMoves/AnimRootMotionWarpingTypes.h"
 #include "MoveLibrary/MoverBlackboard.h"
@@ -72,14 +74,15 @@ public:
         const bool VelocityValid=BaseValid&&UBasedMovementUtils::GetMovementBaseVelocityAtPoint(Base,SyncPosition,PointVelocity);
         const bool Physics=BaseValid&&Base->IsSimulatingPhysics();
         const auto Linear=BaseValid?Base->GetComponentVelocity():FVector::ZeroVector;
+        const auto PhysicsLinear=Physics?Base->GetPhysicsLinearVelocity(Sync->GetMovementBaseBoneName()):FVector::ZeroVector;
         const auto Angular=Physics?Base->GetPhysicsAngularVelocityInRadians(Sync->GetMovementBaseBoneName()):FVector::ZeroVector;
         const bool Owned=UPWGv3AstBlueprintBridge::IsNativeAstOwned(Parkour);
-        UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_SAMPLE sample=%u frame=%llu wall=%.6f interval=%.6f delta=%.6f map=%s pawn_class=%s possessed=1 begun=1 native_owned=%d native_installed=%d doing=%d air=%d mode=%s sync=1 pawn=%s sync_pos=%s sync_vel=%s base=%s base_owner_class=%s base_bone=%s base_local=%s base_transform_valid=%d base_pos=%s base_rot=%s physics=%d component_vel=%s omega=%s root_point_velocity_valid=%d root_point_velocity=%s"),
-            Sample,(unsigned long long)GFrameCounter,Now,Interval,double(Delta),*World->GetOutermost()->GetName(),*P->GetClass()->GetPathName(),
+        UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_SAMPLE sample=%u frame=%llu wall=%.6f interval=%.6f delta=%.6f map=%s pawn_class=%s possessed=1 begun=1 native_owned=%d native_installed=%d doing=%d air=%d mode=%s sync=1 pawn=%s sync_pos=%s sync_vel=%s base=%s base_owner_class=%s base_bone=%s base_local=%s base_transform_valid=%d base_pos=%s base_rot=%s physics=%d component_vel=%s physics_linear=%s omega=%s root_point_velocity_valid=%d root_point_velocity=%s"),
+            Sample,(unsigned long long)GFrameCounter,Now,Interval,double(Delta),*World->GetPathName(),*P->GetClass()->GetPathName(),
             int32(Owned),int32(PWGv3PhysicsRuntime::IsInstalled(*Mover)),Active,int32(Can->GetPropertyValue_InContainer(Parkour)),*Mover->GetMovementModeName().ToString(),
             *Position.ToString(),*SyncPosition.ToString(),*Vel.ToString(),*Path(Base),
             BaseValid&&Base->GetOwner()?*Base->GetOwner()->GetClass()->GetPathName():TEXT("none"),*Sync->GetMovementBaseBoneName().ToString(),
-            *Local.ToString(),int32(TransformValid),*BaseLocation.ToString(),*BaseRotation.ToString(),int32(Physics),*Linear.ToString(),*Angular.ToString(),
+            *Local.ToString(),int32(TransformValid),*BaseLocation.ToString(),*BaseRotation.ToString(),int32(Physics),*Linear.ToString(),*PhysicsLinear.ToString(),*Angular.ToString(),
             int32(VelocityValid),*PointVelocity.ToString());
         // Actual linked instance from BPC and actual evaluated mesh, not
         // a separately spawned preview or manufactured clip.
@@ -93,8 +96,10 @@ public:
                 if(!ExactClass(Linked,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C")))continue;
                 const auto* Point=FindFProperty<FStructProperty>(Linked->GetClass(),TEXT("Climb Point Transform"));
                 const auto* Transform=Point&&Point->Struct==TBaseStructure<FTransform>::Get()?Point->ContainerPtrToValuePtr<FTransform>(Linked):nullptr;
-                UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_IK sample=%u class=%s point_valid=%d point=%s lh=%s rh=%s lf=%s rf=%s"),
+                UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_IK sample=%u class=%s point_valid=%d point=%s socket_mask=%u lh=%s rh=%s lf=%s rf=%s"),
                     Sample,*Linked->GetClass()->GetPathName(),int32(Transform&&!Transform->ContainsNaN()),Transform?*Transform->ToString():TEXT("none"),
+                    unsigned(Mesh->DoesSocketExist(TEXT("hand_l")))|(unsigned(Mesh->DoesSocketExist(TEXT("hand_r")))<<1)|
+                    (unsigned(Mesh->DoesSocketExist(TEXT("foot_l")))<<2)|(unsigned(Mesh->DoesSocketExist(TEXT("foot_r")))<<3),
                     *Mesh->GetSocketLocation(TEXT("hand_l")).ToString(),*Mesh->GetSocketLocation(TEXT("hand_r")).ToString(),
                     *Mesh->GetSocketLocation(TEXT("foot_l")).ToString(),*Mesh->GetSocketLocation(TEXT("foot_r")).ToString());
             }
