@@ -1749,6 +1749,20 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             return;
         }
     }
+    static bool NativeAstGroundEdge32(const FSimulationTickParams& Params){
+        const auto& Input=Params.StartState.InputCmd.InputCollection;
+        const auto* G=Input.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        if(!G||G->GroundCheck!=1)return false;
+        const auto* A=Input.FindDataByType<FPWGv3AstInputCmd>();
+        const auto* Up=Input.FindDataByType<FPWGv3AstHopCheckCmd>();
+        const auto* Down=Input.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+        const auto* Back=Input.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+        const auto* Reach=Input.FindDataByType<FPWGv3AstReachCmd>();
+        return pwg::traversal::NativeAstGroundCommandValid(
+            G->GroundCheck,A!=nullptr,A?A->AirCheck:0,A?A->DropCheck:0,
+            Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0,
+            Reach&&Reach->Confirm!=0);
+    }
     void CaptureHangUpIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
         namespace T=pwg::traversal;
         namespace F=pwg::field::traversal32;
@@ -1756,9 +1770,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
            !V.CatchOffer||V.HangUpOffer||Ground.support.id||Params.TimeStep.bIsResimulating)return;
-        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
-        const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
-        if(!Cmd||Cmd->GroundCheck!=1||!Air||Air->DropCheck)return;
+        if(!NativeAstGroundEdge32(Params))return;
         const auto Old=Solver->traversalAction(V.Key);
         const auto& O=V.CatchOffer->Dependency;
         if(!Old||!Old->ticket.active||Old->ticket.phase!=T::Phase::Attached||Old->ticket.plan.sequence!=O.sequence||
@@ -2128,8 +2140,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool Grounded=bool(Ground.support.id);
         const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
         if(Grounded){
-            const auto* G=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
-            if(!G||G->GroundCheck!=1||!Cmd||Cmd->AirCheck||Cmd->DropCheck||
+            if(!NativeAstGroundEdge32(Params)||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return;
         }else if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck))return;
@@ -2396,7 +2407,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Offer.asset));
             return;
         }
-        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&AirCmd&&!AirCmd->AirCheck&&!AirCmd->DropCheck&&
+        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&NativeAstGroundEdge32(Params)&&
            !Params.TimeStep.bIsResimulating&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
             const auto Pose=Solver->pose(V.Key);
             const T::Vec2 Center{Pose.p.x,Pose.p.z};

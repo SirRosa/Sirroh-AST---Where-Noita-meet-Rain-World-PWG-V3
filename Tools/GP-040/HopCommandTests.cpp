@@ -1,7 +1,9 @@
 #include "Traversal/NativeAstHopCommand.h"
+#include <initializer_list>
 
 int main() {
     using pwg::traversal::NativeAstHopCommandValid;
+    using pwg::traversal::NativeAstGroundCommandValid;
     // Exhaust the small wire domains, including rejected malformed values.
     for(unsigned u=0;u<=2;++u)for(unsigned d=0;d<=2;++d)
     for(unsigned b=0;b<=3;++b)for(unsigned present=0;present<=1;++present)
@@ -10,5 +12,12 @@ int main() {
         const bool expected=present&&!air&&!drop&&!ground&&
             ((u==1&&d==0&&b==0)||(u==0&&d==1&&b==0)||(u==0&&d==0&&b==1));
         if(NativeAstHopCommandValid(u,d,b,present!=0,air,drop,ground)!=expected)return 1;
+        for(bool confirm:{false,true}){
+            const bool groundExpected=ground==1&&present==1&&
+                air==0&&drop==0&&u==0&&d==0&&b==0&&!confirm;
+            if(NativeAstGroundCommandValid(ground,present!=0,air,drop,u,d,b,confirm)!=groundExpected)return 2;
+        }
     }
+    // Raw malformed GroundCheck cannot be interpreted as a real edge.
+    if(NativeAstGroundCommandValid(2,true,0,0,0,0,0,false))return 3;
 }
