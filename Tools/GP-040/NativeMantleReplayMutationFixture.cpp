@@ -312,15 +312,16 @@ auto wrongOffer=offer;wrongOffer.nativeFront->localAnchor.x+=1.;
     CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
     CHECK(clock.submit(clock.nextNative(),{p1,0,0,false,*next})==D::SubmitResult::Accepted);
     CHECK(clock.submit(clock.nextNative(),{p2,0,0,false})==D::SubmitResult::Accepted);
-    D::terrain::NativeGripPolicy policy;
-    if(far)policy=[&](D::Key k,const ActionState& held,const J::BoundLease& prospective)->std::optional<D::terrain::NativeGripProof>{
-        CHECK(k==p1&&D::sameAction(held,*activeState));
+    bool checkedGrip=false;
+    D::terrain::NativeGripPolicy policy=[&](D::Key k,const ActionState& held,const J::BoundLease& prospective)->std::optional<D::terrain::NativeGripProof>{
+        CHECK(k==p1&&D::sameAction(held,*activeState));checkedGrip=true;
         const auto target=C::GeometryClosure::deriveVerified(prospective,*active);CHECK(target);
-        return TW::NativeGripCutoverProof::prove(offer,def,*closure,*target,*admission,*beforeCutover,roster,1,k,bind);
+        const auto result=TW::NativeGripCutoverProof::prove(offer,def,*closure,*target,*admission,*beforeCutover,roster,1,k,bind);
+        CHECK(bool(result)==far);return result;
     };
     events.clear();const auto changed=runtime.step(clock.nextNative(),events,nullptr,nullptr,false,{},policy);
     CHECK(changed.stepped&&changed.committed&&runtime.healthy()&&runtime.bundle()->bound->id.content.nextTx==2);
-    CHECK(world.bindingValid(crate.key));
+    CHECK(checkedGrip&&world.bindingValid(crate.key));
     CHECK(runtime.pump()==J::Code::Ok);
     const auto newBound=runtime.bundle()->bound;const auto newClosure=C::GeometryClosure::deriveVerified(newBound,*active);CHECK(newClosure);
     ledger.terrain=*runtime.nativeCommittedKeys();
@@ -365,7 +366,8 @@ auto wrongOffer=offer;wrongOffer.nativeFront->localAnchor.x+=1.;
         std::cout<<"POI_MANTLE_ACTIVE_FAR_CUTOVER profile="<<side<<" PASS\n";
         continue;
     }
-    CHECK(!world.traversalAction(p1));
+    CHECK(changed.nativeGrips.empty()&&!world.traversalAction(p1));
+    std::cout<<"POI_MANTLE_NEAR_PROOF_DENIED profile="<<side<<" PASS\n";
     CHECK(ap.receive(*bytes,roster,installed)==C::Receive::WaitingGeometry&&!ap.ready());
     C::InstalledField installed2{newClosure,newBound->finalRoot,newBound,C::FieldInstall::Delta};
     CHECK(ap.receive(*bytes,roster,installed2)==C::Receive::Reseeded);
