@@ -1384,6 +1384,24 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=%d ap=%d bottom=%d free=%d hop_top=%d"),Left,Right,FixtureTop,int32(AP),FixtureBottom,int32(Free),Hop?HopTop:0);
             }
         }
+        // C19 comparison only: real canonical terrain, same bounds/spawn,
+        // never change the normal fixture or an admitted session.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldDenseFixture"))){
+            if(!bJ3||bAttached||!*Scaled||!Showcase||GS.bPersistenceEnabled||
+               !APWGv3DynamicPlayground::TraversalNPRequested()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NP10NativeTest"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTTerrainCatchPilot"))||
+               FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root=")))return false;
+            auto Dense=F::visual::showcase::denseWorldFixture(C,*Registry,Epoch,J1Active,Chunks);
+            if(!Dense)return false;
+            Chunks=std::move(*Dense);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_DENSITY_FIXTURE role=host side=%u islands=36 island_cm=20"),unsigned(C.side));
+        }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
         if(!Field||!Renderer)return false;
