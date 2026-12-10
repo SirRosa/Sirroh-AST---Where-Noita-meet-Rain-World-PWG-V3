@@ -950,6 +950,9 @@ public:
         return true;
     }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
+    bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster,const InstalledField& installed){
+        return checkLocal(roster,installed)&&world_->beamEntryRay(pawn,beam,start,delta);
+    }
     // CP158: one exact-frame gate for the bounded terrain-only two-capsule
     // inventory. Consumed synchronously; no retained or cross-frame proof.
     std::optional<std::vector<Key>> terrainPairBindings(const topology::Seed& expected,
