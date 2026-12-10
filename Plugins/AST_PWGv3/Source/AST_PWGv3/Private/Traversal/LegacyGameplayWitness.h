@@ -84,6 +84,28 @@ public:
             BaseValid&&Base->GetOwner()?*Base->GetOwner()->GetClass()->GetPathName():TEXT("none"),*Sync->GetMovementBaseBoneName().ToString(),
             *Local.ToString(),int32(TransformValid),*BaseLocation.ToString(),*BaseRotation.ToString(),int32(Physics),*Linear.ToString(),*PhysicsLinear.ToString(),*Angular.ToString(),
             int32(VelocityValid),*PointVelocity.ToString());
+        // Sync world position uses the *captured* movement-base transform,
+        // not the current component transform (UE MoverDataModelTypes.cpp).
+        // Keep both clocks separate; a moving base can legitimately differ.
+        if(BaseValid){
+            const auto CapturedPosition=Sync->GetCapturedMovementBasePos();
+            const auto CapturedRotation=Sync->GetCapturedMovementBaseQuat();
+            const auto Intent=Sync->GetIntent_WorldSpace();
+            const auto LocalVelocity=Sync->GetVelocity_BaseSpace();
+            const auto CurrentRoot=TransformValid?BaseRotation.RotateVector(Local)+BaseLocation:FVector::ZeroVector;
+            const auto Bone=Sync->GetMovementBaseBoneName();
+            const bool RigidValid=Base->IsSimulatingPhysics(Bone);
+            // The component helper above samples the default body; for a
+            // skeletal base the selected bone must be sampled independently.
+            const auto COM=RigidValid?Base->GetCenterOfMass(Bone):FVector::ZeroVector;
+            const auto BoneLinear=RigidValid?Base->GetPhysicsLinearVelocity(Bone):FVector::ZeroVector;
+            const auto BoneOmega=RigidValid?Base->GetPhysicsAngularVelocityInRadians(Bone):FVector::ZeroVector;
+            const auto BonePoint=RigidValid?Base->GetPhysicsLinearVelocityAtPoint(SyncPosition,Bone):FVector::ZeroVector;
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_BASE_FRAME sample=%u captured_pos=%s captured_rot=%s intent=%s local_vel=%s current_valid=%d current_root=%s rigid_valid=%d com=%s bone_linear=%s bone_omega=%s bone_point_velocity=%s"),
+                Sample,*CapturedPosition.ToString(),*CapturedRotation.ToString(),*Intent.ToString(),*LocalVelocity.ToString(),
+                int32(TransformValid),*CurrentRoot.ToString(),int32(RigidValid),*COM.ToString(),*BoneLinear.ToString(),
+                *BoneOmega.ToString(),*BonePoint.ToString());
+        }
         // Actual linked instance from BPC and actual evaluated mesh, not
         // a separately spawned preview or manufactured clip.
         const auto* LayerProp=FindFProperty<FObjectPropertyBase>(Parkour->GetClass(),TEXT("ParkourAnimInstance"));
