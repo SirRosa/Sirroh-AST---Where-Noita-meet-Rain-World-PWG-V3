@@ -148,17 +148,18 @@ inline constexpr TCHAR AssetPath8[]=TEXT("/AST_ParkourSystem/Character/Animation
 template<unsigned Type=11>
 inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profile& p,int side,
     double radius,double half,double mass,ActionDefinition& out){
-    static_assert(Type==11||Type==6||Type==7||Type==8||Type==14||Type==15||Type==12||Type==13);
+    static_assert(Type==11||Type==6||Type==7||Type==8||Type==9||Type==10||Type==14||Type==15||Type==12||Type==13);
+    constexpr bool ThinDirect=Type==7||Type==9||Type==10;
     out={};
 #if !WITH_EDITOR
     return false;
 #else
     auto* m=p.asset.Get();auto* mesh=p.meshAsset.Get();
     if(!IsInGameThread()||!IsValid(m)||!IsValid(mesh)||candidate.Montage.Get()!=m||
-       m->GetPathName()!=(Type==7?legacyHurdlePath(7):Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==13?AssetPath13:Type==8?AssetPath8:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
+       m->GetPathName()!=(ThinDirect?legacyHurdlePath(Type):Type==14?AssetPath14:Type==15?AssetPath15:Type==12?AssetPath12:Type==13?AssetPath13:Type==8?AssetPath8:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
        (side!=-1&&side!=1)||radius!=30.||half!=86.||mass!=80.||
-       !rigid(p.visual)||p.windows.Num()!=(Type==7?2:3)||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
-    if constexpr(Type==7){double travel=0.;if(!thinDirectTravel(p,7,20.,travel))return false;}
+       !rigid(p.visual)||p.windows.Num()!=(ThinDirect?2:3)||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
+    if constexpr(ThinDirect){double travel=0.;if(!thinDirectTravel(p,Type,20.,travel))return false;}
     if constexpr(Type==8){if(!p.windows[1].rootRelative.Equals(FTransform::Identity,1.e-8)||!p.windows[2].rootRelative.Equals(FTransform::Identity,1.e-8))return false;}
     uint64 assetRevision=14695981039346656037ULL;
     auto hashText=[&](const FString& s){
@@ -175,7 +176,7 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     uint64 revision=14695981039346656037ULL;
     // Motion policy is part of the trusted definition identity. Old peers must not
     // accept a new retimed trajectory under the former revision.
-    for(auto n:{uint64(Type==7?637:Type==8?634:Type==13?630:Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(Type==9||Type==10?640:Type==7?637:Type==8?634:Type==13?630:Type==12?617:Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
@@ -190,13 +191,13 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
         return rigid(t)&&hashNumber(v.X)&&hashNumber(v.Y)&&hashNumber(v.Z)&&hashQuat(t.GetRotation());
     };
     if(!hashNumber(radius)||!hashNumber(half)||!hashNumber(mass)||!hashNumber(p.length))return false;
-    if constexpr(Type==7){double travel=0.;if(!thinDirectTravel(p,7,20.,travel)||!hashNumber(travel))return false;}
+    if constexpr(ThinDirect){double travel=0.;if(!thinDirectTravel(p,Type,20.,travel)||!hashNumber(travel))return false;}
     else if(!hashNumber(p.backDistance))return false;
     if(!hashNumber(p.floorDistance)||!hashTransform(p.visual))return false;
     const FName names[]{TEXT("FrontLedge"),TEXT("BackLedge"),TEXT("BackFloor")};
     for(int32 i=0;i<p.windows.Num();++i){
         const auto& w=p.windows[i];
-        if(w.target!=names[Type==7&&i==1?2:i]||w.rotation!=(i==0)||!(w.end>w.begin&&w.end<=p.length)||
+        if(w.target!=names[ThinDirect&&i==1?2:i]||w.rotation!=(i==0)||!(w.end>w.begin&&w.end<=p.length)||
            (i>0&&w.begin<p.windows[i-1].end&&!(Type==13&&i==2&&
                 w.begin>p.windows[i-1].begin&&w.end>p.windows[i-1].end))||
            !hashNumber(w.begin)||!hashNumber(w.end)||!hashNumber(w.rotationMultiplier)||

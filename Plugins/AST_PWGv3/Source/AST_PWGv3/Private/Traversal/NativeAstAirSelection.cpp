@@ -6982,14 +6982,21 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
     ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
     auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
     unsigned Cases=0,Passed=0;
-    constexpr float Speed=165.f;
-    constexpr double Width=(Type==7||Type==8)?20.:50.;
-    for(double StartPosition:{double(.4f),double(.5f)}){
+    constexpr bool ThinRun=Type==9||Type==10;
+    constexpr bool ThinDirect=Type==7||ThinRun;
+    constexpr double Width=(ThinDirect||Type==8)?20.:50.;
+    for(double StartPosition:ThinRun?TArray<double>{0.,.45}:TArray<double>{double(.4f),double(.5f)}){
+        const float Speed=ThinRun?300.f:165.f;
         FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=Width;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
         TArray<FNativeAstAirCandidate> Candidates;
-        if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return false;
+        const auto ChooserStatus=ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates);
+        if constexpr(ThinRun){
+            FString Rows;for(const auto& Row:Candidates)Rows+=FString::Printf(TEXT(" %u(%u/%u)"),unsigned(Row.ParkourType),unsigned(Row.InState),unsigned(Row.OutState));
+            Test.AddInfo(FString::Printf(TEXT("THINRUN_CHOOSER type=%u speed=%.0f depth=%.0f drop=%.0f status=%d rows=%s"),unsigned(Type),Speed,Width,G.VaultHeight,int32(ChooserStatus),*Rows));
+        }
+        if(!Test.TestTrue(TEXT("authored ground chooser captured"),ChooserStatus==EAstAirCapture::Captured))return false;
         const auto* C=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==Type;});
-        if(!C||C->InState!=1||C->OutState!=0)return false;
+        if(!Test.TestTrue(TEXT("exact authored row at measured speed and drop"),C&&C->InState==1&&C->OutState==0))return false;
         auto* Asset=C->Montage.Get();if(!Asset)return false;
         auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
         if(!MeshAsset)return false;
@@ -6997,10 +7004,10 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
         auto* Mesh=Visual->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
         Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
         vault11::Profile P;
-        if constexpr(Type==7){
+        if constexpr(ThinDirect){
             vault11::LegacyHurdleProfile Legacy;
-            if(!Test.TestTrue(TEXT("exact two-window asset without previous back curve"),vault11::captureLegacyHurdle(Asset,Mesh,7,Legacy)&&!Legacy.backCurve&&Legacy.warp.windows.Num()==2))return false;
-            double Travel=0.;if(!Test.TestTrue(TEXT("actual front-floor curve minus measured width"),vault11::thinDirectTravel(Legacy.warp,7,Width,Travel)&&Travel==Legacy.warp.floorDistance-Width))return false;
+            if(!Test.TestTrue(TEXT("exact two-window asset without previous back curve"),vault11::captureLegacyHurdle(Asset,Mesh,Type,Legacy)&&!Legacy.backCurve&&Legacy.warp.windows.Num()==2))return false;
+            double Travel=0.;if(!Test.TestTrue(TEXT("actual front-floor curve minus measured width"),vault11::thinDirectTravel(Legacy.warp,Type,Width,Travel)&&Travel==Legacy.warp.floorDistance-Width))return false;
             P=MoveTemp(Legacy.warp);
         }else if constexpr(Type==8){
             vault11::LegacyHurdleProfile Legacy;
@@ -7021,20 +7028,20 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
                !Physics.capsule(Pawn,{float(Side*350),88},30,86,80)||!Physics.setPawn(Pawn)||!Physics.capture())return false;
             uint64 Base=0;for(;Base<30;)if(!Physics.step(++Base,{})||!Physics.capture())return false;
             d32::Command Run;Run.type=d32::Command::Drive;Run.key=Pawn;Run.active=true;Run.value=-Side*Speed;
-            for(unsigned I=0;I<240&&Side*Physics.pose(Pawn).p.x>200.;++I)
+            for(unsigned I=0;I<240&&Side*Physics.pose(Pawn).p.x>(ThinRun?230.:200.);++I)
                 if(!Physics.step(++Base,{Run})||!Physics.capture())return false;
             for(unsigned I=0;I<30;++I)if(!Physics.step(++Base,{Run})||!Physics.capture())return false;
             const auto Initial=Physics.pose(Pawn);
             if(!Test.TestTrue(TEXT("native moving entry after exact 30-tick lead"),Physics.ground(Pawn).support==Floor&&
                 Side*Initial.p.x>70.&&std::abs(-Side*Initial.v.x-Speed)<5.))continue;
             ActionDefinition Def;
-            if(!vault11::buildDefinition<Type>(*C,P,Side,30,86,80,Def))return false;
+            if(!Test.TestTrue(TEXT("exact trusted definition"),vault11::buildDefinition<Type>(*C,P,Side,30,86,80,Def)))return false;
             vault11::Targets Targets;
-            if(!(Type==7?vault11::thinDirectTargets(P,7,{0,0,90},{-Side*Width,0,90},0.,Side,Targets):vault11::targets(P,{0,0,90},{-Side*Width,0,90},0.,Side,Targets)))return false;
+            if(!(ThinDirect?vault11::thinDirectTargets(P,Type,{0,0,90},{-Side*Width,0,90},0.,Side,Targets):vault11::targets(P,{0,0,90},{-Side*Width,0,90},0.,Side,Targets)))return false;
             const int32 LastWindow=P.windows.Num()-1;
             const Vec2 Landing{Targets.feet[LastWindow].GetLocation().X,86.02};
             const d32::vaultmotor::Binding11 Binding{{0,90},{-Side*Width,90},Landing,Side};
-            const auto Grid=d32::vaultmotor::CaptureRunTail<Type==12,Type==13,Type==8,Type==7>(P,Binding,0.);if(!Grid)return false;
+            const auto Grid=d32::vaultmotor::CaptureRunTail<Type==12,Type==13,Type==8,Type==7,ThinRun?Type:0>(P,Binding,0.);if(!Test.TestTrue(TEXT("exact authored tail grid"),Grid.has_value()))return false;
             const double TailBegin=Grid->begin,EndX=Grid->endX,ExitV=Grid->exitV;
             Fixture F;F.Cap={Def.profile,30,86,.01};F.Center={Initial.p.x,Initial.p.z};
             F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77},Ref{Source::Terrain,2,1,1,77}};
@@ -7076,7 +7083,7 @@ static bool RunVaultWalkPhysicalProof(FAutomationTestBase& Test){
                 const auto Pose=Physics.pose(Pawn);F.Center={Pose.p.x,Pose.p.z};
                 const auto Ground=Physics.ground(Pawn);const View V{S,100+Frame,Def.profile,77,true};
                 auto Inventory=[&](Vec2 A,Vec2 B,const View& W){return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&W.scope==S&&W.profile==Def.profile;};
-                return d32::vaultmotor::ContinueRunAudit<Type==12,Type==13,Type==8,Type==7>(*Old,P,Binding,*Grid,Speed,Pose,Ground,Floor,V,F,F,F.Cap,Inventory);
+                return d32::vaultmotor::ContinueRunAudit<Type==12,Type==13,Type==8,Type==7,ThinRun?Type:0>(*Old,P,Binding,*Grid,Speed,Pose,Ground,Floor,V,F,F,F.Cap,Inventory);
             };
             struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
             auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Pawn),*Physics.traversalAction(Pawn)});};
@@ -7138,6 +7145,12 @@ bool FGP040Vault8PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysi
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault7PhysicalProof,"PWGv3.GP040.C05.Vault7PhysicalProof",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault7PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysicalProof<7>(*this);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault9PhysicalProof,"PWGv3.GP040.C05.Vault9PhysicalProof",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault9PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysicalProof<9>(*this);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault10PhysicalProof,"PWGv3.GP040.C05.Vault10PhysicalProof",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault10PhysicalProof::RunTest(const FString&){return RunVaultWalkPhysicalProof<10>(*this);}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12Catalogue,"PWGv3.GP040.C05.Vault12Catalogue",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
