@@ -15,7 +15,7 @@ MARKERS = {
     "GP040_NATIVE_GRAPH_COST": ("query_ms", "segments", "bodies", "nodes", "edges", "deps", "graph_visible_bytes"),
     "GP040_VAULT_GRAPH": ("query_ms", "nodes", "edges", "deps"),
     "GP040_HOP_GRAPH": ("deps",),
-    "GP040_CLIMB_GRAPH": ("deps",),
+    "GP040_CLIMB_GRAPH": ("query_ms", "deps"),
     "GP040_WORLD_ACTION_COST": ("ms", "runs"),
     "GP040_MOTOR_FIELD_PERF": ("current_ms", "next_ms", "runs"),
     "GP040_NATIVE_AP_PREPARE": ("batch_ms", "total_ms", "keys"),
