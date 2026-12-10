@@ -7037,7 +7037,7 @@ bool FGP040VaultRunActualGaitChooserAudit::RunTest(const FString&){
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunOwnerSeam,"PWGv3.GP040.VaultRunOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjects=false,int AuthoredLayout=0,uint8 WalkType=12,bool GraphOnly=false,bool FloatSampleOnly=false){
+static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjects=false,int AuthoredLayout=0,uint8 WalkType=12,bool GraphOnly=false,bool FloatSampleOnly=false,bool ObservedWalk13=false){
     using namespace vault_owner_test;
     namespace O=d32::vaultowner;
 #define RUN_OWNER_CHECK(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
@@ -7070,7 +7070,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     }
     const bool ThinRun=WalkType==9||WalkType==10;
     const TArray<uint8> Types=(Walk||ThinRun)?TArray<uint8>{WalkType}:TArray<uint8>{14,15};
-    const TArray<double> Starts=FloatSampleOnly?TArray<double>{double(.45f)}:ThinRun?TArray<double>{0.,.45}:Walk?TArray<double>{double(.4f),double(.5f)}:
+    const TArray<double> Starts=ObservedWalk13?TArray<double>{double(8.f/30.f)}:FloatSampleOnly?TArray<double>{double(.45f)}:ThinRun?TArray<double>{0.,.45}:Walk?TArray<double>{double(.4f),double(.5f)}:
         TArray<double>{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375,
         C::VaultRunObserved375Type15Early,double(8.f/30.f),double(9.f/30.f),C::VaultRunObserved375Type15};
     for(uint8 Type:Types)for(double RunStart:Starts){
@@ -7612,7 +7612,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     }
     }
 #undef RUN_OWNER_CHECK
-    const unsigned Expected=FloatSampleOnly?(ThinRun?4u:8u):GraphOnly?(Walk||ThinRun?4u:8u):(Walk||ThinRun)?8u:44u;
+    const unsigned Expected=ObservedWalk13?4u:FloatSampleOnly?(ThinRun?4u:8u):GraphOnly?(Walk||ThinRun?4u:8u):(Walk||ThinRun)?8u:44u;
     Test.TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,Expected);
     Test.TestEqual(TEXT("canonical moving owner scoped cases"),Passed,Expected);
     return true;
@@ -7680,6 +7680,17 @@ bool FGP040Vault12NP10Owner::RunTest(const FString&){return RunVaultOwnerSeam(*t
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault13NP10Owner,"PWGv3.GP040.C05.Vault13NP10Owner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault13NP10Owner::RunTest(const FString&){return RunVaultOwnerSeam(*this,true,true,0,13);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault13ObservedStart,"PWGv3.GP040.C05.Vault13ObservedStart",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault13ObservedStart::RunTest(const FString&){
+    const float p=8.f/30.f;
+    TestTrue(TEXT("exact actual CP812 start"),vault_owner_test::C::vaultRunStartSpeed(double(p),13)==165.);
+    TestFalse(TEXT("neighbor below refused"),bool(vault_owner_test::C::vaultRunStartSpeed(double(std::nextafter(p,0.f)),13)));
+    TestFalse(TEXT("neighbor above refused"),bool(vault_owner_test::C::vaultRunStartSpeed(double(std::nextafter(p,1.f)),13)));
+    TestFalse(TEXT("other walk asset not widened"),bool(vault_owner_test::C::vaultRunStartSpeed(double(p),12)));
+    TestFalse(TEXT("unrounded double refused"),bool(vault_owner_test::C::vaultRunStartSpeed(8./30.,13)));
+    return RunVaultOwnerSeam(*this,true,false,0,13,false,false,true);
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12NP10AuthoredFixture,"PWGv3.GP040.C05.Vault12NP10AuthoredFixture",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault12NP10AuthoredFixture::RunTest(const FString&){
