@@ -374,8 +374,12 @@ inline bool PrepareBeamWalkOnField(const Config& C,const Registry& Reg,uint64_t 
             const int WX=X*Cell,WZ=KZ*1280+Z*Cell;
             const auto M=Old.at(X,Z);const auto* Mat=Reg.find(M);
             if(!Mat)return false;
-            const bool bGap=WX>=300&&WX<400&&WZ>=-140&&WZ<30;
-            if(WZ==30-Cell&&(bGap||WX==300-Cell||WX==400)&&!Mat->solid)return false;
+            // The first-install safety gate uses actual Box2D body bounds,
+            // including the native collision margin. Leave a physical
+            // 10cm seam on either side (smaller than the standing capsule
+            // radius) rather than disabling that guard.
+            const bool bGap=WX>=290&&WX<410&&WZ>=-140&&WZ<30;
+            if(WZ==30-Cell&&(bGap||WX==290-Cell||WX==410)&&!Mat->solid)return false;
             Cells[size_t(Z)*N+X]=bGap?MaterialId(0):M;
         }
         auto Ch=Chunk::create(Old.stamp(),C.side,std::move(Cells),Reg);

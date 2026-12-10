@@ -1313,7 +1313,7 @@ struct FPWGv3DynamicWorld {
             using namespace pwg::field::traversal32::authored;
             const auto Lane=AuthoredBeamLane(C.world,Epoch,true);
             if(!Lane||!PrepareBeamWalkOnField(C,*Registry,Epoch,Chunks,*Lane))return false;
-            UE_LOG(LogGP020C,Display,TEXT("GP040_BEAM_WALKON_FIELD x=(300,400) floor=30 gap_bottom=-140 profile=%u"),unsigned(C.side));
+            UE_LOG(LogGP020C,Display,TEXT("GP040_BEAM_WALKON_FIELD beam=(300,400) gap=(290,410) floor=30 gap_bottom=-140 profile=%u"),unsigned(C.side));
         }
         // Opt-in non-attached MP mutation fixture only. The removed upper
         // strip is still canonical field terrain. An independent retained

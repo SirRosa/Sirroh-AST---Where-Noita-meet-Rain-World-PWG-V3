@@ -84,6 +84,11 @@ bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn){
         const auto& Body=AuthorityContract->objects.front().body;
         BMC(Body.key==Support&&Body.shape==D::topology::Shape::StaticBox);
         BMC(World.box(Body.key,Body.pose.p,Body.half,Body.mass,Body.lock,Body.friction));
+        if(bWalkOn){
+            const auto Bounds=b2Body_ComputeBounds(World.nativeBody(Support));
+            Test.AddInfo(FString::Printf(TEXT("BEAM_NATIVE_AABB x=(%.9f,%.9f) z=(%.9f,%.9f)"),double(Bounds.lowerBound.x)*100.,double(Bounds.upperBound.x)*100.,double(Bounds.lowerBound.y)*100.,double(Bounds.upperBound.y)*100.));
+            BMC(Bounds.lowerBound.x>2.9f&&Bounds.upperBound.x<4.1f);
+        }
         D::Session Session(World,9,{P1,P2});D::Coordinator Clock(Session,9,1);
         auto Renderer=std::make_unique<BA::J1RenderOwner>(std::make_unique<BeamMPBackend>(),*Active);
         D::terrain::JointRuntime Runtime(std::move(Owner),std::move(Renderer),Initial,
