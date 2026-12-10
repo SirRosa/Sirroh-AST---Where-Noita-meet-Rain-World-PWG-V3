@@ -29,6 +29,10 @@ struct FPWGv3AstVisual {
     // AnimBP state or a previously displayed target.
     bool bAttached=false;
     bool bHasClimbStartPoint=false;
+    // Local identity of the already published event-free montage. It is
+    // neither replicated nor a physical admission/ownership token.
+    int32 MontageInstanceId=INDEX_NONE;
+    double MontagePosition=-1.;
     // Presentation token only; never a physical action or network receipt.
     uint64 ReachSequence=0;
     int8 ReachDirection=0;
