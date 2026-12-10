@@ -222,6 +222,9 @@ public:
         return failed||i==receipts.end()?nullptr:&i->seed;
     }
     ContactView ground(Key key)const{return failed?ContactView{}:world->ground(key);}
+    bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta)const{
+        return !failed&&world->beamEntryRay(pawn,beam,start,delta);
+    }
     // Contact is captured from the actual completed native interval, not
     // inferred from a cold receipt or reconstructed from a future pose.
     std::optional<ContactView> groundAt(Key key,uint64_t frame)const noexcept{
