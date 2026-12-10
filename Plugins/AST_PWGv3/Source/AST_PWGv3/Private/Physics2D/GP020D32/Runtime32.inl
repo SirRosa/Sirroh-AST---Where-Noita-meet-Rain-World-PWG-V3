@@ -2980,8 +2980,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 Refuse(TEXT("clip"));return;
             }
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
-            if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween)){
-                Refuse(TEXT("hop_full_root_clearance"));return;
+            if(Hop){
+                const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer.targets[SourceRole],*Offer.targets[0],
+                    Center,Hang,{Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Offer.predecessor,[&](){
+                        return HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween);
+                    });
+                if(!Route.ownerAccepted){Refuse(TEXT("hop_full_root_clearance"));return;}
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),
+                    int32(bool(Route.graph)),Route.graph?unsigned(Route.graph->edge.dependencies.size()):0u);
             }
             if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
                 return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
@@ -7596,7 +7603,16 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                !CatchStartSelection32(*Offer,*Def,Selection)||
                !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
-            if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween))return false;
+            if(Hop){
+                const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer->targets[SourceRole],*Offer->targets[0],
+                    Center,Hang,{Coverage.min,Coverage.max},Offer->asset,Offer->sequence,Offer->predecessor,[&](){
+                        return HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween);
+                    });
+                if(!Route.ownerAccepted)return false;
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),
+                    int32(bool(Route.graph)),Route.graph?unsigned(Route.graph->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating));
+            }
             if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
                 return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
             })!=T::Availability::Valid))return false;
