@@ -88,6 +88,32 @@ public:
     const auto& edge()const{return edge_;}
     uint64_t profile()const{return offer_.profile;}
     uint64_t asset()const{return offer_.asset;}
+    const J::TerrainActionDependency& offer()const{return offer_;}
+    // Representative real ingress uses this same constructor. Selection,
+    // draft and full owner proof precede the graph; no second action gate
+    // can mint a different clip, target, lead or lifetime.
+    template<class Binding>
+    static std::optional<VaultRouteGraph> fromSelection(const Definition11& def,const T::FNativeAstAirSelection& selected,
+        const T::TerrainTargetDescriptor& front,uint64_t sequence,uint64_t start,uint64_t expires,
+        const J::GeometryClosure& closure,const F::FieldFrame& f,const topology::Seed& seed,Key pawn,
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
+        if(!f.field||!SelectionVault(def,selected))return {};
+        const auto draft=def.trusted.action.asset==6?
+            V11::dependency<6>(*f.field,front,f.capsuleCenter,cap,def.warpTravel,def.terminalTravel,
+                def.trusted,sequence,start,expires,selected.StartTime):
+            V11::dependency(*f.field,front,f.capsuleCenter,cap,def.warpTravel,def.terminalTravel,
+                def.trusted,sequence,start,expires,selected.StartTime);
+        return draft?build(def,*draft,closure,f,seed,pawn,contact,cap,coverage,binding):std::nullopt;
+    }
+    template<class Binding>
+    static std::optional<VaultRouteGraph> fromSelection(const DefinitionRun& def,const T::FNativeAstAirSelection& selected,
+        const T::TerrainTargetDescriptor& front,uint64_t sequence,uint64_t start,uint64_t expires,
+        const J::GeometryClosure& closure,const F::FieldFrame& f,const topology::Seed& seed,Key pawn,
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,VaultInventoryAdmission admission){
+        if(!f.field||!SelectionRun(def,selected))return {};
+        const auto draft=RunDependency(def,*f.field,front,f.capsuleCenter,cap,sequence,start,expires,selected.StartTime);
+        return draft?build(def,*draft,closure,f,seed,pawn,contact,cap,coverage,binding,admission):std::nullopt;
+    }
     // Freshness is terrain identity only. Every use requires a new
     // owner witness, even on the same tick (correction can change bodies).
     T::GraphFreshness terrainFreshness(const F::FieldFrame& f)const{
