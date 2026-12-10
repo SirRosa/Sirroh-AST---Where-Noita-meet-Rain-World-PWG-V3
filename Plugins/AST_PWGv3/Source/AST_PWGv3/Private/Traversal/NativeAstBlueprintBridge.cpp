@@ -242,6 +242,23 @@ int64 EnumRead(FProperty* Prop,UAnimInstance* Anim){
     if(auto* B=CastField<FByteProperty>(Prop))return B->GetPropertyValue_InContainer(Anim);
     return INDEX_NONE;
 }
+enum class EAstIKPolicy:uint8 { Refused, Disabled, Constant, Dynamic, FromTo };
+EAstIKPolicy NativeIKPolicy(const FString& In,const FString& State,const FPWGv3AstVisual& V){
+    if(!V.bValid||!FMath::IsFinite(V.IKWeight)||V.IKWeight<0.f||V.IKWeight>1.f)
+        return EAstIKPolicy::Refused;
+    if(V.IKWeight==0.f)return EAstIKPolicy::Disabled;
+    const bool Dynamic=State==TEXT("NewEnumerator1")||State==TEXT("NewEnumerator11");
+    // Authored Set Parkour State assigns current ledge + dynamic type
+    // on attached states irrespective of the preceding action.
+    if(V.bAttached&&Dynamic)return EAstIKPolicy::Dynamic;
+    if(In==TEXT("NewEnumerator4"))return Dynamic?EAstIKPolicy::Dynamic:EAstIKPolicy::Constant;
+    // Authored Hop branch first copies the held transform, then selects
+    // FromTo IK (type 2) and the destination. Require exact source proof.
+    if(In==TEXT("NewEnumerator6")&&State==In&&V.bHasClimbStartPoint&&
+       !V.bAttached&&pwg::traversal::ValidTransform(V.ClimbStartPoint))
+        return EAstIKPolicy::FromTo;
+    return EAstIKPolicy::Refused;
+}
 bool CanSetEnum(FProperty* Prop,uint8 Value) {
     if(auto* E=CastField<FEnumProperty>(Prop))return E->GetEnum()&&E->GetEnum()->IsValidEnumValue(Value);
     if(auto* B=CastField<FByteProperty>(Prop))return B->Enum&&B->Enum->IsValidEnumValue(Value);
@@ -289,19 +306,18 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     if(!Point||!Enum||!CanSetEnum(State,Visual.ParkourState)||!CanSetEnum(State,Visual.ApproachState)){SetWeight(0.f);return true;}
     const auto InName=Enum->GetNameStringByValue(Visual.ApproachState);
     const auto Name=Enum->GetNameStringByValue(Visual.ParkourState);
-    // Verified original Set Parkour State switch: NewEnumerator4 selects
-    // IK NewEnumerator0; NewEnumerator1/11 select NewEnumerator1. A phase
-    // with no branch retains the original approach IK type.
-    if(InName==TEXT("NewEnumerator5")&&Visual.IKWeight==0.f){
-        // The terminal climb montage owns presentation. The original
-        // attached IK contact is not projected throughout its locomotion.
+    const auto Policy=NativeIKPolicy(InName,Name,Visual);
+    if(Policy==EAstIKPolicy::Disabled){
         SetEnum(State,Anim,Visual.ParkourState);SetWeight(0.f);return true;
     }
-    if(InName!=TEXT("NewEnumerator4")){
+    if(Policy==EAstIKPolicy::Refused){
         if(Old!=Visual.ParkourState)UE_LOG(LogTemp,Warning,TEXT("GP040_AST_IK_REFUSED pawn=%s in=%s state=%s"),*GetNameSafe(Anim->TryGetPawnOwner()),*InName,*Name);
         SetWeight(0.f);return true;
     }
-    const TCHAR* IKName=(Name==TEXT("NewEnumerator1")||Name==TEXT("NewEnumerator11"))?TEXT("NewEnumerator1"):TEXT("NewEnumerator0");
+    auto* StartPoint=Policy==EAstIKPolicy::FromTo?TransformField(Anim,TEXT("Climb Start Point Transform")):nullptr;
+    if(Policy==EAstIKPolicy::FromTo&&!StartPoint){SetWeight(0.f);return true;}
+    const TCHAR* IKName=Policy==EAstIKPolicy::FromTo?TEXT("NewEnumerator2"):
+        Policy==EAstIKPolicy::Dynamic?TEXT("NewEnumerator1"):TEXT("NewEnumerator0");
     TArray<TPair<FProperty*,uint8>> Types;
     for(const TCHAR* Field:{TEXT("Left Hand IK Type"),TEXT("Right Hand IK Type"),TEXT("Left Foot IK Type"),TEXT("Right Foot IK Type")}){
         auto* Prop=FindFProperty<FProperty>(Anim->GetClass(),Field);
@@ -309,8 +325,8 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
         if(Value<0||Value>255||!CanSetEnum(Prop,uint8(Value))){SetWeight(0.f);return true;}
         Types.Emplace(Prop,uint8(Value));
     }
-    // Catch's original state path only assigns ClimbPoint, never the
-    // separate ClimbStartPoint used by other traversal actions.
+    // Commit both validated transforms before enabling the original rig.
+    if(StartPoint)*StartPoint->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbStartPoint;
     *Point->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbPoint;
     SetEnum(State,Anim,Visual.ParkourState);
     for(const auto& P:Types)SetEnum(P.Key,Anim,P.Value);
@@ -402,3 +418,56 @@ void UPWGv3AstBlueprintBridge::UpdateNativeAstLayer(UAnimInstance* Anim) {
             *GetNameSafe(Anim->TryGetPawnOwner()),int32(Anim->TryGetPawnOwner()->GetLocalRole()),
             unsigned(Visual.ParkourState),*EnumType(State)->GetNameStringByValue(Visual.ParkourState),unsigned(Visual.ClimbStyle));
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NativeHopIKPolicy,"PWGv3.GP040.C03.NativeHopIKPolicy",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NativeHopIKPolicy::RunTest(const FString&){
+    // Use the actual original linked graph schema; no fabricated owner,
+    // instance creation, AnimBP writes or claimed live pose acceptance.
+    auto* Class=LoadObject<UClass>(nullptr,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C"));
+    if(!TestNotNull(TEXT("Original IK graph class"),Class))return false;
+    auto* Enum=EnumType(FindFProperty<FProperty>(Class,TEXT("Parkour State")));
+    if(!TestNotNull(TEXT("Original parkour enum"),Enum))return false;
+    const auto Hop=Enum->GetValueByNameString(TEXT("NewEnumerator6"));
+    if(!TestEqual(TEXT("Actual native Hop chooser InState"),Hop,int64(7)))return false;
+    const auto Attached=Enum->GetValueByNameString(TEXT("NewEnumerator1"));
+    if(!TestEqual(TEXT("Actual native attached OutState"),Attached,int64(3)))return false;
+    for(const TCHAR* Field:{TEXT("Climb Point Transform"),TEXT("Climb Start Point Transform")}){
+        auto* P=FindFProperty<FStructProperty>(Class,Field);
+        if(!TestTrue(TEXT("Original transform field"),P&&P->Struct==TBaseStructure<FTransform>::Get()))return false;
+    }
+    for(const TCHAR* Field:{TEXT("Left Hand IK Type"),TEXT("Right Hand IK Type"),TEXT("Left Foot IK Type"),TEXT("Right Foot IK Type")}){
+        auto* P=FindFProperty<FProperty>(Class,Field);
+        for(const TCHAR* Name:{TEXT("NewEnumerator0"),TEXT("NewEnumerator1"),TEXT("NewEnumerator2")}){
+            const auto I=EnumNamed(P,Name);
+            if(!TestTrue(TEXT("Actual authored IK enum literal"),I>=0&&I<=255&&CanSetEnum(P,uint8(I))))return false;
+        }
+    }
+    const auto H=Enum->GetNameStringByValue(Hop),A=Enum->GetNameStringByValue(Attached);
+    const FString Catch=TEXT("NewEnumerator4"),Run=TEXT("NewEnumerator3");
+    FPWGv3AstVisual V;V.bValid=true;V.IKWeight=1.f;
+    V.ClimbPoint=FTransform(FQuat::Identity,FVector(210,0,330));
+    V.ClimbStartPoint=FTransform(FQuat::Identity,FVector(210,0,240));
+    auto Is=[&](const FString& In,const FString& State,EAstIKPolicy Wanted){return NativeIKPolicy(In,State,V)==Wanted;};
+    TestTrue(TEXT("Catch approach unchanged"),Is(Catch,Catch,EAstIKPolicy::Constant));
+    TestTrue(TEXT("Catch attached unchanged"),Is(Catch,A,EAstIKPolicy::Dynamic));
+    TestTrue(TEXT("Hop source absent refuses"),Is(H,H,EAstIKPolicy::Refused));
+    V.bHasClimbStartPoint=true;
+    TestTrue(TEXT("Actual Hop from-to source+destination"),Is(H,H,EAstIKPolicy::FromTo));
+    V.ClimbStartPoint.SetScale3D(FVector(2,2,2));
+    TestTrue(TEXT("Malformed source refuses"),Is(H,H,EAstIKPolicy::Refused));
+    V.ClimbStartPoint.SetScale3D(FVector::OneVector);
+    V.bHasClimbStartPoint=false;
+    TestTrue(TEXT("Unproven terminal state refuses non-Catch"),Is(H,A,EAstIKPolicy::Refused));
+    V.bAttached=true;
+    TestTrue(TEXT("Exact attached Hop restores dynamic IK without predecessor"),Is(H,A,EAstIKPolicy::Dynamic));
+    TestTrue(TEXT("Unknown active nonterminal state refuses"),Is(Run,Run,EAstIKPolicy::Refused));
+    V.IKWeight=0.f;
+    TestTrue(TEXT("Zero IK weight does not project any targets"),Is(Run,Run,EAstIKPolicy::Disabled));
+    V.bValid=false;
+    TestTrue(TEXT("Invalid visual refuses"),Is(H,A,EAstIKPolicy::Refused));
+    return true;
+}
+#endif

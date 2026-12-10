@@ -25,6 +25,10 @@ struct FPWGv3AstVisual {
     UPROPERTY(BlueprintReadOnly) uint8 ParkourState=0;
     UPROPERTY(BlueprintReadOnly) uint8 ApproachState=0;
     UPROPERTY(BlueprintReadOnly) uint8 ClimbStyle=0;
+    // Derived only from the accepted ticket/lease, never inferred from an
+    // AnimBP state or a previously displayed target.
+    bool bAttached=false;
+    bool bHasClimbStartPoint=false;
     // Presentation token only; never a physical action or network receipt.
     uint64 ReachSequence=0;
     int8 ReachDirection=0;
