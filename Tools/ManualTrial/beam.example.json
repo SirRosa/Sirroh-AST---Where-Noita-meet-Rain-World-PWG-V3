@@ -1,0 +1,34 @@
+{
+  "title": "PWG — próba Beam",
+  "geometry": "390x390+8+600",
+  "initial_stage": "STARTUP",
+  "initial_message": "Rozruch. Nie steruj postacią.",
+  "labels": {
+    "mesh_host": "Belka widoczna — host (lewe okno)",
+    "mesh_client": "Belka widoczna — klient (prawe okno)",
+    "client_anim_local": "Klient balansuje — prawe okno",
+    "client_anim_remote": "Klient balansuje — lewe okno",
+    "host_anim_local": "Host balansuje — lewe okno",
+    "host_anim_remote": "Host balansuje — prawe okno"
+  },
+  "stages": {
+    "VISUAL": [
+      "mesh_host",
+      "mesh_client"
+    ],
+    "CLIENT": [
+      "mesh_host",
+      "mesh_client",
+      "client_anim_local",
+      "client_anim_remote"
+    ],
+    "HOST": [
+      "mesh_host",
+      "mesh_client",
+      "client_anim_local",
+      "client_anim_remote",
+      "host_anim_local",
+      "host_anim_remote"
+    ]
+  }
+}
