@@ -12,6 +12,9 @@ import statistics
 from pathlib import Path
 
 MARKERS = {
+    "GP040_WORLD_DENSITY_FIXTURE": ("islands", "island_cm"),
+    "GP031_F6_ACCOUNT": ("owners", "resident", "runs", "raw_cells", "raw_channels", "bgra_batch", "content_charge", "tracked_roots", "root_charge", "tracked_contents", "all_content_charge", "pending", "worker_us", "solver_history", "exact_wire"),
+    "GP031_F6_TIME": ("ms",),
     "GP040_NATIVE_GRAPH_COST": ("query_ms", "segments", "bodies", "nodes", "edges", "deps", "graph_visible_bytes"),
     "GP040_VAULT_GRAPH": ("query_ms", "nodes", "edges", "deps"),
     "GP040_HOP_GRAPH": ("deps",),
@@ -36,7 +39,7 @@ def quant(values):
     return {
         "n": len(a), "min": a[0], "p50": statistics.median(a),
         "p95": a[math.ceil(.95 * len(a)) - 1] if len(a) >= 20 else None,
-        "max": a[-1],
+        "max": a[-1], "first": values[0], "last": values[-1],
     } if a else None
 
 def summarize(directory):
@@ -65,21 +68,25 @@ def summarize(directory):
             # Legacy graph log contains no role, and old AP timing may contain
             # no asset/sequence. Preserve these unknowns rather than infer.
             replay = d.get("resim", d.get("replay", "?"))
-            ready = d.get("ready", d.get("accepted", d.get("valid", d.get("ok", "?"))))
-            key = (marker, file_role, d.get("role", "?"), d.get("asset", "?"),
-                   d.get("profile", "?"), replay, ready, d.get("stage", "?"))
+            ready = d.get("ready", d.get("accepted", d.get("valid", d.get("ok", d.get("commit", "?")))))
+            key = (marker, file_role, d.get("role", "?"), d.get("player", "?"), d.get("asset", "?"),
+                   d.get("profile", "?"), d.get("side", "?"), replay, ready,
+                   d.get("stage", d.get("phase", "?")), d.get("tx", "?"))
             groups[key].append(d)
     out = []
     for key, rows in sorted(groups.items()):
-        marker, file_role, role, asset, profile, replay, ready, stage = key
+        marker, file_role, role, player, asset, profile, side, replay, ready, stage, tx = key
         stats = {}
         for name in MARKERS[marker]:
             v = [numeric(r.get(name)) for r in rows]
             a = [x for x in v if x is not None]
             if a:
                 stats[name] = quant(a)
-        out.append(dict(marker=marker, file_role=file_role, role=role, asset=asset,
-                        profile=profile, replay=replay, ready=ready, stage=stage,
+        frames = [r.get("frame", r.get("tick")) for r in rows]
+        frames = [int(x) for x in frames if x is not None and x.isdigit()]
+        out.append(dict(marker=marker, file_role=file_role, role=role, player=player, asset=asset,
+                        profile=profile, terrain_side=side, replay=replay, ready=ready, stage=stage, tx=tx,
+                        first_frame=frames[0] if frames else None, last_frame=frames[-1] if frames else None,
                         records=len(rows), stats=stats))
     observed = {key[0] for key in groups}
     return {
@@ -87,7 +94,7 @@ def summarize(directory):
         "missing_markers": sorted(set(MARKERS) - observed),
         "census": [dict(file_role=k[0], player=k[1], role=k[2], values=v) for k,v in sorted(census.items())],
         "groups": out,
-        "scope": "Preparation/graph diagnostics only; not end-to-end frame cost, live acceptance or retention proof.",
+        "scope": "Scoped preparation/graph/F6 diagnostics. First/last retained counts are samples, not a proof of leak freedom or gameplay acceptance.",
     }
 
 if __name__ == "__main__":
