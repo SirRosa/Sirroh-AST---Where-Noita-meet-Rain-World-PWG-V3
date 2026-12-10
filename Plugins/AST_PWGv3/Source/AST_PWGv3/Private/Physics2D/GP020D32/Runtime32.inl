@@ -3007,7 +3007,20 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                Params.TimeStep.bIsResimulating||int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
                Offer.nativeFront->activation!=B->bound->id||
                (Starting&&(bool(Ground.support.id)!=T::NativeAstGroundStartAsset(Offer.asset)||
-                   !J3Peer->TraversalReady(Offer,B->bound,Tick)))){Refuse(TEXT("native_gate"));return;}
+                   !J3Peer->TraversalReady(Offer,B->bound,Tick)))){
+                if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"))){
+                    // Evidence only on the already rejected gate. Do not
+                    // change its conditions, timing, input or ownership.
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GATE_DETAIL player=%d sequence=%llu tick=%llu start=%llu successor=%d contract=%d bundle=%d interactive=%d migrated=%d busy=%d prepare_held=%d peer=%d owner=%d replay=%d server_frame=%lld next_native=%llu activation=%d starting=%d ground=%d ground_expected=%d ready=%d"),
+                        V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,
+                        int32(Successor),int32(bool(NativeObjectContract)),int32(bool(B)),int32(JointInteractive()),int32(Migrated),
+                        int32(Joint&&Joint->busy()),int32(PrepareHeld),int32(bool(J3Peer)),int32(J3NativeMatches(V)),
+                        int32(Params.TimeStep.bIsResimulating),(long long)Params.TimeStep.ServerFrame,(unsigned long long)Clock->nextNative(),
+                        int32(B&&Offer.nativeFront->activation==B->bound->id),int32(Starting),int32(bool(Ground.support.id)),
+                        int32(T::NativeAstGroundStartAsset(Offer.asset)),int32(B&&J3Peer&&J3Peer->TraversalReady(Offer,B->bound,Tick)));
+                }
+                Refuse(TEXT("native_gate"));return;
+            }
             const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
             auto* Scratch=M.GetSimBlackboard_Mutable();
             if(!Def||!Scratch||(Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params)))){Refuse(TEXT("native_release_or_definition"));return;}

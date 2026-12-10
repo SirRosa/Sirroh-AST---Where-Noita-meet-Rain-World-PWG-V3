@@ -343,9 +343,18 @@ public:
         auto* PC=Owner.Get();if(!PC||!Owns(*PC)||!B||!Installed(B->id.content.nextTx)||Tick>D.start)return false;
         auto Bytes=d32::terrain::j3::traversalwire::encode(D,Traversal);if(!Bytes)return false;
         const auto Tag=TraversalAck(D,*Bytes);
-        return std::any_of(TraversalTransfers.begin(),TraversalTransfers.end(),[&](const auto& T){
+        const bool bAccepted=std::any_of(TraversalTransfers.begin(),TraversalTransfers.end(),[&](const auto& T){
             return T&&T->Sent&&T->Acked&&T->Tag==Tag&&T->Activation==B->id&&T->Start==D.start;
         });
+        if(!bAccepted&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"))){
+            int32 Match=0,Sent=0,Acked=0;
+            for(const auto& T:TraversalTransfers)if(T&&T->Tag==Tag&&T->Activation==B->id&&T->Start==D.start){
+                ++Match;Sent+=int32(T->Sent);Acked+=int32(T->Acked);
+            }
+            UE_LOG(LogTemp,Display,TEXT("GP040_TRAVERSAL_READY_MISS sequence=%llu tick=%llu start=%llu match=%d sent=%d acked=%d"),
+                (unsigned long long)D.sequence,(unsigned long long)Tick,(unsigned long long)D.start,Match,Sent,Acked);
+        }
+        return bAccepted;
     }
     bool AckTraversal(APWGv3SandboxController& PC,const FPWGv3J3TraversalDependencyAck& Ack){
         if(!IsInGameThread()||!d32::wire::hasActions(Traversal)||!Owns(PC)||!Ack.Valid()||
