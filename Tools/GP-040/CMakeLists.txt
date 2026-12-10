@@ -66,3 +66,5 @@ add_executable(reach_ack NativeAstReachAckTests.cpp)
 target_include_directories(reach_ack PRIVATE "${SRC}/AST_PWGv3/Public")
 add_test(NAME GP040ReachAck COMMAND reach_ack)
 gp040_native_test(farhop_preview FarHopPreviewTests.cpp GP040FarHopPreview)
+
+gp040_native_test(far_gait_window FarGaitWindowTests.cpp GP040FarGaitWindow)
