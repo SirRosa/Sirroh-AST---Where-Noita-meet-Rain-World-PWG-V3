@@ -1,6 +1,6 @@
 # Animation Samples — PWG v3
 
-Katalog darmowych kandydatów na animacje do przyszłego wykorzystania. Nie jest planem wdrożenia ani poleceniem dla bieżącego etapu. Docelowy szkielet: UEFN; preferowane źródła UE5 Manny/Quinn lub humanoidy nadające się do IK Retargetingu. Stan researchu: 2026-12-10. Animacje nie zostały jeszcze pobrane, retargetowane ani sprawdzone w PWG v3.
+Katalog darmowych kandydatów na animacje do przyszłego wykorzystania komercyjnego. Zapisywać wyłącznie źródła z darmowym pobraniem i licencją dopuszczającą użycie w komercyjnej grze. Nie jest planem wdrożenia ani poleceniem dla bieżącego etapu. Docelowy szkielet: UEFN; preferowane źródła UE5 Manny/Quinn lub humanoidy nadające się do IK Retargetingu. Stan researchu: 2026-12-10. Animacje nie zostały jeszcze pobrane, retargetowane ani sprawdzone w PWG v3.
 
 ## 1. Gamma Studio — Free Animation Pack
 - [Fab — pobranie paczki](https://www.fab.com/listings/8de31c5d-93bc-4bd4-9606-ca789ce91b99)
@@ -24,7 +24,7 @@ Katalog darmowych kandydatów na animacje do przyszłego wykorzystania. Nie jest
 
 ## 3. Cosindra — MotionSmith (Free Throwing Animations)
 - [Biblioteka darmowych rzutów](https://cosindra.ai/motionsmith/free-animations/throwing)
-- UE5 Manny, FBX/GLB/BVH, Root Motion; animacje generowane przez AI. Pierwszy take oznaczony jako darmowy, wymagane konto; inne warianty mogą być płatne. Sprawdzić warunki licencji przed integracją.
+- UE5 Manny, FBX/GLB/BVH, Root Motion; animacje generowane przez AI. Wybierać wyłącznie wariant oznaczony jako darmowy (numer take zależy od klipu); wymagane darmowe konto. Użytek komercyjny dozwolony bez atrybucji.
 - [Overhand Throw](https://cosindra.ai/motionsmith/motions/throw-overhand) — lekki kamień, butelka.
 - Grenade Throw — niewielkie przedmioty, wazon.
 - Knife Throw — noże i lekka broń.
@@ -34,12 +34,15 @@ Katalog darmowych kandydatów na animacje do przyszłego wykorzystania. Nie jest
 - Fireball Throw — ewentualna magia.
 - [Left-handed Overhand Throw](https://cosindra.ai/motionsmith/motions/overhand-throw-left-hand), Left-handed Knife Throw, Football Pass i Fireball Throw — warianty leworęczne (pozostałe w katalogu powyżej).
 
+- [Push a Heavy Object — Take 1](https://cosindra.ai/motionsmith/motions/push-heavy) — 5 s, oburęczne napieranie na przeszkodę; baza Wall Brace / Wall Push oraz pchania ciężkich skrzyń i beczek. Darmowe pobranie z kontem, komercyjnie bez atrybucji.
+
 ## 4. KinemIQ — darmowa biblioteka animacji
-- [Pełny katalog](https://kinemiq.app/animations/) — CC0, humanoidalny szkielet, FBX/GLB/BVH.
+- [Pełny katalog](https://kinemiq.app/animations/) — darmowe klipy CC0 lub CC BY (sprawdzić oznaczenie i zachować wymaganą atrybucję), humanoidalny szkielet, FBX/GLB/BVH.
 - [Shield Dash](https://kinemiq.app/animations/shield-dash/) — szarża, alternatywna baza Door Bash po poprawieniu rąk.
 - [Shield Bash](https://kinemiq.app/animations/shield-bash/) — krótkie uderzenie ciałem.
 - [Overhand Throw 1](https://kinemiq.app/animations/action-overhand-throw/) i [Overhand Throw 2](https://kinemiq.app/animations/action-overhand-throw-c11/) — kamienie i lekkie przedmioty.
-- Dodatkowi kandydaci z katalogu: Move – pushing, Walk – carrying, pickup_kneeling, Move – vault, Move – climb up 1 m / 2 m, Move – wall run, Hit – knockback, akcje kopnięć i miecza. Nie oznacza to zastąpienia istniejącego AST.
+- [Move – pushing, wariant 1](https://kinemiq.app/animations/move-pushing/) i [wariant 2](https://kinemiq.app/animations/move-pushing-c13/) — oba CC0; baza oparcia dłoni o ścianę i pchania przeszkód.
+- Dodatkowi kandydaci z katalogu: Walk – carrying, pickup_kneeling, Move – vault, Move – climb up 1 m / 2 m, Move – wall run, Hit – knockback, akcje kopnięć i miecza. Nie oznacza to zastąpienia istniejącego AST.
 
 ## 5. Mixamo — darmowa biblioteka Adobe
 - [Mixamo](https://www.mixamo.com/)
@@ -52,13 +55,8 @@ Katalog darmowych kandydatów na animacje do przyszłego wykorzystania. Nie jest
 - Ponad 120 animacji, CC0; lokomocja, walka, interakcje — konkretne klipy i kompatybilność do sprawdzenia.
 
 ## 7. Rokoko — darmowe zasoby Motion Capture
-- [Rokoko Resources](https://www.rokoko.com/resources)
-- Dodatkowe paczki mocap do wyszukania: ruch, reakcje, interakcje, podnoszenie/rzucanie.
-- Nie potwierdzono jeszcze konkretnego klipu ciężkiego rzutu; warunki licencji zależą od paczki.
-
-## 8. CMU Motion Capture Database
-- [CMU Mocap](https://mocap.cs.cmu.edu/)
-- Biblioteka danych ruchu do wyszukania rzutów, podnoszenia i noszenia; potrzebna konwersja oraz retargeting. Wybrać klipy i sprawdzić warunki wykorzystania danych przed integracją.
+- [263 darmowe animacje mocap](https://www.rokoko.com/resources/download-263-rokoko-motion-capture-assets) — producent wprost dopuszcza użytek komercyjny w grach; kandydaci do walki, magii, lokomocji i interakcji. Konkretne klipy i retargeting do sprawdzenia.
+- [Darmowe zasoby Rokoko](https://www.rokoko.com/free-resources) — wybierać tylko paczki z potwierdzonym prawem do wykorzystania komercyjnego.
 
 ## Rzuty — brakujące animacje i docelowe zastosowania
 
@@ -71,6 +69,11 @@ Katalog darmowych kandydatów na animacje do przyszłego wykorzystania. Nie jest
 | Heavy | Duży kamień | Shot Put (baza jednoręczna) |
 | Heavy Two-Handed | Beczka, skrzynia, duży wazon | Brak zweryfikowanego darmowego klipu |
 
-Opcjonalna płatna referencja (nie część darmowej listy): [Kevin Iglesias — pełna Human Throwing Animations](https://kevdev.itch.io/human-throwing-animations), zawiera Throw Big Rock.
-
 Dobierać klip do masy, wymiarów i chwytu obiektu; IK dłoni dopasować do geometrii. Fizyka i moment wypuszczenia przedmiotu pozostają po stronie mechaniki gry w płaszczyźnie X/Z. Przed użyciem potwierdzić licencję komercyjną konkretnego assetu, poprawność retargetingu, Root Motion, kontakty dłoni/stóp i zgodność z gameplayem. Repo przechowuje linki, nie surowe pliki licencjonowanych animacji.
+
+## Kontakt ze ścianą — zastosowania referencyjne
+
+- Wall Brace Enter / Idle / Exit — zatrzymanie biegu, podparcie dłońmi i oderwanie od ściany; baza: Cosindra Push a Heavy Object (Take 1) oraz oba Move – pushing z KinemIQ.
+- Wall Impact — mocniejsza reakcja na kontakt przy sprincie; brak zweryfikowanego gotowego darmowego klipu, powyższe animacje są jedynie bazami do adaptacji.
+- Wall Push — napieranie na ruchomą przeszkodę; te same trzy klipy.
+- W przyszłości można dopasować dłonie przez IK do proceduralnej powierzchni; to sugestia, nie zadanie wdrożeniowe.
