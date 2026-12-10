@@ -3040,16 +3040,17 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 Refuse(TEXT("clip"));return;
             }
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
-            if(HangUp&&Successor&&Prior&&Landing){
-                // Optional frozen route evidence only. Never inhibit the
-                // real owner motor if the projection is unavailable.
+            if(WorldMetrics&&HangUp&&Successor&&Prior&&Landing){
+                // A requested graph query only: the full frozen root
+                // walk must not add cost or a gate to default gameplay.
+                const double GraphStart=FPlatformTime::Seconds();
                 const auto Route=T::witnessLocalClimb(*Current.field,Capsule,*Offer.targets[0],Center,*Landing,
                     {Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Prior->ticket.plan.sequence,[&](){
                         return HangUpRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{A.x,A.z},*Landing,Field->geometry(),ClearBetween);
                     });
-                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u"),
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u query_ms=%.6f"),
                     V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),
-                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u);
+                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u,(FPlatformTime::Seconds()-GraphStart)*1000.);
             }
             if(Hop){
                 const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer.targets[SourceRole],*Offer.targets[0],
@@ -7675,14 +7676,15 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                !CatchStartSelection32(*Offer,*Def,Selection)||
                !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
-            if(HangUp&&Successor&&Old&&Landing){
+            if(WorldMetrics&&HangUp&&Successor&&Old&&Landing){
+                const double GraphStart=FPlatformTime::Seconds();
                 const auto Route=T::witnessLocalClimb(*Current.field,Capsule,*Offer->targets[0],Center,*Landing,
                     {Coverage.min,Coverage.max},Offer->asset,Offer->sequence,Old->ticket.plan.sequence,[&](){
                         return HangUpRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},*Landing,Field->geometry(),ClearBetween);
                     });
-                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d"),
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d query_ms=%.6f"),
                     (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),
-                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating));
+                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating),(FPlatformTime::Seconds()-GraphStart)*1000.);
             }
             if(Hop){
                 const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer->targets[SourceRole],*Offer->targets[0],
