@@ -268,10 +268,12 @@ void ArmNativeRigWitness(UAnimInstance& Anim,const FPWGv3AstVisual& Sample){
             if(!Observed)UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_CONTACT_UNAVAILABLE pawn=%s frame=%llu reason=%s armed_frame=%llu"),
                 *GetNameSafe(P),(unsigned long long)GFrameCounter,Reason,(unsigned long long)ArmedFrame);
         }));
-    if(!Slot.Pending.IsValid())
+    if(!Slot.Pending.IsValid()){
         UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_CONTACT_UNAVAILABLE pawn=%s frame=%llu reason=finalize_delegate_not_registered"),
             *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter);
-    else UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_ARMED pawn=%s frame=%llu sequence=%llu tick=%llu tx=%llu body=%llu instance=%d"),
+    }else{
+        UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_ARMED pawn=%s frame=%llu sequence=%llu tick=%llu tx=%llu body=%llu instance=%d"),
         *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,(unsigned long long)Sample.WitnessSequence,
         (unsigned long long)Sample.WitnessTick,(unsigned long long)Sample.WitnessTx,(unsigned long long)Sample.WitnessBody,Sample.MontageInstanceId);
+    }
 }
