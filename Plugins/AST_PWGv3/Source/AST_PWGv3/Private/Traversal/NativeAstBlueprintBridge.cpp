@@ -454,6 +454,29 @@ void ObserveNativeContactTrace(UAnimInstance* Anim,const FPWGv3AstVisual& Visual
             *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
             *H.ToString(),*Forward.ToString(),int32(bTop),*Top.ImpactPoint.ToString(),*Top.ImpactNormal.ToString(),*GetNameSafe(Top.GetComponent()),
             int32(bWall),*Wall.ImpactPoint.ToString(),*Wall.ImpactNormal.ToString(),*GetNameSafe(Wall.GetComponent()));
+        // Actual distal foot samples at their own height, on the same
+        // native body as the validated anchor. A bone-to-plane distance
+        // alone is not proof of shoe/skin contact.
+        if(Visual.bAttached&&Visual.WitnessBody&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040RigWitness"))){
+            const auto* Support=Wall.GetComponent();
+            const bool bNativeSupport=bWall&&IsValid(Support)&&Support->ComponentHasTag(TEXT("PWGv3AstNativeBodyQuery"));
+            const auto Up=Visual.ClimbPoint.GetRotation().RotateVector(FVector::UpVector);
+            for(const TCHAR* Name:{TEXT("foot_l"),TEXT("ball_l"),TEXT("foot_r"),TEXT("ball_r")}){
+                const FName Bone(Name);
+                const bool bBone=Mesh->GetBoneIndex(Bone)!=INDEX_NONE;
+                const auto P=bBone?Mesh->GetSocketLocation(Bone):FVector::ZeroVector;
+                const auto At=H+Up*FVector::DotProduct(P-H,Up)+FVector(0,P.Y-H.Y,0);
+                FHitResult Hit;
+                const bool bHit=bBone&&bNativeSupport&&World&&World->LineTraceSingleByChannel(
+                    Hit,At-Forward*35.,At+Forward*35.,Channel,Params);
+                const bool bSame=bHit&&Hit.GetComponent()==Support&&FVector::DotProduct(Hit.ImpactNormal,Wall.ImpactNormal)>.98;
+                const double Signed=bSame?FVector::DotProduct(P-Hit.ImpactPoint,Hit.ImpactNormal):0.;
+                UE_LOG(LogTemp,Display,TEXT("GP040_AST_FOOT_SURFACE pawn=%s frame=%llu limb=%s body=%llu bone_valid=%d support_valid=%d hit=%d same_surface=%d bone_world=%s hit_world=%s normal=%s component=%s signed_valid=%d signed_cm=%.6f"),
+                    *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,Name,(unsigned long long)Visual.WitnessBody,
+                    int32(bBone),int32(bNativeSupport),int32(bHit),int32(bSame),*P.ToString(),*Hit.ImpactPoint.ToString(),
+                    *Hit.ImpactNormal.ToString(),*GetNameSafe(Hit.GetComponent()),int32(bSame),Signed);
+            }
+        }
         for(int32 I=0;I<Mesh->GetNumBones();++I){
             const FName Bone=Mesh->GetBoneName(I);
             const FString BoneName=Bone.ToString();

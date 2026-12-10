@@ -94,6 +94,71 @@ bool ReadRigClock(UObject* Rig,double& Time){
     Time=Ret->GetFloatingPointPropertyValue(Ret->ContainerPtrToValuePtr<void>(Args.GetStructMemory()));
     return FMath::IsFinite(Time);
 }
+// The authored main graph runs Procedural_Feet AFTER ABP_ParkourIK.
+// Read its actual configured LegIK targets; never write a downstream node
+// or infer active evaluation solely from its alpha. The mesh's final FK,
+// IK and distal foot bones distinguish later pose transfer from solver error.
+void ObserveNativeFootTransfer(UAnimInstance& Anim,const USkeletalMeshComponent& Mesh,
+    UObject& Hierarchy,const FRigWitnessSchema& Schema,FName Foot,const FTransform& RigFoot,const FTransform& MeshFoot){
+    const auto World=Mesh.GetComponentTransform();
+    const FName Ball(Foot==FName(TEXT("foot_l"))?TEXT("ball_l"):TEXT("ball_r"));
+    const bool bMeshBall=Mesh.GetBoneIndex(Ball)!=INDEX_NONE;
+    FTransform RigBall;
+    const bool bRigBall=Schema.Get(Hierarchy,Ball,1,RigBall);
+    const auto MeshBall=bMeshBall?Mesh.GetSocketTransform(Ball,RTS_Component):FTransform::Identity;
+    UE_LOG(LogTemp,Display,TEXT("GP040_AST_FOOT_CHAIN pawn=%s frame=%llu limb=%s ball=%s rig_ball_valid=%d mesh_ball_valid=%d rig_ankle_world=%s mesh_ankle_world=%s rig_ball_world=%s mesh_ball_world=%s ball_output_cm=%.6f"),
+        *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,*Foot.ToString(),*Ball.ToString(),
+        int32(bRigBall),int32(bMeshBall),*World.TransformPosition(RigFoot.GetLocation()).ToString(),*World.TransformPosition(MeshFoot.GetLocation()).ToString(),
+        *(bRigBall?World.TransformPosition(RigBall.GetLocation()):FVector::ZeroVector).ToString(),
+        *(bMeshBall?World.TransformPosition(MeshBall.GetLocation()):FVector::ZeroVector).ToString(),
+        bRigBall&&bMeshBall?FVector::Dist(RigBall.GetLocation(),MeshBall.GetLocation()):-1.);
+    TArray<const UAnimInstance*> Owners;
+    if(const auto* Main=Mesh.GetAnimInstance())Owners.AddUnique(Main);
+    for(const auto* Linked:Mesh.GetLinkedAnimInstances())if(Linked)Owners.AddUnique(Linked);
+    int32 Matches=0;
+    for(const auto* Owner:Owners){
+        if(!IsValid(Owner)||Owner==&Anim)continue;
+        for(TFieldIterator<FStructProperty> It(Owner->GetClass());It;++It){
+            const auto* Node=*It;
+            if(!Node->Struct||Node->ArrayDim!=1||Node->Struct->GetPathName()!=TEXT("/Script/AnimGraphRuntime.AnimNode_LegIK"))continue;
+            const auto* Legs=FindFProperty<FArrayProperty>(Node->Struct,TEXT("LegsDefinition"));
+            const auto* Leg=Legs?CastField<FStructProperty>(Legs->Inner):nullptr;
+            const auto* FK=Leg?FindFProperty<FStructProperty>(Leg->Struct,TEXT("FKFootBone")):nullptr;
+            const auto* IK=Leg?FindFProperty<FStructProperty>(Leg->Struct,TEXT("IKFootBone")):nullptr;
+            const auto* FKName=FK?FindFProperty<FNameProperty>(FK->Struct,TEXT("BoneName")):nullptr;
+            const auto* IKName=IK?FindFProperty<FNameProperty>(IK->Struct,TEXT("BoneName")):nullptr;
+            if(!FKName||!IKName)continue;
+            const void* Data=Node->ContainerPtrToValuePtr<void>(Owner);
+            FScriptArrayHelper Array(Legs,Legs->ContainerPtrToValuePtr<void>(Data));
+            if(Array.Num()>16)continue;
+            double Alpha=-1.,ActualAlpha=-1.;
+            const bool bAlpha=ReadRigScalar(Node->Struct,Data,TEXT("Alpha"),Alpha);
+            const bool bActual=ReadRigScalar(Node->Struct,Data,TEXT("ActualAlpha"),ActualAlpha);
+            for(int32 I=0;I<Array.Num();++I){
+                const auto* Row=Array.GetRawPtr(I);
+                const auto FKValue=FKName->GetPropertyValue_InContainer(FK->ContainerPtrToValuePtr<void>(Row));
+                if(FKValue!=Foot)continue;
+                const auto IKValue=IKName->GetPropertyValue_InContainer(IK->ContainerPtrToValuePtr<void>(Row));
+                ++Matches;
+                const bool bMeshIK=!IKValue.IsNone()&&Mesh.GetBoneIndex(IKValue)!=INDEX_NONE;
+                const auto MeshIK=bMeshIK?Mesh.GetSocketTransform(IKValue,RTS_Component):FTransform::Identity;
+                FTransform RigIK;
+                const bool bRigIK=!IKValue.IsNone()&&Schema.Get(Hierarchy,IKValue,1,RigIK);
+                UE_LOG(LogTemp,Display,TEXT("GP040_AST_FOOT_LEGIK pawn=%s frame=%llu limb=%s owner=%s node=%s ik_bone=%s alpha_valid=%d alpha=%.6f actual_alpha_valid=%d actual_alpha=%.6f rig_ik_valid=%d mesh_ik_valid=%d rig_ik_world=%s mesh_ik_world=%s rig_fk_to_ik_cm=%.6f mesh_fk_to_ik_cm=%.6f rig_ik_to_mesh_fk_cm=%.6f"),
+                    *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,*Foot.ToString(),
+                    *Owner->GetClass()->GetPathName(),*Node->GetName(),*IKValue.ToString(),int32(bAlpha),Alpha,int32(bActual),ActualAlpha,
+                    int32(bRigIK),int32(bMeshIK),
+                    *(bRigIK?World.TransformPosition(RigIK.GetLocation()):FVector::ZeroVector).ToString(),
+                    *(bMeshIK?World.TransformPosition(MeshIK.GetLocation()):FVector::ZeroVector).ToString(),
+                    bRigIK?FVector::Dist(RigFoot.GetLocation(),RigIK.GetLocation()):-1.,
+                    bMeshIK?FVector::Dist(MeshFoot.GetLocation(),MeshIK.GetLocation()):-1.,
+                    bRigIK?FVector::Dist(RigIK.GetLocation(),MeshFoot.GetLocation()):-1.);
+            }
+        }
+    }
+    if(!Matches)UE_LOG(LogTemp,Display,TEXT("GP040_AST_FOOT_LEGIK_UNAVAILABLE pawn=%s frame=%llu limb=%s reason=no_configured_fk_binding"),
+        *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,*Foot.ToString());
+}
 bool ObserveOriginalRig(UAnimInstance& Anim,const FPWGv3AstVisual& Visual,const TCHAR*& Reason){
     const auto* Mesh=Anim.GetSkelMeshComponent();
     Reason=TEXT("linked_owner_or_evaluation");
@@ -159,6 +224,8 @@ bool ObserveOriginalRig(UAnimInstance& Anim,const FPWGv3AstVisual& Visual,const 
             FVector::Dist(Control.GetLocation(),Bone.GetLocation()),FVector::Dist(Bone.GetLocation(),MeshBone.GetLocation()),
             FMath::RadiansToDegrees(Control.GetRotation().AngularDistance(Bone.GetRotation())),
             FMath::RadiansToDegrees(Bone.GetRotation().AngularDistance(MeshBone.GetRotation())));
+        if(Visual.WitnessBody&&(FName(Limb.Bone)==FName(TEXT("foot_l"))||FName(Limb.Bone)==FName(TEXT("foot_r"))))
+            ObserveNativeFootTransfer(Anim,*Mesh,*Hierarchy,Schema,FName(Limb.Bone),Bone,MeshBone);
     }
     return bLimbsComplete;
 }
