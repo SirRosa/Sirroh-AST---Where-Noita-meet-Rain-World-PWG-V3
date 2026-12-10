@@ -273,6 +273,66 @@ pwg::traversal::ActionStep ContinueHangUp32(const pwg::traversal::ActionState& O
     }
     return Step;
 }
+// C18 frozen authored climb route. Use the same accepted warp evaluator,
+// fixed rate, supported velocity cap and verified front-corner projection as
+// ContinueHangUp32. This is query evidence, not future native poses/contact.
+// Never make this optional graph projection a second gameplay gate.
+template<class ClearSegment>
+bool HangUpRootWitness32(const pwg::traversal::ActionStep& Start,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
+    const pwg::traversal::View& View,const FSimulationTickParams& Params,UAnimMontage* Asset,
+    UMoverBlackboard& Scratch,pwg::traversal::Vec2 Front,pwg::traversal::Vec2 Landing,
+    const pwg::traversal::ClearanceGeometry& Geometry,ClearSegment&& Clear){
+    namespace T=pwg::traversal;
+    if(Start.status!=T::ActionStatus::Ready||!T::NativeAstHangUpAsset(Def.Definition.asset)||
+       !Def.Warp.bPlanarHangUp||!Asset||Asset!=Def.Candidate.Montage.Get()||
+       Start.next.clip.position>=Start.next.clip.length||Start.next.clip.position>=Def.Warp.WindowStart||
+       !std::isfinite(Start.next.clip.rate)||Start.next.clip.rate<=0||
+       !std::isfinite(Def.Warp.RateScale)||Def.Warp.RateScale<=0||
+       View.tick>=Start.next.ticket.plan.expiresTick)return false;
+    const auto Side=Def.OutwardSide;
+    const T::CapsuleProfile Cap{View.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+    T::Vec2 Pos{Pose.p.x,Pose.p.z};
+    if(!Cap.valid()||!Pos.finite()||!Front.finite()||!Landing.finite())return false;
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def.Warp.FrontWarpOffset}};
+    const double MaxSpeed=Def.Definition.limits[0].maxSpeedCmS;
+    if(!std::isfinite(MaxSpeed)||MaxSpeed<=0.)return false;
+    for(const auto& Limits:Def.Definition.limits)if(Limits.maxSpeedCmS!=MaxSpeed)return false;
+    const uint64 Budget=std::min<uint64>(240,Start.next.ticket.plan.expiresTick-View.tick);
+    uint64 Intervals=0;
+    auto advance=[&](T::Vec2 Velocity){
+        if(!Velocity.finite()||++Intervals>Budget)return false;
+        const double Speed=std::hypot(Velocity.x,Velocity.z);
+        if(Speed>MaxSpeed)Velocity=Velocity*(MaxSpeed/Speed);
+        const auto C=T::constrainGroundApproach(View,Cap,Geometry,Pos,Velocity*(1./60.),Front,Side,true,false);
+        if(C.status!=T::Availability::Valid||!Clear(Pos,Pos+C.delta))return false;
+        Pos=Pos+C.delta;return true;
+    };
+    for(float From=float(Start.next.clip.position);From<float(Start.next.clip.length);){
+        const float To=FMath::Min(float(Start.next.clip.length),From+float(Def.Warp.RateScale*Start.next.clip.rate/60.));
+        if(To<=From)return false;
+        FMoverTickStartData Input=Params.StartState;
+        auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        Sync.SetTransforms_WorldSpace(FVector(Pos.x,0,Pos.z),Facing.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+        const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
+            FVector::ZeroVector,Def.Warp,Bindings,Scratch);
+        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!advance(Root.Velocity))return false;
+        From=To;
+    }
+    // Same bounded supported feedback as ContinueHangUp32 after clip end.
+    // Do not fabricate its actual terminal native ground contact.
+    while(std::abs(Pos.x-Landing.x)>=8.||std::abs(Pos.z-Landing.z)>=3.||
+          std::hypot(Pos.x-Landing.x,Pos.z-Landing.z)*6.>=20.){
+        const auto Error=std::hypot(Pos.x-Landing.x,Pos.z-Landing.z);
+        auto V=(Landing-Pos)*6.;const double Speed=std::hypot(V.x,V.z);
+        if(Speed>100.)V=V*(100./Speed);
+        if(!advance(V)||std::hypot(Pos.x-Landing.x,Pos.z-Landing.z)>=Error)return false;
+    }
+    return Intervals&&Clear(Pos,Landing);
+}
 // Shared motor clearance endpoint is defined in NativeCatchMotor32.h.
 // Shared authority/AP projection at the actual fixed motor boundary.
 bool ConstrainGroundCatchStep32(pwg::traversal::DriveCommand& Drive,
@@ -2980,6 +3040,17 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 Refuse(TEXT("clip"));return;
             }
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+            if(HangUp&&Successor&&Prior&&Landing){
+                // Optional frozen route evidence only. Never inhibit the
+                // real owner motor if the projection is unavailable.
+                const auto Route=T::witnessLocalClimb(*Current.field,Capsule,*Offer.targets[0],Center,*Landing,
+                    {Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Prior->ticket.plan.sequence,[&](){
+                        return HangUpRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{A.x,A.z},*Landing,Field->geometry(),ClearBetween);
+                    });
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),
+                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u);
+            }
             if(Hop){
                 const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer.targets[SourceRole],*Offer.targets[0],
                     Center,Hang,{Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Offer.predecessor,[&](){
@@ -7604,6 +7675,15 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                !CatchStartSelection32(*Offer,*Def,Selection)||
                !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+            if(HangUp&&Successor&&Old&&Landing){
+                const auto Route=T::witnessLocalClimb(*Current.field,Capsule,*Offer->targets[0],Center,*Landing,
+                    {Coverage.min,Coverage.max},Offer->asset,Offer->sequence,Old->ticket.plan.sequence,[&](){
+                        return HangUpRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},*Landing,Field->geometry(),ClearBetween);
+                    });
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),
+                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating));
+            }
             if(Hop){
                 const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer->targets[SourceRole],*Offer->targets[0],
                     Center,Hang,{Coverage.min,Coverage.max},Offer->asset,Offer->sequence,Offer->predecessor,[&](){
