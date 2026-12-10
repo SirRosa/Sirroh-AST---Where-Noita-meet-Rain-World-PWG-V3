@@ -29,10 +29,11 @@ struct Backend:A::J1RenderOwner::Backend {
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #include "Physics2D/GP020Terrain/J3FixedProfile32.h"
 #include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
+#include "Physics2D/GP020Terrain/J3GripCutover32.h"
 namespace C=D::terrain::j3;namespace W=D::wire;namespace N=F::traversal32;
 int main(){
  constexpr auto Mode=W::TraversalReceipt::Version2Owners;
- for(uint16_t side:{uint16_t(128),uint16_t(256)}){
+ for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool far:{false,true}){
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
     auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});CHECK(reg);
@@ -301,7 +302,7 @@ auto wrongOffer=offer;wrongOffer.nativeFront->localAnchor.x+=1.;
     auto nextClip=activeState->clip;++nextClip.simTick;nextClip.position+=1./60.;
     const auto next=continuing->accept(advanceAction(*activeState,continuing->view(),Phase::Attached,false,nextClip,*continuing,
         [](const ClipSample&,const ClipSample&,const Decision&,Vec2& v){v={0,0};return true;}));CHECK(next);
-    const auto address=A::addressFromLocalCm(b->finalRoot->config(),b->id.content.origin,5.,25.);
+    const auto address=A::addressFromLocalCm(b->finalRoot->config(),b->id.content.origin,far?505.:5.,25.);
     CHECK(address);const auto chunk=b->finalRoot->chunks().find(address->chunk);CHECK(chunk!=b->finalRoot->chunks().end());
     const auto material=chunk->second->at(address->x,address->z);
     CHECK(b->finalRoot->registry().find(material)&&b->finalRoot->registry().find(material)->solid);
@@ -311,14 +312,60 @@ auto wrongOffer=offer;wrongOffer.nativeFront->localAnchor.x+=1.;
     CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
     CHECK(clock.submit(clock.nextNative(),{p1,0,0,false,*next})==D::SubmitResult::Accepted);
     CHECK(clock.submit(clock.nextNative(),{p2,0,0,false})==D::SubmitResult::Accepted);
-    events.clear();const auto changed=runtime.step(clock.nextNative(),events);
+    D::terrain::NativeGripPolicy policy;
+    if(far)policy=[&](D::Key k,const ActionState& held,const J::BoundLease& prospective)->std::optional<D::terrain::NativeGripProof>{
+        CHECK(k==p1&&D::sameAction(held,*activeState));
+        const auto target=C::GeometryClosure::deriveVerified(prospective,*active);CHECK(target);
+        return TW::NativeGripCutoverProof::prove(offer,def,*closure,*target,*admission,*beforeCutover,roster,1,k,bind);
+    };
+    events.clear();const auto changed=runtime.step(clock.nextNative(),events,nullptr,nullptr,false,{},policy);
     CHECK(changed.stepped&&changed.committed&&runtime.healthy()&&runtime.bundle()->bound->id.content.nextTx==2);
-    CHECK(!world.traversalAction(p1));CHECK(world.bindingValid(crate.key));
+    CHECK(world.bindingValid(crate.key));
     CHECK(runtime.pump()==J::Code::Ok);
     const auto newBound=runtime.bundle()->bound;const auto newClosure=C::GeometryClosure::deriveVerified(newBound,*active);CHECK(newClosure);
     ledger.terrain=*runtime.nativeCommittedKeys();
     const auto nextPacket=capture();CHECK(nextPacket);
     const auto bytes=W::encode(*nextPacket,W::Profile::Legacy,tp,Mode);CHECK(bytes);
+    if(far){
+        CHECK(changed.nativeGrips.size()==1);
+        const auto held=world.traversalAction(p1);CHECK(held&&held->ticket.active&&held->ticket.phase==Phase::Attached);
+        CHECK(held->ticket.plan.sequence==offer.sequence&&held->ticket.plan.expiresTick==offer.expires);
+        const auto priorBytes=W::encode(*beforeCutover,W::Profile::Legacy,tp,Mode);CHECK(priorBytes);
+        namespace GC=C::gripcutover;
+        const auto envelope=GC::encodeNative({*priorBytes,*bytes},W::Profile::Legacy,tp,Mode);CHECK(envelope);
+        const auto decoded=GC::decodeNative(*envelope,W::Profile::Legacy,tp,Mode);CHECK(decoded);
+        const auto staged=GC::stageNative(*decoded,index,*closure,*newClosure,*beforeCutover,*admission,roster,1);CHECK(staged);
+        auto resolveNew=[&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t t,const W::ActionStamp& stamp){return staged->resolve(g,m,t,stamp);};
+        auto candidate=ap.prepareCutover(*bytes,roster,newClosure,C::FieldInstall::Delta,resolveNew);
+        CHECK(candidate&&!candidate->ready()&&!ap.ready());
+        C::InstalledField installedNew{newClosure,newBound->finalRoot,newBound,C::FieldInstall::Delta};
+        CHECK(candidate->openCutover(roster,installedNew));
+        const auto* seed=candidate->gameplay(roster,installedNew);CHECK(seed&&seed->members.front().action&&D::sameAction(*seed->members.front().action,*held));
+        const auto offer2=staged->canonicalTerrain(newClosure->stamp(),seed->members.front(),seed->frame,W::actionStamp(*held));
+        CHECK(offer2&&offer2->nativeFront->body==crate.key&&offer2->nativeFront->ref.source==Source::POI&&offer2->expires==offer.expires);
+        const auto hostField=N::hostField({newBound,N::stampOf(newBound),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+        const auto hostStep=TW::NativeFrontStep::prepare(*offer2,def,*newClosure,*admission,*nextPacket,roster,1,p1,hostField,coverage,&*held,bind);CHECK(hostStep);
+        const auto bindNew=[&](D::Key k){return candidate->supportBinding(k,roster,installedNew);};
+        const auto fieldNew=N::seedField({newBound,N::stampOf(newBound),seed->frame},newBound,*seed,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);},bindNew);
+        const auto apStep=TW::NativeFrontStep::prepare(*offer2,def,*newClosure,*admission,{nextPacket->geometry,*seed,{}},roster,1,p1,fieldNew,coverage,&*seed->members.front().action,bindNew);CHECK(apStep);
+        auto clip2=held->clip;++clip2.simTick;clip2.position+=1./60.;
+        auto motor2=[&](const TW::NativeFrontStep& st,const ActionState& old){return st.accept(advanceAction(old,st.view(),Phase::Attached,false,clip2,st,[](const ClipSample&,const ClipSample&,const Decision&,Vec2& v){v={0,0};return true;}));};
+        const auto hostMotor=motor2(*hostStep,*held);const auto apMotor=motor2(*apStep,*seed->members.front().action);
+        CHECK(hostMotor&&apMotor&&hostMotor->drive&&apMotor->drive&&hostMotor->drive->poi&&apMotor->drive->poi);
+        CHECK(D::sameAction(hostMotor->state,apMotor->state)&&hostMotor->drive->poi==apMotor->drive->poi);
+        auto oldProof=*apMotor;oldProof.drive->poi=next->drive->poi;CHECK(!D::validAcceptedTraversal(oldProof,p1,clip2.simTick));
+        CHECK(candidate->advance({p1,0,0,false,*apMotor},roster,installedNew));submit(*hostMotor);
+        const auto actual=capture();CHECK(actual&&actual->seed.members.front().action&&candidate->receipt()->members.front().action);
+        CHECK(D::sameAction(*actual->seed.members.front().action,*candidate->receipt()->members.front().action));
+        const auto actualBytes=W::encode(*actual,W::Profile::Legacy,tp,Mode);CHECK(actualBytes);
+        const auto received=candidate->receive(*actualBytes,roster,installedNew);
+        CHECK(received==C::Receive::Reseeded||received==C::Receive::Restored||received==C::Receive::Reused||received==C::Receive::Duplicate);
+        CHECK(candidate->ready()&&candidate->receipt()->members.front().action&&candidate->receipt()->members.front().action->ticket.active);
+        CHECK(W::encode({actual->geometry,*candidate->receipt(),{}},W::Profile::Legacy,tp,Mode)==actualBytes);
+        std::cout<<"POI_MANTLE_ACTIVE_FAR_CUTOVER profile="<<side<<" PASS\n";
+        continue;
+    }
+    CHECK(!world.traversalAction(p1));
     CHECK(ap.receive(*bytes,roster,installed)==C::Receive::WaitingGeometry&&!ap.ready());
     C::InstalledField installed2{newClosure,newBound->finalRoot,newBound,C::FieldInstall::Delta};
     CHECK(ap.receive(*bytes,roster,installed2)==C::Receive::Reseeded);
