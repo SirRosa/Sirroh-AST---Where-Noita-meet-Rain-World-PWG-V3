@@ -5,7 +5,8 @@ namespace pwg::traversal {
 // component, gameplay authority, persistent root, or second field store.
 // An interval is a valid standing range; a particular action still has
 // an exact launch parameter. Hang is a degenerate interval at a corner.
-enum class LocalNodeKind:uint8_t {Stand,Hang};
+// Air is an exact current capsule sample, with no terrain feature.
+enum class LocalNodeKind:uint8_t {Stand,Hang,Air};
 struct LocalNode {
     LocalNodeKind kind=LocalNodeKind::Stand;
     TerrainTargetDescriptor feature;
@@ -320,6 +321,44 @@ std::optional<LocalDirectedRoute> witnessLocalClimb(const BoundFieldTraversal& f
     auto target=source;target.parameter=*u;
     if(!fullWitness())return {};
     return local_graph_detail::project(frame,capsule,source,target,launch,terminal,coverage,asset,sequence,predecessor,LocalNodeKind::Stand);
+}
+
+// A fresh static Catch/Mantle approach is not a held successor. Air is
+// explicitly featureless; a Stand node requires an exact owner-supplied
+// standing sample from the current native support. Never invent a floor
+// from the destination ledge or treat an air sample as a stand interval.
+template<class FullWitness>
+std::optional<LocalDirectedRoute> witnessLocalApproach(const BoundFieldTraversal& frame,
+        const CapsuleProfile& capsule,const std::optional<StandSample>& stand,
+        const TerrainTargetDescriptor& target,Vec2 launch,Vec2 terminal,
+        Bounds2 coverage,uint64_t asset,uint64_t sequence,FullWitness&& fullWitness){
+    const bool ground=asset>=1&&asset<=4;
+    if((!ground&&asset!=94&&asset!=95)||ground!=bool(stand)||!sequence||
+       !capsule.valid()||capsule.revision!=frame.view().profile||
+       !launch.finite()||!terminal.finite()||target.activation!=frame.lease()->id||
+       target.run.direction!=2||(target.parameter!=0&&target.parameter!=ParameterOne)||
+       frame.resolve(target).status!=Availability::Valid)return {};
+    const auto anchor=frame.resolve(target).anchor;
+    if(anchor.nx!=0.||anchor.nz!=1.||frame.convexGripCorner(target,
+       target.parameter==0?1:-1)!=LedgeStatus::Ready)return {};
+    if(stand&&(std::abs(stand->center.x-launch.x)>1.e-5||
+       std::abs(stand->center.z-launch.z)>capsule.contactToleranceCm||
+       exactTerrainTarget(stand->support,target)))return {};
+    auto deps=graphDependencies(frame,coverage);
+    auto src=graphDependencies(frame,capsuleEnvelope(launch,launch,capsule));
+    auto dst=graphDependencies(frame,capsuleEnvelope(terminal,terminal,capsule));
+    if(!deps||!src||!dst||!addFeatureDependency(frame,target,*dst))return {};
+    LocalNode from{LocalNodeKind::Air,{},0,0,launch,launch,std::move(*src)};
+    if(stand){
+        auto actual=localStandNode(frame,capsule,*stand);
+        if(!actual)return {};
+        from=std::move(*actual);
+    }
+    if(!fullWitness())return {};
+    addGraphDependencies(*deps,from.dependencies);addGraphDependencies(*deps,*dst);
+    return LocalDirectedRoute{frame.view().scope,capsule,frame.lease()->id,frame.view().tick,asset,sequence,0,
+        {std::move(from),LocalNode{LocalNodeKind::Hang,target,target.parameter,target.parameter,terminal,terminal,std::move(*dst)}},
+        LocalDropEdge{0,1,launch,terminal,coverage,std::move(*deps)}};
 }
 
 }
