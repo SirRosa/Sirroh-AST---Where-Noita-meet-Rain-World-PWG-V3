@@ -2228,6 +2228,32 @@ bool FGP040FirstNativeVisualOwnership::RunTest(const FString&){
     World->DestroyWorld(false);
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NativeVisualTerrainKey,"PWGv3.GP040.C03.NativeVisualTerrainKey",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NativeVisualTerrainKey::RunTest(const FString&){
+    namespace T=pwg::traversal;
+    FCatchMontageConsumer Consumer;
+    T::Ref Ref{T::Source::Terrain,1,2,3,4,0.};
+    T::TerrainTargetDescriptor Desc{};
+    Desc.activation.activationTick=10;Desc.feature.fieldEpoch=1;
+    TestFalse(TEXT("Unresolved target has no cached identity"),Consumer.MatchesTerrainVisualKey(Ref,Desc));
+    // Exercise only the cache predicate, not fake terrain admission.
+    Consumer.VisualTerrainRef=Ref;Consumer.VisualTerrainDescriptor=Desc;
+    TestTrue(TEXT("Exact immutable descriptor and local ref"),Consumer.MatchesTerrainVisualKey(Ref,Desc));
+    auto OtherRef=Ref;OtherRef.parameter=.5;
+    TestFalse(TEXT("Same sequence corrected accepted local parameter"),Consumer.MatchesTerrainVisualKey(OtherRef,Desc));
+    auto Other=Desc;Other.parameter=T::ParameterOne;
+    TestFalse(TEXT("Same sequence corrected offer parameter"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Other=Desc;Other.feature.originRevision=2;
+    TestFalse(TEXT("Different canonical feature"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Other=Desc;Other.run.direction=1;
+    TestFalse(TEXT("Mismatched canonical run"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Other=Desc;++Other.activation.activationTick;
+    TestFalse(TEXT("Different exact activation"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Consumer.ResetVisualAnchor();
+    TestFalse(TEXT("Clearing target clears exact key"),Consumer.MatchesTerrainVisualKey(Ref,Desc));
+    return true;
+}
 #include "Physics2D/GP020Terrain/J3CutoverCompressionUE.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
