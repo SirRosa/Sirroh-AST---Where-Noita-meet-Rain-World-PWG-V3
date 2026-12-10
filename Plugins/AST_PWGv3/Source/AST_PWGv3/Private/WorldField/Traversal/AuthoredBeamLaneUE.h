@@ -223,6 +223,18 @@ struct FBeamLane {
         if(Next<0.||Next>L)return FWalkIntent{0.,true};
         return FWalkIntent{double(Value)*Forward.X,false};
     }
+    // State transition ownership must agree between the original
+    // automatic check and BeamMovement even if their authored axis
+    // getters observe different values in the same engine frame.
+    // Use the actual committed capsule centre, not the clamped spline
+    // point. The 1cm original endpoint lookahead defines a symmetric
+    // transition band. No new input, motor, contact or collision owner.
+    bool IsNativeTransitionInterior(const FVector& Pawn)const{
+        if(Pawn.ContainsNaN()||FMath::Abs(Pawn.Y-A.Y)>1.e-6)return false;
+        const auto Section=ExactStaticSection();
+        if(!Section)return false;
+        return Pawn.X>Section->MinX+1.&&Pawn.X<Section->MaxX-1.;
+    }
     // Read-only directional probe position of CheckDesiredDirectionOnBeam:
     // closest spline point + forward * MovementValue * 5; trace Z+15/-20.
     // The actual tagged support and clearance still need native witnesses.

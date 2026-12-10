@@ -123,6 +123,38 @@ bool FPWGv3AuthoredBeamLaneTest::RunTest(const FString& Parameters){
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3BeamEndpointState,
+    "PWGv3.GP040.C10.BeamEndpointState",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FPWGv3BeamEndpointState::RunTest(const FString&){
+    using namespace pwg::field::traversal32::authored;
+    const auto* Table=LoadObject<UDataTable>(nullptr,TEXT("/Game/POIKit/Catalog/DT_UserShaftModules.DT_UserShaftModules"));
+    if(!TestNotNull(TEXT("published shaft table"),Table))return false;
+    const auto Beam=DescribeSectionBeam(*Table,FName(TEXT("L_POI_Shaft_S_U_6a1260_ENTRANCE_01_Background_Layer0")),
+        FString(TEXT("GP040/C10/BeamEndpointState")),FName(TEXT("BeamActor_C_2")),
+        FTransform(FQuat::Identity,FVector(0,20,-255)),0.);
+    if(!TestTrue(TEXT("actual authored rectangular source"),bool(Beam)))return false;
+    const auto Section=Beam->ExactStaticSection();
+    if(!TestTrue(TEXT("exact authored static section"),bool(Section)))return false;
+    const double L=Section->MinX,R=Section->MaxX,Mid=(L+R)*.5;
+    const double Z=Section->TopZ+86.;
+    for(double X:{L-20.,L,L+.5,L+1.,R-1.,R-.5,R,R+20.}){
+        const FVector Center(X,0,Z);
+        TestFalse(TEXT("boundary or outside cannot re-enter even with clamped neutral probe"),Beam->IsNativeTransitionInterior(Center));
+        for(int Value:{-1,0,1}){
+            const auto Walk=Beam->WalkInput(Center,Value);
+            TestTrue(TEXT("actual original direction may differ; state boundary remains closed"),Walk.IsSet()&&!Beam->IsNativeTransitionInterior(Center));
+        }
+    }
+    for(double X:{L+1.01,Mid,R-1.01}){
+        const FVector Center(X,0,Z);
+        const auto Probe=Beam->DesiredProbe(Center,0);
+        TestTrue(TEXT("interior re-admission uses real authored support"),Beam->IsNativeTransitionInterior(Center)&&Probe&&Beam->HasAuthoredSupport(*Probe));
+    }
+    TestFalse(TEXT("off-lane centre cannot enter"),Beam->IsNativeTransitionInterior(FVector(Mid,1,Z)));
+    AddInfo(FString::Printf(TEXT("GP040_BEAM_ENDPOINT_STATE exact=(%.3f,%.3f) interior=(%.3f,%.3f)"),L,R,L+1.,R-1.));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamJumpLanding,
     "PWGv3.GP040.C10.AuthoredBeamJumpLanding",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FPWGv3AuthoredBeamJumpLanding::RunTest(const FString&){

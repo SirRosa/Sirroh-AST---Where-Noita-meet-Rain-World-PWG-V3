@@ -497,11 +497,14 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
     Out.bReady=true;
     if(bAction||Ground.support!=Beam||!FMath::IsFinite(Ground.nz)||Ground.nz<Settings->MaxWalkSlopeCosine)return true;
     const auto Walk=Lane->WalkInput(Center,*Value);
-    const auto Probe=Lane->DesiredProbe(Center,*Value);
+    // Both original callers use one canonical contact/endpoint gate.
+    // Directional input still selects the original walk vector, but
+    // cannot repeatedly exit and re-enter at the same native centre.
+    const auto Probe=Lane->DesiredProbe(Center,0);
     if(!Walk||!Probe){Out={};return false;}
-    Out.bSupported=true;Out.bAtEnd=Walk->bEndOfBeam;
-    Out.Direction=FVector(Walk->AxisX,0,0);
-    if(Lane->HasAuthoredSupport(*Probe)){
+    Out.bSupported=true;Out.bAtEnd=!Lane->IsNativeTransitionInterior(Center);
+    Out.Direction=Out.bAtEnd?FVector::ZeroVector:FVector(Walk->AxisX,0,0);
+    if(!Out.bAtEnd&&Lane->HasAuthoredSupport(*Probe)){
         const d32::XZ Start{float(Probe->X),float(Probe->Z+15.)},Delta{0,-35.f};
         Out.bCanEnter=HasAuthority()?Physics->Solver->beamEntryRay(Own,Beam,Start,Delta):
             J3Client->Replica->BeamEntryRay(Own,Beam,Start,Delta,*Roster);
