@@ -155,6 +155,18 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
                 P?int32(P->GetLocalRole()):-1,P?int32(P->IsLocallyControlled()):0,int32(bOwned),*FFrame::GetScriptCallstack());
         }
     }
+    // Legacy witness: explicit original BPC entry calls, not every automatic
+    // air probe. Keep the existing first-entry stack marker unchanged.
+    if(IsInGameThread()&&P&&P->IsLocallyControlled()&&P->HasActorBegunPlay()&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LegacyGameplayWitness"))&&
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+       (Intent==EPWGv3AstInput::CheckParkour||Intent==EPWGv3AstInput::CheckParkourDrop)){
+        static unsigned LegacyEntry=0;
+        if(LegacyEntry<512){
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_BPC_EVENT event=%u frame=%llu pawn_id=%s intent=%u owned=%d"),
+                ++LegacyEntry,(unsigned long long)GFrameCounter,*P->GetPathName(),unsigned(Intent),int32(bOwned));
+        }
+    }
     if(!bOwned)return false;
     // A remote/simulated proxy cannot initiate a second action. Fail closed
     // on invalid input/owner state. No direct RPC or physical mutation here.
