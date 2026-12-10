@@ -242,6 +242,7 @@ int64 EnumRead(FProperty* Prop,UAnimInstance* Anim){
     if(auto* B=CastField<FByteProperty>(Prop))return B->GetPropertyValue_InContainer(Anim);
     return INDEX_NONE;
 }
+#include "NativeAstRigWitness.inl"
 enum class EAstIKPolicy:uint8 { Refused, Disabled, Constant, Dynamic, FromTo };
 EAstIKPolicy NativeIKPolicy(const FString& In,const FString& State,const FPWGv3AstVisual& V){
     if(!V.bValid||!FMath::IsFinite(V.IKWeight)||V.IKWeight<0.f||V.IKWeight>1.f)
@@ -324,6 +325,19 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
         const auto Value=EnumNamed(Prop,IKName);
         if(Value<0||Value>255||!CanSetEnum(Prop,uint8(Value))){SetWeight(0.f);return true;}
         Types.Emplace(Prop,uint8(Value));
+    }
+    // Sample the preceding evaluation only after the accepted stationary
+    // target, all four type fields and weight have remained unchanged.
+    // No new tick, forced evaluation, rig/curve/physics write or asset edit.
+    if(Visual.bAttached&&Old==Visual.ParkourState&&GFrameCounter%30==0&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040RigWitness"))&&
+       Point->ContainerPtrToValuePtr<FTransform>(Anim)->Equals(Visual.ClimbPoint,.001)&&
+       FMath::IsNearlyEqual(Weight->GetFloatingPointPropertyValue(Weight->ContainerPtrToValuePtr<void>(Anim)),double(Visual.IKWeight))){
+        bool bSame=true;
+        for(const auto& P:Types)bSame&=EnumRead(P.Key,Anim)==P.Value;
+        if(bSame&&!ObserveOriginalRig(*Anim,Visual))
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_CONTACT_UNAVAILABLE pawn=%s frame=%llu"),
+                *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter);
     }
     // Commit both validated transforms before enabling the original rig.
     if(StartPoint)*StartPoint->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbStartPoint;
@@ -470,6 +484,33 @@ bool FGP040NativeHopIKPolicy::RunTest(const FString&){
     TestTrue(TEXT("Zero IK weight does not project any targets"),Is(Run,Run,EAstIKPolicy::Disabled));
     V.bValid=false;
     TestTrue(TEXT("Invalid visual refuses"),Is(H,A,EAstIKPolicy::Refused));
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040OriginalRigWitnessSchema,"PWGv3.GP040.C03.OriginalRigWitnessSchema",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040OriginalRigWitnessSchema::RunTest(const FString&){
+    // Actual authored classes; no fabricated rig, no owner or pose writes.
+    auto* Anim=LoadObject<UClass>(nullptr,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C"));
+    auto* Rig=LoadObject<UClass>(nullptr,OriginalRigClass);
+    if(!TestTrue(TEXT("Actual original graph and rig classes"),Anim&&Rig))return false;
+    auto* Node=OriginalRigNodeField(Anim);
+    if(!TestNotNull(TEXT("Unique original Control Rig node"),Node))return false;
+    auto* Instance=FindFProperty<FObjectPropertyBase>(Node->Struct,TEXT("ControlRig"));
+    if(!TestTrue(TEXT("Actual node rig instance property"),Instance&&Instance->PropertyClass&&Rig->IsChildOf(Instance->PropertyClass)))return false;
+    auto* Get=NativeGetter(Rig,TEXT("GetHierarchy"),1);
+    auto* Ret=Get?CastField<FObjectPropertyBase>(Get->GetReturnProperty()):nullptr;
+    FRigWitnessSchema Schema;
+    if(!TestTrue(TEXT("Native read-only hierarchy schema"),Ret&&Schema.Read(Ret->PropertyClass)))return false;
+    auto* Point=FindFProperty<FStructProperty>(Rig,TEXT("Climb Point Transform"));
+    if(!TestTrue(TEXT("Exact original rig target transform"),Point&&Point->Struct==TBaseStructure<FTransform>::Get()))return false;
+    for(const TCHAR* Field:{TEXT("Left Hand Target Point"),TEXT("Right Hand Target Point"),TEXT("Left Foot Target Point"),TEXT("Right Foot Target Point")}){
+        auto* P=FindFProperty<FStructProperty>(Rig,Field);
+        if(!TestTrue(TEXT("Exact original target vector"),P&&P->Struct==TBaseStructure<FVector>::Get()))return false;
+    }
+    for(const TCHAR* Field:{TEXT("LeftHandCurve"),TEXT("RightHandCurve"),TEXT("LeftFootCurve"),TEXT("RightFootCurve")}){
+        auto* P=FindFProperty<FNumericProperty>(Rig,Field);
+        if(!TestTrue(TEXT("Original limb curve input"),P&&P->IsFloatingPoint()))return false;
+    }
     return true;
 }
 #endif
