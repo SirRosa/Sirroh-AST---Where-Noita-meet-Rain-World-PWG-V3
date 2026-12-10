@@ -474,6 +474,7 @@ struct ObjectAdmission {
             using S=topology::Shape;
             if(b.shape==S::StaticBox){if(b.mass!=0||!b.lock||!topology::zero(b.pose.v)||b.pose.angle!=0||b.pose.omega!=0)return false;}
             else if(b.shape==S::Box){if(b.mass<=0||(b.lock&&b.pose.omega!=0))return false;}
+            else if(b.shape==S::RidePlatform){if(objects.size()!=1||o.ledgeCapabilities||b.mass!=0||!b.lock||b.friction!=.25f||b.pose.angle!=0||b.pose.omega!=0||!ride32::poseValid(b.pose.p,b.pose.v)||!wire::eq(b.half,cm(meters(ride32::half))))return false;}
             else if(b.shape==S::Circle){if(b.mass<=0||b.half.x!=b.half.z||b.lock||b.friction!=0||o.ledgeCapabilities)return false;}
             else return false;
             previous=o.key.id;

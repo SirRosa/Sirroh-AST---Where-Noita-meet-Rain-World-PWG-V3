@@ -66,7 +66,7 @@ struct NativeMovingFrame {
         for(const auto& o:obstacles){
             const T::Vec2 p{o.pose.p.x,o.pose.p.z};A result=A::Invalid;
             switch(o.shape){
-            case d::topology::Shape::Box:case d::topology::Shape::StaticBox:
+            case d::topology::Shape::Box:case d::topology::Shape::StaticBox:case d::topology::Shape::RidePlatform:
                 result=T::sweepMovingBox(cap,a,b,p,p,{o.half.x,o.half.z},o.pose.angle,0,0);break;
             case d::topology::Shape::Circle:
                 result=T::sweepMovingDisk(cap,a,b,p,p,o.half.z,0);break;
@@ -100,7 +100,7 @@ struct NativeMovingFrame {
             }
             A result=A::Invalid;
             switch(o.shape){
-            case d::topology::Shape::Box:case d::topology::Shape::StaticBox:
+            case d::topology::Shape::Box:case d::topology::Shape::StaticBox:case d::topology::Shape::RidePlatform:
                 result=T::sweepMovingBox(capsule,a,b,start,end,{o.half.x,o.half.z},o.pose.angle,angular,error);break;
             case d::topology::Shape::Circle:
                 result=T::sweepMovingDisk(capsule,a,b,start,end,o.half.z,error);break;

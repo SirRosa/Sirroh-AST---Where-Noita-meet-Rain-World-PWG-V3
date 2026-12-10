@@ -3646,7 +3646,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         using ShapeType=d32::topology::Shape;
         if(!Solver||!K.id||K.epoch!=Epoch||!Solver->bindingValid(K)||!ShapeRevision||
            !FMath::IsFinite(HX)||!FMath::IsFinite(HZ)||HX<=0||HZ<=0||
-           (Shape!=ShapeType::Box&&Shape!=ShapeType::StaticBox&&Shape!=ShapeType::Circle)||
+           (Shape!=ShapeType::Box&&Shape!=ShapeType::StaticBox&&Shape!=ShapeType::Circle&&Shape!=ShapeType::RidePlatform)||
            (Shape==ShapeType::Circle&&(HX!=HZ||LedgeCapabilities))||
            Objects.ContainsByPredicate([&](const FObject32& O){return O.Key==K;}))return false;
         const auto Half=d32::cm(d32::meters({HX,HZ}));
@@ -3748,12 +3748,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !Objects.IsEmpty())return false;
             const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
             const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
+            const bool AuthoredPlatform=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"));
             const bool VaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault12NP10Fixture"));
             const bool ExtendedRunFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRunNP10Fixture"));
-            if((AuthoredPOI&&AuthoredBeam)||(VaultFixture&&ExtendedRunFixture)||((VaultFixture||ExtendedRunFixture)&&(AuthoredPOI||AuthoredBeam||
+            if((AuthoredPlatform&&(AuthoredPOI||AuthoredBeam||VaultFixture||ExtendedRunFixture))||(AuthoredPOI&&AuthoredBeam)||(VaultFixture&&ExtendedRunFixture)||((VaultFixture||ExtendedRunFixture)&&(AuthoredPOI||AuthoredBeam||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))return false;
-            auto Contract=AuthoredBeam?
+            auto Contract=AuthoredPlatform?C::authoredMovingPlatformAdmission32(Content->id.request.world,Epoch,J3Roster()):AuthoredBeam?
                 pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster(),&BeamLane,FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
                 C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster(),VaultFixture,ExtendedRunFixture);
@@ -3762,7 +3763,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             // native object. Keep the existing sole spawn/registry owner.
             for(const auto& Entry:Contract->objects){
                 const auto& Body=Entry.body;
-                const bool ExactShape=AuthoredBeam?
+                const bool ExactShape=AuthoredPlatform?(Body.shape==d32::topology::Shape::RidePlatform&&Body.lock&&Body.mass==0&&Entry.owner.ledgeCapabilities==0):AuthoredBeam?
                     (Body.shape==d32::topology::Shape::StaticBox&&Body.lock&&Body.mass==0&&Entry.owner.ledgeCapabilities==0):
                     (Body.shape==d32::topology::Shape::Box&&!Body.lock&&Body.mass>0);
                 if(!ExactShape||Body.friction!=.25f){
@@ -3782,7 +3783,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(Next!=Entry.owner.key){
                     UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY key expected=%llu actual=%llu"),(unsigned long long)Entry.owner.key.id,(unsigned long long)Next.id);return false;
                 }
-                if(!SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,Body.lock)){
+                if(!(AuthoredPlatform?(Solver->movingPlatform(Next,Body.pose.p,Body.pose.v)&&RegisterObject32(Next,Body.half.x,Body.half.z,Body.shape,1,0)):SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,Body.lock))){
                     UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY spawn key=%llu"),(unsigned long long)Next.id);return false;
                 }
                 if(!Objects.Last().Owner||!(*Objects.Last().Owner==Entry.owner)){
@@ -6689,6 +6690,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 S.CommittedPosition=H->CommittedPosition;Samples.Add(S);}
         }
         for(auto& V:Pawns){if(ActiveRig&&V.Key==DesignedLease58->Key)continue;FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.LastApplied.active;S.TargetX=V.LastApplied.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"))&&Seq%15==0){for(const auto& V:Pawns){const auto P=Solver->pose(V.Key);const auto G=Solver->ground(V.Key);const auto B=Solver->pose({Epoch,3});UE_LOG(LogGP020C,Display,TEXT("GP040_PLATFORM_RIDE tick=%d player=%d support=%llu pawn_x=%.4f pawn_z=%.4f vx=%.4f platform_x=%.4f platform_vx=%.4f intent=%d target=%.4f"),Seq,V.PlayerId,(unsigned long long)G.support.id,P.p.x,P.p.z,P.v.x,B.p.x,B.v.x,int32(V.LastApplied.active),V.LastApplied.targetX);}}
         Bodies=Samples.Num()+int32(Terrain.size())+(bNativeRequested?1:0)+(ActiveRig&&DesignedLease58->bMixed77?23:0);for(auto& P:PairSamples)Contacts+=P.contact.points;
     }
     // Conditional factory. The parent asset hook is NOT currently available/proven.
@@ -7156,13 +7158,14 @@ struct FPWGv3J3Client {
                 throw std::invalid_argument("J3 NP10 authored native object scope");
             const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
             const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
+            const bool AuthoredPlatform=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"));
             const bool VaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault12NP10Fixture"));
             const bool ExtendedRunFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRunNP10Fixture"));
-            if((AuthoredPOI&&AuthoredBeam)||(VaultFixture&&ExtendedRunFixture)||((VaultFixture||ExtendedRunFixture)&&(AuthoredPOI||AuthoredBeam||
+            if((AuthoredPlatform&&(AuthoredPOI||AuthoredBeam||VaultFixture||ExtendedRunFixture))||(AuthoredPOI&&AuthoredBeam)||(VaultFixture&&ExtendedRunFixture)||((VaultFixture||ExtendedRunFixture)&&(AuthoredPOI||AuthoredBeam||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))
                 throw std::invalid_argument("J3 mutually exclusive authored source");
-            auto Contract=AuthoredBeam?
+            auto Contract=AuthoredPlatform?C::authoredMovingPlatformAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members):AuthoredBeam?
                 pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members,&BeamLane,FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
                 C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members,VaultFixture,ExtendedRunFixture);

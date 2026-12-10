@@ -37,4 +37,9 @@ inline std::optional<ObjectAdmission> authoredNativeBodyAdmission32(
     }
     return out.valid()?std::optional<ObjectAdmission>(std::move(out)):std::nullopt;
 }
+inline std::optional<ObjectAdmission> authoredMovingPlatformAdmission32(uint64_t world,uint64_t epoch,const Roster& roster){
+    auto out=authoredNativeBodyAdmission32(world,epoch,roster);if(!out)return {};
+    out->objects.clear();topology::Body b;b.key={epoch,3};b.shape=topology::Shape::RidePlatform;b.half=cm(meters(ride32::half));b.mass=0;b.friction=.25f;b.lock=true;b.pose.p=ride32::initial;
+    out->objects.push_back({{b.key,b.shape,b.half,1,0},b});return out->valid()?std::move(out):std::nullopt;
+}
 }

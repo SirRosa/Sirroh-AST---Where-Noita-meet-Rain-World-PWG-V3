@@ -10,7 +10,7 @@
 
 namespace d32::topology {
 namespace transport=pwg::j3transport;
-enum class Shape:uint8_t { StaticBox, Box, Circle, Capsule };
+enum class Shape:uint8_t { StaticBox, Box, Circle, Capsule, RidePlatform };
 enum class Assembly:uint8_t { NativePendulum, PassiveRig, HybridPendulum, DetachedHybridPendulum };
 struct Segment { Key key{}; XZ a{},b{}; bool oneSided=false; XZ ghostBefore{},ghostAfter{}; float friction=.7f; };
 struct Body {
@@ -88,6 +88,7 @@ inline bool valid(const Seed& s){
         case Shape::StaticBox:if(b.mass!=0||!b.lock||!zero(b.pose.v)||b.pose.angle!=0||b.pose.omega!=0)return false;break;
         case Shape::Box:if(b.mass<=0||(b.lock&&b.pose.omega!=0))return false;break;
         case Shape::Circle:if(b.mass<=0||b.half.x!=b.half.z||b.lock||b.noContacts||b.friction!=0)return false;break;
+        case Shape::RidePlatform:if(b.mass!=0||!b.lock||b.noContacts||b.friction!=.25f||b.half.x!=cm(meters(ride32::half)).x||b.half.z!=cm(meters(ride32::half)).z||b.pose.angle!=0||b.pose.omega!=0||!ride32::poseValid(b.pose.p,b.pose.v)||s.objectOwners.size()!=1||s.objectOwners.front().key!=b.key||s.objectOwners.front().shape!=b.shape||s.objectOwners.front().ledgeCapabilities)return false;break;
         case Shape::Capsule:if(b.mass<=0||!b.lock||b.noContacts||b.friction!=0||b.half.z-b.half.x<1||b.pose.angle!=0||b.pose.omega!=0)return false;break;
         default:return false;
         }
@@ -168,7 +169,7 @@ inline bool valid(const Seed& s){
             if(!b||o.key.id<=previousOwner||!o.shapeRevision||b->noContacts||
                capsules.contains(o.key.id)||b->shape!=o.shape||
                b->half.x!=o.half.x||b->half.z!=o.half.z||
-               (o.shape!=Shape::Box&&o.shape!=Shape::StaticBox&&o.shape!=Shape::Circle)||
+               (o.shape!=Shape::Box&&o.shape!=Shape::StaticBox&&o.shape!=Shape::Circle&&o.shape!=Shape::RidePlatform)||
                (o.shape==Shape::Circle&&o.ledgeCapabilities))return false;
             previousOwner=o.key.id;
         }
@@ -203,10 +204,11 @@ public:
                 switch(b.shape){
                 case Shape::StaticBox:case Shape::Box:ok=w->box(b.key,b.pose.p,b.half,b.mass,b.lock,b.friction,b.noContacts);break;
                 case Shape::Circle:ok=w->circle(b.key,b.pose.p,b.half.x,b.mass);break;
+                case Shape::RidePlatform:ok=w->movingPlatform(b.key,b.pose.p,b.pose.v);break;
                 case Shape::Capsule:ok=w->capsule(b.key,b.pose.p,b.half.x,b.half.z,b.mass);break;
                 }
                 const bool exactOwnerRotation=std::any_of(seed.objectOwners.begin(),seed.objectOwners.end(),[&](const auto& owner){return owner.key==b.key;});
-                if(!ok||(b.shape!=Shape::StaticBox&&!w->initialMotion(b.key,b.pose.v,b.pose.angle,b.pose.omega,exactOwnerRotation)))return {};
+                if(!ok||(b.shape!=Shape::StaticBox&&b.shape!=Shape::RidePlatform&&!w->initialMotion(b.key,b.pose.v,b.pose.angle,b.pose.omega,exactOwnerRotation)))return {};
             }else if(jid!=std::numeric_limits<uint64_t>::max()){
                 const auto& j=seed.joints[ji++];if(!w->hinge(j.key,j.a,j.b,j.localA,j.localB))return {};
             }else return {};

@@ -58,7 +58,7 @@ class AuthorityReceipt {
         Body b;b.key=r.key;b.pose=world.pose(r.key);b.mass=b2Body_GetMass(r.body);
         b.lock=b2Body_GetMotionLocks(r.body).angularZ;b.friction=friction;b.noContacts=hidden;
         auto type=b2Body_GetType(r.body);
-        if(type!=b2_dynamicBody&&type!=b2_staticBody)return {};
+        if(type!=b2_dynamicBody&&type!=b2_staticBody&&type!=b2_kinematicBody)return {};
         switch(b2Shape_GetType(r.shape)){
         case b2_polygonShape:{
             auto g=b2Shape_GetPolygon(r.shape);
@@ -71,7 +71,7 @@ class AuthorityReceipt {
                 mask|=1u<<((v.x>0?1:0)+(v.y>0?2:0));
             }
             if(mask!=15)return {};
-            b.half=cm({hx,hz});b.shape=type==b2_staticBody?Shape::StaticBox:Shape::Box;break;
+            b.half=cm({hx,hz});b.shape=type==b2_staticBody?Shape::StaticBox:type==b2_kinematicBody?Shape::RidePlatform:Shape::Box;break;
         }
         case b2_circleShape:{
             auto g=b2Shape_GetCircle(r.shape);if(type!=b2_dynamicBody||!zeroVec(g.center))return {};

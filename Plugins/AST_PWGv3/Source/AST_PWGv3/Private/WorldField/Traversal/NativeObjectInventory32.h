@@ -14,7 +14,7 @@ inline std::optional<std::vector<MovingTargetBinding>> nativeObjectInventory(
     std::vector<MovingTargetBinding> out;
     for(const auto& record:owner){
         if(!record.key.id||record.key.epoch!=seed.epoch||!record.shapeRevision||
-           (record.shape!=Shape::Box&&record.shape!=Shape::StaticBox&&record.shape!=Shape::Circle)||
+           (record.shape!=Shape::Box&&record.shape!=Shape::StaticBox&&record.shape!=Shape::Circle&&record.shape!=Shape::RidePlatform)||
            !std::isfinite(record.half.x)||!std::isfinite(record.half.z)||record.half.x<=0||record.half.z<=0||
            std::count_if(owner.begin(),owner.end(),[&](const auto& other){return record.key==other.key;})!=1)return {};
         const auto body=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& o){return o.key==record.key;});
@@ -165,7 +165,7 @@ inline std::optional<int> nativeCatchStyle(const FieldFrame& field,const NativeM
         const T::Vec2 localPoint{c*delta.x+s*delta.z,-s*delta.x+c*delta.z};
         double margin=0.;
         switch(body.shape){
-        case d::topology::Shape::Box:case d::topology::Shape::StaticBox:
+        case d::topology::Shape::Box:case d::topology::Shape::StaticBox:case d::topology::Shape::RidePlatform:
             margin=std::min(double(body.half.x)-std::abs(localPoint.x),double(body.half.z)-std::abs(localPoint.z));break;
         case d::topology::Shape::Circle:
             margin=body.half.x-std::hypot(localPoint.x,localPoint.z);break;

@@ -24,6 +24,13 @@ inline XZ cm(b2Vec2 p){return {p.x*100.f,p.y*100.f};}
 inline bool finite(XZ p){return std::isfinite(p.x)&&std::isfinite(p.z);}
 inline float dot(b2Vec2 a,b2Vec2 b){return a.x*b.x+a.y*b.y;}
 inline float cross(b2Vec2 a,b2Vec2 b){return a.x*b.y-a.y*b.x;}
+// CP782: ordinary ride platform, not the legacy RagdollLevel trap.
+namespace ride32 {
+inline constexpr XZ half{150.f,5.f}, initial{-200.f,35.f};
+inline constexpr float speed=40.f, turn=450.f, acceleration=60.f;
+inline bool poseValid(XZ p,XZ v){return finite(p)&&finite(v)&&std::abs(p.x)<=470.f&&std::abs(p.z-initial.z)<.01f&&std::abs(v.x)<=speed+.01f&&std::abs(v.z)<.01f;}
+inline float nextV(XZ p,XZ v){const float target=p.x>=turn?-speed:p.x<=-turn?speed:v.x<0?-speed:speed;return std::clamp(target,v.x-acceleration/60.f,v.x+acceleration/60.f);}
+}
 struct Key{uint64_t epoch=0,id=0;bool operator==(const Key&)const=default;};
 struct Record{
     Key key{};b2BodyId body=b2_nullBodyId;b2ShapeId shape=b2_nullShapeId;b2JointId joint=b2_nullJointId;
@@ -347,6 +354,7 @@ class World{
     b2WorldId w=b2_nullWorldId;uint64_t epoch,frame=0,revision=0,high=0,confirmed=0;
     bool poisoned=false;int refresh;
     std::vector<Record> records;std::vector<Event> pending;
+    Key ridePlatform{};
     std::vector<Intent> intents;
     struct Entry{
         uint64_t epoch=0,frame=0,revision=0,high=0;std::vector<Intent> intents;
@@ -551,7 +559,7 @@ class World{
                b2Body_GetShapeCount(r.body)!=1||b2Shape_GetFilter(r.shape).maskBits==0)return {};
             const auto shape=b2Shape_GetType(r.shape);const auto type=b2Body_GetType(r.body);
             if(shape==b2_chainSegmentShape||shape==b2_segmentShape){if(type!=b2_staticBody)return {};continue;}
-            if((type!=b2_dynamicBody&&type!=b2_staticBody)||b2Body_IsBullet(r.body)||out.size()>=64)return {};
+            if((type!=b2_dynamicBody&&type!=b2_staticBody&&type!=b2_kinematicBody)||b2Body_IsBullet(r.body)||out.size()>=64)return {};
             const auto center=b2Body_GetLocalCenter(r.body);
             if(std::hypot(center.x,center.y)>1.e-6)return {};
             tr::Vec2 half;
@@ -575,7 +583,7 @@ class World{
                 half={hx*100.,hz*100.};
             }else return {};
             if(!half.finite()||half.x<=0||half.z<=0)return {};
-            out.push_back({r.key,r.body,shape,half,nativeMotionPose(r.body),type==b2_dynamicBody});
+            out.push_back({r.key,r.body,shape,half,nativeMotionPose(r.body),type!=b2_staticBody});
         }
         return out;
     }
@@ -787,6 +795,16 @@ private:
     }
 public:
     bool box(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0,bool noContacts=false){return frame==0&&createBox(k,p,half,mass,lock,friction,noContacts);}
+    bool movingPlatform(Key k,XZ p,XZ v){
+        if(poisoned||frame!=0||ridePlatform.id||!newKey(k)||!ride32::poseValid(p,v))return false;
+        auto d=b2DefaultBodyDef();d.type=b2_kinematicBody;d.position=meters(p);d.linearVelocity=meters(v);
+        d.motionLocks.angularZ=true;d.enableContactRecycling=false;d.enableSleep=false;
+        auto b=b2CreateBody(w,&d);if(!b2Body_IsValid(b))return false;
+        const auto h=meters(ride32::half);auto s=b2DefaultShapeDef();s.density=0;s.material.friction=.25f;s.enableContactEvents=true;
+        const auto g=b2MakeBox(h.x,h.y);auto sh=b2CreatePolygonShape(b,&s,&g);
+        if(!b2Shape_IsValid(sh)){b2DestroyBody(b);return false;}
+        add({k,b,sh});ridePlatform=k;return true;
+    }
     std::vector<Event> pendingEvents()const{auto out=pending;std::sort(out.begin(),out.end());return out;}
     bool capsule(Key k,XZ p,float radiusCm,float halfHeightCm,float mass){return frame==0&&createCapsule(k,p,radiusCm,halfHeightCm,mass);}
 private:
@@ -920,6 +938,7 @@ public:
             std::find(traversed.begin(),traversed.end(),in.pawn)==traversed.end())return false;
         for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;i.traversal.reset();i.traversalGripLost=false;i.action.reset();}
         for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Traversal){auto* in=intentFor(c.key);in->action=c.action;if(c.traversal.command.mode!=pwg::traversal::DriveMode::None)in->traversal=c.traversal;}else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
+        if(ridePlatform.id&&valid(ridePlatform)){const auto p=pose(ridePlatform);if(!ride32::poseValid(p.p,p.v)){poisoned=true;return false;}b2Body_SetLinearVelocity(nativeBody(ridePlatform),meters({ride32::nextV(p.p,p.v),0}));}
         auto actionOwnsMotor=[](const Intent& i){return i.traversal.has_value()||i.action.has_value();};
         if(!cold)for(auto& i:intents){if(!actionOwnsMotor(i))jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
