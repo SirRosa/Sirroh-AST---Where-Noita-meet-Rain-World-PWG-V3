@@ -35,6 +35,7 @@ class FLegacyGameplayWitness {
     int32 PreviousDoing=-1;
     unsigned Samples=0;
     bool bListedCandidates=false;
+    TArray<TWeakObjectPtr<UPrimitiveComponent>> MovingParts;
     static FString Path(const UObject* Object){return IsValid(Object)?Object->GetPathName():TEXT("none");}
     static bool ExactClass(const UObject* Object,const TCHAR* Name){
         if(!IsValid(Object))return false;
@@ -43,7 +44,8 @@ class FLegacyGameplayWitness {
     }
     // One bounded, actual placed-actor inventory for the operator. A
     // referenced asset or a map filename is not a valid dynamic support.
-    static void ListCandidates(UWorld& World,const APawn& P){
+    void ListCandidates(UWorld& World,const APawn& P){
+        MovingParts.Reset();
         unsigned Actors=0,Primitives=0;
         for(TActorIterator<AActor> It(&World);It&&Actors<16&&Primitives<64;++It){
             const auto* A=*It;
@@ -56,6 +58,8 @@ class FLegacyGameplayWitness {
                 if(Primitives>=64)break;
                 if(!IsValid(Part)||!Part->IsRegistered()||Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision)continue;
                 ++Primitives;
+                if(Part->IsSimulatingPhysics() && ExactClass(A,TEXT("/Game/Levels/LevelPrototyping/Obstacles/BP_PhysicsObstacle_MovingPlatform.BP_PhysicsObstacle_MovingPlatform_C")))
+                    MovingParts.Add(const_cast<UPrimitiveComponent*>(Part));
                 UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_CANDIDATE pawn_id=%s actor=%s class=%s component=%s begun=%d pos=%s bounds_center=%s bounds_extent=%s distance_cm=%.3f physics=%d"),
                     *Path(&P),*Path(A),*A->GetClass()->GetPathName(),*Path(Part),int32(A->HasActorBegunPlay()),
                     *Part->GetComponentLocation().ToString(),*Part->Bounds.Origin.ToString(),*Part->Bounds.BoxExtent.ToString(),
@@ -113,6 +117,15 @@ public:
         PreviousBone=Bone;PreviousMode=Mode;
         PreviousInputValid=bool(Input);PreviousMove=Move;PreviousJump=Jump;PreviousJumpEdge=JumpEdge;PreviousInputType=InputType;
         if(Sample==2400)UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_WITNESS_LIMIT sample=%u frame=%llu"),Sample,(unsigned long long)GFrameCounter);
+        // Diagnostic read-only live bounds of the authored moving platform.
+        // Sample on existing witness clock; never alters actor or base.
+        for(const auto& Weak:MovingParts){
+            const auto* Part=Weak.Get();
+            if(!IsValid(Part)||!Part->IsRegistered())continue;
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_CANDIDATE_MOTION sample=%u frame=%llu component=%s center=%s extent=%s pos=%s rot=%s velocity=%s"),
+                Sample,(unsigned long long)GFrameCounter,*Path(Part),*Part->Bounds.Origin.ToString(),*Part->Bounds.BoxExtent.ToString(),
+                *Part->GetComponentLocation().ToString(),*Part->GetComponentQuat().ToString(),*Part->GetPhysicsLinearVelocity().ToString());
+        }
         if(Input){
             // Most recently-used Mover command, NOT a new physical input or
             // claim that it belongs to the current component-transform clock.
