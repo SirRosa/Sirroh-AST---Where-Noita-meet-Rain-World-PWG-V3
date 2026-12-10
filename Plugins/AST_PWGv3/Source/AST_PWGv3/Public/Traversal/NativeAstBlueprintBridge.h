@@ -31,6 +31,18 @@ struct FPWGv3AstVisual {
     double ReachDegree=0.;
 };
 
+// Read-only result of the existing native Beam owner. No replicated state,
+// physical admission or state mutation is carried by this Blueprint result.
+USTRUCT(BlueprintType)
+struct FPWGv3AstBeamRead {
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) bool bReady=false;
+    UPROPERTY(BlueprintReadOnly) bool bSupported=false;
+    UPROPERTY(BlueprintReadOnly) bool bCanEnter=false;
+    UPROPERTY(BlueprintReadOnly) bool bAtEnd=false;
+    UPROPERTY(BlueprintReadOnly) FVector Direction=FVector::ZeroVector;
+};
+
 namespace pwg::traversal {
 struct FPresentedIK;
 enum class Role:uint8_t;
@@ -49,6 +61,7 @@ struct FNativeAstBlueprintHooks {
     // Optional, exact per-intent ingress ownership independent of Owns.
     bool (*InputOwns)(const APawn&,EPWGv3AstInput)=nullptr;
     void (*LedgeIntent)(APawn&,int8,double)=nullptr; // original signed vertical and horizontal axis sample; not an action
+    bool (*Beam)(const APawn&,double,double,FPWGv3AstBeamRead&)=nullptr;
 };
 AST_PWGV3_API bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks&);
 AST_PWGV3_API bool RemoveAstBlueprintHooks(const void* Owner);
@@ -91,6 +104,12 @@ public:
     // TRUE -> return the original zero movement vector; unsupported native directions fail closed.
     UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
     static bool RouteNativeAstLedgeMovement(UActorComponent* Parkour,double Horizontal,double Vertical,bool bAim,bool bWeaponAllowed);
+
+    // Bind only at the two original Beam graphs. Right/Forward are the
+    // authored axes (raw StateManager for Check; swapped BPC Y/X for Walk).
+    // TRUE means native scope; bReady=false forbids state change/legacy writes.
+    UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
+    static bool ReadNativeAstBeam(UActorComponent* Parkour,double Right,double Forward,FPWGv3AstBeamRead& Result);
 
     // Query only: used in guarded legacy side-effect paths, not to route input.
     UFUNCTION(BlueprintPure,Category="PWGv3|AST")
