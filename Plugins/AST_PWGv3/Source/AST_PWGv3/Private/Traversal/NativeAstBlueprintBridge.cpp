@@ -4,7 +4,7 @@
 #include "Animation/AnimMontage.h"
 #include "Components/ActorComponent.h"
 #include "Components/CapsuleComponent.h"
-#include "Misc/GuardValue.h"
+#include "Templates/UnrealTemplate.h"
 #include "GameFramework/Pawn.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
