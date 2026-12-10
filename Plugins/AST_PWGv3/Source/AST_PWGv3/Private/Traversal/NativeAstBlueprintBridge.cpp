@@ -197,6 +197,11 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(UActorComponent* Park
     if(Hooks.LedgeIntent&&P->IsLocallyControlled())Hooks.LedgeIntent(*P,Direction,BackAxis);
     return true;
 }
+bool UPWGv3AstBlueprintBridge::ReadNativeAstBeam(UActorComponent* Parkour,double Right,double Forward,FPWGv3AstBeamRead& Result){
+    using namespace pwg::traversal;
+    Result={};auto* Pawn=ParkourPawn(Parkour);
+    return Pawn&&OwnerToken&&Hooks.Beam&&Hooks.Beam(*Pawn,Right,Forward,Result);
+}
 bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual) {
     using namespace pwg::traversal;
     Visual={};
