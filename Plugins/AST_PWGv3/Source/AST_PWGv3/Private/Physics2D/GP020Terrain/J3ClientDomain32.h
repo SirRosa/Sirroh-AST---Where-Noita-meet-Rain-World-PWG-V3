@@ -272,6 +272,13 @@ inline bool vaultRunObservedPose375Type15(double p){
 inline bool vaultRunObservedPose375(double p){
     return p>=double(.30f)&&p<=double(.42f)&&double(float(p))==p;
 }
+// CP818 candidate: exact finite grid between CP812/815 (8/30) and
+// previously physically proved .5f (15/30). Every interior sample
+// is independently exercised by VaultWalkInteriorGrid before use.
+inline bool vaultWalkObservedGrid(double p){
+    for(int sample=8;sample<=15;++sample)if(p==double(float(sample)/30.f))return true;
+    return false;
+}
 inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     // CP616/630 exact physical proof samples. CP812 type13 and CP815 type7
     // actually selected float(8/30) at 165 cm/s; retain that exact sample with the existing
@@ -280,7 +287,7 @@ inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     // as well as the existing double proof sample; never round it.
     const bool sample45=p==.45||p==double(.45f);
     if(asset==9||asset==10)return (p==0.||sample45)?std::optional<double>(300.):std::nullopt;
-    if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f)||((asset==13||asset==7)&&p==double(8.f/30.f)))?std::optional<double>(165.):std::nullopt;
+    if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f)||((asset==13||asset==7)&&vaultWalkObservedGrid(p)))?std::optional<double>(165.):std::nullopt;
     if(p==0.)return 150.;
     if(sample45)return 300.;
     if(asset==14&&vaultRunObservedPose375(p))return 375.;
