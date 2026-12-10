@@ -456,6 +456,9 @@ public:
         return Interactive()&&Domain->restore(Frame,Stamp,Roster);
     }
     d32::ContactView Ground(d32::Key Key,const C::Roster& Roster){return Interactive()?Domain->ground(Key,Roster):d32::ContactView{};}
+    bool BeamEntryRay(d32::Key Pawn,d32::Key Beam,d32::XZ Start,d32::XZ Delta,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()&&Domain->beamEntryRay(Pawn,Beam,Start,Delta,Roster);
+    }
     std::optional<std::vector<d32::Key>> TerrainPairBindings(const d32::topology::Seed& Seed,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
         return IsInGameThread()&&Interactive()?Domain->terrainPairBindings(Seed,Stamp,Roster):std::nullopt;
     }
