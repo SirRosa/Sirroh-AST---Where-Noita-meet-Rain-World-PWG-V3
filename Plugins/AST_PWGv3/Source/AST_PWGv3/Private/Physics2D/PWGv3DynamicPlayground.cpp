@@ -418,10 +418,9 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
        TraversalNPProtocolRequested()!=10||!NativeAstInputAdmitted(Pawn))return false;
     const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
     const auto* Settings=M?M->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
-    const auto* Updated=M?M->GetUpdatedComponent():nullptr;
-    const auto* Seed=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
-    if(!Settings||!Updated||!Seed||Seed->ProtocolVersion!=10||Seed->LocalResyncTicks||
-       Seed->Epoch<=0||Seed->Frame<=0||Seed->OwnId<=0)return false;
+    const auto* Capsule=M?Cast<UCapsuleComponent>(M->GetUpdatedComponent()):nullptr;
+    if(!Settings||!Capsule||Capsule->IsSimulatingPhysics()||
+       !FMath::IsFinite(Settings->MaxWalkSlopeCosine))return false;
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     if(!PS)return false;
     using LaneType=pwg::field::traversal32::authored::FBeamLane;
@@ -431,12 +430,22 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
     d32::ContactView Ground;
     std::optional<FPWGv3J3Client::Roster> Roster;
     bool bAction=false;
+    uint64 Frame=0,Revision=0,GeometryRevision=0;
+    int64 NativeOrigin=-1;
     if(HasAuthority()){
         if(!Physics||!Physics->BeamLane||!Physics->NativeObjectContract||!Physics->Solver||!Physics->Clock||
-           Physics->NativeObjectContract->objects.size()!=1||uint64(Seed->Epoch)!=Physics->Epoch||
-           uint64(Seed->Frame)!=Physics->Clock->tick())return false;
+           !Physics->Session||!Physics->Joint||!Physics->Clock->healthy()||!Physics->Solver->healthy()||
+           Physics->NativeObjectContract->objects.size()!=1)return false;
+        const auto Bundle=Physics->Joint->bundle();
+        if(!Bundle||!Bundle->bound)return false;
+        Frame=Physics->Session->tick();Revision=Physics->Session->rev();
+        GeometryRevision=Bundle->bound->id.content.geometryRevision;NativeOrigin=Physics->Clock->origin();
+        if(Frame!=Physics->Clock->tick())return false;
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
-        if(!V||!Physics->J3NativeMatches(*V))return false;
+        if(!V||!Physics->J3NativeMatches(*V)||V->CommittedFrame<=0||uint64(V->CommittedFrame)!=Frame||
+           !V->CommittedPosition.Equals(Capsule->GetComponentLocation(),.1)||
+           !FMath::IsNearlyEqual(V->HX,Capsule->GetScaledCapsuleRadius(),.01f)||
+           !FMath::IsNearlyEqual(V->HZ,Capsule->GetScaledCapsuleHalfHeight(),.01f))return false;
         Lane=&*Physics->BeamLane;Own=V->Key;Beam=Physics->NativeObjectContract->objects.front().owner.key;
         if(!Physics->Solver->bindingValid(Own)||!Physics->Solver->bindingValid(Beam))return false;
         Pose=Physics->Solver->pose(Own);Ground=Physics->Solver->ground(Own);
@@ -447,8 +456,8 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
         auto& Replica=*J3Client->Replica;
         const auto& Contract=Replica.ProfileContract().objects();
         const auto* Game=Replica.Gameplay(*Roster);
-        if(!Contract||Contract->objects.size()!=1||!Game||Game->epoch!=uint64(Seed->Epoch)||
-           Game->frame!=uint64(Seed->Frame))return false;
+        if(!Contract||Contract->objects.size()!=1||!Game||Game->epoch!=uint64(J3Client->Admission.Epoch))return false;
+        Frame=Game->frame;Revision=Game->revision;GeometryRevision=Game->geometryRevision;NativeOrigin=Game->nativeOrigin;
         const auto Member=std::find_if(Game->members.begin(),Game->members.end(),[&](const auto& V){
             return V.player==uint64(PS->GetPlayerId())&&V.generation==uint64(PS->PawnEpoch);});
         if(Member==Game->members.end())return false;
@@ -458,8 +467,28 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
         Pose=Body->pose;Ground=Replica.Ground(Own,*Roster);bAction=Member->action&&Member->action->ticket.active;
     }
     const FVector Center(Pose.p.x,0,Pose.p.z);
-    if(Own.epoch!=uint64(Seed->Epoch)||Own.id!=uint64(Seed->OwnId)||Beam.epoch!=Own.epoch||
-       !Center.Equals(Updated->GetComponentLocation(),.1))return false;
+    if(!Own.epoch||!Own.id||!Beam.id||Beam.epoch!=Own.epoch||!Frame||!Revision||!GeometryRevision||
+       NativeOrigin<0||Center.ContainsNaN()||!Center.Equals(Capsule->GetComponentLocation(),.1))return false;
+    // The Mover presentation cache may lag behind the last completed fixed
+    // NP interval (several fixed ticks can run in one engine frame).
+    // Only the exact native committed sample is eligible. Try cached first;
+    // otherwise read the real pending sync state, never infer from a pose.
+    auto Matches=[&](const FMoverSyncState& Sync){
+        const auto* S=Sync.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        const auto* N=Sync.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        return S&&N&&N->ProtocolVersion==10&&!N->LocalResyncTicks&&
+            N->Epoch>0&&uint64(N->Epoch)==Own.epoch&&N->OwnId>0&&uint64(N->OwnId)==Own.id&&
+            N->Frame>0&&uint64(N->Frame)==Frame&&N->Revision>0&&uint64(N->Revision)==Revision&&
+            N->GeometryRevision>0&&uint64(N->GeometryRevision)==GeometryRevision&&N->NativeOrigin==NativeOrigin&&
+            (!HasAuthority()||N->bAuthorityBundle)&&
+            S->GetLocation_WorldSpace().Equals(Center,.1)&&
+            S->GetVelocity_WorldSpace().Equals(FVector(Pose.v.x,0,Pose.v.z),.1);
+    };
+    if(!Matches(M->GetSyncState())){
+        auto* Liaison=Pawn.FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+        FMoverSyncState Pending;
+        if(!Liaison||!Liaison->ReadPendingSyncState(Pending)||!Matches(Pending))return false;
+    }
     const auto Value=Lane->MovementValue(Right,Forward,Pawn.GetControlRotation().Yaw);
     if(!Value)return false;
     Out.bReady=true;
