@@ -1714,6 +1714,90 @@ bool FGP040Vault10ClipCorrection::RunTest(const FString&){return RunAuthoredClip
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault5ClipCorrection,"PWGv3.GP040.C16.Vault5ClipCorrection",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault5ClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,5);}
+// CP663: try the original actual pawn's initialized linked graph, without
+// creating replacement AnimInstances, linking layers manually, forging an
+// owner callback, possessing a gameplay pawn, or writing Blueprint state.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040ActualLinkedClip,"PWGv3.GP040.C16.ActualLinkedClip",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040ActualLinkedClip::RunTest(const FString&){
+#define LINK_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    LINK_CHECK(Library&&GIClass&&PawnClass&&GEngine);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);LINK_CHECK(Scene);
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);GEngine->DestroyWorldContext(Scene);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FActorSpawnParameters spawn;spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=Scene->SpawnActor<APawn>(PawnClass,FVector::ZeroVector,FRotator::ZeroRotator,spawn);
+    LINK_CHECK(Pawn&&!Pawn->HasActorBegunPlay()&&!Pawn->GetController());
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    auto* Warp=Pawn->FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():(Mover?Mover->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr);
+    if(!Mesh||!Mesh->GetSkeletalMeshAsset()||Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE){
+        TInlineComponentArray<USkeletalMeshComponent*> Candidates(Pawn);Mesh=nullptr;
+        for(auto* candidate:Candidates){
+            if(!IsValid(candidate)||!candidate->GetSkeletalMeshAsset()||candidate->GetBoneIndex(TEXT("attach"))==INDEX_NONE)continue;
+            LINK_CHECK(!Mesh);Mesh=candidate;
+        }
+    }
+    LINK_CHECK(Mesh&&Mesh->GetOwner()==Pawn&&Mesh->GetSkeletalMeshAsset());
+    auto* Main=Mesh->GetAnimInstance();
+    const auto& Links=static_cast<const USkeletalMeshComponent*>(Mesh)->GetLinkedAnimInstances();
+    AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_BASE mesh=%s class=%s registered=%d main=%s initialized=%d links=%d"),
+        *GetPathNameSafe(Mesh),*GetPathNameSafe(Mesh->GetAnimClass()),int32(Mesh->IsRegistered()),
+        *GetPathNameSafe(Main?Main->GetClass():nullptr),int32(Main&&Main->IsInitialized()),Links.Num()));
+    LINK_CHECK(Main&&Main->TryGetPawnOwner()==Pawn&&Main->GetSkelMeshComponent()==Mesh&&Main->IsInitialized()&&!Mesh->IsRunningParallelEvaluation());
+    UAnimInstance* IK=nullptr;UAnimInstance* Layer=nullptr;
+    auto isClass=[](const UAnimInstance* a,const TCHAR* path){
+        if(!a)return false;for(auto* c=a->GetClass();c;c=c->GetSuperClass())if(c->GetPathName()==path)return true;return false;};
+    for(auto* L:Links){
+        LINK_CHECK(L&&L->GetSkelMeshComponent()==Mesh&&L->TryGetPawnOwner()==Pawn&&L->IsInitialized());
+        AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_INSTANCE class=%s"),*L->GetClass()->GetPathName()));
+        if(isClass(L,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C"))){LINK_CHECK(!IK);IK=L;}
+        if(isClass(L,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourSystemLayer.ABP_ParkourSystemLayer_C"))){LINK_CHECK(!Layer);Layer=L;}
+    }
+    LINK_CHECK(IK&&Layer);
+    TArray<UAnimMontage*> Catalogue;LINK_CHECK(OriginalCatalogue(Library,Scene,Catalogue));
+    const auto transform=Pawn->GetActorTransform();
+    const FName bones[]{TEXT("attach"),TEXT("hand_l"),TEXT("hand_r"),TEXT("foot_l"),TEXT("foot_r")};
+    unsigned samples=0;
+    for(uint64 type:{5,94}){
+        LINK_CHECK(Catalogue.IsValidIndex(int32(type)-1));
+        auto* Asset=Catalogue[int32(type)-1];LINK_CHECK(Asset&&Asset->GetPlayLength()>0.);
+        FNativeMontagePresentation consumer;
+        ON_SCOPE_EXIT {consumer.Release();};
+        ClipSample sample;sample.scope={1,2,3,4};sample.action=type;sample.asset=type;
+        sample.assetRevision=1;sample.section=1;sample.simTick=100;sample.length=Asset->GetPlayLength();
+        ClipUpdate update;uint64 serial=0;
+        std::array<FVector,5> previous{};
+        double changed=0.;
+        for(double fraction:{.2,.8,.2}){
+            sample.position=sample.length*fraction;++sample.simTick;
+            LINK_CHECK(consumer.Publish(Main,Asset,++serial,sample,SampleKind::Correction,1.f,update)==EClipPublish::Published);
+            Mesh->TickAnimation(1.f/60.f,false);Mesh->RefreshBoneTransforms(nullptr);
+            LINK_CHECK(!Mesh->IsRunningParallelEvaluation()&&Mesh->GetAnimInstance()==Main&&
+                consumer.IsCurrent(Main,Asset,sample,1.f)&&Pawn->GetActorTransform().Equals(transform,.001));
+            auto* owned=Main->GetMontageInstanceForID(consumer.InstanceId());
+            LINK_CHECK(owned&&!owned->IsPlaying()&&owned->IsRootMotionDisabled());
+            for(unsigned i=0;i<5;++i){
+                LINK_CHECK(Mesh->GetBoneIndex(bones[i])!=INDEX_NONE);
+                const auto point=Mesh->GetSocketTransform(bones[i],RTS_Component).GetLocation();
+                LINK_CHECK(!point.ContainsNaN());
+                if(serial>1)changed=FMath::Max(changed,FVector::Dist(point,previous[i]));
+                previous[i]=point;
+            }
+            ++samples;
+        }
+        LINK_CHECK(changed>.001);
+        AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_CLIP type=%llu samples=3 max_dist_cm=%.6f root_disabled=1 gameplay_owner=0"),(unsigned long long)type,changed));
+        LINK_CHECK(consumer.Release());
+    }
+#undef LINK_CHECK
+    return TestEqual(TEXT("original linked graph clip evaluations, no native gameplay owner"),samples,6u);
+}
 // CP658: read-only actual authored terminal bone/curve witness. Compare
 // root-relative body configuration, not world contacts or evaluated IK.
 // No pose write, no new selector or automatic successor authorization.
