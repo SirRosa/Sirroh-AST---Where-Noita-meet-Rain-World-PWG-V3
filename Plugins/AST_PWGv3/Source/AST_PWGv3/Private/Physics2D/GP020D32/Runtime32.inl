@@ -302,9 +302,9 @@ bool CatchReleaseDrop32(const pwg::traversal::ActionState& State,const FSimulati
 bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
     const pwg::traversal::FNativeAstCatchDefinition& Def,const FSimulationTickParams& Params){
     const auto* Back=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstBackHopCheckCmd>();
-    if(Back&&Back->Intent>0&&Back->Intent<=2&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop")))return false;
-    return !pwg::traversal::nativeVerticalStartAsset(State.definition.asset)&&!pwg::traversal::NativeAstVaultAsset(State.definition.asset)&&!pwg::traversal::NativeAstHangUpAsset(State.definition.asset)&&State.ticket.phase==pwg::traversal::Phase::Attached&&Params.ProposedMove.bHasDirIntent&&
-        Params.ProposedMove.DirectionIntent.X*Def.OutwardSide>.25;
+    const bool BackHeld=Back&&Back->Intent>0&&Back->Intent<=2&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"));
+    return !pwg::traversal::nativeVerticalStartAsset(State.definition.asset)&&!pwg::traversal::NativeAstVaultAsset(State.definition.asset)&&!pwg::traversal::NativeAstHangUpAsset(State.definition.asset)&&State.ticket.phase==pwg::traversal::Phase::Attached&&
+        pwg::traversal::NativeAstOutwardRelease(Params.ProposedMove.bHasDirIntent,Params.ProposedMove.DirectionIntent.X,Def.OutwardSide,BackHeld);
 }
 // Resolve the scalar start selection against the actual trusted asset.
 // No live animation state or PoseSearch is sampled during correction.
@@ -2731,8 +2731,17 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            Prior->ticket.phase!=T::Phase::Attached||Prior->ticket.plan.sequence!=V.ReachOffer->Dependency.predecessor||
            !JointInteractive()||(Joint&&Joint->busy())||Tick>=V.ReachOffer->Dependency.expires))ClearReachOffer(V);
         if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start||!JointInteractive()||(Joint&&Joint->busy())))V.HangUpOffer.reset();
-        const bool Successor=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start&&
-            !CatchReleaseDrop32(*Prior,Params);
+        const bool SuccessorDue=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start;
+        // Match AP's pending release-before-successor order. The away
+        // direction belongs to the currently held grip, never the future
+        // successor (whose side can be reversed by BackHop).
+        const auto* SourceDef=SuccessorDue?V.CatchCatalogue.FindByPredicate([&](const auto& Row){
+            const auto& A=Row.Definition;const auto& P=Prior->definition;
+            return A.id==P.id&&A.revision==P.revision&&A.asset==P.asset&&A.assetRevision==P.assetRevision&&A.profile==P.profile;
+        }):nullptr;
+        const bool Successor=T::NativeAstSuccessorAllowed(SuccessorDue,SourceDef!=nullptr,
+            SuccessorDue&&CatchReleaseDrop32(*Prior,Params),
+            SourceDef&&CatchReleaseDirection32(*Prior,*SourceDef,Params));
         const bool Starting=!Active||Successor;
         auto Refuse=[&](const TCHAR* Why){
             if(Successor){

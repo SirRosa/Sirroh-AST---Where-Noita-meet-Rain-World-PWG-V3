@@ -20,4 +20,13 @@ int main() {
     }
     // Raw malformed GroundCheck cannot be interpreted as a real edge.
     if(NativeAstGroundCommandValid(2,true,0,0,0,0,0,false))return 3;
+    using pwg::traversal::NativeAstOutwardRelease;
+    using pwg::traversal::NativeAstSuccessorAllowed;
+    for(int side:{-1,1})for(bool hasDir:{false,true})for(bool back:{false,true})
+    for(double outward:{-1.,-.25,0.,.25,.250001,1.}){
+        const bool away=NativeAstOutwardRelease(hasDir,side*outward,side,back);
+        if(away!=(hasDir&&!back&&outward>.25))return 4;
+        for(bool due:{false,true})for(bool source:{false,true})for(bool drop:{false,true})
+            if(NativeAstSuccessorAllowed(due,source,drop,away)!=(due&&source&&!drop&&!(hasDir&&!back&&outward>.25)))return 5;
+    }
 }
