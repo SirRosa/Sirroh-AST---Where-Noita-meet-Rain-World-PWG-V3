@@ -1762,7 +1762,7 @@ bool FGP040ActualLinkedClip::RunTest(const FString&){
     LINK_CHECK(IK&&Layer);
     TArray<UAnimMontage*> Catalogue;LINK_CHECK(OriginalCatalogue(Library,Scene,Catalogue));
     const auto transform=Pawn->GetActorTransform();
-    const FName bones[]{TEXT("attach"),TEXT("hand_l"),TEXT("hand_r"),TEXT("foot_l"),TEXT("foot_r")};
+    const FName bones[]{TEXT("attach"),TEXT("hand_l"),TEXT("hand_r"),TEXT("foot_l"),TEXT("foot_r"),TEXT("root"),TEXT("pelvis")};
     unsigned samples=0;
     for(uint64 type:{5,94}){
         LINK_CHECK(Catalogue.IsValidIndex(int32(type)-1));
@@ -1772,8 +1772,8 @@ bool FGP040ActualLinkedClip::RunTest(const FString&){
         ClipSample sample;sample.scope={1,2,3,4};sample.action=type;sample.asset=type;
         sample.assetRevision=1;sample.section=1;sample.simTick=100;sample.length=Asset->GetPlayLength();
         ClipUpdate update;uint64 serial=0;
-        std::array<FVector,5> previous{};
-        double changed=0.;
+        std::array<FVector,7> previous{},first{};
+        double changed=0.,returnError=0.;
         for(double fraction:{.2,.8,.2}){
             sample.position=sample.length*fraction;++sample.simTick;
             LINK_CHECK(consumer.Publish(Main,Asset,++serial,sample,SampleKind::Correction,1.f,update)==EClipPublish::Published);
@@ -1782,17 +1782,28 @@ bool FGP040ActualLinkedClip::RunTest(const FString&){
                 consumer.IsCurrent(Main,Asset,sample,1.f)&&Pawn->GetActorTransform().Equals(transform,.001));
             auto* owned=Main->GetMontageInstanceForID(consumer.InstanceId());
             LINK_CHECK(owned&&!owned->IsPlaying()&&owned->IsRootMotionDisabled());
-            for(unsigned i=0;i<5;++i){
+            LINK_CHECK(static_cast<const USkeletalMeshComponent*>(Mesh)->GetLinkedAnimInstances().Contains(IK)&&
+                static_cast<const USkeletalMeshComponent*>(Mesh)->GetLinkedAnimInstances().Contains(Layer));
+            for(unsigned i=0;i<7;++i){
                 LINK_CHECK(Mesh->GetBoneIndex(bones[i])!=INDEX_NONE);
                 const auto point=Mesh->GetSocketTransform(bones[i],RTS_Component).GetLocation();
                 LINK_CHECK(!point.ContainsNaN());
-                if(serial>1)changed=FMath::Max(changed,FVector::Dist(point,previous[i]));
+                const double delta=serial>1?FVector::Dist(point,previous[i]):0.;
+                if(i<5)changed=FMath::Max(changed,delta);
+                if(serial==1)first[i]=point;
+                if(serial==3)returnError=FMath::Max(returnError,FVector::Dist(point,first[i]));
+                AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_BONE type=%llu sample=%llu name=%s pos=%s delta_cm=%.6f return_cm=%.6f"),
+                    (unsigned long long)type,(unsigned long long)serial,*bones[i].ToString(),*point.ToString(),delta,
+                    serial==3?FVector::Dist(point,first[i]):0.));
                 previous[i]=point;
             }
+            AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_CURVES type=%llu sample=%llu lh=%.6f rh=%.6f lf=%.6f rf=%.6f"),
+                (unsigned long long)type,(unsigned long long)serial,Main->GetCurveValue(TEXT("LeftHandIK")),
+                Main->GetCurveValue(TEXT("RightHandIK")),Main->GetCurveValue(TEXT("LeftFootIK")),Main->GetCurveValue(TEXT("RightFootIK"))));
             ++samples;
         }
         LINK_CHECK(changed>.001);
-        AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_CLIP type=%llu samples=3 max_dist_cm=%.6f root_disabled=1 gameplay_owner=0"),(unsigned long long)type,changed));
+        AddInfo(FString::Printf(TEXT("ACTUAL_LINKED_CLIP type=%llu samples=3 max_dist_cm=%.6f return_cm=%.6f root_disabled=1 gameplay_owner=0"),(unsigned long long)type,changed,returnError));
         LINK_CHECK(consumer.Release());
     }
 #undef LINK_CHECK
