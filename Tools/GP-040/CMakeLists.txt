@@ -52,3 +52,4 @@ gp040_native_test(dependency_wire NativeDependencyWireTests.cpp GP040DependencyW
 
 gp040_native_test(local_graph_invalidation LocalGraphInvalidationTests.cpp GP040LocalGraphInvalidation)
 add_test(NAME GP040LocalGraphProjection COMMAND local_graph_invalidation --projection-only)
+gp040_native_test(world_density_fixture WorldDensityFixtureTests.cpp GP040WorldDensityFixture)
