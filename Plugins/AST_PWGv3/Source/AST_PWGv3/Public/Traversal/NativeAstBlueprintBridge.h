@@ -33,6 +33,9 @@ struct FPWGv3AstVisual {
     // neither replicated nor a physical admission/ownership token.
     int32 MontageInstanceId=INDEX_NONE;
     double MontagePosition=-1.;
+    // Local read-only witness receipt from the accepted presentation sample.
+    // These are not replicated or used to admit/drive an action.
+    uint64 WitnessPlayer=0,WitnessPawnEpoch=0,WitnessSequence=0,WitnessTick=0,WitnessTx=0,WitnessBody=0;
     // Presentation token only; never a physical action or network receipt.
     uint64 ReachSequence=0;
     int8 ReachDirection=0;

@@ -77,28 +77,52 @@ bool ReadRigVector(const UObject& Rig,const TCHAR* Name,FVector& Value){
     if(!P||P->Struct!=TBaseStructure<FVector>::Get())return false;
     Value=*P->ContainerPtrToValuePtr<FVector>(&Rig);return !Value.ContainsNaN();
 }
-bool ObserveOriginalRig(UAnimInstance& Anim,const FPWGv3AstVisual& Visual){
+UObject* OriginalRigInstance(UAnimInstance& Anim,const FStructProperty*& Node,const void*& NodeData){
+    Node=OriginalRigNodeField(Anim.GetClass());
+    if(!Node)return nullptr;
+    NodeData=Node->ContainerPtrToValuePtr<void>(&Anim);
+    const auto* Object=FindFProperty<FObjectPropertyBase>(Node->Struct,TEXT("ControlRig"));
+    auto* Rig=Object?Object->GetObjectPropertyValue_InContainer(NodeData):nullptr;
+    return IsValid(Rig)&&Rig->GetClass()->GetPathName()==OriginalRigClass?Rig:nullptr;
+}
+bool ReadRigClock(UObject* Rig,double& Time){
+    const auto* Fn=IsValid(Rig)?NativeGetter(Rig->GetClass(),TEXT("GetAbsoluteTime"),1):nullptr;
+    const auto* Ret=Fn?CastField<FNumericProperty>(Fn->GetReturnProperty()):nullptr;
+    if(!Ret||!Ret->IsFloatingPoint())return false;
+    FStructOnScope Args(Fn);
+    Rig->ProcessEvent(const_cast<UFunction*>(Fn),Args.GetStructMemory());
+    Time=Ret->GetFloatingPointPropertyValue(Ret->ContainerPtrToValuePtr<void>(Args.GetStructMemory()));
+    return FMath::IsFinite(Time);
+}
+bool ObserveOriginalRig(UAnimInstance& Anim,const FPWGv3AstVisual& Visual,const TCHAR*& Reason){
     const auto* Mesh=Anim.GetSkelMeshComponent();
+    Reason=TEXT("linked_owner_or_evaluation");
     if(!IsInGameThread()||!Mesh||Mesh->IsRunningParallelEvaluation()||!Anim.IsInitialized()||
        !Mesh->GetLinkedAnimInstances().Contains(&Anim)||!Visual.bAttached||Visual.IKWeight!=1.f)return false;
-    const auto* Node=OriginalRigNodeField(Anim.GetClass());
-    if(!Node)return false;
-    const auto* Object=FindFProperty<FObjectPropertyBase>(Node->Struct,TEXT("ControlRig"));
-    const void* NodeData=Node->ContainerPtrToValuePtr<void>(&Anim);
-    auto* Rig=Object?Object->GetObjectPropertyValue_InContainer(NodeData):nullptr;
-    if(!IsValid(Rig)||Rig->GetClass()->GetPathName()!=OriginalRigClass)return false;
-    // Exact world transform consumed by the original rig must match the
-    // unchanged accepted anchor before comparing previous evaluated pose.
+    const FStructProperty* Node=nullptr;const void* NodeData=nullptr;
+    auto* Rig=OriginalRigInstance(Anim,Node,NodeData);
+    Reason=TEXT("original_rig_instance");
+    if(!Rig)return false;
+    // Compare the actual consumed root to the sample submitted for THIS
+    // finalization, not to the subsequent physics anchor of a moving body.
+    Reason=TEXT("root_schema_or_sample_mismatch");
     const auto* Root=FindFProperty<FStructProperty>(Rig->GetClass(),TEXT("Climb Point Transform"));
-    if(!Root||Root->Struct!=TBaseStructure<FTransform>::Get()||
-       !Root->ContainerPtrToValuePtr<FTransform>(Rig)->Equals(Visual.ClimbPoint,.01))return false;
+    if(!Root||Root->Struct!=TBaseStructure<FTransform>::Get())return false;
+    const auto ActualRoot=*Root->ContainerPtrToValuePtr<FTransform>(Rig);
+    UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_ROOT pawn=%s frame=%llu submitted=%s actual=%s delta_cm=%.6f"),
+        *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,*Visual.ClimbPoint.ToString(),
+        *ActualRoot.ToString(),FVector::Dist(Visual.ClimbPoint.GetLocation(),ActualRoot.GetLocation()));
+    if(!ActualRoot.Equals(Visual.ClimbPoint,.01))return false;
+    Reason=TEXT("hierarchy_getter");
     const auto* Get=NativeGetter(Rig->GetClass(),TEXT("GetHierarchy"),1);
     const auto* Ret=Get?CastField<FObjectPropertyBase>(Get->GetReturnProperty()):nullptr;
     if(!Ret||!Ret->PropertyClass||Ret->PropertyClass->GetPathName()!=RigHierarchyClass)return false;
     FStructOnScope Args(Get);Rig->ProcessEvent(const_cast<UFunction*>(Get),Args.GetStructMemory());
     auto* Hierarchy=Ret->GetObjectPropertyValue_InContainer(Args.GetStructMemory());
     FRigWitnessSchema Schema;
+    Reason=TEXT("hierarchy_schema");
     if(!IsValid(Hierarchy)||!Schema.Read(Hierarchy->GetClass()))return false;
+    Reason=TEXT("limb_incomplete");
     double NodeAlpha=-1.;
     const bool bAlpha=ReadRigScalar(Node->Struct,NodeData,TEXT("Alpha"),NodeAlpha);
     const auto MeshWorld=Mesh->GetComponentTransform();
@@ -109,15 +133,16 @@ bool ObserveOriginalRig(UAnimInstance& Anim,const FPWGv3AstVisual& Visual){
         {TEXT("foot_l"),TEXT("foot_l_ctrl"),TEXT("Left Foot Target Point"),TEXT("LeftFootCurve")},
         {TEXT("foot_r"),TEXT("foot_r_ctrl"),TEXT("Right Foot Target Point"),TEXT("RightFootCurve")}
     };
-    bool bHandsComplete=true;
+    bool bLimbsComplete=true;
     for(const auto& Limb:Limbs){
         FTransform Control,Bone;
-        if(Mesh->GetBoneIndex(Limb.Bone)==INDEX_NONE||
-           !Schema.Get(*Hierarchy,Limb.Control,4,Control)||!Schema.Get(*Hierarchy,Limb.Bone,1,Bone)){
-            UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_LIMB_UNAVAILABLE pawn=%s frame=%llu limb=%s"),
-                *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,Limb.Bone);
-            if(FString(Limb.Bone).StartsWith(TEXT("hand_")))bHandsComplete=false;
-            continue;
+        const bool bMeshBone=Mesh->GetBoneIndex(Limb.Bone)!=INDEX_NONE;
+        const bool bControl=Schema.Get(*Hierarchy,Limb.Control,4,Control);
+        const bool bRigBone=Schema.Get(*Hierarchy,Limb.Bone,1,Bone);
+        if(!bMeshBone||!bControl||!bRigBone){
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_LIMB_UNAVAILABLE pawn=%s frame=%llu limb=%s mesh_bone=%d rig_control=%d rig_bone=%d"),
+                *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,Limb.Bone,int32(bMeshBone),int32(bControl),int32(bRigBone));
+            bLimbsComplete=false;continue;
         }
         FVector Target=FVector::ZeroVector;double Curve=-1.;
         const bool bTarget=ReadRigVector(*Rig,Limb.Target,Target);
@@ -135,5 +160,118 @@ bool ObserveOriginalRig(UAnimInstance& Anim,const FPWGv3AstVisual& Visual){
             FMath::RadiansToDegrees(Control.GetRotation().AngularDistance(Bone.GetRotation())),
             FMath::RadiansToDegrees(Bone.GetRotation().AngularDistance(MeshBone.GetRotation())));
     }
-    return bHandsComplete;
+    return bLimbsComplete;
+}
+// Existing CP39 trace, shared by legacy pre-update diagnostics and the
+// actual finalized sample. Defined in the bridge after this include.
+void ObserveNativeContactTrace(UAnimInstance* Anim,const FPWGv3AstVisual& Visual);
+struct FRigWitnessSlot {
+    TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+    FDelegateHandle Pending;
+    uint64 ArmedFrame=0,LastFrame=0,LastTx=0,LastSequence=0;
+    int32 LastInstance=INDEX_NONE;
+    bool bSampled=false,bConsumed=false;
+};
+TMap<TWeakObjectPtr<UAnimInstance>,FRigWitnessSlot> RigWitnessSlots;
+void DetachRigWitness(FRigWitnessSlot& Slot){
+    if(Slot.Pending.IsValid()){
+        if(auto* Mesh=Slot.Mesh.Get())Mesh->UnregisterOnBoneTransformsFinalizedDelegate(Slot.Pending);
+        Slot.Pending.Reset();
+    }
+}
+void ResetNativeRigWitness(){
+    for(auto& Pair:RigWitnessSlots)DetachRigWitness(Pair.Value);
+    RigWitnessSlots.Reset();
+}
+void CancelPendingRigWitness(UAnimInstance& Anim){
+    if(auto* Slot=RigWitnessSlots.Find(TWeakObjectPtr<UAnimInstance>(&Anim));Slot&&Slot->Pending.IsValid()){
+        if(!Slot->bConsumed)UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_CONTACT_UNAVAILABLE pawn=%s frame=%llu reason=no_finalize_before_next_update armed_frame=%llu"),
+            *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,(unsigned long long)Slot->ArmedFrame);
+        DetachRigWitness(*Slot);
+    }
+}
+bool SameRigWitnessOwner(const FPWGv3AstVisual& A,const FPWGv3AstVisual& B){
+    return A.bValid&&B.bValid&&A.bAttached&&B.bAttached&&A.WitnessPlayer&&A.WitnessPawnEpoch&&A.WitnessSequence&&A.WitnessTx&&
+        A.WitnessPlayer==B.WitnessPlayer&&A.WitnessPawnEpoch==B.WitnessPawnEpoch&&A.WitnessSequence==B.WitnessSequence&&
+        A.WitnessTx==B.WitnessTx&&A.WitnessBody==B.WitnessBody&&A.MontageInstanceId==B.MontageInstanceId;
+}
+void ArmNativeRigWitness(UAnimInstance& Anim,const FPWGv3AstVisual& Sample){
+    if(!IsInGameThread()||!Sample.bValid||!Sample.bAttached||Sample.IKWeight!=1.f)return;
+    auto* Mesh=Anim.GetSkelMeshComponent();
+    if(!IsValid(Mesh)||Mesh->IsRunningParallelEvaluation())return;
+    for(auto It=RigWitnessSlots.CreateIterator();It;++It)
+        if(!It.Key().IsValid()){DetachRigWitness(It.Value());It.RemoveCurrent();}
+    const TWeakObjectPtr<UAnimInstance> Key(&Anim);
+    auto& Slot=RigWitnessSlots.FindOrAdd(Key);
+    if(Slot.bSampled&&Slot.LastInstance==Sample.MontageInstanceId&&Slot.LastTx==Sample.WitnessTx&&
+       Slot.LastSequence==Sample.WitnessSequence&&GFrameCounter>=Slot.LastFrame&&GFrameCounter-Slot.LastFrame<5)return;
+    DetachRigWitness(Slot);
+    Slot.Mesh=Mesh;Slot.ArmedFrame=GFrameCounter;Slot.bConsumed=false;
+    const uint32 Revision=Mesh->GetBoneTransformRevisionNumber();
+    const FStructProperty* Node=nullptr;const void* NodeData=nullptr;
+    auto* Rig=OriginalRigInstance(Anim,Node,NodeData);
+    double RigTime=-1.;const bool ClockValid=ReadRigClock(Rig,RigTime);
+    const TWeakObjectPtr<UObject> RigBefore(Rig);
+    const TWeakObjectPtr<USkeletalMeshComponent> MeshBefore(Mesh);
+    Slot.Pending=Mesh->RegisterOnBoneTransformsFinalizedDelegate(FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateLambda(
+        [Key,MeshBefore,RigBefore,Sample,Revision,RigTime,ClockValid](){
+            // The one-shot observer runs on actual mesh finalization. No
+            // evaluation is forced, and no animation/physics input is set.
+            if(!IsInGameThread())return;
+            auto* Entry=RigWitnessSlots.Find(Key);
+            if(!Entry||Entry->bConsumed)return;
+            const uint64 ArmedFrame=Entry->ArmedFrame;
+            // Do not remove the delegate while its captured state is in use.
+            // Next update/owner teardown removes this inert one-shot.
+            Entry->bConsumed=true;
+            Entry->bSampled=true;Entry->LastFrame=GFrameCounter;Entry->LastInstance=Sample.MontageInstanceId;
+            Entry->LastTx=Sample.WitnessTx;Entry->LastSequence=Sample.WitnessSequence;
+            auto* A=Key.Get();auto* M=MeshBefore.Get();auto* P=A?A->TryGetPawnOwner():nullptr;
+            const TCHAR* Reason=TEXT("owner_or_mesh_changed");
+            bool Observed=false;
+            FPWGv3AstVisual Current;
+            using namespace pwg::traversal;
+            if(IsValid(A)&&IsValid(M)&&IsValid(P)&&A->GetSkelMeshComponent()==M&&!M->IsRunningParallelEvaluation()&&
+               OwnerToken&&Hooks.Visual&&Hooks.Visual(*P,Current)&&SameRigWitnessOwner(Sample,Current)&&
+               MatchesNativeVisualMontage(*A,*P,Current)&&MatchesNativeVisualMontage(*A,*P,Sample)){
+                const auto* Point=TransformField(A,TEXT("Climb Point Transform"));
+                const auto* Weight=WeightField(A);
+                const auto State=EnumRead(FindFProperty<FProperty>(A->GetClass(),TEXT("Parkour State")),A);
+                bool TypesMatch=true;
+                for(const TCHAR* Field:{TEXT("Left Hand IK Type"),TEXT("Right Hand IK Type"),TEXT("Left Foot IK Type"),TEXT("Right Foot IK Type")}){
+                    auto* F=FindFProperty<FProperty>(A->GetClass(),Field);
+                    const int64 Dynamic=EnumNamed(F,TEXT("NewEnumerator1"));
+                    TypesMatch&=Dynamic>=0&&EnumRead(F,A)==Dynamic;
+                }
+                Reason=TEXT("submitted_inputs_changed");
+                if(Point&&Weight&&TypesMatch&&State==Sample.ParkourState&&
+                   Point->ContainerPtrToValuePtr<FTransform>(A)->Equals(Sample.ClimbPoint,.001)&&
+                   FMath::IsNearlyEqual(Weight->GetFloatingPointPropertyValue(Weight->ContainerPtrToValuePtr<void>(A)),double(Sample.IKWeight))){
+                    const FStructProperty* N=nullptr;const void* D=nullptr;
+                    auto* R=OriginalRigInstance(*A,N,D);
+                    double EndTime=-1.;const bool EndValid=ReadRigClock(R,EndTime);
+                    const uint32 EndRevision=M->GetBoneTransformRevisionNumber();
+                    const bool Fresh=ClockValid&&EndValid&&IsValid(R)&&R==RigBefore.Get()&&EndTime>RigTime&&EndRevision!=Revision;
+                    const bool SameWorld=Sample.WitnessTick==Current.WitnessTick&&Sample.ClimbPoint.Equals(Current.ClimbPoint,.01);
+                    UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_FINALIZED pawn=%s frame=%llu armed_frame=%llu player_id=%llu pawn_epoch=%llu sequence=%llu tick=%llu current_tick=%llu tx=%llu body=%llu instance=%d pose_frame=%u revision_before=%u revision_after=%u rig_time_before=%.9f rig_time_after=%.9f fresh=%d world_exact=%d anchor_delta_cm=%.6f"),
+                        *GetNameSafe(P),(unsigned long long)GFrameCounter,(unsigned long long)ArmedFrame,
+                        (unsigned long long)Sample.WitnessPlayer,(unsigned long long)Sample.WitnessPawnEpoch,(unsigned long long)Sample.WitnessSequence,
+                        (unsigned long long)Sample.WitnessTick,(unsigned long long)Current.WitnessTick,(unsigned long long)Sample.WitnessTx,
+                        (unsigned long long)Sample.WitnessBody,Sample.MontageInstanceId,M->GetCurrentBoneTransformFrame(),Revision,EndRevision,
+                        RigTime,EndTime,int32(Fresh),int32(SameWorld),FVector::Dist(Sample.ClimbPoint.GetLocation(),Current.ClimbPoint.GetLocation()));
+                    // Even when time/pose freshness is unproven, retain raw
+                    // observations with fresh=0, never paired acceptance.
+                    Observed=ObserveOriginalRig(*A,Sample,Reason);
+                    ObserveNativeContactTrace(A,Sample);
+                }
+            }
+            if(!Observed)UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_CONTACT_UNAVAILABLE pawn=%s frame=%llu reason=%s armed_frame=%llu"),
+                *GetNameSafe(P),(unsigned long long)GFrameCounter,Reason,(unsigned long long)ArmedFrame);
+        }));
+    if(!Slot.Pending.IsValid())
+        UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_CONTACT_UNAVAILABLE pawn=%s frame=%llu reason=finalize_delegate_not_registered"),
+            *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter);
+    else UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_ARMED pawn=%s frame=%llu sequence=%llu tick=%llu tx=%llu body=%llu instance=%d"),
+        *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)GFrameCounter,(unsigned long long)Sample.WitnessSequence,
+        (unsigned long long)Sample.WitnessTick,(unsigned long long)Sample.WitnessTx,(unsigned long long)Sample.WitnessBody,Sample.MontageInstanceId);
 }

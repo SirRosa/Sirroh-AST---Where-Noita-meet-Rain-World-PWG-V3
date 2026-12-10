@@ -15,6 +15,7 @@
 #include "UObject/Stack.h"
 #include "UObject/StructOnScope.h"
 
+namespace { void ResetNativeRigWitness(); }
 namespace pwg::traversal {
 namespace {
 const void* OwnerToken=nullptr;
@@ -59,7 +60,7 @@ bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks& 
 }
 bool RemoveAstBlueprintHooks(const void* Owner) {
     if(!IsInGameThread()||!Owner||OwnerToken!=Owner)return false;
-    Hooks={};OwnerToken=nullptr;return true;
+    ResetNativeRigWitness();Hooks={};OwnerToken=nullptr;return true;
 }
 int32 InvokeOriginalAstAirCheck(APawn& Pawn){
     if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!OwnerToken||
@@ -261,6 +262,48 @@ int64 EnumRead(FProperty* Prop,UAnimInstance* Anim){
     return INDEX_NONE;
 }
 #include "NativeAstRigWitness.inl"
+void ObserveNativeContactTrace(UAnimInstance* Anim,const FPWGv3AstVisual& Visual){
+    const auto* Mesh=Anim->GetSkelMeshComponent();
+    const auto* Main=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(Mesh&&Main&&!Mesh->IsRunningParallelEvaluation()){
+        const auto H=Visual.ClimbPoint.GetLocation();
+        const auto LH=Mesh->GetSocketLocation(TEXT("hand_l")),RH=Mesh->GetSocketLocation(TEXT("hand_r"));
+        const auto LF=Mesh->GetSocketLocation(TEXT("foot_l")),RF=Mesh->GetSocketLocation(TEXT("foot_r"));
+        // CP39: sample the real distal chains and the same complex trace
+        // channel as CR_ParkourIK. Opt-in evidence only, no pose mutation.
+        const auto Forward=Visual.ClimbPoint.GetRotation().RotateVector(FVector::ForwardVector);
+        const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(PWG040HandContact),true,Anim->TryGetPawnOwner());
+        FHitResult Top,Wall;
+        const auto* World=Mesh->GetWorld();
+        const auto Above=H+Forward*1.0;
+        const auto Below=H-FVector(0,0,1.0);
+        const bool bTop=World&&World->LineTraceSingleByChannel(Top,Above+FVector(0,0,25),Above-FVector(0,0,25),Channel,Params);
+        const bool bWall=World&&World->LineTraceSingleByChannel(Wall,Below-Forward*25.0,Below+Forward*25.0,Channel,Params);
+        UE_LOG(LogTemp,Display,TEXT("GP040_AST_CONTACT_SURFACE pawn=%s frame=%llu state=%u anchor=%s forward=%s top=%d top_pos=%s top_normal=%s top_component=%s wall=%d wall_pos=%s wall_normal=%s wall_component=%s"),
+            *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
+            *H.ToString(),*Forward.ToString(),int32(bTop),*Top.ImpactPoint.ToString(),*Top.ImpactNormal.ToString(),*GetNameSafe(Top.GetComponent()),
+            int32(bWall),*Wall.ImpactPoint.ToString(),*Wall.ImpactNormal.ToString(),*GetNameSafe(Wall.GetComponent()));
+        for(int32 I=0;I<Mesh->GetNumBones();++I){
+            const FName Bone=Mesh->GetBoneName(I);
+            const FString BoneName=Bone.ToString();
+            if(!(BoneName.Contains(TEXT("thumb"))||BoneName.Contains(TEXT("index"))||BoneName.Contains(TEXT("middle"))||
+                 BoneName.Contains(TEXT("ring"))||BoneName.Contains(TEXT("pinky"))||BoneName.Contains(TEXT("little"))))continue;
+            const auto Position=Mesh->GetSocketLocation(Bone);
+            const auto Delta=Position-H;
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_CONTACT_BONE pawn=%s frame=%llu state=%u bone=%s pos=%s inward_cm=%.3f above_cm=%.3f"),
+                *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),*BoneName,*Position.ToString(),
+                FVector::DotProduct(Delta,Forward),Delta.Z);
+        }
+        UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_TRACE pawn=%s frame=%llu state=%u lh=%.3f rh=%.3f lf=%.3f rf=%.3f main_lh=%.3f main_rh=%.3f main_lf=%.3f main_rf=%.3f hands_present=%d feet_present=%d lh_pos=%s rh_pos=%s lf_pos=%s rf_pos=%s target=%s mesh=%s"),
+            *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
+            Anim->GetCurveValue(TEXT("LeftHandIK")),Anim->GetCurveValue(TEXT("RightHandIK")),Anim->GetCurveValue(TEXT("LeftFootIK")),Anim->GetCurveValue(TEXT("RightFootIK")),
+            Main->GetCurveValue(TEXT("LeftHandIK")),Main->GetCurveValue(TEXT("RightHandIK")),Main->GetCurveValue(TEXT("LeftFootIK")),Main->GetCurveValue(TEXT("RightFootIK")),
+            int32(Mesh->GetBoneIndex(TEXT("hand_l"))!=INDEX_NONE&&Mesh->GetBoneIndex(TEXT("hand_r"))!=INDEX_NONE),
+            int32(Mesh->GetBoneIndex(TEXT("foot_l"))!=INDEX_NONE&&Mesh->GetBoneIndex(TEXT("foot_r"))!=INDEX_NONE),
+            *LH.ToString(),*RH.ToString(),*LF.ToString(),*RF.ToString(),*H.ToString(),*Mesh->GetComponentTransform().ToString());
+    }
+}
 enum class EAstIKPolicy:uint8 { Refused, Disabled, Constant, Dynamic, FromTo };
 EAstIKPolicy NativeIKPolicy(const FString& In,const FString& State,const FPWGv3AstVisual& V){
     if(!V.bValid||!FMath::IsFinite(V.IKWeight)||V.IKWeight<0.f||V.IKWeight>1.f)
@@ -293,6 +336,7 @@ void SetEnum(FProperty* Prop,UAnimInstance* Anim,uint8 Value) {
 bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     constexpr TCHAR ClassPath[]=TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C");
     if(!IsAstAnimClass(Anim,ClassPath))return false;
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040RigWitness")))CancelPendingRigWitness(*Anim);
     if(auto* Mesh=Anim->GetSkelMeshComponent();!Mesh||Mesh->IsRunningParallelEvaluation()){
         FPWGv3AstVisual Ignored;
         const auto* P=Anim->TryGetPawnOwner();
@@ -344,70 +388,16 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
         if(Value<0||Value>255||!CanSetEnum(Prop,uint8(Value))){SetWeight(0.f);return true;}
         Types.Emplace(Prop,uint8(Value));
     }
-    // Sample the preceding evaluation only after the accepted stationary
-    // target, all four type fields and weight have remained unchanged.
-    // No new tick, forced evaluation, rig/curve/physics write or asset edit.
-    if(Visual.bAttached&&Old==Visual.ParkourState&&GFrameCounter%30==0&&
-       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040RigWitness"))&&
-       Point->ContainerPtrToValuePtr<FTransform>(Anim)->Equals(Visual.ClimbPoint,.001)&&
-       FMath::IsNearlyEqual(Weight->GetFloatingPointPropertyValue(Weight->ContainerPtrToValuePtr<void>(Anim)),double(Visual.IKWeight))){
-        bool bSame=true;
-        for(const auto& P:Types)bSame&=EnumRead(P.Key,Anim)==P.Value;
-        if(bSame&&!ObserveOriginalRig(*Anim,Visual))
-            UE_LOG(LogTemp,Display,TEXT("GP040_AST_RIG_CONTACT_UNAVAILABLE pawn=%s frame=%llu"),
-                *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter);
-    }
+    const bool bFinalizeWitness=Visual.bAttached&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040RigWitness"));
     // Commit both validated transforms before enabling the original rig.
     if(StartPoint)*StartPoint->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbStartPoint;
     *Point->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbPoint;
     SetEnum(State,Anim,Visual.ParkourState);
     for(const auto& P:Types)SetEnum(P.Key,Anim,P.Value);
     SetWeight(Visual.IKWeight);
-    // Read-only diagnosis of actual curve values and most recently
-    // evaluated component-space bones. Never overwrite authored weights.
-    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040IKTrace"))&&
-       (Old!=Visual.ParkourState||GFrameCounter%30==0)){
-        const auto* Mesh=Anim->GetSkelMeshComponent();
-        const auto* Main=Mesh?Mesh->GetAnimInstance():nullptr;
-        if(Mesh&&Main&&!Mesh->IsRunningParallelEvaluation()){
-            const auto H=Visual.ClimbPoint.GetLocation();
-            const auto LH=Mesh->GetSocketLocation(TEXT("hand_l")),RH=Mesh->GetSocketLocation(TEXT("hand_r"));
-            const auto LF=Mesh->GetSocketLocation(TEXT("foot_l")),RF=Mesh->GetSocketLocation(TEXT("foot_r"));
-            // CP39: sample the real distal chains and the same complex trace
-            // channel as CR_ParkourIK. Opt-in evidence only, no pose mutation.
-            const auto Forward=Visual.ClimbPoint.GetRotation().RotateVector(FVector::ForwardVector);
-            const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
-            FCollisionQueryParams Params(SCENE_QUERY_STAT(PWG040HandContact),true,Anim->TryGetPawnOwner());
-            FHitResult Top,Wall;
-            const auto* World=Mesh->GetWorld();
-            const auto Above=H+Forward*1.0;
-            const auto Below=H-FVector(0,0,1.0);
-            const bool bTop=World&&World->LineTraceSingleByChannel(Top,Above+FVector(0,0,25),Above-FVector(0,0,25),Channel,Params);
-            const bool bWall=World&&World->LineTraceSingleByChannel(Wall,Below-Forward*25.0,Below+Forward*25.0,Channel,Params);
-            UE_LOG(LogTemp,Display,TEXT("GP040_AST_CONTACT_SURFACE pawn=%s frame=%llu state=%u anchor=%s forward=%s top=%d top_pos=%s top_normal=%s top_component=%s wall=%d wall_pos=%s wall_normal=%s wall_component=%s"),
-                *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
-                *H.ToString(),*Forward.ToString(),int32(bTop),*Top.ImpactPoint.ToString(),*Top.ImpactNormal.ToString(),*GetNameSafe(Top.GetComponent()),
-                int32(bWall),*Wall.ImpactPoint.ToString(),*Wall.ImpactNormal.ToString(),*GetNameSafe(Wall.GetComponent()));
-            for(int32 I=0;I<Mesh->GetNumBones();++I){
-                const FName Bone=Mesh->GetBoneName(I);
-                const FString BoneName=Bone.ToString();
-                if(!(BoneName.Contains(TEXT("thumb"))||BoneName.Contains(TEXT("index"))||BoneName.Contains(TEXT("middle"))||
-                     BoneName.Contains(TEXT("ring"))||BoneName.Contains(TEXT("pinky"))||BoneName.Contains(TEXT("little"))))continue;
-                const auto Position=Mesh->GetSocketLocation(Bone);
-                const auto Delta=Position-H;
-                UE_LOG(LogTemp,Display,TEXT("GP040_AST_CONTACT_BONE pawn=%s frame=%llu state=%u bone=%s pos=%s inward_cm=%.3f above_cm=%.3f"),
-                    *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),*BoneName,*Position.ToString(),
-                    FVector::DotProduct(Delta,Forward),Delta.Z);
-            }
-            UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_TRACE pawn=%s frame=%llu state=%u lh=%.3f rh=%.3f lf=%.3f rf=%.3f main_lh=%.3f main_rh=%.3f main_lf=%.3f main_rf=%.3f hands_present=%d feet_present=%d lh_pos=%s rh_pos=%s lf_pos=%s rf_pos=%s target=%s mesh=%s"),
-                *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
-                Anim->GetCurveValue(TEXT("LeftHandIK")),Anim->GetCurveValue(TEXT("RightHandIK")),Anim->GetCurveValue(TEXT("LeftFootIK")),Anim->GetCurveValue(TEXT("RightFootIK")),
-                Main->GetCurveValue(TEXT("LeftHandIK")),Main->GetCurveValue(TEXT("RightHandIK")),Main->GetCurveValue(TEXT("LeftFootIK")),Main->GetCurveValue(TEXT("RightFootIK")),
-                int32(Mesh->GetBoneIndex(TEXT("hand_l"))!=INDEX_NONE&&Mesh->GetBoneIndex(TEXT("hand_r"))!=INDEX_NONE),
-                int32(Mesh->GetBoneIndex(TEXT("foot_l"))!=INDEX_NONE&&Mesh->GetBoneIndex(TEXT("foot_r"))!=INDEX_NONE),
-                *LH.ToString(),*RH.ToString(),*LF.ToString(),*RF.ToString(),*H.ToString(),*Mesh->GetComponentTransform().ToString());
-        }
-    }
+    if(bFinalizeWitness)ArmNativeRigWitness(*Anim,Visual);
+    if(!bFinalizeWitness&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040IKTrace"))&&
+       (Old!=Visual.ParkourState||GFrameCounter%30==0))ObserveNativeContactTrace(Anim,Visual);
     if(Old!=Visual.ParkourState)
         UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_APPLIED pawn=%s role=%d state=%s value=%u ik=%s types=4 weight=%.2f point=%s"),
             *GetNameSafe(Anim->TryGetPawnOwner()),int32(Anim->TryGetPawnOwner()->GetLocalRole()),*Name,
@@ -506,6 +496,24 @@ bool FGP040NativeHopIKPolicy::RunTest(const FString&){
     TestTrue(TEXT("Zero IK weight does not project any targets"),Is(Run,Run,EAstIKPolicy::Disabled));
     V.bValid=false;
     TestTrue(TEXT("Invalid visual refuses"),Is(H,A,EAstIKPolicy::Refused));
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040MovingRigWitnessIdentity,"PWGv3.GP040.C03.MovingRigWitnessIdentity",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040MovingRigWitnessIdentity::RunTest(const FString&){
+    FPWGv3AstVisual A;A.bValid=true;A.bAttached=true;A.IKWeight=1.f;
+    A.WitnessPlayer=257;A.WitnessPawnEpoch=2;A.WitnessSequence=1;A.WitnessTick=688;
+    A.WitnessTx=2;A.WitnessBody=4;A.MontageInstanceId=2;A.MontagePosition=1.666667;
+    A.ClimbPoint=FTransform(FRotator(0,0,1),FVector(649,0,230));
+    auto B=A;B.ClimbPoint=FTransform(FRotator(0,0,2),FVector(651,0,230));++B.WitnessTick;
+    TestTrue(TEXT("Moving anchor retains same witness owner; not same world sample"),SameRigWitnessOwner(A,B));
+    B=A;++B.WitnessTx;TestFalse(TEXT("TX change refuses old witness"),SameRigWitnessOwner(A,B));
+    B=A;++B.WitnessBody;TestFalse(TEXT("Body change refuses old witness"),SameRigWitnessOwner(A,B));
+    B=A;++B.WitnessPawnEpoch;TestFalse(TEXT("Pawn replacement refuses old witness"),SameRigWitnessOwner(A,B));
+    B=A;++B.WitnessPlayer;TestFalse(TEXT("Player replacement refuses old witness"),SameRigWitnessOwner(A,B));
+    B=A;++B.WitnessSequence;TestFalse(TEXT("Successor refuses old witness"),SameRigWitnessOwner(A,B));
+    B=A;++B.MontageInstanceId;TestFalse(TEXT("Montage replacement refuses old witness"),SameRigWitnessOwner(A,B));
+    B=A;B.bAttached=false;TestFalse(TEXT("Release refuses old witness"),SameRigWitnessOwner(A,B));
     return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040OriginalRigWitnessSchema,"PWGv3.GP040.C03.OriginalRigWitnessSchema",

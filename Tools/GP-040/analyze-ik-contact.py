@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
-TAG = re.compile(r"\bGP040_AST_(CONTACT_SURFACE|CONTACT_BONE|IK_TRACE|RIG_CONTACT|RIG_CONTACT_UNAVAILABLE|RIG_LIMB_UNAVAILABLE) ")
+TAG = re.compile(r"\bGP040_AST_(CONTACT_SURFACE|CONTACT_BONE|IK_TRACE|RIG_CONTACT|RIG_CONTACT_UNAVAILABLE|RIG_LIMB_UNAVAILABLE|RIG_FINALIZED) ")
 LIMBS = ("hand_l", "hand_r", "foot_l", "foot_r")
 
 
@@ -101,6 +101,10 @@ def load(path):
                 elif tag == "IK_TRACE":
                     data = {k:scalar(line,k) for k in ("lh","rh","lf","rf","main_lh","main_rh","main_lf","main_rf")}
                     put_once(sample,"curves",data)
+                elif tag == "RIG_FINALIZED":
+                    data={k:int(token(line,k)) for k in ("armed_frame","player_id","pawn_epoch","sequence","tick","current_tick","tx","body","instance","pose_frame","revision_before","revision_after","fresh","world_exact")}
+                    data.update({k:scalar(line,k) for k in ("rig_time_before","rig_time_after","anchor_delta_cm")})
+                    put_once(sample,"finalized",data)
                 elif tag == "RIG_CONTACT":
                     limb = token(line,"limb")
                     if limb not in LIMBS:
@@ -129,9 +133,23 @@ def summarize(frames,latest):
         # These are sample pairing checks, not pose acceptance thresholds.
         complete=all(limb in rig and all(rig[limb][k]==1 for k in ("alpha_valid","curve_valid","target_valid"))
                      and rig[limb]["anchor"]==surface["anchor"] for limb in LIMBS[:2])
+        finalized=sample.get("finalized")
+        if finalized:
+            # Fresh execution plus finalized mesh, exact current owner and
+            # matching world sample. Require all active limb observations,
+            # not just the two hands when both feet are authored active.
+            active=["hand_l","hand_r"]+[limb for limb,key in (("foot_l","lf"),("foot_r","rf")) if sample["curves"][key]>0]
+            complete &= (finalized["fresh"]==1 and finalized["world_exact"]==1 and
+                         finalized["player_id"]>0 and finalized["pawn_epoch"]>0 and finalized["sequence"]>0 and
+                         finalized["tick"]==finalized["current_tick"] and finalized["tx"]>0 and
+                         finalized["revision_before"]!=finalized["revision_after"] and
+                         finalized["rig_time_after"]>finalized["rig_time_before"] and
+                         not sample["unavailable"] and
+                         all(limb in rig and all(rig[limb][k]==1 for k in ("alpha_valid","curve_valid","target_valid"))
+                             and rig[limb]["anchor"]==surface["anchor"] for limb in active))
         grouped[pawn].append(dict(frame=frame,state=sample["state"],surface=surface,curves=sample["curves"],
-            fingers=hands,rig=rig,unavailable=sample["unavailable"],
-            pairing="BILATERAL_RIG_OBSERVED" if complete else "RIG_INCOMPLETE" if rig or sample["unavailable"] else "RIG_NOT_OBSERVED"))
+            fingers=hands,rig=rig,unavailable=sample["unavailable"],finalized=finalized,
+            pairing="BILATERAL_RIG_OBSERVED" if complete else "RIG_INCOMPLETE" if rig or sample["unavailable"] or finalized else "RIG_NOT_OBSERVED"))
     return {pawn:samples[-latest:] for pawn,samples in grouped.items()}
 
 
@@ -177,7 +195,16 @@ def self_test():
     assert pair([surface,curves,left,right.replace("frame=30","frame=31")])=="RIG_INCOMPLETE"
     assert pair([surface,curves,left,right.replace("anchor="+xyz,"anchor=X=211 Y=0 Z=240")])=="RIG_INCOMPLETE"
     assert pair([surface,curves,left,right.replace("target_valid=1","target_valid=0")])=="RIG_INCOMPLETE"
-    print("IK_CONTACT_PARSER_UNIT_PASS 12 checks; synthetic only")
+    finalized=prefix+"RIG_FINALIZED"+key+"armed_frame=30 player_id=257 pawn_epoch=2 sequence=1 tick=688 current_tick=688 tx=2 body=4 instance=2 pose_frame=30 revision_before=10 revision_after=11 rig_time_before=1.0 rig_time_after=1.02 fresh=1 world_exact=1 anchor_delta_cm=0"
+    feet=[left.replace("limb=hand_l","limb=foot_l"),right.replace("limb=hand_r","limb=foot_r")]
+    full=[surface,curves,left,right,*feet,finalized]
+    assert pair(full)=="BILATERAL_RIG_OBSERVED"
+    assert pair(full[:-1]+[finalized.replace("fresh=1","fresh=0")])=="RIG_INCOMPLETE"
+    assert pair(full[:-1]+[finalized.replace("world_exact=1","world_exact=0")])=="RIG_INCOMPLETE"
+    assert pair(full[:-1]+[finalized.replace("current_tick=688","current_tick=689")])=="RIG_INCOMPLETE"
+    assert pair([surface,curves,left,right,finalized])=="RIG_INCOMPLETE"
+    assert pair(full[:-1]+[finalized.replace("rig_time_after=1.02","rig_time_after=1.0")])=="RIG_INCOMPLETE"
+    print("IK_CONTACT_PARSER_UNIT_PASS 18 checks; synthetic only")
 
 
 def main():
