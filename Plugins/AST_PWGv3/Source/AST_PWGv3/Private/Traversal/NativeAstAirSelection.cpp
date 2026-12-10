@@ -5593,6 +5593,148 @@ bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
 #undef DROP_GRAPH_CHECK
     return Passed==8;
 }
+// CP648: same-area canonical density comparison, actual authored Lower Drop
+// capability, native support and read-only local graph. No gameplay or GPU claim.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LocalGraphCost,"PWGv3.GP040.C19.LocalGraphCost",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LocalGraphCost::RunTest(const FString&){
+    using namespace vault_owner_test;
+    namespace N=F::traversal32;
+#define COST_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    COST_CHECK(Table&&Library&&GIClass);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);COST_CHECK(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    TArray<FNativeAstAirCandidate> rows;
+    COST_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,0,nullptr,rows,nullptr,true)==EAstAirCapture::Captured&&rows.Num()==1);
+    auto* Asset=rows[0].Montage.Get();COST_CHECK(Asset&&rows[0].ParkourType==78);
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    COST_CHECK(MeshAsset);
+    auto* Actor=Scene->SpawnActor<ACharacter>();COST_CHECK(Actor);
+    auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    FNativeAstAirWarpProfile warp;FNativeAstCatchDefinition def;FTransform initialPose;
+    COST_CHECK(CaptureWarpProfile(Asset,Mesh,nullptr,warp)&&BuildNativeAstLowerDropDefinition(rows[0],warp,1,30,86,80,def)&&
+        NativeAstLowerDropPoseAt(Asset,def.Warp,1,0.,initialPose));
+    const CapsuleProfile cap{def.Definition.profile,def.RadiusCm,def.HalfHeightCm,.01};
+    const auto row=ledgeCapabilityForShape(def.Definition,cap,def.Required,def.Grips,1,0,def.RadiusCm,def.HalfHeightCm);
+    COST_CHECK(row);
+    struct Timing {
+        std::vector<double> samples;
+        void add(double start){samples.push_back((FPlatformTime::Seconds()-start)*1.e6);}
+        double pct(double p){std::sort(samples.begin(),samples.end());return samples[size_t(std::ceil(p*samples.size()))-1];}
+    };
+    struct Counts {size_t runs=0,visited=0,edgeVisits=0,bytes=0;Vec2 launch,terminal;};
+    std::array<Counts,2> reference{};
+    constexpr unsigned Warmup=8,Repeats=128;
+    unsigned passed=0;
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true}){
+        F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+        const auto active=A::scaledfixture::SelectFixture(cfg,resolution);COST_CHECK(active);
+        auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        COST_CHECK(reg);
+        const int cm=int(cfg.cellCmNumerator);
+        F::Chunks chunks;
+        for(auto k:active->resident()){
+            std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
+            for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
+                const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
+                const bool platform=((wx>=-330&&wx<-130)||(wx>=130&&wx<330))&&wz>=30&&wz<240;
+                // 36 disjoint 20x20cm islands in the same fixed coverage,
+                // above the actual standing capsule and original route.
+                const bool islands=dense&&wx>=-720&&wx<720&&(wx+720)%80<20&&
+                    ((wz>=500&&wz<520)||(wz>=560&&wz<580));
+                cells[size_t(z)*cfg.side+x]=(platform||(wz>=20&&wz<30)||islands)?7:0;
+            }
+            auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);COST_CHECK(ch);
+            chunks.emplace(k,std::move(ch));
+        }
+        COST_CHECK(chunks.size()==16);
+        std::thread task;
+        auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+        ON_SCOPE_EXIT {if(task.joinable())task.join();};
+        COST_CHECK(owner);auto initial=owner->diagnosticRoot();
+        D::World world(9);D::Key p1{9,1},p2{9,2};
+        COST_CHECK(world.capsule(p1,{float(330.+initialPose.GetLocation().X),336},30,86,80)&&world.capsule(p2,{-230,336},30,86,80));
+        COST_CHECK(world.setPawn(p1)&&world.setPawn(p2));
+        D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+        auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+        D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+            [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+            A::scaledfixture::FixtureLimits(*active),*active);
+        const J::Origin origin{{0,0},1,2};
+        COST_CHECK(runtime.begin(9,1,origin));task.join();COST_CHECK(runtime.pump()==J::Code::Ok);
+        COST_CHECK(runtime.initialReady()&&runtime.attach(clock));
+        std::vector<D::Event> events;auto step=runtime.step(clock.nextNative(),events);
+        COST_CHECK(step.stepped&&step.committed&&runtime.healthy()&&runtime.pump()==J::Code::Ok);
+        const auto bundle=runtime.bundle();COST_CHECK(bundle&&runtime.interactive());const auto b=bundle->bound;
+        for(int i=0;i<60;++i){
+            auto next=runtime.step(clock.nextNative(),events);COST_CHECK(next.stepped&&runtime.healthy());
+            const auto poll=runtime.pump();COST_CHECK(poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady);
+        }
+        const FeatureCoverage coverage{{-900,-300},{900,650}};const Scope scope{17,9,1,1};
+        auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
+        auto makeField=[&](){return N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,materials);};
+        auto current=makeField();COST_CHECK(current.field);
+        const auto front=exactFront(*current.field,{330.,240.},1);COST_CHECK(front);
+        const auto ground=world.ground(p1);const auto pose=world.pose(p1);const Vec2 center{pose.p.x,pose.p.z};
+        const auto native=N::hostFieldSupport(*current.field,*front,runtime);
+        COST_CHECK(native&&ground.support==*native&&ground.nz>=.9f);
+        auto support=*front;const auto t=encodeParameter((330.-center.x)/200.);COST_CHECK(t);support.parameter=*t;
+        const StandSample stand{support,center};
+        const auto baseGraph=LocalDropGraph::build(*current.field,*row,{stand});
+        COST_CHECK(baseGraph&&baseGraph->nodes().size()==2&&baseGraph->edges().size()==1);
+        const auto& edge=baseGraph->edges()[0];
+        auto retainedBytes=[](const LocalDropGraph& g){
+            size_t bytes=sizeof(g)+g.nodes().capacity()*sizeof(LocalNode)+g.edges().capacity()*sizeof(LocalDropEdge);
+            for(const auto& n:g.nodes())bytes+=n.dependencies.capacity()*sizeof(J::OwnerManifest);
+            for(const auto& e:g.edges())bytes+=e.dependencies.capacity()*sizeof(J::OwnerManifest);
+            return bytes;
+        };
+        auto& ref=reference[resolution==128?0:1];
+        const auto q=current.field->lowerDropLedges(row->queryProfile(),center,75.,512,32,65536,0);
+        COST_CHECK(q.status==LedgeStatus::Ready&&q.targets.size()==1);
+        const size_t runs=b->source->totalRuns,bytes=retainedBytes(*baseGraph);
+        if(!dense)ref={runs,q.visited,q.edgeVisits,bytes,edge.launch,edge.terminal};
+        else {
+            COST_CHECK(runs>ref.runs&&q.visited>ref.visited&&q.edgeVisits>=ref.edgeVisits&&bytes==ref.bytes);
+            COST_CHECK(std::hypot(edge.launch.x-ref.launch.x,edge.launch.z-ref.launch.z)<.01&&
+                std::hypot(edge.terminal.x-ref.terminal.x,edge.terminal.z-ref.terminal.z)<.01);
+        }
+        const auto hash=world.stateHash();const auto tick=world.tick();
+        Timing fieldTime,queryTime,graphTime,freshTime;
+        std::vector<LocalDropGraph> retained;retained.reserve(Repeats);
+        for(unsigned n=0;n<Warmup+Repeats;++n){
+            const auto start=FPlatformTime::Seconds();auto frame=makeField();if(n>=Warmup)fieldTime.add(start);
+            COST_CHECK(frame.field);
+            const auto queryStart=FPlatformTime::Seconds();
+            const auto query=lowerDropGeometry(*frame.field,*row,center,ground.point.z);
+            if(n>=Warmup)queryTime.add(queryStart);
+            COST_CHECK(query.status==Availability::Valid&&query.target&&exactTerrainTarget(query.target->descriptor,*front));
+            const auto graphStart=FPlatformTime::Seconds();
+            auto graph=LocalDropGraph::build(*frame.field,*row,{stand});
+            if(n>=Warmup)graphTime.add(graphStart);
+            COST_CHECK(graph&&graph->edges().size()==1&&graph->nodes().size()==2&&retainedBytes(*graph)==bytes);
+            const auto freshStart=FPlatformTime::Seconds();const auto fresh=graph->edgeFreshness(0,*frame.field);
+            if(n>=Warmup)freshTime.add(freshStart);
+            COST_CHECK(fresh==GraphFreshness::Current);
+            std::weak_ptr<const BoundFieldTraversal> weak=frame.field;
+            if(n>=Warmup)retained.push_back(std::move(*graph));
+            frame.field.reset();COST_CHECK(weak.expired());
+        }
+        COST_CHECK(retained.size()==Repeats&&world.stateHash()==hash&&world.tick()==tick&&runtime.bundle()==bundle);
+        AddInfo(FString::Printf(TEXT("C19_COST resolution=%u dense=%d runs=%llu edge_visits=%llu query_visits=%llu nodes=2 edges=1 graph_bytes=%llu retained_graphs=%u retained_graph_bytes=%llu field_p50_us=%.3f field_p95_us=%.3f query_p50_us=%.3f query_p95_us=%.3f graph_p50_us=%.3f graph_p95_us=%.3f freshness_p95_us=%.3f"),
+            unsigned(resolution),int(dense),(unsigned long long)runs,(unsigned long long)q.edgeVisits,(unsigned long long)q.visited,
+            (unsigned long long)bytes,Repeats,(unsigned long long)(bytes*Repeats),
+            fieldTime.pct(.5),fieldTime.pct(.95),queryTime.pct(.5),queryTime.pct(.95),graphTime.pct(.5),graphTime.pct(.95),freshTime.pct(.95)));
+        ++passed;
+    }
+#undef COST_CHECK
+    return TestEqual(TEXT("same-area density cost across both canonical terrain profiles"),passed,4u);
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault11OwnerSeam,"PWGv3.GP040.Vault11OwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault11OwnerSeam::RunTest(const FString&){
