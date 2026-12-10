@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(GP040_LEGACY_(?:SAMPLE|BASE_FRAME|INPUT|ANIM|IK|WARP_COUNT|WARP|WITNESS_LIMIT|BPC_EVENT)|GP040_AST_BPC_ENTRY|GP040_AST_HOOKS)\s+")
+MARKER = re.compile(r"\b(GP040_LEGACY_(?:SAMPLE|BASE_FRAME|INPUT|ANIM|IK|WARP_COUNT|WARP|WITNESS_LIMIT|BPC_EVENT|CANDIDATE|CANDIDATES)|GP040_AST_BPC_ENTRY|GP040_AST_HOOKS)\s+")
 # Unreal vector/quaternion ToString uses spaces; keep nested X= Y= Z= W=
 # attached to the named field rather than treating them as top-level keys.
 KEY = re.compile(r"(?<!\S)([a-z][a-z0-9_]*)=")
@@ -57,7 +57,7 @@ def same_angle(a,b):
 def reduce_log(path):
     raw=path.read_bytes()
     samples=collections.defaultdict(lambda: collections.defaultdict(list))
-    hooks, entries, explicit_events, limits, malformed=[],[],[],[],0
+    hooks, entries, explicit_events, limits, candidates, candidate_counts, malformed=[],[],[],[],[],[],0
     for line in raw.decode(errors="replace").splitlines():
         if "Command Line:" in line: continue
         m=MARKER.search(line)
@@ -68,6 +68,10 @@ def reduce_log(path):
             hooks.append(d);continue
         if name=="GP040_AST_BPC_ENTRY":
             entries.append(d);continue
+        if name=="GP040_LEGACY_CANDIDATE":
+            candidates.append(d);continue
+        if name=="GP040_LEGACY_CANDIDATES":
+            candidate_counts.append(d);continue
         if name=="GP040_LEGACY_BPC_EVENT":
             explicit_events.append(d);continue
         if name=="GP040_LEGACY_WITNESS_LIMIT":
@@ -190,6 +194,7 @@ def reduce_log(path):
                 based_intervals=len(intervals),moving_base_intervals=len(moving),
                 observation="motion_observed" if moving else "no_motion_in_sampled_intervals" if intervals else "insufficient_captured_samples",
                 observed_base_transitions=transitions, witness_limit_markers=limits,
+                candidate_components=candidates,candidate_counts=candidate_counts,
                 hook_markers=hooks,bpc_entries=entries,explicit_bpc_events=explicit_events,
                 observed_bases=sorted({s["base"] for s in good if s.get("base") and s["base"]!="none"}),
                 scope="Read-only diagnostics. No gameplay PASS from algebraic closure, input intent, timestamps or a base class. Current/captured transforms and point velocity have distinct observation clocks. No direct hook-on/off frame matching.",
