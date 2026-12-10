@@ -769,6 +769,9 @@ bool PWGv3PhysicsRuntime::InstallAstInputHooks(const void* Module){
             if(!M||!W||!PWGv3PhysicsRuntime::IsInstalled(*M))return false;
             if(!GAstReplay&&AstProducer(P))W->NativeAstBeam(P,Right,Forward,Out);
             return true;
+        },[](const APawn& P,FPWGv3AstBeamRead& Out){
+            auto* W=APWGv3DynamicPlayground::Find(P.GetWorld());
+            return !GAstReplay&&W&&W->NativeAstBeam(P,0.,0.,Out,true);
         }});
 }
 void PWGv3PhysicsRuntime::RemoveAstInputHooks(const void* Module){

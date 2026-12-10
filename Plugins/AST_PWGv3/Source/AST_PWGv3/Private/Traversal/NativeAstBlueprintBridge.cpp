@@ -377,7 +377,7 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstBeam(UActorComponent* Parkour,bool 
         }else if(bWalk)Direction=Read.Direction;
         return true;
     }
-    if(!bWalk&&State==Ground&&Read.bSupported&&Read.bCanEnter&&!Read.bAtEnd&&!Read.Direction.IsNearlyZero()){
+    if(!bWalk&&State==Ground&&Read.bSupported&&Read.bCanEnter&&!Read.bAtEnd){
         const bool Ok=SetVerifiedBeamState(*StateManager,Enum,State,Beam);
         UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_TRANSITION pawn=%s role=%d kind=enter support=1 ok=%d"),*GetNameSafe(P),int32(P->GetLocalRole()),int32(Ok));
     }
@@ -613,8 +613,15 @@ void UPWGv3AstBlueprintBridge::UpdateNativeAstLayer(UAnimInstance* Anim) {
             for(auto* C:Components)if(IsBeamStateManager(C)){if(Manager){Manager=nullptr;break;}Manager=C;}
             int64 Current=INDEX_NONE;UEnum* Enum=nullptr;
             const auto Beam=EnumNamed(State,TEXT("NewEnumerator14"));
-            if(Manager&&ReadBeamState(*Manager,Current,Enum)&&Current==Enum->GetValueByNameString(TEXT("NewEnumerator14"))&&
-               Beam>=0&&Beam<=255&&CanSetEnum(State,uint8(Beam))){
+            // Local original setter owns gameplay. A remote presentation
+            // reads the actual independently verified native support only;
+            // it never calls the gameplay setter or sends an RPC.
+            FPWGv3AstBeamRead Remote;
+            const bool Local=Pawn&&Pawn->IsLocallyControlled();
+            const bool bBeam=Local?
+                (Manager&&ReadBeamState(*Manager,Current,Enum)&&Current==Enum->GetValueByNameString(TEXT("NewEnumerator14"))):
+                (Pawn&&Hooks.BeamPresentation&&Hooks.BeamPresentation(*Pawn,Remote)&&Remote.bReady&&Remote.bSupported&&Remote.bCanEnter);
+            if(bBeam&&Beam>=0&&Beam<=255&&CanSetEnum(State,uint8(Beam))){
                 SetEnum(State,Anim,uint8(Beam));
                 if(Old!=Beam)UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_LAYER pawn=%s role=%d state=%lld"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),(long long)Beam);
                 return;

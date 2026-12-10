@@ -5,6 +5,7 @@
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "UObject/UnrealType.h"
 #include "DrawDebugHelpers.h"
@@ -411,18 +412,20 @@ bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Re
 #endif
     return Result(10);
 }
-bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,double Forward,FPWGv3AstBeamRead& Out)const{
+bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,double Forward,FPWGv3AstBeamRead& Out,bool bPresentationOnly)const{
     Out={};
 #if PWGV3_WITH_BOX2D32
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))||
-       TraversalNPProtocolRequested()!=10||!NativeAstInputAdmitted(Pawn))return false;
+       TraversalNPProtocolRequested()!=10||!IsInGameThread()||
+       Pawn.GetWorld()!=GetWorld()||!J1Interactive()||
+       (!bPresentationOnly&&!NativeAstInputAdmitted(Pawn)))return false;
     const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
     const auto* Settings=M?M->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
     const auto* Capsule=M?Cast<UCapsuleComponent>(M->GetUpdatedComponent()):nullptr;
     if(!Settings||!Capsule||Capsule->IsSimulatingPhysics()||
        !FMath::IsFinite(Settings->MaxWalkSlopeCosine))return false;
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
-    if(!PS)return false;
+    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
     using LaneType=pwg::field::traversal32::authored::FBeamLane;
     const LaneType* Lane=nullptr;
     d32::Key Own{},Beam{};
@@ -443,7 +446,7 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
         if(Frame!=Physics->Clock->tick())return false;
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
         if(!V||!Physics->J3NativeMatches(*V)||V->CommittedFrame<=0||uint64(V->CommittedFrame)!=Frame||
-           !V->CommittedPosition.Equals(Capsule->GetComponentLocation(),.1)||
+           (!bPresentationOnly&&!V->CommittedPosition.Equals(Capsule->GetComponentLocation(),.1))||
            !FMath::IsNearlyEqual(V->HX,Capsule->GetScaledCapsuleRadius(),.01f)||
            !FMath::IsNearlyEqual(V->HZ,Capsule->GetScaledCapsuleHalfHeight(),.01f))return false;
         Lane=&*Physics->BeamLane;Own=V->Key;Beam=Physics->NativeObjectContract->objects.front().owner.key;
@@ -468,7 +471,7 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
     }
     const FVector Center(Pose.p.x,0,Pose.p.z);
     if(!Own.epoch||!Own.id||!Beam.id||Beam.epoch!=Own.epoch||!Frame||!Revision||!GeometryRevision||
-       NativeOrigin<0||Center.ContainsNaN()||!Center.Equals(Capsule->GetComponentLocation(),.1))return false;
+       NativeOrigin<0||Center.ContainsNaN()||(!bPresentationOnly&&!Center.Equals(Capsule->GetComponentLocation(),.1)))return false;
     // The Mover presentation cache may lag behind the last completed fixed
     // NP interval (several fixed ticks can run in one engine frame).
     // Only the exact native committed sample is eligible. Try cached first;
@@ -484,7 +487,7 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
             S->GetLocation_WorldSpace().Equals(Center,.1)&&
             S->GetVelocity_WorldSpace().Equals(FVector(Pose.v.x,0,Pose.v.z),.1);
     };
-    if(!Matches(M->GetSyncState())){
+    if(!bPresentationOnly&&!Matches(M->GetSyncState())){
         auto* Liaison=Pawn.FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
         FMoverSyncState Pending;
         if(!Liaison||!Liaison->ReadPendingSyncState(Pending)||!Matches(Pending))return false;
@@ -2063,7 +2066,58 @@ void APWGv3DynamicPlayground::Tick(float Dt){
         Physics->Tick(Dt,Sequence,StepUs,BacklogMs,BodyCount,ContactCount,Samples);
     }
 #endif
+    PresentBeamMesh();
     if(bActive){PresentRigReplica78();Draw();}else ReleaseRigReplica78();
+}
+void APWGv3DynamicPlayground::PresentBeamMesh(){
+#if PWGV3_WITH_BOX2D32
+    // Actual authored mesh, local render-only view of the existing
+    // independently admitted static owner. Never install UE collision.
+    auto Hide=[&](){if(BeamMeshView)BeamMeshView->SetVisibility(false);};
+    if(!bActive||!J1Interactive()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))){Hide();return;}
+    using namespace pwg::field::traversal32::authored;
+    const FBeamLane* Lane=nullptr;d32::Key Key{};
+    if(HasAuthority()){
+        if(!Physics||!Physics->BeamLane||!Physics->NativeObjectContract||Physics->NativeObjectContract->objects.size()!=1){Hide();return;}
+        Lane=&*Physics->BeamLane;Key=Physics->NativeObjectContract->objects.front().owner.key;
+    }else{
+        if(!J3Client||!J3Client->BeamLane||!J3Client->Replica){Hide();return;}
+        const auto& Contract=J3Client->Replica->ProfileContract().objects();
+        if(!Contract||Contract->objects.size()!=1){Hide();return;}
+        Lane=&*J3Client->BeamLane;Key=Contract->objects.front().owner.key;
+    }
+    const auto Section=Lane->ExactStaticSection();
+    const auto* Sample=Samples.FindByPredicate([&](const auto& S){return uint64(S.Id)==Key.id&&uint64(S.WorldEpoch)==Key.epoch&&!S.bPawn&&S.Mass==0;});
+    if(!Section||!Sample||!FMath::IsNearlyEqual(double(Sample->Position.X),(Section->MinX+Section->MaxX)/2.,.01)||
+       !FMath::IsNearlyEqual(double(Sample->Position.Z),(Section->TopZ+Section->BottomZ)/2.,.01)||
+       !FMath::IsNearlyEqual(double(Sample->HalfX),(Section->MaxX-Section->MinX)/2.,.01)||
+       !FMath::IsNearlyEqual(double(Sample->HalfZ),(Section->TopZ-Section->BottomZ)/2.,.01)){Hide();return;}
+    if(!BeamMeshView){
+        auto* Asset=LoadObject<UStaticMesh>(nullptr,TEXT("/AST_ParkourSystem/Meshes/BeamMesh.BeamMesh"));
+        if(!Asset)return;
+        const auto Bounds=Asset->GetBounds();
+        if(Bounds.BoxExtent.X<=0.||Bounds.BoxExtent.Y<=0.||Bounds.BoxExtent.Z<=0.)return;
+        auto* View=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        if(!View)return;
+        View->SetMobility(EComponentMobility::Movable);
+        View->SetStaticMesh(Asset);
+        View->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        View->SetGenerateOverlapEvents(false);
+        View->SetCanEverAffectNavigation(false);
+        View->SetIsReplicated(false);
+        // Original authored horizontal lane; exact projected X/Z bounds.
+        // Preserve the actual authored 32.5cm transverse collision extent.
+        const FVector Scale(double(Sample->HalfX)/Bounds.BoxExtent.X,16.25/Bounds.BoxExtent.Y,double(Sample->HalfZ)/Bounds.BoxExtent.Z);
+        const FVector Center(Sample->Position.X,0,Sample->Position.Z);
+        View->SetWorldTransform(FTransform(FQuat::Identity,Center-Bounds.Origin*Scale,Scale));
+        AddInstanceComponent(View);View->RegisterComponent();
+        BeamMeshView=View;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_BEAM_MESH role=%s key=%llu asset=%s visible=%d collision=%d center=%s extent=%s"),
+            HasAuthority()?TEXT("authority"):TEXT("client"),(unsigned long long)Key.id,*Asset->GetPathName(),
+            int32(View->IsRegistered()&&View->IsVisible()),int32(View->GetCollisionEnabled()),*View->Bounds.Origin.ToString(),*View->Bounds.BoxExtent.ToString());
+    }
+    if(BeamMeshView)BeamMeshView->SetVisibility(true);
+#endif
 }
 void APWGv3DynamicPlayground::Draw() const{
 #if PWGV3_WITH_BOX2D32

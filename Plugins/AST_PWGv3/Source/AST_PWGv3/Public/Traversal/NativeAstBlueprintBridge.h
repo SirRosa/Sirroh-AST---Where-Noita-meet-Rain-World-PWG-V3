@@ -70,6 +70,7 @@ struct FNativeAstBlueprintHooks {
     bool (*InputOwns)(const APawn&,EPWGv3AstInput)=nullptr;
     void (*LedgeIntent)(APawn&,int8,double)=nullptr; // original signed vertical and horizontal axis sample; not an action
     bool (*Beam)(const APawn&,double,double,FPWGv3AstBeamRead&)=nullptr;
+    bool (*BeamPresentation)(const APawn&,FPWGv3AstBeamRead&)=nullptr;
 };
 AST_PWGV3_API bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks&);
 AST_PWGV3_API bool RemoveAstBlueprintHooks(const void* Owner);
