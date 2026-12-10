@@ -26,6 +26,7 @@ struct FPWGv3D32Clock;
 struct FPWGv3D32Prediction;
 struct FPWGv3J3Client;
 struct FPWGv3D32ClockState;
+class FGP040RideViewport;
 // Waiting does not own a physics step; NP must supply an authoritative correction.
 enum class EPWGv3D32PredictResult : uint8 {Solved, AwaitAuthority, Rejected};
 
@@ -260,5 +261,10 @@ private:
     UPROPERTY(Replicated) int32 ReadyEpoch=0;
     UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> BeamMeshView=nullptr;
     void PresentBeamMesh();
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> RidePlatformView=nullptr;
+    TSharedPtr<FGP040RideViewport> RideViewport;
+    int32 RideVisualEpoch=0,RideVisualFrame=0;
+    void PresentRidePlatform();
+    void ClearRidePlatform();
     void Draw() const;
 };
