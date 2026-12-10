@@ -84,3 +84,5 @@ add_test(NAME GP040ReachAck COMMAND reach_ack)
 gp040_native_test(farhop_preview FarHopPreviewTests.cpp GP040FarHopPreview)
 
 gp040_native_test(far_gait_window FarGaitWindowTests.cpp GP040FarGaitWindow)
+
+gp040_native_test(ride_prediction RideOwnerPredictionTests.cpp GP040RidePrediction)
