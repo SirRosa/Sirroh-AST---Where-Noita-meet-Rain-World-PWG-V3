@@ -1773,6 +1773,19 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0,
             Reach&&Reach->Confirm!=0);
     }
+    static bool NativeAstLowerDropEdge32(const FSimulationTickParams& Params){
+        const auto& Input=Params.StartState.InputCmd.InputCollection;
+        const auto* A=Input.FindDataByType<FPWGv3AstInputCmd>();
+        const auto* G=Input.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        const auto* Up=Input.FindDataByType<FPWGv3AstHopCheckCmd>();
+        const auto* Down=Input.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+        const auto* Back=Input.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+        const auto* Reach=Input.FindDataByType<FPWGv3AstReachCmd>();
+        return pwg::traversal::NativeAstLowerDropCommandValid(
+            A!=nullptr,A?A->AirCheck:0,A?A->DropCheck:0,G?G->GroundCheck:0,
+            Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0,
+            Reach?Reach->Direction:0,Reach?Reach->Confirm:0);
+    }
     void CaptureHangUpIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
         namespace T=pwg::traversal;
         namespace F=pwg::field::traversal32;
@@ -2315,8 +2328,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         // No offer or motor is emitted while grounded selection is incomplete.
         const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
         const auto* AirCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
-        if(Ground.support.id&&AirCmd&&AirCmd->DropCheck==1&&!AirCmd->AirCheck&&
-           (!GroundCmd||!GroundCmd->GroundCheck)&&
+        if(Ground.support.id&&NativeAstLowerDropEdge32(Params)&&
            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"))&&
            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))&&
