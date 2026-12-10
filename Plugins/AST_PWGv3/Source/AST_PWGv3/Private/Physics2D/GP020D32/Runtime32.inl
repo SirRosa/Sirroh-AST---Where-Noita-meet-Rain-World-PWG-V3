@@ -9,6 +9,8 @@
 #include "Traversal/NativeAstHopCommand.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
+#include "Physics2D/GP020D32/NativeAstBodyQuery32.h"
+#include "Misc/ScopeExit.h"
 #include "Physics2D/GP020D32/NativeVerticalHopTarget32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRouteGraph32.h"
@@ -453,6 +455,8 @@ std::optional<d32::AcceptedTraversalFrame> PrepareNativeFront32(
 // additional simulation state/clock. Paused native montage instance only.
 struct FCatchMontageConsumer {
     pwg::traversal::FNativeMontagePresentation Montage;
+    PWGv3AstBodyQuery32::FLease NativeBodyQuery;
+    int32 LastBodyQueryGate=INDEX_NONE;
     uint64 Serial=0,LastFrame=0,LastSequence=0;
     uint64 LastReceipt=0;
     int32 LastReceiptPhase=INDEX_NONE;
@@ -640,7 +644,7 @@ struct FCatchMontageConsumer {
     ~FCatchMontageConsumer(){Unorder();}
     void Clear(){
         Capture.Pump(nullptr,nullptr,false);
-        NativeVisual={};ResetVisualAnchor();
+        NativeBodyQuery.Release();LastBodyQueryGate=INDEX_NONE;NativeVisual={};ResetVisualAnchor();
         if(bVisible&&!Montage.Release())return;
         if(bVisible)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_CLEAR sequence=%llu tick=%llu"),(unsigned long long)LastSequence,(unsigned long long)LastFrame);
         bVisible=false;LastFrame=0;LastSequence=0;
@@ -649,12 +653,25 @@ struct FCatchMontageConsumer {
     void Present(APawn& Pawn,const std::optional<pwg::traversal::ActionState>& State,
         const TArray<pwg::traversal::FNativeAstCatchDefinition>& Catalogue,AActor* Presenter,
         const d32::terrain::j3::TerrainActionDependency* Offer=nullptr,const pwg::j1::BoundLease& Bound={},d32::XZ Center={},
-        const std::optional<pwg::traversal::Anchor>& NativeAnchor={}){
+        const std::optional<pwg::traversal::Anchor>& NativeAnchor={},
+        const std::optional<PWGv3AstBodyQuery32::FSample>& BodyQuery={}){
         namespace T=pwg::traversal;
         // Publication is transactional. Busy/owner replacement cannot
         // leave last frame's IK enabled for a corrected or retired action.
         // The owned montage is still retired/retried by its existing policy.
         NativeVisual={};
+        ON_SCOPE_EXIT {
+            const bool WantsBody=NativeVisual.bValid&&State&&State->ticket.plan.targets[0].source==T::Source::Body;
+            const bool Exact=WantsBody&&BodyQuery&&NativeVisual.WitnessBody==BodyQuery->Body.id&&
+                NativeVisual.WitnessTx==BodyQuery->Tx&&NativeVisual.WitnessTick==BodyQuery->Tick;
+            if(!Exact)NativeBodyQuery.Release();
+            const int32 Gate=!WantsBody?INDEX_NONE:!Exact?1:NativeBodyQuery.Publish(Presenter,BodyQuery)?0:2;
+            if(Gate!=LastBodyQueryGate&&Gate!=INDEX_NONE)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_AST_BODY_QUERY_GATE pawn=%s tick=%llu tx=%llu body=%llu gate=%d"),
+                    *GetNameSafe(&Pawn),(unsigned long long)NativeVisual.WitnessTick,(unsigned long long)NativeVisual.WitnessTx,
+                    (unsigned long long)NativeVisual.WitnessBody,Gate);
+            LastBodyQueryGate=Gate;
+        };
         if(State&&State->ticket.active&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))
             BindVisualPawn(Pawn);
         if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
@@ -3429,6 +3446,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             }
             if(!State&&!V.CatchVisual)continue;
             std::optional<T::Anchor> NativeAnchor;
+            std::optional<PWGv3AstBodyQuery32::FSample> BodyQuery;
             if(State&&State->ticket.active&&V.CatchOffer&&V.CatchOffer->Dependency.nativeFront&&NativeObjectContract&&B){
                 const auto& Offer=V.CatchOffer->Dependency;
                 const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
@@ -3437,11 +3455,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(Def&&Packet&&Closure)NativeAnchor=d32::terrain::j3::traversalwire::nativeFrontVisualAnchor(Offer,
                     {Def->Definition,Def->Required,Def->Grips},*State,*Closure,*NativeObjectContract,*Packet,J3Roster(),uint64(V.PlayerId),
                     [&](d32::Key K){return Solver->bindingValid(K);});
+                if(NativeAnchor&&Packet)BodyQuery=PWGv3AstBodyQuery32::FromAccepted(Offer,*NativeAnchor,*Packet);
             }
             if(Migrated&&!NativeAnchor){V.CatchVisual->Clear();continue;}
             if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
             V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter,
-                V.CatchOffer?&V.CatchOffer->Dependency:nullptr,B?B->bound:pwg::j1::BoundLease{},Solver->pose(V.Key).p,NativeAnchor);
+                V.CatchOffer?&V.CatchOffer->Dependency:nullptr,B?B->bound:pwg::j1::BoundLease{},Solver->pose(V.Key).p,NativeAnchor,BodyQuery);
             if(Migrated&&V.CatchVisual->bVisible&&Clock->tick()%30==0)
                 UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_VISUAL_MIGRATED player=%d sequence=%llu tick=%llu tx=%llu ik=%d"),
                     V.PlayerId,(unsigned long long)State->ticket.plan.sequence,(unsigned long long)Clock->tick(),
@@ -6895,6 +6914,7 @@ struct FPWGv3J3Client {
             std::optional<pwg::traversal::ActionState> Action;
             std::optional<d32::terrain::j3::TerrainActionDependency> VisualOffer;
             d32::XZ VisualCenter{};std::optional<pwg::traversal::Anchor> NativeAnchor;
+            std::optional<PWGv3AstBodyQuery32::FSample> BodyQuery;
             // Each gate remains fail-closed. Bounded receipts distinguish missing
             // source, hydration, geometry, roster, syntax and member rejection.
             int32 Gate=!Closure?1:!Pawn?2:!L?3:!HasPresentation?4:!NP?5:
@@ -6928,6 +6948,7 @@ struct FPWGv3J3Client {
                                 if(Def)NativeAnchor=d32::terrain::j3::traversalwire::nativeFrontVisualAnchor(*VisualOffer,
                                     {Def->Definition,Def->Required,Def->Grips},*Action,*Closure,*Objects,*Packet,*R,Entry.Player,
                                     [&](d32::Key K){return Replica->SupportBinding(K,*R);});
+                                if(NativeAnchor)BodyQuery=PWGv3AstBodyQuery32::FromAccepted(*VisualOffer,*NativeAnchor,*Packet);
                             }
                         }
                     }
@@ -6945,7 +6966,7 @@ struct FPWGv3J3Client {
             if(!Action&&!Entry.CatchVisual)continue;
             if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
             Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries,Presenter,
-                VisualOffer?&*VisualOffer:nullptr,Closure?Closure->bound():pwg::j1::BoundLease{},VisualCenter,NativeAnchor);
+                VisualOffer?&*VisualOffer:nullptr,Closure?Closure->bound():pwg::j1::BoundLease{},VisualCenter,NativeAnchor,BodyQuery);
             Entry.CatchVisual->RefreshNativeReach(Entry.ReachPreview?&*Entry.ReachPreview:nullptr,
                 Closure?Closure->bound():pwg::j1::BoundLease{},Replica?Replica->ConfirmedFrame():0);
         }
