@@ -2985,22 +2985,36 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
             auto* Scratch=M.GetSimBlackboard_Mutable();
             if(!Def||!Scratch||(Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params)))){Refuse(TEXT("native_release_or_definition"));return;}
+            const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+            const double ReceiptBegin=WorldMetrics?FPlatformTime::Seconds():0.;
             auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
             const auto Closure=VaultGeometry(B->bound);
+            const double ReceiptEnd=WorldMetrics?FPlatformTime::Seconds():0.;
             if(!Receipt||!Closure){Refuse(TEXT("native_receipt"));return;}
             const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
             const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Def,Center);
             const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
-            const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
             const double WorldBegin=WorldMetrics?FPlatformTime::Seconds():0.;
             const auto Field=Migrated&&!JointInteractive()?F::seedField({B->bound,Closure->stamp(),Tick},B->bound,Receipt->seed,
                 V.Key,Offer.scope,Cap,Coverage,Materials,[&](d32::Key K){return Solver->bindingValid(K);}):
                 F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Offer.scope,Cap,Coverage,Materials);
+            const double MotorBegin=WorldMetrics?FPlatformTime::Seconds():0.;
             const auto Frame=PrepareNativeFront32(Offer,*Def,*Closure,*NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),V.Key,Field,Coverage,
                 Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);},Ground);
-            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
-                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
-                int32(bool(Frame)),(FPlatformTime::Seconds()-WorldBegin)*1000.);
+            if(WorldMetrics){
+                const double End=FPlatformTime::Seconds();
+                UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
+                    int32(bool(Frame)),(End-WorldBegin)*1000.);
+                // Distinct actual scopes: authority receipt/closure vs AP
+                // batch/restore. Do not compare their total as equal work.
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_OWNER_COST role=authority player=%d tick=%llu tx=%llu sequence=%llu profile=%llu body=%llu asset=%u side=%u resim=0 runs=%llu ready=%d phase=%d held=%u receipt_ms=%.6f field_ms=%.6f prepare_ms=%.6f field_prepare_ms=%.6f"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Offer.sequence,
+                    (unsigned long long)Def->Definition.profile,(unsigned long long)Offer.nativeFront->body.id,unsigned(Offer.asset),
+                    unsigned(B->bound->finalRoot->config().side),(unsigned long long)B->bound->source->totalRuns,int32(bool(Frame)),
+                    Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
+                    (ReceiptEnd-ReceiptBegin)*1000.,(MotorBegin-WorldBegin)*1000.,(End-MotorBegin)*1000.,(End-WorldBegin)*1000.);
+            }
             if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
             In={V.Key,0,0,false,*Frame};
             if(Joint->busy()&&PrepareHeld)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_PREPARE_HOLD player=%d tick=%llu tx=%llu body=%llu"),V.PlayerId,
@@ -7702,6 +7716,7 @@ struct FPWGv3J3Client {
         };
         const double FieldStart=(FieldPerf||VaultDetail)?FPlatformTime::Seconds():0.;
         const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
+        const double NativeFieldEnd=WorldMetrics&&Offer->nativeFront?FPlatformTime::Seconds():0.;
         // The restored seed is local solver history after the existing NP align.
         // Never reconstruct the admitted contract from the seed's own suffix.
         std::vector<d32::topology::NativeObjectOwnerRecord> Records;
@@ -7714,8 +7729,10 @@ struct FPWGv3J3Client {
             const auto& Contract=Replica->ProfileContract().objects();auto* Scratch=M.GetSimBlackboard_Mutable();
             if(!Contract||!Scratch||Successor)return false;
             const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
+            const double NativePrepareBegin=WorldMetrics?FPlatformTime::Seconds():0.;
             const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding,Replica->Ground(In.pawn,Roster));
-            const double NativeTotalMs=NativeDetail?(FPlatformTime::Seconds()-NativeBegin)*1000.:0.;
+            const double NativeEnd=NativeDetail?FPlatformTime::Seconds():0.;
+            const double NativeTotalMs=NativeDetail?(NativeEnd-NativeBegin)*1000.:0.;
             if(NativeDetail){
                 // Diagnostic only: a prepared terminal release is NOT an
                 // active grip. Bind the witness to the exact admitted owner,
@@ -7730,9 +7747,17 @@ struct FPWGv3J3Client {
                     Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
                     int32(Grip),(unsigned long long)Offer->expires);
             }
-            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=autonomous player=%llu tick=%llu sequence=%llu asset=%u resim=%d runs=%llu ready=%d ms=%.6f"),
-                (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(Params.TimeStep.bIsResimulating),
-                (unsigned long long)Bound->source->totalRuns,int32(bool(Frame)),NativeTotalMs);
+            if(WorldMetrics){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=autonomous player=%llu tick=%llu sequence=%llu asset=%u resim=%d runs=%llu ready=%d ms=%.6f"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(Params.TimeStep.bIsResimulating),
+                    (unsigned long long)Bound->source->totalRuns,int32(bool(Frame)),NativeTotalMs);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_OWNER_COST role=autonomous player=%llu tick=%llu tx=%llu sequence=%llu profile=%llu body=%llu asset=%u side=%u resim=%d runs=%llu ready=%d phase=%d held=%u batch_ms=%.6f field_ms=%.6f prepare_ms=%.6f field_prepare_ms=%.6f"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Bound->id.content.nextTx,
+                    (unsigned long long)Offer->sequence,(unsigned long long)Def->Definition.profile,(unsigned long long)Offer->nativeFront->body.id,unsigned(Offer->asset),
+                    unsigned(Bound->finalRoot->config().side),int32(Params.TimeStep.bIsResimulating),(unsigned long long)Bound->source->totalRuns,
+                    int32(bool(Frame)),Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
+                    NativeBatchMs,(NativeFieldEnd-FieldStart)*1000.,(NativeEnd-NativePrepareBegin)*1000.,(NativeFieldEnd-FieldStart+NativeEnd-NativePrepareBegin)*1000.);
+            }
             if(!Frame)return false;
             In={In.pawn,0,0,false,*Frame};return true;
         }
