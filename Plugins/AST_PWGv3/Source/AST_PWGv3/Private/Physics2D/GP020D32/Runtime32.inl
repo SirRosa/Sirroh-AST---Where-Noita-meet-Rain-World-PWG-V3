@@ -2097,6 +2097,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         // envelope for a motor offer; GaitAudit returns before admission.
         if(GaitAudit&&!Walk&&!Probe)Probe=O::Probe11<9,true>(*Field.field,*Inventory,Cap,Side);
         if(VaultRun&&!Walk&&!Probe)Probe=O::Probe11<9>(*Field.field,*Inventory,Cap,Side);
+        if(VaultRun&&!Walk&&!Probe)Probe=O::Probe11<10>(*Field.field,*Inventory,Cap,Side);
         if(!Probe){
             if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
                 V.PlayerId,(unsigned long long)Tick,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX);

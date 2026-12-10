@@ -286,6 +286,9 @@ inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
     // PoseSearch SelectedTime is float. Preserve its exact binary value
     // as well as the existing double proof sample; never round it.
     const bool sample45=p==.45||p==double(.45f);
+    // CP833 actual Vault10 at authored 375 cm/s, float(7/30).
+    // Candidate finite 30 Hz grid; each admitted sample must pass full owner/AP proof.
+    if(asset==10&&vaultRunObservedPose375Type15(p))return 375.;
     if(asset==9||asset==10)return (p==0.||sample45)?std::optional<double>(300.):std::nullopt;
     if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f)||((asset==13||asset==7)&&vaultWalkObservedGrid(p))||(asset==12&&p>=double(9.f/30.f)&&vaultWalkObservedGrid(p)))?std::optional<double>(165.):std::nullopt;
     if(p==0.)return 150.;
