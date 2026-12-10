@@ -4,6 +4,7 @@
 #include "WorldField/Traversal/AuthoredPOISectionUE.h"
 #include "Components/SplineMeshComponent.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
 
 namespace pwg::field::traversal32::authored {
 struct FBeamSupportSpan {
@@ -248,6 +249,25 @@ struct FBeamLane {
         return A+Forward*(Distance+Value*5.);
     }
 };
+// The admitted owner's existing contact/endpoint/ray policy. This is
+// deliberately read-only; the supplied ray must query that same owner.
+// Caller still checks live roster, frame, capsule and sync identity.
+template<class Ray>
+inline bool ReadBeamContact(const FBeamLane& Lane,const FVector& Center,int32 Value,
+                            bool bNativeSupport,FPWGv3AstBeamRead& Out,Ray&& Query){
+    Out={};Out.bReady=true;
+    if(!bNativeSupport)return true;
+    const auto Walk=Lane.WalkInput(Center,Value);
+    const auto Probe=Lane.DesiredProbe(Center,0);
+    if(!Walk||!Probe){Out={};return false;}
+    Out.bSupported=true;Out.bAtEnd=!Lane.IsNativeTransitionInterior(Center);
+    Out.Direction=Out.bAtEnd?FVector::ZeroVector:FVector(Walk->AxisX,0,0);
+    if(!Out.bAtEnd&&Lane.HasAuthoredSupport(*Probe)){
+        const d32::XZ Start{float(Probe->X),float(Probe->Z+15.)},Delta{0,-35.f};
+        Out.bCanEnter=Query(Start,Delta);
+    }
+    return true;
+}
 // Require an independently supplied placement, exact source actor and
 // complete straight horizontal chord. The original source is not snapped
 // onto the lane; a transverse or laterally offset asset is unavailable.

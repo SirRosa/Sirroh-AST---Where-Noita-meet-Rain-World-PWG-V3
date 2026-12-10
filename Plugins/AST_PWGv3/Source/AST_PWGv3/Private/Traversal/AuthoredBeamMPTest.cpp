@@ -25,7 +25,7 @@ struct BeamMPBackend final:BA::J1RenderOwner::Backend {
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamOwnerPrediction,
     "PWGv3.GP040.C10.AuthoredBeamOwnerPrediction",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 namespace {
-bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn){
+bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn,bool bSupportLoss=false){
     namespace D=d32;namespace C=D::terrain::j3;namespace W=D::wire;
     using namespace pwg::field::traversal32::authored;
 #define BMC(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
@@ -39,8 +39,12 @@ bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn){
     BMC(Lane);
     const auto Section=Lane->ExactStaticSection();BMC(Section);
     const float Left=float(Section->MinX),Right=float(Section->MaxX),Top=float(Section->TopZ),Mid=(Left+Right)*.5f;
-    for(uint16_t Resolution:{uint16_t(128),uint16_t(256)})for(int Direction:{-1,1}){
-        Test.AddInfo(FString::Printf(TEXT("BEAM_OWNER_BEGIN profile=%u side=%d"),Resolution,Direction));
+    for(uint16_t Resolution:{uint16_t(128),uint16_t(256)})for(int Side:{-1,1}){
+        // New scenario covers the missing right-to-left traversal for
+        // both recipient identities; previous normal forward human
+        // crossing remains separately accepted.
+        const int Direction=bSupportLoss?-1:Side;
+        Test.AddInfo(FString::Printf(TEXT("BEAM_OWNER_BEGIN profile=%u side=%d recipient_side=%d support_loss=%d"),Resolution,Direction,Side,int(bSupportLoss)));
         BF::Config Config;Config.world=17;Config.generatorVersion=1;Config.generatorHash=BF::visual::ShowcaseGeneratorHash;Config.seed=847;
         const auto Active=BA::scaledfixture::SelectFixture(Config,Resolution);BMC(Active);
         const auto Registry=BF::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true}});BMC(Registry);
@@ -64,7 +68,7 @@ bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn){
         BMC(Owner);
         const auto Initial=Owner->diagnosticRoot();
         D::World World(9);const D::Key P1{9,1},P2{9,2},Support{9,3};
-        const uint64_t Recipient=Direction>0?1:2;
+        const uint64_t Recipient=Side>0?1:2;
         const auto Pawn=Recipient==1?P1:P2,Other=Recipient==1?P2:P1;
         const D::XZ Start{Direction>0?Left-(bWalkOn?90.f:30.f):Right+(bWalkOn?90.f:30.f),180.f},Idle{-900.f,180.f};
         BMC(World.capsule(P1,Recipient==1?Start:Idle,30,86,80)&&World.capsule(P2,Recipient==2?Start:Idle,30,86,80));
@@ -178,7 +182,7 @@ bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn){
             if(!AP.advance(Local,Roster,Installed)||!Tick(Input))return false;
             ++Steps;
             ClientLanded|=AP.ground(Pawn,Roster,Installed).support==Support;
-            if(Inject||Steps%4==0){
+            if(bSupportLoss||Inject||Steps%4==0){
                 const auto Packet=Capture();if(!Packet)return false;
                 const auto Encoded=W::encode(*Packet,W::Profile::Legacy,Transport,Mode);if(!Encoded)return false;
                 const auto Result=AP.receive(*Encoded,Roster,Installed);
@@ -191,6 +195,93 @@ bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn){
             }
             return true;
         };
+        if(bSupportLoss){
+            using pwg::traversal::BeamTransition;
+            using pwg::traversal::EAstBeamTransition;
+            bool HostBeam=false,APBeam=false;
+            unsigned Enters=0,Exits=0,UnsupportedApproach=0,AirIntervals=0;
+            float ApproachMin=World.pose(Pawn).p.z,ApproachMax=ApproachMin,AirPeak=ApproachMin;
+            const auto Axis=Lane->MovementValue(0.,-1.,0.);BMC(Axis);
+            auto Pair=[&](int32 Value,FPWGv3AstBeamRead& H,FPWGv3AstBeamRead& A){
+                const auto* Before=AP.gameplay(Roster,Installed);if(!Before)return false;
+                const auto It=std::find_if(Before->bodies.begin(),Before->bodies.end(),[&](const auto& B){return B.key==Pawn;});
+                if(It==Before->bodies.end())return false;
+                const auto P=World.pose(Pawn),G=World.ground(Pawn),AG=AP.ground(Pawn,Roster,Installed);
+                const auto NativeSupport=[&](const auto& Cnt){return Cnt.support==Support&&FMath::IsFinite(Cnt.nz)&&Cnt.nz>=.9f;};
+                if(!ReadBeamContact(*AuthorityLane,FVector(P.p.x,0,P.p.z),Value,NativeSupport(G),H,
+                        [&](D::XZ Start,D::XZ Delta){return World.beamEntryRay(Pawn,Support,Start,Delta);})||
+                   !ReadBeamContact(*ClientLane,FVector(It->pose.p.x,0,It->pose.p.z),Value,NativeSupport(AG),A,
+                        [&](D::XZ Start,D::XZ Delta){return AP.beamEntryRay(Pawn,Support,Start,Delta,Roster,Installed);}))return false;
+                if(H.bReady!=A.bReady||H.bSupported!=A.bSupported||H.bCanEnter!=A.bCanEnter||H.bAtEnd!=A.bAtEnd||
+                   !H.Direction.Equals(A.Direction,1.e-6)||!H.bReady)return false;
+                const auto HChange=BeamTransition(H,!HostBeam,HostBeam,false);
+                const auto AChange=BeamTransition(A,!APBeam,APBeam,false);
+                if(HChange!=AChange)return false;
+                if(HChange==EAstBeamTransition::Enter){HostBeam=APBeam=true;++Enters;}
+                if(HChange==EAstBeamTransition::Exit){HostBeam=APBeam=false;++Exits;}
+                if(HChange!=EAstBeamTransition::None)
+                    Test.AddInfo(FString::Printf(TEXT("BEAM_TECH_TRANSITION profile=%u recipient=%llu frame=%llu x=%.5f z=%.5f transition=%d support=%d end=%d"),
+                        Resolution,(unsigned long long)Recipient,(unsigned long long)World.tick(),P.p.x,P.p.z,int(HChange),int(H.bSupported),int(H.bAtEnd)));
+                // Both original callers agree about exiting; the walk
+                // function alone must never initiate an entry.
+                return BeamTransition(H,!HostBeam,HostBeam,true)==EAstBeamTransition::None&&
+                       BeamTransition(A,!APBeam,APBeam,true)==EAstBeamTransition::None;
+            };
+            FPWGv3AstBeamRead H,A;
+            BMC(Pair(*Axis,H,A)&&!HostBeam&&!APBeam&&!H.bSupported);
+            // Ordinary reverse entry, no jump. Measure all fixed native
+            // intervals, including a temporarily missing ground contact.
+            // Do not change the historical strict-continuity test.
+            for(int I=0;I<160;++I){
+                const float X=World.pose(Pawn).p.x;
+                BMC(Advance(X>Mid+4.f?-165.f:0.f,0.f));
+                const auto P=World.pose(Pawn);
+                ApproachMin=FMath::Min(ApproachMin,P.p.z);ApproachMax=FMath::Max(ApproachMax,P.p.z);
+                UnsupportedApproach+=!World.ground(Pawn).support.id;
+                BMC(Pair(*Axis,H,A));
+                if(HostBeam&&FMath::Abs(P.p.x-Mid)<12.f&&FMath::Abs(P.v.x)<1.f)break;
+            }
+            Test.AddInfo(FString::Printf(TEXT("BEAM_REVERSE_APPROACH profile=%u recipient=%llu min_z=%.6f max_z=%.6f unsupported=%u"),
+                Resolution,(unsigned long long)Recipient,ApproachMin,ApproachMax,UnsupportedApproach));
+            BMC(HostBeam&&APBeam&&Enters==1&&Exits==0&&H.bSupported&&H.bCanEnter&&!H.bAtEnd);
+            BMC(FMath::Abs(World.pose(Pawn).p.x-Mid)<12.f&&ApproachMax-ApproachMin<2.f);
+            const float XBeforeJump=World.pose(Pawn).p.x;
+            bool bLost=false,bReturned=false;
+            // Deliberate vertical departure *from* a confirmed active
+            // beam. This tests loss, not an artificial jump-on entry.
+            for(int I=0;I<150;++I){
+                BMC(Advance(0.f,I==0?484.320f:0.f));
+                const auto P=World.pose(Pawn);
+                BMC(FMath::Abs(P.p.x-XBeforeJump)<2.f&&Lane->IsNativeTransitionInterior(FVector(P.p.x,0,P.p.z)));
+                BMC(Pair(0,H,A));
+                AirPeak=FMath::Max(AirPeak,P.p.z);
+                if(!H.bSupported){
+                    bLost=true;++AirIntervals;
+                    BMC(!HostBeam&&!APBeam&&!H.bAtEnd&&!H.bCanEnter&&Exits==1&&Enters==1);
+                }else if(bLost){
+                    bReturned=HostBeam&&APBeam&&Enters==2&&Exits==1;
+                    BMC(bReturned);break;
+                }
+            }
+            BMC(bLost&&bReturned&&AirIntervals>0&&AirPeak-ApproachMax>20.f);
+            Test.AddInfo(FString::Printf(TEXT("BEAM_ACTIVE_LOSS_REACQUIRE profile=%u recipient=%llu unsupported=%u peak=%.6f"),
+                Resolution,(unsigned long long)Recipient,AirIntervals,AirPeak));
+            // Finish by moving onto real left terrain. Only one normal
+            // endpoint exit; the loss and reacquisition above are separate.
+            bool bLeftFloor=false;
+            for(int I=0;I<180;++I){
+                const auto P=World.pose(Pawn);
+                BMC(Advance(HostBeam?-60.f:(P.p.x>Left-75.f?-165.f:0.f),0.f));
+                BMC(Pair(*Axis,H,A));
+                const auto G=World.ground(Pawn);const auto Now=World.pose(Pawn);
+                if(Now.p.x<Left-35.f&&G.support.id&&G.support!=Support&&G.nz>.9f&&FMath::Abs(Now.v.x)<1.f){bLeftFloor=true;break;}
+            }
+            BMC(bLeftFloor&&!HostBeam&&!APBeam&&Enters==2&&Exits==2);
+            BMC(EntryPair(false)&&EntryReads==2);
+            Test.AddInfo(FString::Printf(TEXT("BEAM_REVERSE_LOSS_PASS profile=%u recipient=%llu entries=%u exits=%u steps=%u receipts=%u"),
+                Resolution,(unsigned long long)Recipient,Enters,Exits,Steps,Corrections));
+            ++Passed;continue;
+        }
         bool Airborne=false,Landed=false;unsigned JumpTicks=0;
         for(;JumpTicks<100&&!Landed;++JumpTicks){
             const auto Pose=World.pose(Pawn);
@@ -247,4 +338,7 @@ bool FPWGv3AuthoredBeamOwnerPrediction::RunTest(const FString&){return RunBeamOw
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamWalkOn,
     "PWGv3.GP040.C10.AuthoredBeamWalkOn",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FPWGv3AuthoredBeamWalkOn::RunTest(const FString&){return RunBeamOwnerPrediction(*this,true);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGv3AuthoredBeamReverseLoss,
+    "PWGv3.GP040.C10.AuthoredBeamReverseLoss",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FPWGv3AuthoredBeamReverseLoss::RunTest(const FString&){return RunBeamOwnerPrediction(*this,true,true);}
 #endif

@@ -370,14 +370,15 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstBeam(UActorComponent* Parkour,bool 
     const auto Beam=Enum->GetValueByNameString(TEXT("NewEnumerator14"));
     // The automatic check also releases Beam if the old movement dispatch
     // skips BeamMovement. Keep the existing native movement owner.
+    const auto Transition=BeamTransition(Read,State==Ground,State==Beam,bWalk);
     if(State==Beam){
-        if(!Read.bSupported||Read.bAtEnd){
+        if(Transition==EAstBeamTransition::Exit){
             const bool Ok=SetVerifiedBeamState(*StateManager,Enum,State,Ground);
             UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_TRANSITION pawn=%s role=%d kind=exit support=%d end=%d ok=%d"),*GetNameSafe(P),int32(P->GetLocalRole()),int32(Read.bSupported),int32(Read.bAtEnd),int32(Ok));
         }else if(bWalk)Direction=Read.Direction;
         return true;
     }
-    if(!bWalk&&State==Ground&&Read.bSupported&&Read.bCanEnter&&!Read.bAtEnd){
+    if(Transition==EAstBeamTransition::Enter){
         const bool Ok=SetVerifiedBeamState(*StateManager,Enum,State,Beam);
         UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_TRANSITION pawn=%s role=%d kind=enter support=1 ok=%d"),*GetNameSafe(P),int32(P->GetLocalRole()),int32(Ok));
     }

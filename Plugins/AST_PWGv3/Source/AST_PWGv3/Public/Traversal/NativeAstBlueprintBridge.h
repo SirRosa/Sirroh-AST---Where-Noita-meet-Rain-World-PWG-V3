@@ -56,6 +56,16 @@ struct FPresentedIK;
 enum class Role:uint8_t;
 enum class EAstInputRoute:uint8 { Legacy, NoAction, Consumed, Suppressed, AttachedRelease };
 
+// Same read-only transition policy used by the original StateManager
+// caller and native owner regression. No synthetic gameplay state writer.
+enum class EAstBeamTransition:uint8 { None, Enter, Exit };
+inline EAstBeamTransition BeamTransition(const FPWGv3AstBeamRead& Read,bool bGround,bool bBeam,bool bWalk){
+    if(!Read.bReady)return EAstBeamTransition::None;
+    if(bBeam)return (!Read.bSupported||Read.bAtEnd)?EAstBeamTransition::Exit:EAstBeamTransition::None;
+    return !bWalk&&bGround&&Read.bSupported&&Read.bCanEnter&&!Read.bAtEnd?
+        EAstBeamTransition::Enter:EAstBeamTransition::None;
+}
+
 // These are routes to the EXISTING Runtime32/NP owner; this bridge holds no
 // request queue, input state, action registry, history, tick or replication.
 // Static function pointers have module lifetime; owner resolves the actual
