@@ -2,7 +2,6 @@
 #include "NativeAstVaultWarp.h"
 #if PWGV3_WITH_BOX2D32 && WITH_EDITOR
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
-#include "Physics2D/GP020D32/NativeVaultToBracedOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRunMotor32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
@@ -1413,6 +1412,7 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 #include "Physics2D/GP020D32/NativeVaultToBraced32.h"
 #if WITH_EDITOR
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
+#include "Physics2D/GP020D32/NativeVaultToBracedOwner32.h"
 #include "Physics2D/GP020Terrain/J3FixedProfile32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
