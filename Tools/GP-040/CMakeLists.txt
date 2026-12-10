@@ -67,3 +67,8 @@ add_test(NAME GP040HopCommand COMMAND hop_command)
 add_executable(ground_ledge_fallback GroundLedgeFallbackTests.cpp)
 target_include_directories(ground_ledge_fallback PRIVATE "${SRC}/AST_PWGv3/Public")
 add_test(NAME GP040GroundLedgeFallback COMMAND ground_ledge_fallback)
+
+add_executable(reach_ack NativeAstReachAckTests.cpp)
+target_include_directories(reach_ack PRIVATE "${SRC}/AST_PWGv3/Public")
+add_test(NAME GP040ReachAck COMMAND reach_ack)
+gp040_native_test(farhop_preview FarHopPreviewTests.cpp GP040FarHopPreview)

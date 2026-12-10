@@ -4,6 +4,7 @@
 // and the independently trusted AST definition/catalogue.
 #pragma once
 #include "J3ClientDomain32.h"
+#include "Traversal/NativeAstReachAck.h"
 
 namespace pwg::field::traversal32 {struct FieldFrame;}
 namespace d32::vaultowner {struct DefinitionRun;}
@@ -441,7 +442,16 @@ public:
         auto bound=bindTerrainAction(d,trusted.action,trusted.required,trusted.grips,closure);
         if(!bound)return false;
         const auto& w=high_[size_t(m-roster.begin())];
-        if(!w.sequence||w.scope!=d.scope||w.sequence!=d.predecessor||d.sequence<=w.sequence)return false;
+        if(w.scope!=d.scope)return false;
+        // An admitted successor is not necessarily a started successor
+        // (e.g. ACK denial). Keep the watermark monotonic, and require any
+        // superseding admitted offer to have reached its scheduled tick.
+        // Display still requires the exact currently held visual sequence.
+        const bool latestDue=w.sequence==d.predecessor||std::any_of(entries_.begin(),entries_.end(),[&](const auto& e){
+            return e.geometry==closure.stamp()&&e.capsule==m->capsule&&e.bound.plan.scope==d.scope&&
+                e.bound.plan.sequence==w.sequence&&e.bound.plan.startTick<=d.start;
+        });
+        if(!tr::NativeAstReachPreviewSequence(w.sequence,d.predecessor,d.sequence,latestDue))return false;
         const auto prior=std::find_if(entries_.begin(),entries_.end(),[&](const auto& e){
             return e.geometry==closure.stamp()&&e.capsule==m->capsule&&e.bound.plan.scope==d.scope&&
                 e.bound.plan.sequence==d.predecessor&&e.bound.plan.startTick<d.start&&e.bound.plan.expiresTick>=d.expires;
