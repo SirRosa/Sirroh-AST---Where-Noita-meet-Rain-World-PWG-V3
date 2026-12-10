@@ -367,7 +367,7 @@ inline bool PrepareBeamWalkOnField(const Config& C,const Registry& Reg,uint64_t 
     auto Next=Field;
     for(int KZ:{-1,0}){
         const Key K{0,KZ};const auto It=Field.find(K);
-        if(It==Field.end()||!It->second||It->second->side()!=N||It->second->stamp()!=Stamp{K,Epoch,1})return false;
+        if(It==Field.end()||!It->second||It->second->side()!=N||It->second->stamp()!=pwg::field::Stamp{K,Epoch,1})return false;
         const auto& Old=*It->second;
         std::vector<MaterialId> Cells(size_t(N)*N);
         for(int Z=0;Z<N;++Z)for(int X=0;X<N;++X){
