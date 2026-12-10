@@ -77,3 +77,21 @@ Dobierać klip do masy, wymiarów i chwytu obiektu; IK dłoni dopasować do geom
 - Wall Impact — mocniejsza reakcja na kontakt przy sprincie; brak zweryfikowanego gotowego darmowego klipu, powyższe animacje są jedynie bazami do adaptacji.
 - Wall Push — napieranie na ruchomą przeszkodę; te same trzy klipy.
 - W przyszłości można dopasować dłonie przez IK do proceduralnej powierzchni; to sugestia, nie zadanie wdrożeniowe.
+
+## Wspinanie po linie i ruch w zwisie — Mixamo
+
+- [Mixamo — pobieranie FBX](https://www.mixamo.com/) — bezpłatne konto Adobe, [oficjalne FAQ i prawa komercyjne](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html). Nazwy i opisy z publicznych indeksów Mixamo; pobierać z oficjalnej biblioteki Adobe, nie z kopii zewnętrznych. Klipy i retargeting nie zostały jeszcze sprawdzone.
+
+| Nazwa wyszukiwania w Mixamo | Opis / zastosowanie |
+|---|---|
+| Climbing A Rope | Climbing A Rope With Hands And Feet — pionowa lina, ręce i nogi |
+| Climbing A Rope (drugi wariant) | Climbing A Rope With Hands — pionowa lina, ręce |
+| Rope Climb | Climbing A Rope Without Using Legs — wspinanie bez użycia nóg |
+| Rope Swinging | Huśtanie na linie |
+| Left Shimmy | Free Hanging Shimmy Left — ruch w zwisie w lewo |
+| Right Shimmy | Free Hanging Shimmy Right — ruch w zwisie w prawo |
+| Moving While Hanging | Moving Sideways While Hanging From A Bar — poziomy ruch w zwisie, baza dla liny lub drążka |
+| Hanging Idle (szukać także Hang / Hanging) | Zwis nieruchomy |
+| Jump To Hang | Jump Grab To Free Hanging — skok i chwyt |
+
+Schodzenie po linie: brak zweryfikowanego osobnego darmowego klipu; odwrócenie cyklu wspinania jest kandydatem do adaptacji, nie gotową animacją. Mechanika lin nie jest obecnie zadaniem wdrożeniowym.
