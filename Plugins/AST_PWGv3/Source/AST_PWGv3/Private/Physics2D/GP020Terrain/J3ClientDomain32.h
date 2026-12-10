@@ -273,14 +273,14 @@ inline bool vaultRunObservedPose375(double p){
     return p>=double(.30f)&&p<=double(.42f)&&double(float(p))==p;
 }
 inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
-    // CP616/630 exact physical proof samples. CP812 actual type13 at 165 cm/s
-    // selected float(8/30); retain that exact sample, with the existing
+    // CP616/630 exact physical proof samples. CP812 type13 and CP815 type7
+    // actually selected float(8/30) at 165 cm/s; retain that exact sample with the existing
     // independently recomputed owner, geometry, lead and motor proof.
     // PoseSearch SelectedTime is float. Preserve its exact binary value
     // as well as the existing double proof sample; never round it.
     const bool sample45=p==.45||p==double(.45f);
     if(asset==9||asset==10)return (p==0.||sample45)?std::optional<double>(300.):std::nullopt;
-    if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f)||(asset==13&&p==double(8.f/30.f)))?std::optional<double>(165.):std::nullopt;
+    if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f)||((asset==13||asset==7)&&p==double(8.f/30.f)))?std::optional<double>(165.):std::nullopt;
     if(p==0.)return 150.;
     if(sample45)return 300.;
     if(asset==14&&vaultRunObservedPose375(p))return 375.;
