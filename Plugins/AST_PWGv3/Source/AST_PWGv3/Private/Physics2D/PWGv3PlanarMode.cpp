@@ -214,12 +214,18 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     const auto* GS=GameState(*Pawn.FindComponentByClass<UMoverComponent>());
     if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return Ground?R::Legacy:R::Suppressed;
+    bool AttachedRelease=false;
     if(Intent==EPWGv3AstInput::CheckParkourDrop){
         if(!AstPartialOwns(Pawn,Intent))return R::Legacy;
         // The original pawn event and producer recovery may observe the
         // same real edge. Consume once for this engine frame.
         if(D->AstLastDropFrame==GFrameCounter)return R::Consumed;
         D->AstLastDropFrame=GFrameCounter;D->bAstDropCheck=true;
+        // Same attached-release discriminator as AstPartialOwns. A ground
+        // LowerDrop request must not disable the original air-climb switch.
+        FPWGv3AstVisual V;
+        auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+        AttachedRelease=W&&W->NativeAstVisual(Pawn,V)&&V.bValid&&V.ParkourState!=V.ApproachState;
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_DROP pawn=%s role=%d stack=%s"),
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
     }else if(Ground){
@@ -252,7 +258,7 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     if(Ground){FPWGv3AstVisual V;if(AstHangVisual(Pawn,V))return R::Consumed;}
     if(Ground&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return R::NoAction;
-    return Ground?R::Legacy:R::Consumed;
+    return Ground?R::Legacy:(AttachedRelease?R::AttachedRelease:R::Consumed);
 }
 void RegisterAstProducer(APawn& Pawn,UMoverComponent& Mover){
     if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&Pawn.IsLocallyControlled())

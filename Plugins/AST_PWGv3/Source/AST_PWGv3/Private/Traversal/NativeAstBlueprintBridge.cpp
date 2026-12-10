@@ -170,7 +170,7 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     // Original attached drop disables automatic air re-catch until the
     // next authored Check Parkour (normal jump). Local flag only, no RPC,
     // movement mode or replicated StateManager mutation.
-    if(Intent==EPWGv3AstInput::CheckParkourDrop&&Route==EAstInputRoute::Consumed)
+    if(Intent==EPWGv3AstInput::CheckParkourDrop&&Route==EAstInputRoute::AttachedRelease)
         if(auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb")))
             Can->SetPropertyValue_InContainer(Parkour,false);
     if(Intent==EPWGv3AstInput::CheckParkour&&Route==EAstInputRoute::NoAction)
@@ -179,7 +179,7 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     switch(Route){
     case EAstInputRoute::Legacy:return false; // explicit retained legacy POI decision
     case EAstInputRoute::NoAction:return true; // native jump/crouch fallback outside BPC
-    case EAstInputRoute::Consumed:case EAstInputRoute::Suppressed:
+    case EAstInputRoute::AttachedRelease:case EAstInputRoute::Consumed:case EAstInputRoute::Suppressed:
     default:bParkourSuccess=true;return true;
     }
 }
