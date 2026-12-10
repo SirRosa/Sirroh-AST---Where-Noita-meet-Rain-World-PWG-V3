@@ -538,6 +538,41 @@ struct FCatchMontageConsumer {
         const auto& A=*VisualAnchor;
         const FVector Into=Offer->nativeFront?FVector(-Def.OutwardSide*A.nz,0,Def.OutwardSide*A.nx):FVector(-Def.OutwardSide,0,0);
         NativeVisual.ClimbPoint=FTransform(FRotationMatrix::MakeFromX(Into).ToQuat(),FVector(A.x,0,A.z));
+        NativeVisual.bAttached=State.ticket.phase==T::Phase::Attached;
+        // The original Hop state (NewEnumerator6) copies the held ledge to
+        // ClimbStartPoint before assigning the reach destination. Reconstruct
+        // both from the same accepted plan/lease, including on correction;
+        // never read the last displayed ClimbPoint as the predecessor.
+        if(!NativeVisual.bAttached&&T::NativeAstLedgeHopAsset(Def.Definition.asset)&&
+           !Offer->nativeFront&&P.predecessor&&Offer->predecessor==P.predecessor){
+            const unsigned R=unsigned(T::Role::Support);
+            if(Offer->targets[R]&&Offer->targets[R]->activation==B->id){
+                const T::View View{P.scope,State.clip.simTick,Def.Definition.profile,B->id.content.job,true};
+                auto Field=T::BoundFieldTraversal::build(View,B,B,View.tick,CatchCoverage32(Def,{Center.x,Center.z}),
+                    [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                if(Field){
+                    const auto& Source=*Offer->targets[R];
+                    // Existing backHopLedges owner requires destination side
+                    // == -source side. Same-side vertical Hop preserves facing.
+                    const bool BackHop=T::NativeAstBackHopAsset(Def.Definition.asset);
+                    const int SourceSide=BackHop?-Def.OutwardSide:Def.OutwardSide;
+                    const auto Ref=Field->localRef(Source);const auto S=Field->resolve(Source);
+                    const auto DestRef=Field->localRef(*Offer->targets[0]);
+                    const auto D=Field->resolve(*Offer->targets[0]);
+                    if(Ref&&d32::sameRef(*Ref,P.targets[R])&&!d32::sameRef(*Ref,P.targets[0])&&
+                       DestRef&&d32::sameRef(*DestRef,P.targets[0])&&
+                       D.status==T::Availability::Valid&&d32::sameAnchor(D.anchor,A)&&
+                       S.status==T::Availability::Valid&&S.anchor.valid()&&
+                       Field->convexGripCorner(Source,SourceSide)==T::LedgeStatus::Ready&&
+                       Field->convexGripCorner(*Offer->targets[0],Def.OutwardSide)==T::LedgeStatus::Ready&&
+                       (BackHop||FMath::Abs(S.anchor.x-A.x)<=.01)){
+                        NativeVisual.ClimbStartPoint=FTransform(FRotationMatrix::MakeFromX(FVector(-SourceSide,0,0)).ToQuat(),
+                            FVector(S.anchor.x,0,S.anchor.z));
+                        NativeVisual.bHasClimbStartPoint=true;
+                    }
+                }
+            }
+        }
         NativeVisual.ApproachState=Def.Candidate.InState;
         const bool HangUp=!Vault5Braced&&(Vault5||T::NativeAstHangUpAsset(Def.Definition.asset)||T::NativeAstVaultAsset(Def.Definition.asset)||bool(Def.VerticalStart));
         NativeVisual.ParkourState=!HangUp&&State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
