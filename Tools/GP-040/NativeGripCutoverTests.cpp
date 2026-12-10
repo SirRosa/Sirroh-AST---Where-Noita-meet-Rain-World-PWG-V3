@@ -32,7 +32,10 @@ struct Backend:A::J1RenderOwner::Backend {
 namespace C=D::terrain::j3;namespace W=D::wire;namespace N=F::traversal32;
 int main(){
  constexpr auto Mode=W::TraversalReceipt::Version2Owners;
- for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true}){
+ // Original 300-tick cases plus two deliberately SHORT synthetic lifetimes.
+ // These exercise expiration exactly at CAS and after one valid migrated step.
+ for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true})for(int expiryMode:{0,1,2}){
+    if(dense&&expiryMode)continue; // isolate time boundary from near-edit abort
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
     auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});CHECK(reg);
@@ -100,6 +103,7 @@ int main(){
     const auto inventory=N::nativeObjectInventory(p->seed,ledger.objectOwners);CHECK(inventory&&inventory->size()==2);
     const auto moving=N::movingFrame(frame,p->seed,p1,coverage,*inventory,true,[&](D::Key k){return world.bindingValid(k);});CHECK(moving);
     C::TerrainActionDependency offer;offer.scope=scope;offer.sequence=1;offer.start=p->seed.frame+1;offer.expires=offer.start+300;
+    if(expiryMode)offer.expires=offer.start+(expiryMode==1?2:4);
     offer.definition=189;offer.definitionRevision=10;offer.asset=94;offer.assetRevision=11;offer.profile=6;
     offer.initial=C::TerrainStartClip{1,0.,1.};
     C::NativeActionTarget32 t;t.activation=b->id;t.ref=inventory->front().ref;t.ref.parameter=1.;
@@ -154,7 +158,16 @@ int main(){
     submit(attachedMotor);CHECK(runtime.step(clock.nextNative(),events).stepped);
     const auto completed=capture();CHECK(completed);
     const auto held=world.traversalAction(p1);CHECK(held&&held->ticket.active&&held->ticket.phase==Phase::Attached);
-    const auto nextMotor=continued(*completed,offer,*closure,Phase::Attached);
+    D::AcceptedTraversalFrame nextMotor;
+    if(expiryMode==1){
+        CHECK(clock.tick()+1==offer.expires);
+        const auto expiryField=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+        const char* reason=nullptr;
+        CHECK(!TW::NativeFrontStep::prepare(offer,def,*closure,*admission,*completed,roster,1,p1,expiryField,coverage,&*held,binding,&reason));
+        CHECK(reason&&std::string(reason)=="receipt_tick");
+        nextMotor=D::abortTraversal(*held,offer.expires);
+        CHECK(D::validAcceptedTraversal(nextMotor,p1,offer.expires)&&!nextMotor.drive);
+    }else nextMotor=continued(*completed,offer,*closure,Phase::Attached);
     // Compare far and local mutations in separate independently initialized fixture runs.
     const auto address=A::addressFromLocalCm(b->finalRoot->config(),b->id.content.origin,dense?-755.:5.,dense?125.:25.);
     CHECK(address);const auto chunk=b->finalRoot->chunks().find(address->chunk);CHECK(chunk!=b->finalRoot->chunks().end());
@@ -174,12 +187,24 @@ int main(){
         return TW::NativeGripCutoverProof::prove(offer,def,*closure,*target,*admission,*completed,roster,1,key,binding);
     };
     const auto changed=runtime.step(clock.nextNative(),events,nullptr,nullptr,false,{},policy);
-    CHECK(called&&changed.stepped&&changed.committed&&runtime.healthy());
+    CHECK(changed.stepped&&changed.committed&&runtime.healthy());
+    CHECK(called==(expiryMode!=1));
     CHECK(runtime.pump()==J::Code::Ok);
     const auto nextBound=runtime.bundle()->bound;const auto nextClosure=C::GeometryClosure::deriveVerified(nextBound,*active);CHECK(nextClosure);
     const auto cut=capture();CHECK(cut&&cut->seed.frame==nextBound->id.activationTick);
     const auto oldBytes=W::encode(*completed,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);
     const auto newBytes=W::encode(*cut,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(oldBytes&&newBytes);
+    if(expiryMode==1){
+        CHECK(cut->seed.frame==offer.expires&&changed.nativeGrips.empty());
+        CHECK(!TW::NativeGripCutoverProof::prove(offer,def,*closure,*nextClosure,*admission,*completed,roster,1,p1,binding));
+        CHECK(!world.traversalAction(p1));
+        const auto decodedExpiry=W::decode(*newBytes,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(decodedExpiry);
+        CHECK(!decodedExpiry->seed.members.front().action);
+        const auto frozenExpiry=D::topology::FrozenDomain::fromAuthority(decodedExpiry->seed);CHECK(frozenExpiry);
+        CHECK(!frozenExpiry->receipt().members.front().action);
+        std::cout<<"EXPIRES_AT_CAS profile="<<side<<" PASS\n";
+        continue;
+    }
     if(dense){
         CHECK(changed.nativeGrips.empty()&&!world.traversalAction(p1));
         std::cout<<"NEAR_ABORT profile="<<side<<" PASS\n";
@@ -188,6 +213,7 @@ int main(){
     CHECK(changed.nativeGrips.size()==1);
     const auto action=world.traversalAction(p1);CHECK(action&&action->ticket.active&&action->ticket.plan.sequence==held->ticket.plan.sequence);
     const auto& proof=changed.nativeGrips.front();
+    CHECK(proof.previous().expires==offer.expires&&proof.next().expires==offer.expires&&action->ticket.plan.expiresTick==offer.expires);
     CHECK(proof.next().nativeFront->activation==nextBound->id&&D::sameRef(proof.next().nativeFront->ref,offer.nativeFront->ref));
     namespace GC=C::gripcutover;
     const auto envelope=GC::encodeNative({*oldBytes,*newBytes},W::Profile::Legacy,W::transport::Profile::Scaled,Mode);CHECK(envelope);
@@ -254,6 +280,16 @@ int main(){
     // must not apply another motor, detach impulse or advance the clock.
     const auto live=world.traversalAction(p1);CHECK(live&&live->ticket.active);
     const auto releaseTick=authority->seed.frame+1;
+    if(expiryMode==2){
+        CHECK(releaseTick==offer.expires&&live->ticket.plan.expiresTick==offer.expires);
+        CHECK(proof.retains(*live,nextBound,releaseTick-1));
+        auto expired=*live;expired.ticket.lastTick=releaseTick;expired.clip.simTick=releaseTick;
+        CHECK(!D::validActionState(expired,p1,releaseTick)&&!proof.retains(expired,nextBound,releaseTick));
+        const auto expiryField=N::hostField({nextBound,N::stampOf(nextBound),world.tick()},runtime,p1,scope,cap,coverage,[](const F::Material& m){return uint64_t(m.traversal);});
+        const char* reason=nullptr;
+        CHECK(!TW::NativeFrontStep::prepare(*nextOffer,def,*nextClosure,*admission,*authority,roster,1,p1,expiryField,coverage,&*live,binding,&reason));
+        CHECK(reason&&std::string(reason)=="receipt_tick");
+    }
     const auto released=D::abortTraversal(*live,releaseTick);
     CHECK(!released.state.ticket.active&&!released.drive&&D::validAcceptedTraversal(released,p1,releaseTick));
     const D::Input release{p1,0,0,false,released};
@@ -278,7 +314,8 @@ int main(){
     CHECK(!world.traversalAction(p1)&&!correction->receipt().members.front().action);
     std::cout<<"MIGRATED_RELEASE_ONCE profile="<<side<<" PASS\\n";
 
-    std::cout<<"FAR_CONTINUATION_REPLAY profile="<<side<<" PASS\n";
+    if(expiryMode==2)std::cout<<"EXPIRES_AFTER_MIGRATION profile="<<side<<" PASS\n";
+    else std::cout<<"FAR_CONTINUATION_REPLAY profile="<<side<<" PASS\n";
  }
  std::cout<<"PASS "<<checks<<" focused native cutover checks\n";
 }
