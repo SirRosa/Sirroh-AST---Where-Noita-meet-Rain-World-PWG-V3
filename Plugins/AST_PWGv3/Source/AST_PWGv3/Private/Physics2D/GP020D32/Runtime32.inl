@@ -2769,11 +2769,16 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
             const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Def,Center);
             const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+            const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+            const double WorldBegin=WorldMetrics?FPlatformTime::Seconds():0.;
             const auto Field=Migrated&&!JointInteractive()?F::seedField({B->bound,Closure->stamp(),Tick},B->bound,Receipt->seed,
                 V.Key,Offer.scope,Cap,Coverage,Materials,[&](d32::Key K){return Solver->bindingValid(K);}):
                 F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Offer.scope,Cap,Coverage,Materials);
             const auto Frame=PrepareNativeFront32(Offer,*Def,*Closure,*NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),V.Key,Field,Coverage,
                 Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);},Ground);
+            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
+                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
+                int32(bool(Frame)),(FPlatformTime::Seconds()-WorldBegin)*1000.);
             if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
             In={V.Key,0,0,false,*Frame};
             if(Joint->busy()&&PrepareHeld)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_PREPARE_HOLD player=%d tick=%llu tx=%llu body=%llu"),V.PlayerId,
@@ -2819,7 +2824,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::CapsuleProfile Capsule{Def->Definition.profile,V.HX,V.HZ,.01};
         const T::FeatureCoverage Coverage=CatchCoverage32(*Def,Center);
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
-        const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(!Active||Next%15==0);
+        const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+        const bool FieldPerf=WorldMetrics||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(!Active||Next%15==0));
         const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
         const auto Current=MigratedSupport?
             F::FieldFrame{T::BoundFieldTraversal::build({Offer.scope,Tick,Capsule.revision,B->bound->id.content.job,true},
@@ -2872,6 +2878,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto P=Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
                 Active?&*Prior:nullptr,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
                 Active?&*Prior:nullptr,Binding);
+            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
+                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
+                int32(bool(P)),(FPlatformTime::Seconds()-FieldStart)*1000.);
             if(!P||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("vault_step"));return;}
             d32::AcceptedTraversalFrame Frame{P->step.next,{}};
             if(P->step.status==T::ActionStatus::Ready){
@@ -7413,10 +7422,11 @@ struct FPWGv3J3Client {
         const T::CapsuleProfile Capsule{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
         const T::FeatureCoverage Coverage=CatchCoverage32(*Def,Center);
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
-        const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0);
-        static const bool VaultDetailEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&
-            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
-        const bool VaultDetail=(Def->Vault11||Def->VaultRun)&&VaultDetailEnabled&&(Start||Next%15==0||(Old&&Old->clip.position>=1.55));
+        const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+        const bool FieldPerf=WorldMetrics||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0));
+        static const bool VaultDetailEnabled=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics")))&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+        const bool VaultDetail=(Def->Vault11||Def->VaultRun)&&VaultDetailEnabled&&(WorldMetrics||Start||Next%15==0||(Old&&Old->clip.position>=1.55));
         // CP158: the admitted restored seed is immutable during this synchronous
         // preparation. Validate native identity for each key once, never across ticks.
         const double VaultBatchBegin=VaultDetail?FPlatformTime::Seconds():0.;
@@ -7463,6 +7473,9 @@ struct FPWGv3J3Client {
                     Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
                     int32(Grip),(unsigned long long)Offer->expires);
             }
+            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=autonomous player=%llu tick=%llu sequence=%llu asset=%u resim=%d runs=%llu ready=%d ms=%.6f"),
+                (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(Params.TimeStep.bIsResimulating),
+                (unsigned long long)Bound->source->totalRuns,int32(bool(Frame)),(FPlatformTime::Seconds()-NativeBegin)*1000.);
             if(!Frame)return false;
             In={In.pawn,0,0,false,*Frame};return true;
         }
