@@ -94,13 +94,39 @@ inline bool successTarget(const T::BoundFieldTraversal& field,const T::TerrainTa
 // Shared contact-aware projection for this exact canonical top. Preserve
 // the authored tangential motion; do not allow penetration, unknown
 // geometry, another obstacle, or a floor clamp to become a successful grip.
+struct SuccessSourceFace {T::Vec2 anchor,a,b;};
+// Free87 may pass a distinct, already admitted lower source wall on the
+// way to the inset lip. Preserve the target warp and first projection.
+// Only project against the exact canonical source segment, never another
+// obstacle at the same X, unknown coverage, or an initially blocked pose.
 inline std::optional<T::Vec2> successDelta(const T::BoundFieldTraversal& field,const T::CapsuleProfile& cap,
-        const T::FNativeAstCatchDefinition& def,T::Vec2 from,T::Vec2 delta,T::Vec2 front){
+        const T::FNativeAstCatchDefinition& def,T::Vec2 from,T::Vec2 delta,T::Vec2 front,
+        const std::optional<SuccessSourceFace>& source={}){
     if(!def.VerticalSuccess)return {};
     const auto p=T::constrainGroundApproach(field.view(),cap,field.geometry(),from,delta,front,
         def.OutwardSide,true,def.Candidate.ClimbStyle==1);
-    if(p.status!=T::Availability::Valid||(p.blocked&2))return {};
-    return p.delta;
+    if(p.status==T::Availability::Valid)return (p.blocked&2)?std::nullopt:std::optional<T::Vec2>{p.delta};
+    if(p.status!=T::Availability::Removed||p.blocked||def.Definition.asset!=87||!source||
+       source->anchor.x==front.x||source->a.x!=source->anchor.x||source->b.x!=source->anchor.x||
+       source->a.z==source->b.z||delta.x*def.OutwardSide>=0)return {};
+    const auto& g=field.geometry();const auto& v=field.view();
+    if(T::sweepCapsulePath(v,cap,{{from,0},{from,0}},g,1).evidence.status!=T::Availability::Valid)return {};
+    const double stem=cap.halfHeightCm-cap.radiusCm;
+    const double lo=std::max(std::min(source->a.z,source->b.z),from.z-stem);
+    const double hi=std::min(std::max(source->a.z,source->b.z),from.z+stem);
+    if(hi<=lo)return {};
+    const bool exact=std::any_of(g.edges().begin(),g.edges().end(),[&](const auto& e){
+        return e.a.x==source->anchor.x&&e.b.x==source->anchor.x&&
+            std::min(e.a.z,e.b.z)==std::min(source->a.z,source->b.z)&&
+            std::max(e.a.z,e.b.z)==std::max(source->a.z,source->b.z);
+    });
+    if(!exact)return {};
+    const double z=(lo+hi)*.5;const int side=def.OutwardSide;
+    if(g.interior({source->anchor.x+side*.1,z},v)!=T::Interior::Air||
+       g.interior({source->anchor.x-side*.1,z},v)!=T::Interior::Solid)return {};
+    const auto q=T::constrainGroundApproach(v,cap,g,from,delta,source->anchor,side,false,false);
+    if(q.status!=T::Availability::Valid||q.blocked!=1||q.delta.x!=0.||q.delta.z!=delta.z)return {};
+    return q.delta;
 }
 // Vertical success has a different ingress from an attached Hop: the
 // wall-run tail is still moving during ACK. Witness the same bounded
@@ -111,7 +137,7 @@ template<class ClearSegment>
 bool successRootWitness(const T::ActionStep& start,const T::FNativeAstCatchDefinition& def,
         const d32::Pose& pose,const T::BoundFieldTraversal& field,const T::CapsuleProfile& cap,
         const FSimulationTickParams& params,UAnimMontage* asset,UMoverBlackboard& scratch,
-        T::Vec2 front,T::Vec2 hang,ClearSegment&& clear){
+        T::Vec2 front,T::Vec2 hang,ClearSegment&& clear,const std::optional<SuccessSourceFace>& source={}){
     auto deny=[&](const TCHAR* reason,double clip,T::Vec2 pos){
         UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_SUCCESS_PATH_DENY reason=%s clip=%.6f x=%.5f z=%.5f target=(%.5f,%.5f)"),reason,clip,pos.x,pos.z,hang.x,hang.z);
         return false;
@@ -141,8 +167,14 @@ bool successRootWitness(const T::ActionStep& start,const T::FNativeAstCatchDefin
         const auto maximum=std::min(limits.maxSpeedCmS,std::sqrt(2.*981.*error))/60.;
         const auto speed=std::hypot(delta.x,delta.z);
         if(speed>maximum&&speed>0.)delta=delta*(maximum/speed);
-        const auto projected=successDelta(field,cap,def,pos,delta,front);
-        if(!projected||!clear(pos,pos+*projected))return deny(TEXT("sweep"),from,pos);
+        const auto projected=successDelta(field,cap,def,pos,delta,front,source);
+        if(!projected){
+            UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_SUCCESS_PROJECTION_DENY asset=%llu tick=%llu delta=(%.6f,%.6f) front=(%.6f,%.6f) source_valid=%d source=(%.6f,%.6f)"),
+                (unsigned long long)def.Definition.asset,(unsigned long long)view.tick,delta.x,delta.z,front.x,front.z,
+                int32(bool(source)),source?source->anchor.x:0.,source?source->anchor.z:0.);
+            return deny(TEXT("projection"),from,pos);
+        }
+        if(!clear(pos,pos+*projected))return deny(TEXT("sweep"),from,pos);
         pos=pos+*projected;from=to;
     }
     unsigned settle=0;
@@ -153,7 +185,7 @@ bool successRootWitness(const T::ActionStep& start,const T::FNativeAstCatchDefin
         const auto maximum=std::min(limits.maxSpeedCmS,std::sqrt(2.*981.*error))/60.;
         const auto speed=std::hypot(delta.x,delta.z);
         if(speed>maximum&&speed>0.)delta=delta*(maximum/speed);
-        const auto projected=successDelta(field,cap,def,pos,delta,front);
+        const auto projected=successDelta(field,cap,def,pos,delta,front,source);
         if(!projected||!clear(pos,pos+*projected))return deny(TEXT("settle_sweep"),def.Warp.WindowEnd,pos);
         const auto next=pos+*projected;
         if(std::hypot(next.x-hang.x,next.z-hang.z)>=error)return deny(TEXT("settle_stall"),def.Warp.WindowEnd,pos);
@@ -201,13 +233,34 @@ std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,c
     const auto ev=field->resolve(*offer.targets[0]);
     if(!front||!src||ev.status!=T::Availability::Valid||ev.anchor.vx!=0||ev.anchor.vz!=0||
        !successTarget(*field,*offer.targets[source],*offer.targets[0],cap,def))return deny(TEXT("target"));
-    if((starting||old.ticket.phase==T::Phase::Approach)&&
-       !F::seedFieldSupport(*current.field,*offer.targets[source],seed,binding))return deny(TEXT("source_support"));
+    const auto sourceSupport=(starting||old.ticket.phase==T::Phase::Approach||offer.asset==87)?
+        F::seedFieldSupport(*current.field,*offer.targets[source],seed,binding):std::nullopt;
+    if((starting||old.ticket.phase==T::Phase::Approach)&&!sourceSupport)return deny(TEXT("source_support"));
+    std::optional<SuccessSourceFace> sourceFace;
+    if(offer.asset==87&&sourceSupport){
+        const auto sv=field->resolve(*offer.targets[source]);
+        auto a=*offer.targets[source],b=a;a.parameter=0;b.parameter=T::ParameterOne;
+        const auto ea=field->resolve(a),eb=field->resolve(b);
+        if(sv.status==T::Availability::Valid&&ea.status==T::Availability::Valid&&eb.status==T::Availability::Valid&&
+           sv.anchor.nx==def.OutwardSide&&sv.anchor.nz==0&&sv.anchor.vx==0&&sv.anchor.vz==0&&
+           ea.anchor.x==sv.anchor.x&&eb.anchor.x==sv.anchor.x&&ea.anchor.z!=eb.anchor.z&&
+           ea.anchor.nx==sv.anchor.nx&&eb.anchor.nx==sv.anchor.nx&&ea.anchor.nz==0&&eb.anchor.nz==0)
+            sourceFace=SuccessSourceFace{{sv.anchor.x,sv.anchor.z},{ea.anchor.x,ea.anchor.z},{eb.anchor.x,eb.anchor.z}};
+    }
     const auto& v=field->view();
     const T::Vec2 anchor{ev.anchor.x,ev.anchor.z},hang=anchor+def.Definition.gripOffsets[1];
     auto clear=[&](T::Vec2 from,T::Vec2 to){
-        return T::sweepCapsulePath(v,cap,{{from,0},{to,0}},field->geometry(),1).evidence.status==T::Availability::Valid&&
-            inventory.sweepFrozenCapsulePair(cap,from,to)==T::Availability::Valid;
+        const auto terrain=T::sweepCapsulePath(v,cap,{{from,0},{to,0}},field->geometry(),1).evidence.status;
+        if(terrain!=T::Availability::Valid){
+            UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_SUCCESS_SWEEP_DENY asset=%llu tick=%llu terrain=%d from=(%.6f,%.6f) to=(%.6f,%.6f)"),
+                (unsigned long long)offer.asset,(unsigned long long)tick,int32(terrain),from.x,from.z,to.x,to.z);
+            return false;
+        }
+        const auto objects=inventory.sweepFrozenCapsulePair(cap,from,to);
+        if(objects!=T::Availability::Valid)
+            UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_SUCCESS_SWEEP_DENY asset=%llu tick=%llu inventory=%d from=(%.6f,%.6f) to=(%.6f,%.6f)"),
+                (unsigned long long)offer.asset,(unsigned long long)tick,int32(objects),from.x,from.z,to.x,to.z);
+        return objects==T::Availability::Valid;
     };
     T::IndexedProvider provider(field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
         const std::array<T::Anchor,T::RoleCount>&,const T::View&){
@@ -227,7 +280,7 @@ std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,c
            !d32::catchmotor::ResolveCatchStart32(offer.initial->section,offer.initial->position,offer.initial->rate,def,selection)||
            !T::MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,v,clip))return deny(TEXT("plan_or_selection"));
         step=T::beginAction(plan,def.Definition,clip,v,provider);
-        if(!successRootWitness(step,def,pose,*field,cap,params,asset,scratch,anchor,hang,clear))return deny(TEXT("root_witness"));
+        if(!successRootWitness(step,def,pose,*field,cap,params,asset,scratch,anchor,hang,clear,sourceFace))return deny(TEXT("root_witness"));
     }else{
         if(old.ticket.plan.sequence!=offer.sequence||old.ticket.plan.predecessor!=offer.predecessor||
            old.definition.revision!=def.Definition.revision||old.definition.asset!=offer.asset||
@@ -239,7 +292,7 @@ std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,c
     auto& drive=step.drive.command;
     if(drive.mode==T::DriveMode::Supported){
         const auto wanted=d32::catchmotor::CatchStepDestination32(drive,hang,center)-center;
-        const auto projected=successDelta(*field,cap,def,center,wanted,anchor);
+        const auto projected=successDelta(*field,cap,def,center,wanted,anchor,sourceFace);
         if(!projected)return deny(TEXT("contact_projection"));
         drive.relativeVelocity=*projected*60.;
     }
