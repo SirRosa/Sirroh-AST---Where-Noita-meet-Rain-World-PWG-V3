@@ -10,6 +10,7 @@
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
 #include "Physics2D/GP020D32/NativeVerticalHopTarget32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
+#include "Physics2D/GP020D32/NativeVaultRouteGraph32.h"
 #include "Physics2D/GP020D32/NativeVerticalStartOwner32.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
@@ -1871,9 +1872,34 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             }
         }else if(!O::SelectionVault(*Def->Vault11,S))return true;
         const auto Start=Tick+T::NativeAstGroundOfferLeadTicks;
-        const auto Offer=VaultRun?O::OfferRun(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
-            Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,VaultAdmission):O::OfferVault(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
-            Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
+        // The two certified graph contracts use the same selected row,
+        // owner proof and exact offer as before. Other Vault contracts
+        // keep their existing owner ingress until their graph is proven.
+        // No graph is retained across frames. The graph is a candidate,
+        // not an additional movement policy: if the local projection is
+        // unavailable, only the unchanged proof of the SAME selected
+        // action may admit ordinary ingress; no graph edge is claimed.
+        const bool GraphContract=(Vault11&&S.ParkourType==11)||(VaultRun&&S.ParkourType==12);
+        std::optional<d32::terrain::j3::TerrainActionDependency> Offer;
+        if(GraphContract){
+            const double GraphStart=FPlatformTime::Seconds();
+            const auto Graph=VaultRun?
+                O::VaultRouteGraph::fromSelection(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
+                    Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,VaultAdmission):
+                O::VaultRouteGraph::fromSelection(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
+                    Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
+            if(Graph&&Graph->terrainFreshness(Field)==T::GraphFreshness::Current)Offer=Graph->offer();
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CapabilityMetrics")))
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT_GRAPH player=%d tick=%llu asset=%u profile=%llu valid=%d nodes=%u edges=%u deps=%u query_ms=%.6f"),
+                    V.PlayerId,(unsigned long long)Tick,unsigned(S.ParkourType),(unsigned long long)Cap.revision,
+                    int32(bool(Offer)),Graph?2u:0u,Graph?1u:0u,Graph?unsigned(Graph->edge().dependencies.size()):0u,
+                    (FPlatformTime::Seconds()-GraphStart)*1000.);
+        }
+        if(!Offer){
+            Offer=VaultRun?O::OfferRun(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
+                Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,VaultAdmission):O::OfferVault(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
+                Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
+        }
         if(VaultRun&&!Offer){
             const auto draft=O::RunDependency(*Def->VaultRun,*Field.field,Probe->front,Field.capsuleCenter,Cap,
                 V.CatchSequence+1,Start,Start+300,S.StartTime);
