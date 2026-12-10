@@ -610,7 +610,12 @@ struct FCatchMontageConsumer {
         NativeVisual.ApproachState=Def.Candidate.InState;
         const bool HangUp=!Vault5Braced&&(Vault5||T::NativeAstHangUpAsset(Def.Definition.asset)||T::NativeAstVaultAsset(Def.Definition.asset)||bool(Def.VerticalStart));
         NativeVisual.ParkourState=!HangUp&&State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
-        NativeVisual.ClimbStyle=Vault5Braced?0:Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;NativeVisual.bValid=true;
+        NativeVisual.ClimbStyle=Vault5Braced?0:Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;
+        // Only called after successful Publish or exact IsCurrent. The
+        // linked graph must still consume that very instance and sample.
+        NativeVisual.MontageInstanceId=Montage.InstanceId();
+        NativeVisual.MontagePosition=State.clip.position;
+        NativeVisual.bValid=NativeVisual.MontageInstanceId!=INDEX_NONE;
     }
     // A transfer can temporarily close ordinary gameplay while the
     // authoritative native grip is retained. The published visual must

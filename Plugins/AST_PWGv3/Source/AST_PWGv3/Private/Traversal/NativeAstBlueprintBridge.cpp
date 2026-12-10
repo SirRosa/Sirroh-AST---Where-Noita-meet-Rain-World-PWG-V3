@@ -1,6 +1,7 @@
 #include "Traversal/NativeAstBlueprintBridge.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Components/ActorComponent.h"
 #include "GameFramework/Pawn.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -34,6 +35,22 @@ bool Owned(const APawn* P) {
 }
 bool ValidTransform(const FTransform& T) {
     return !T.ContainsNaN()&&T.GetRotation().IsNormalized()&&T.GetScale3D().Equals(FVector::OneVector);
+}
+bool MatchesNativeVisualMontage(const UAnimInstance& Anim,const APawn& Pawn,const FPWGv3AstVisual& V){
+    // Pawn ownership alone is insufficient during mesh replacement or
+    // linked graph reinitialization. UE assigns each montage a unique
+    // local instance ID; verify the current main/linked consumer, not asset.
+    const auto* Mesh=Anim.GetSkelMeshComponent();
+    if(!IsInGameThread()||!V.bValid||V.MontageInstanceId<0||!FMath::IsFinite(V.MontagePosition)||V.MontagePosition<0.||
+       !IsValid(Mesh)||Mesh->GetOwner()!=&Pawn||Anim.TryGetPawnOwner()!=&Pawn||
+       Mesh->IsRunningParallelEvaluation()||!Anim.IsInitialized())return false;
+    auto* Main=Mesh->GetAnimInstance();
+    if(!IsValid(Main)||!Main->IsInitialized()||Main->GetSkelMeshComponent()!=Mesh||
+       (&Anim!=Main&&!Mesh->GetLinkedAnimInstances().Contains(&Anim)))return false;
+    const auto* Instance=Main->GetMontageInstanceForID(V.MontageInstanceId);
+    return Instance&&IsValid(Instance->Montage.Get())&&!Instance->IsPlaying()&&Instance->IsRootMotionDisabled()&&
+        FMath::IsNearlyEqual(double(Instance->GetPosition()),V.MontagePosition,1.e-5)&&
+        FMath::IsNearlyEqual(Instance->GetWeight(),1.f,1.e-5f);
 }
 }
 bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks& NewHooks) {
@@ -210,7 +227,8 @@ bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3Ast
     const auto* Mesh=Anim->GetSkelMeshComponent();
     if(!Mesh||Mesh->IsRunningParallelEvaluation()||
        !Candidate.bValid||!FMath::IsFinite(Candidate.IKWeight)||Candidate.IKWeight<0.f||Candidate.IKWeight>1.f||
-       !ValidTransform(Candidate.ClimbPoint)||!ValidTransform(Candidate.ClimbStartPoint))return true;
+       !ValidTransform(Candidate.ClimbPoint)||!ValidTransform(Candidate.ClimbStartPoint)||
+       !MatchesNativeVisualMontage(*Anim,*P,Candidate))return true;
     Visual=Candidate;return true;
 }
 
@@ -436,6 +454,10 @@ void UPWGv3AstBlueprintBridge::UpdateNativeAstLayer(UAnimInstance* Anim) {
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Traversal/NativeMontagePresentation.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NativeHopIKPolicy,"PWGv3.GP040.C03.NativeHopIKPolicy",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040NativeHopIKPolicy::RunTest(const FString&){
@@ -512,6 +534,60 @@ bool FGP040OriginalRigWitnessSchema::RunTest(const FString&){
         auto* P=FindFProperty<FNumericProperty>(Rig,Field);
         if(!TestTrue(TEXT("Original limb curve input"),P&&P->IsFloatingPoint()))return false;
     }
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NativeVisualMontageIdentity,"PWGv3.GP040.C03.NativeVisualMontageIdentity",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NativeVisualMontageIdentity::RunTest(const FString&){
+    using namespace pwg::traversal;
+#define VIS_ID(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    auto* Asset=LoadObject<UAnimMontage>(nullptr,TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Catch/M_Neutral_Traversal_Catch_Climb_high_stand_Montage.M_Neutral_Traversal_Catch_Climb_high_stand_Montage"));
+    VIS_ID(GEngine&&GIClass&&PawnClass&&Asset&&Asset->GetPlayLength()>0.);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);VIS_ID(Scene);
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);GEngine->DestroyWorldContext(Scene);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=Scene->SpawnActor<APawn>(PawnClass,FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    VIS_ID(Pawn&&!Pawn->HasActorBegunPlay()&&!Pawn->GetController());
+    USkeletalMeshComponent* Mesh=nullptr;UAnimInstance* IK=nullptr;UAnimInstance* Layer=nullptr;
+    TInlineComponentArray<USkeletalMeshComponent*> Meshes(Pawn);
+    for(auto* M:Meshes){
+        if(!IsValid(M)||!M->GetAnimInstance())continue;
+        UAnimInstance* I=nullptr;UAnimInstance* L=nullptr;
+        for(auto* Link:static_cast<const USkeletalMeshComponent*>(M)->GetLinkedAnimInstances()){
+            if(IsAstAnimClass(Link,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C"))){VIS_ID(!I);I=Link;}
+            if(IsAstAnimClass(Link,TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourSystemLayer.ABP_ParkourSystemLayer_C"))){VIS_ID(!L);L=Link;}
+        }
+        if(I&&L){VIS_ID(!Mesh);Mesh=M;IK=I;Layer=L;}
+    }
+    VIS_ID(Mesh&&IK&&Layer&&IK->IsInitialized()&&Layer->IsInitialized());
+    auto* Main=Mesh->GetAnimInstance();VIS_ID(Main&&Main->IsInitialized()&&!Mesh->IsRunningParallelEvaluation());
+    FNativeMontagePresentation Presentation;
+    ClipSample Sample;Sample.scope={1,2,3,4};Sample.action=94;Sample.asset=94;Sample.assetRevision=1;
+    Sample.section=1;Sample.simTick=100;Sample.length=Asset->GetPlayLength();Sample.position=Sample.length*.2;
+    ClipUpdate Applied;
+    VIS_ID(Presentation.Publish(Main,Asset,1,Sample,SampleKind::Correction,1.f,Applied)==EClipPublish::Published);
+    FPWGv3AstVisual V;V.bValid=true;V.MontageInstanceId=Presentation.InstanceId();V.MontagePosition=Sample.position;
+    VIS_ID(MatchesNativeVisualMontage(*IK,*Pawn,V));VIS_ID(MatchesNativeVisualMontage(*Layer,*Pawn,V));
+    // No installation of fake owner callback; these are presentation-only
+    // identity negatives, not a fabricated live grip.
+    auto* Unlinked=NewObject<UAnimInstance>(Mesh);
+    VIS_ID(Unlinked&&!MatchesNativeVisualMontage(*Unlinked,*Pawn,V));
+    auto Wrong=V;Wrong.MontageInstanceId=INDEX_NONE;VIS_ID(!MatchesNativeVisualMontage(*IK,*Pawn,Wrong));
+    Wrong=V;Wrong.MontagePosition+=.01;VIS_ID(!MatchesNativeVisualMontage(*IK,*Pawn,Wrong));
+    Wrong=V;Wrong.bValid=false;VIS_ID(!MatchesNativeVisualMontage(*IK,*Pawn,Wrong));
+    VIS_ID(Presentation.Release());VIS_ID(!MatchesNativeVisualMontage(*IK,*Pawn,V));VIS_ID(!MatchesNativeVisualMontage(*Layer,*Pawn,V));
+    ++Sample.simTick;
+    VIS_ID(Presentation.Publish(Main,Asset,2,Sample,SampleKind::Correction,1.f,Applied)==EClipPublish::Published);
+    VIS_ID(Presentation.InstanceId()!=V.MontageInstanceId);
+    VIS_ID(!MatchesNativeVisualMontage(*IK,*Pawn,V));
+    V.MontageInstanceId=Presentation.InstanceId();
+    VIS_ID(MatchesNativeVisualMontage(*IK,*Pawn,V));VIS_ID(MatchesNativeVisualMontage(*Layer,*Pawn,V));
+    VIS_ID(Presentation.Release());
+#undef VIS_ID
     return true;
 }
 #endif
