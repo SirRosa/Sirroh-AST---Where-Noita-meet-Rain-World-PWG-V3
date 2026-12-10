@@ -6391,6 +6391,40 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
             const auto received=TW::decode(*wire);VAULT5_CHECK(received&&TW::encode(*received)==wire);
             const auto bound=C::bindTerrainAction(*received,hop.Definition,hop.Required,hop.Grips,*closure);
             VAULT5_CHECK(bound&&D::permitsBracedHopSuccessor(*terminal,bound->plan,hop.Definition,dep.start));
+            // Real dependency admission and canonical successor selection
+            // under both existing receipt modes, not merely a wire roundtrip.
+            const C::Roster roster{{{1,1,p1,30,86,80},{2,1,p2,30,86,80}}};
+            const TW::Definition priorDef{def->action,O::Required,O::Grips};
+            const TW::Definition hopDef{hop.Definition,hop.Required,hop.Grips};
+            const auto apClosure=C::GeometryClosure::deriveVerified(b,*active);
+            VAULT5_CHECK(apClosure&&apClosure->stamp()==closure->stamp());
+            unsigned dependencyChecks=0;
+            for(auto mode:{W::TraversalReceipt::Version1,W::TraversalReceipt::Version2Owners}){
+                const auto firstBytes=TW::encode(*offer,mode),nextBytes=TW::encode(dep,mode);
+                VAULT5_CHECK(firstBytes&&nextBytes);
+                TW::Dependencies dependencies(mode);
+                VAULT5_CHECK(dependencies.admit(*nextBytes,roster,*apClosure,hopDef)==TW::Admission::Rejected&&dependencies.size()==0);
+                VAULT5_CHECK(dependencies.admit(*firstBytes,roster,*apClosure,priorDef)==TW::Admission::Accepted);
+                auto wrongDep=dep;wrongDep.targets[3]=offer->targets[3];
+                const auto wrongBytes=TW::encode(wrongDep,mode);
+                VAULT5_CHECK(wrongBytes&&dependencies.admit(*wrongBytes,roster,*apClosure,hopDef)==TW::Admission::Rejected&&dependencies.size()==1);
+                VAULT5_CHECK(dependencies.admit(*nextBytes,roster,*apClosure,hopDef)==TW::Admission::Accepted);
+                VAULT5_CHECK(dependencies.admit(*nextBytes,roster,*apClosure,hopDef)==TW::Admission::Duplicate&&dependencies.size()==2);
+                const auto scheduled=dependencies.canonicalSuccessorStart(apClosure->stamp(),*apMember,dep.start);
+                VAULT5_CHECK(scheduled&&TW::encode(*scheduled,mode)==nextBytes);
+                VAULT5_CHECK(!dependencies.canonicalSuccessorStart(apClosure->stamp(),*apMember,dep.start-1));
+                VAULT5_CHECK(!dependencies.canonicalSuccessorStart(apClosure->stamp(),*apMember,dep.start+1));
+                auto wrongMember=*apMember;wrongMember.generation++;
+                VAULT5_CHECK(!dependencies.canonicalSuccessorStart(apClosure->stamp(),wrongMember,dep.start));
+                wrongMember=*apMember;wrongMember.action->clip.position-=1.;
+                VAULT5_CHECK(!dependencies.canonicalSuccessorStart(apClosure->stamp(),wrongMember,dep.start));
+                wrongMember=*apMember;wrongMember.action->suspended=true;
+                VAULT5_CHECK(!dependencies.canonicalSuccessorStart(apClosure->stamp(),wrongMember,dep.start));
+                const auto resolved=dependencies.resolve(apClosure->stamp(),*apMember,terminal->ticket.lastTick,W::actionStamp(*terminal));
+                VAULT5_CHECK(resolved&&D::sameRef(resolved->plan.targets[0],terminal->ticket.plan.targets[0])&&dependencies.size()==2);
+                dependencyChecks+=12;
+            }
+            AddInfo(FString::Printf(TEXT("VAULT5_BACK_DEPENDENCIES resolution=%u side=%d checks=%u NP9=1 NP10=1"),unsigned(resolution),sourceSide,dependencyChecks));
             auto wrongPlan=bound->plan;wrongPlan.predecessor=0;
             VAULT5_CHECK(!D::permitsBracedHopSuccessor(*terminal,wrongPlan,hop.Definition,dep.start));
             wrongPlan=bound->plan;wrongPlan.targets[3]=terminal->ticket.plan.targets[3];
