@@ -411,6 +411,74 @@ bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Re
 #endif
     return Result(10);
 }
+bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,double Forward,FPWGv3AstBeamRead& Out)const{
+    Out={};
+#if PWGV3_WITH_BOX2D32
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))||
+       TraversalNPProtocolRequested()!=10||!NativeAstInputAdmitted(Pawn))return false;
+    const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    const auto* Settings=M?M->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
+    const auto* Updated=M?M->GetUpdatedComponent():nullptr;
+    const auto* Seed=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+    if(!Settings||!Updated||!Seed||Seed->ProtocolVersion!=10||Seed->LocalResyncTicks||
+       Seed->Epoch<=0||Seed->Frame<=0||Seed->OwnId<=0)return false;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    if(!PS)return false;
+    using LaneType=pwg::field::traversal32::authored::FBeamLane;
+    const LaneType* Lane=nullptr;
+    d32::Key Own{},Beam{};
+    d32::Pose Pose{};
+    d32::ContactView Ground;
+    std::optional<FPWGv3J3Client::Roster> Roster;
+    bool bAction=false;
+    if(HasAuthority()){
+        if(!Physics||!Physics->BeamLane||!Physics->NativeObjectContract||!Physics->Solver||!Physics->Clock||
+           Physics->NativeObjectContract->objects.size()!=1||uint64(Seed->Epoch)!=Physics->Epoch||
+           uint64(Seed->Frame)!=Physics->Clock->tick())return false;
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
+        if(!V||!Physics->J3NativeMatches(*V))return false;
+        Lane=&*Physics->BeamLane;Own=V->Key;Beam=Physics->NativeObjectContract->objects.front().owner.key;
+        if(!Physics->Solver->bindingValid(Own)||!Physics->Solver->bindingValid(Beam))return false;
+        Pose=Physics->Solver->pose(Own);Ground=Physics->Solver->ground(Own);
+        const auto Action=Physics->Solver->traversalAction(Own);bAction=Action&&Action->ticket.active;
+    }else{
+        if(!J3Client||!J3Client->BeamLane||!J3Client->Replica)return false;
+        Roster=J3Client->CurrentRoster();if(!Roster)return false;
+        auto& Replica=*J3Client->Replica;
+        const auto& Contract=Replica.ProfileContract().objects();
+        const auto* Game=Replica.Gameplay(*Roster);
+        if(!Contract||Contract->objects.size()!=1||!Game||Game->epoch!=uint64(Seed->Epoch)||
+           Game->frame!=uint64(Seed->Frame))return false;
+        const auto Member=std::find_if(Game->members.begin(),Game->members.end(),[&](const auto& V){
+            return V.player==uint64(PS->GetPlayerId())&&V.generation==uint64(PS->PawnEpoch);});
+        if(Member==Game->members.end())return false;
+        Lane=&*J3Client->BeamLane;Own=Member->capsule;Beam=Contract->objects.front().owner.key;
+        const auto Body=std::find_if(Game->bodies.begin(),Game->bodies.end(),[&](const auto& B){return B.key==Own;});
+        if(Body==Game->bodies.end()||!Replica.SupportBinding(Own,*Roster)||!Replica.SupportBinding(Beam,*Roster))return false;
+        Pose=Body->pose;Ground=Replica.Ground(Own,*Roster);bAction=Member->action&&Member->action->ticket.active;
+    }
+    const FVector Center(Pose.p.x,0,Pose.p.z);
+    if(Own.epoch!=uint64(Seed->Epoch)||Own.id!=uint64(Seed->OwnId)||Beam.epoch!=Own.epoch||
+       !Center.Equals(Updated->GetComponentLocation(),.1))return false;
+    const auto Value=Lane->MovementValue(Right,Forward,Pawn.GetControlRotation().Yaw);
+    if(!Value)return false;
+    Out.bReady=true;
+    if(bAction||Ground.support!=Beam||!FMath::IsFinite(Ground.nz)||Ground.nz<Settings->MaxWalkSlopeCosine)return true;
+    const auto Walk=Lane->WalkInput(Center,*Value);
+    const auto Probe=Lane->DesiredProbe(Center,*Value);
+    if(!Walk||!Probe){Out={};return false;}
+    Out.bSupported=true;Out.bAtEnd=Walk->bEndOfBeam;
+    Out.Direction=FVector(Walk->AxisX,0,0);
+    if(Lane->HasAuthoredSupport(*Probe)){
+        const d32::XZ Start{float(Probe->X),float(Probe->Z+15.)},Delta{0,-35.f};
+        Out.bCanEnter=HasAuthority()?Physics->Solver->beamEntryRay(Own,Beam,Start,Delta):
+            J3Client->Replica->BeamEntryRay(Own,Beam,Start,Delta,*Roster);
+    }
+    return true;
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly)const{
     Out={};
 #if PWGV3_WITH_BOX2D32
