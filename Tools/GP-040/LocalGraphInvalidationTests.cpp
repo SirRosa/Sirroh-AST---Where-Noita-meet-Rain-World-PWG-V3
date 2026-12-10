@@ -30,7 +30,8 @@ struct Backend:A::J1RenderOwner::Backend {
 // No claim of live game, real AST montage, active-grip mutation or MP.
 int main(int argc,char** argv){
  const bool projectionOnly=argc==2&&std::string(argv[1])=="--projection-only";
- CHECK(argc==1||projectionOnly);
+ const bool approachOnly=argc==2&&std::string(argv[1])=="--approach-only";
+ CHECK(argc==1||projectionOnly||approachOnly);
  for(uint16_t side:{uint16_t(128),uint16_t(256)}){
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     cfg.side=side;cfg.cellCmNumerator=side==256?5:10;cfg.cellCmDenominator=1;
@@ -89,6 +90,53 @@ int main(int argc,char** argv){
     };
     auto f0=frame(0),f1=frame(1);CHECK(f0&&f1);
     auto left=build(*f0,0),right=build(*f1,1);CHECK(left&&right);
+    if(approachOnly){
+        // Only structural projection contract; accept/refuse callbacks
+        // are intentionally synthetic, not a real AST owner root proof.
+        const auto& hang=left->graph.nodes()[1];
+        const Bounds2 coverage{{100.,0.},{1100.,700.}};
+        const auto anchor=f0->resolve(hang.feature);CHECK(anchor.status==Availability::Valid);
+        auto catchDef=def;catchDef.asset=94;catchDef.id=189;
+        const Vec2 air{anchor.anchor.x+100.,anchor.anchor.z-50.};
+        unsigned calls=0;
+        auto denied=[&](){++calls;return false;};
+        auto acceptedFixtureCallback=[&](){++calls;return true;};
+        CHECK(!witnessLocalApproach(*f0,cap,std::nullopt,hang.feature,air,hang.centerA,coverage,catchDef,1,denied)&&calls==1);
+        const auto route=witnessLocalApproach(*f0,cap,std::nullopt,hang.feature,air,hang.centerA,coverage,catchDef,1,acceptedFixtureCallback);
+        CHECK(route&&calls==2&&route->nodes[0].kind==LocalNodeKind::Air&&route->nodes[1].kind==LocalNodeKind::Hang);
+        CHECK(route->edge.from==0&&route->edge.to==1&&route->predecessor==0&&route->sequence==1);
+        CHECK(route->terrainFreshness(*f0)==GraphFreshness::Current&&exactTerrainTarget(route->nodes[1].feature,hang.feature));
+        auto wrong=catchDef;wrong.id=188;
+        CHECK(!witnessLocalApproach(*f0,cap,std::nullopt,hang.feature,air,hang.centerA,coverage,wrong,1,acceptedFixtureCallback)&&calls==2);
+        CHECK(!witnessLocalApproach(*f0,cap,std::nullopt,hang.feature,air,{hang.centerA.x+1.,hang.centerA.z},coverage,catchDef,1,acceptedFixtureCallback)&&calls==2);
+        CHECK(!witnessLocalApproach(*f0,cap,left->stand,hang.feature,air,hang.centerA,coverage,catchDef,1,acceptedFixtureCallback)&&calls==2);
+        // Select an exact *different* floor feature from the existing
+        // canonical root; the test does not claim actual native contact.
+        const auto lease=f0->lease();const auto key=F::Key{0,0};const auto contour=lease->finalRoot->derived(key);CHECK(contour);
+        std::optional<StandSample> ground;
+        const Vec2 floorCenter{anchor.anchor.x+140.,116.};
+        for(const auto& run:contour->runs){
+            if(run.direction!=2)continue;
+            TerrainTargetDescriptor floor{lease->id,J::FeatureKey{lease->id.content.request.fieldEpoch,key,contour->dependencies,run.a,run.direction,lease->id.content.origin.revision},run,0};
+            auto other=floor;other.parameter=ParameterOne;
+            const auto a=f0->resolve(floor),b=f0->resolve(other);
+            if(a.status!=Availability::Valid||b.status!=Availability::Valid||a.anchor.z!=30.||
+               floorCenter.x<=b.anchor.x+cap.radiusCm||floorCenter.x>=a.anchor.x-cap.radiusCm)continue;
+            const auto u=encodeParameter((a.anchor.x-floorCenter.x)/(a.anchor.x-b.anchor.x));CHECK(u);
+            floor.parameter=*u;ground=StandSample{floor,floorCenter};break;
+        }
+        CHECK(ground&&localStandNode(*f0,cap,*ground));
+        auto mantle=catchDef;mantle.asset=1;mantle.id=3;
+        CHECK(!witnessLocalApproach(*f0,cap,std::nullopt,hang.feature,floorCenter,hang.centerA,coverage,mantle,1,acceptedFixtureCallback)&&calls==2);
+        CHECK(!witnessLocalApproach(*f0,cap,ground,hang.feature,floorCenter,hang.centerA,coverage,mantle,1,denied)&&calls==3);
+        const auto groundRoute=witnessLocalApproach(*f0,cap,ground,hang.feature,floorCenter,hang.centerA,coverage,mantle,1,acceptedFixtureCallback);
+        CHECK(groundRoute&&calls==4&&groundRoute->nodes[0].kind==LocalNodeKind::Stand&&groundRoute->nodes[1].kind==LocalNodeKind::Hang);
+        CHECK(exactTerrainTarget(groundRoute->nodes[0].feature,ground->support)&&groundRoute->predecessor==0);
+        const auto later=f0->nextSameLease(lease,lease,f0->view().tick+1);CHECK(later);
+        CHECK(route->terrainFreshness(*later)==GraphFreshness::NeedsRecheck&&groundRoute->terrainFreshness(*later)==GraphFreshness::NeedsRecheck);
+        std::cout<<"LOCAL_GRAPH_APPROACH profile="<<side<<" air=1 stand=1 callbacks="<<calls<<" root=NOT_RUN PASS"<<std::endl;
+        continue;
+    }
     if(projectionOnly){
         // Unit contract on canonical geometry, not an actual AST root
         // witness or physical Hop/Climb result.
@@ -162,5 +210,5 @@ int main(int argc,char** argv){
     CHECK(!world.traversalAction(p1)&&!world.traversalAction(p2));
     std::cout<<"LOCAL_GRAPH_DIRTY profile="<<side<<" disjoint=NeedsRecheck affected=Dirty fresh_rebuild=1 stale_witness_calls=0 tx=3 PASS"<<std::endl;
  }
- std::cout<<"PASS "<<checks<<(projectionOnly?" projection contract checks":" selective graph invalidation checks")<<std::endl;
+ std::cout<<"PASS "<<checks<<(approachOnly?" approach projection contract checks":projectionOnly?" projection contract checks":" selective graph invalidation checks")<<std::endl;
 }
