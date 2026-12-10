@@ -1386,6 +1386,12 @@ struct FPWGv3DynamicWorld {
             if(HostVaultFixture&&(!VaultRun||AP))return false;
             const bool ThinVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040ThinVaultFixture"));
             if(ThinVaultFixture&&!VaultRun)return false;
+            // Restore the historical CP508/516/517 actual geometry only
+            // in a dedicated harness case. It exercises the now-proved
+            // connected source-material seam without altering any owner,
+            // selector, default fixture, or real level.
+            const bool HostVaultSeamFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultSeamFixture"));
+            if(HostVaultSeamFixture&&(!HostVaultFixture||ThinVaultFixture))return false;
             if(int(Vault11)+int(Vault6)+int(VaultRun)+int(VerticalFixture)>1)return false;
             if(VerticalFixture&&(Wide||Shallow||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
@@ -1408,7 +1414,7 @@ struct FPWGv3DynamicWorld {
             // face (+40 AP / -40 host), not a different run-up or source
             // support. Only the obstacle width changes.
             const int Left=ThinVaultFixture?(AP?40:-40-Width):
-                HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
+                HostVaultSeamFixture?-170:HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
 const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
