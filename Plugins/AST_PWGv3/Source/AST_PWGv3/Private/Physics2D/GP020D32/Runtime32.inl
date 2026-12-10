@@ -1869,6 +1869,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
         // Width is measured by the same native probe, not guessed from the selected clip.
         if(Walk&&!Probe)Probe=O::Probe11<8>(*Field.field,*Inventory,Cap,Side);
+        // Thin moving rows need their own measured 20cm probe for the
+        // read-only native gait audit. Never use the observation-only
+        // envelope for a motor offer; GaitAudit returns before admission.
+        if(GaitAudit&&!Walk&&!Probe)Probe=O::Probe11<9,true>(*Field.field,*Inventory,Cap,Side);
         if(VaultRun&&!Walk&&!Probe)Probe=O::Probe11<9>(*Field.field,*Inventory,Cap,Side);
         if(!Probe){
             if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
