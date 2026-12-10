@@ -15,6 +15,7 @@
 #include "J3JoinTransfer32.h"
 #include "J3PreparedClientUE.h"
 #include "J3TraversalDependency32.h"
+#include "Traversal/NativeAstReachAck.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/BitWriter.h"
@@ -99,6 +100,21 @@ class FAuthorityPeer final {
         bool Sent=false,Acked=false;
     };
     std::array<std::optional<FTraversalTransfer>,2> TraversalTransfers;
+    // Keep only the exact ACK of the physically retained source when a
+    // successor replaces its transfer slot. Never rewind the offer watermark.
+    std::array<std::optional<FTraversalTransfer>,2> RetainedReachSources;
+    static std::optional<FPWGv3J3TraversalDependencyAck> ReachSourceTag(
+            const d32::terrain::j3::TerrainActionDependency& D,
+            const d32::terrain::j3::TerrainActionDependency& Held,
+            const pwg::j1::BoundLease& B,uint64_t Tick){
+        if(!B||Held.scope!=D.scope||Held.sequence>=D.sequence||
+           Held.start>Tick||Tick>=Held.expires||!Held.targets[0]||
+           Held.targets[0]->activation!=B->id)return {};
+        const auto Bytes=d32::terrain::j3::traversalwire::encode(Held,d32::wire::TraversalReceipt::Version1);
+        if(!Bytes)return {};
+        const auto Tag=TraversalAck(Held,*Bytes);
+        return Tag.Valid()?std::optional<FPWGv3J3TraversalDependencyAck>(Tag):std::nullopt;
+    }
     Clock::time_point Deadline{},TransferStart{},ScaledTransactionStart{};
     uint64_t ScaledTransaction=0;
     const FPWGv3J3Member& Member()const{return Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;}
@@ -225,7 +241,7 @@ public:
             uint64_t(Member().Generation)==Generation&&Capsule.epoch==Epoch&&uint64_t(Member().Capsule)==Capsule.id;
     }
     d32::wire::TraversalReceipt ReceiptMode()const noexcept{return Traversal;}
-    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();GripPin.clear();for(auto& T:TraversalTransfers)T.reset();Owner.Reset();}
+    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();GripPin.clear();for(auto& T:TraversalTransfers)T.reset();for(auto& T:RetainedReachSources)T.reset();Owner.Reset();}
     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
     std::optional<FPWGv3J3AttachedOffer> ResetOffer(APWGv3SandboxController& PC)const{
         if(!Owns(PC)||!AttachedReady()||!AttachedOffer)return {};
@@ -256,7 +272,8 @@ public:
     // profile/geometry/range validation. Queueing never starts the motor.
     // Far Hop presentation is not an ACK-able or scheduled action. Reuse
     // the authenticated bounded dependency channel, never the action queue.
-    bool SendReachPreview(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick){
+    bool SendReachPreview(const d32::terrain::j3::TerrainActionDependency& D,
+            const d32::terrain::j3::TerrainActionDependency& Held,const pwg::j1::BoundLease& B,uint64_t CurrentTick){
         namespace W=d32::terrain::j3::traversalwire;
         auto* PC=Owner.Get();
         if(!IsInGameThread()||Traversal!=d32::wire::TraversalReceipt::Version1||!PC||!Owns(*PC)||!B||
@@ -266,8 +283,12 @@ public:
         const auto& M=I?Admission.Second:Admission.First;
         if(D.scope.pawn!=uint64_t(M.Player)||D.scope.pawnEpoch!=uint64_t(M.Generation))return false;
         for(const auto& T:D.targets)if(T&&T->activation!=B->id)return false;
-        const auto& Prior=TraversalTransfers[I];
-        if(!Prior||!Prior->Acked||Prior->Tag.Sequence!=D.predecessor||Prior->Activation!=B->id)return false;
+        const auto& Latest=TraversalTransfers[I];
+        if(Latest&&D.sequence<=uint64_t(Latest->Tag.Sequence))return false;
+        const auto Source=ReachSourceTag(D,Held,B,CurrentTick);
+        if(!Source||Held.sequence!=D.predecessor||
+           !(pwg::traversal::NativeAstReachAckMatches(Latest,*Source,B->id,CurrentTick)||
+             pwg::traversal::NativeAstReachAckMatches(RetainedReachSources[I],*Source,B->id,CurrentTick)))return false;
         const auto Bytes=W::encodeReachPreview(D);if(!Bytes)return false;
         FPWGv3J3TraversalDependencyOffer Offer;Offer.Payload.Append(Bytes->data(),int32(Bytes->size()));
         if(!Offer.Valid())return false;
@@ -287,7 +308,8 @@ public:
         PC->ClientJ3TraversalDependency(Offer);return true;
     }
     bool QueueTraversal(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick,
-        const d32::terrain::j3::traversalwire::NativeFrontWitness* Witness=nullptr,const d32::terrain::j3::traversalwire::StaticVaultWitness* VaultWitness=nullptr){
+        const d32::terrain::j3::traversalwire::NativeFrontWitness* Witness=nullptr,const d32::terrain::j3::traversalwire::StaticVaultWitness* VaultWitness=nullptr,
+        const d32::terrain::j3::TerrainActionDependency* HeldSource=nullptr){
         namespace W=d32::terrain::j3::traversalwire;
         auto* PC=Owner.Get();
         if(!IsInGameThread()||!d32::wire::hasActions(Traversal)||!PC||!Owns(*PC)||!B||
@@ -310,6 +332,11 @@ public:
         FTraversalTransfer Next;Next.Tag=Tag;Next.Activation=B->id;Next.Start=D.start;Next.Expires=D.expires;
         Next.Offer.Payload.Append(Bytes->data(),int32(Bytes->size()));
         if(!Next.Offer.Valid())return false;
+        auto& Retained=RetainedReachSources[I];
+        const auto Source=Traversal==d32::wire::TraversalReceipt::Version1&&HeldSource?
+            ReachSourceTag(D,*HeldSource,B,CurrentTick):std::nullopt;
+        if(Source)pwg::traversal::NativeAstRetainReachAck(Retained,Old,*Source,B->id,CurrentTick);
+        else Retained.reset();
         Old=std::move(Next);return true;
     }
     bool TraversalReady(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t Tick)const{

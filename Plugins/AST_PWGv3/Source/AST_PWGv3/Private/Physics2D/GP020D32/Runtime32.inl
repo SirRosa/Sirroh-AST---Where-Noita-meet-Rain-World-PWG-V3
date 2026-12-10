@@ -1569,7 +1569,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            T::sweepCapsulePath(Field.field->view(),Cap,{{Center,0},{Hang,0}},Field.field->geometry(),1).evidence.status!=T::Availability::Valid)return true;
         O.sequence=V.CatchSequence+1;O.start=Tick+T::NativeAstGroundOfferLeadTicks;O.expires=O.start+300;
         T::FNativeAstAirSelection Checked;
-        if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(O,*Def,Checked)||!J3Peer->QueueTraversal(O,B->bound,Tick))return true;
+        if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(O,*Def,Checked)||!J3Peer->QueueTraversal(O,B->bound,Tick,nullptr,nullptr,&V.CatchOffer->Dependency))return true;
         V.CatchSequence=O.sequence;V.HangUpOffer=std::move(Saved);
         UE_LOG(LogGP020C,Display,TEXT("GP040_FAR_HOP_CONFIRMED player=%d sequence=%llu preview=%llu start=%llu"),V.PlayerId,
             (unsigned long long)V.CatchSequence,(unsigned long long)Cmd->Confirm,(unsigned long long)V.HangUpOffer->Dependency.start);
@@ -1733,14 +1733,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 // Save Long Parkour Result: capture the real chooser result
                 // without scheduling a successor or replacing the held grip.
                 Offer.start=Tick;Offer.expires=std::min(Tick+180,O.expires);
-                if(!J3Peer->SendReachPreview(Offer,B->bound,Tick))return;
+                if(!J3Peer->SendReachPreview(Offer,O,B->bound,Tick))return;
                 ClearReachOffer(V);
                 V.CatchSequence=Offer.sequence;V.ReachOffer=FPawn32::FCatchOffer{Offer,Selection};
                 UE_LOG(LogGP020C,Display,TEXT("GP040_FAR_HOP_PREVIEW player=%d sequence=%llu previous=%llu tick=%llu expires=%llu type=%u"),
                     V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,(unsigned long long)Offer.expires,unsigned(Offer.asset));
                 return;
             }
-            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick,nullptr,nullptr,&O))return;
             ClearReachOffer(V);
             V.CatchSequence=Offer.sequence;V.HangUpOffer=FPawn32::FCatchOffer{Offer,Selection};
             UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%u rise=%.3f"),
@@ -1821,7 +1821,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
         T::FNativeAstAirSelection Checked;
         if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(Offer,*Def,Checked)||
-           !J3Peer->QueueTraversal(Offer,B->bound,Tick)){Deny(TEXT("offer"));return;}
+           !J3Peer->QueueTraversal(Offer,B->bound,Tick,nullptr,nullptr,&O)){Deny(TEXT("offer"));return;}
         V.CatchSequence=Offer.sequence;V.HangUpOffer=FPawn32::FCatchOffer{Offer,Selection};
         UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%u"),
             V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Offer.asset));

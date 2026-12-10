@@ -164,6 +164,16 @@ int main(){
           CHECK(deps.canonicalHopStart(closure->stamp(),m,tick).has_value());
           CHECK(deps.canonicalSuccessorStart(closure->stamp(),m,tick).has_value());
           CHECK(!deps.canonicalHopStart(closure->stamp(),m,tick+1));
+          // Admitted successor 19 may fail its actual ACK/start; the
+          // retained source 17 can still request a fresh read-only preview.
+          auto retry=preview;retry.sequence=20;retry.start=tick+1;retry.expires=tick+121;
+          const auto retryBytes=TW::encodeReachPreview(retry);CHECK(retryBytes);
+          CHECK(deps.validateReachPreview(retry,roster,*closure,{next,n,g}));
+          CHECK(!deps.validateReachPreview(preview,roster,*closure,{next,n,g}));
+          auto premature=retry;premature.start=tick-1;CHECK(!deps.validateReachPreview(premature,roster,*closure,{next,n,g}));
+          auto wrongSource=retry;wrongSource.predecessor=16;CHECK(!deps.validateReachPreview(wrongSource,roster,*closure,{next,n,g}));
+          CHECK(deps.size()==before+1&&!deps.canonicalSuccessorStart(closure->stamp(),m,tick+1));
+          CHECK(deps.admit(*retryBytes,roster,*closure,{next,n,g})==TW::Admission::Rejected);
           auto bound=C::bindTerrainAction(offer,next,n,g,*closure);CHECK(bound);
           ActionState state;state.ticket={bound->plan,Phase::Approach,tick,0,true};state.definition=next;
           state.clip=old.clip;state.clip.action=19;state.clip.asset=asset;state.clip.assetRevision=4;
