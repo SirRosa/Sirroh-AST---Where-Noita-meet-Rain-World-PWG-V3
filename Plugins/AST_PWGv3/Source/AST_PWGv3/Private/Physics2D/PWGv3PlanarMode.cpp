@@ -5,6 +5,7 @@
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
+#include "Traversal/NativeAstBackHopInput.h"
 #include "UObject/Stack.h"
 #if PWGV3_WITH_BOX2D
 #include "Physics2D/PWGv3Box2D.h"
@@ -179,9 +180,15 @@ void AstLedgeIntent(APawn& Pawn,int8 Direction,double Horizontal){
     // Original Try Back Hop = signed controller-to-inward-ledge yaw and
     // original horizontal input (3F482FCC/7A8BBF40). Never infer a new
     // input from the replicated target or an automated key press.
-    const auto Delta=(Pawn.GetControlRotation()-V.ClimbPoint.Rotator()).GetNormalized();
+    const auto Control=Pawn.GetControlRotation();
+    const auto Delta=(Control-V.ClimbPoint.Rotator()).GetNormalized();
+    const FVector Into=V.ClimbPoint.GetRotation().RotateVector(FVector::ForwardVector);
+    const bool FixedPlanarSide=Cast<APWGv3SandboxController>(Pawn.GetController())&&
+        !Control.ContainsNaN()&&Control.Equals(FRotator(0,-90,0),.001)&&
+        FMath::IsNearlyEqual(FMath::Abs(Into.X),1.,.001)&&
+        FMath::IsNearlyZero(Into.Y,.001)&&FMath::IsNearlyZero(Into.Z,.001);
     const bool Back=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"))&&V.ParkourState==3&&
-        !Delta.ContainsNaN()&&((Horizontal>.25&&Delta.Yaw>90.)||(Horizontal<-.25&&Delta.Yaw< -90.));
+        !Delta.ContainsNaN()&&pwg::traversal::NativeAstBackHopIntent(Horizontal,Delta.Yaw,FixedPlanarSide);
     D->AstLastBackHopSampleFrame=GFrameCounter;
     if(Back&&!D->bAstBackHopHeld){D->bAstBackHopCheck=true;
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_BACKHOP pawn=%s role=%d yaw=%.3f horizontal=%.3f"),

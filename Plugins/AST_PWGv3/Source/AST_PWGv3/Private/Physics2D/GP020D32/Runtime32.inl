@@ -6,6 +6,7 @@
 #include "Traversal/GroundLedgeTrace.h"
 #include "Traversal/LedgeCapability.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
+#include "Traversal/NativeAstHopCommand.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
 #include "Physics2D/GP020D32/NativeVerticalHopTarget32.h"
@@ -1596,7 +1597,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool Down=UpEnabled&&DownCmd&&DownCmd->HopDown==1;
         const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
         const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
-        if(int(Back)+int(Up)+int(Down)!=1||!Air||Air->DropCheck||(GroundCmd&&GroundCmd->GroundCheck))return;
+        if(int(Back)+int(Up)+int(Down)!=1||
+           !T::NativeAstHopCommandValid(Cmd?Cmd->HopUp:0,DownCmd?DownCmd->HopDown:0,BackCmd?BackCmd->Intent:0,
+               Air!=nullptr,Air?Air->AirCheck:0,Air?Air->DropCheck:0,GroundCmd?GroundCmd->GroundCheck:0))return;
         const auto Old=Solver->traversalAction(V.Key);
         const auto& O=V.CatchOffer->Dependency;
         if(!Old||!Old->ticket.active||Old->ticket.phase!=T::Phase::Attached||Old->ticket.held!=T::bit(T::Role::Front)||
@@ -2780,11 +2783,16 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
             const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Def,Center);
             const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+            const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+            const double WorldBegin=WorldMetrics?FPlatformTime::Seconds():0.;
             const auto Field=Migrated&&!JointInteractive()?F::seedField({B->bound,Closure->stamp(),Tick},B->bound,Receipt->seed,
                 V.Key,Offer.scope,Cap,Coverage,Materials,[&](d32::Key K){return Solver->bindingValid(K);}):
                 F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Offer.scope,Cap,Coverage,Materials);
             const auto Frame=PrepareNativeFront32(Offer,*Def,*Closure,*NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),V.Key,Field,Coverage,
                 Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);},Ground);
+            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
+                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
+                int32(bool(Frame)),(FPlatformTime::Seconds()-WorldBegin)*1000.);
             if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
             In={V.Key,0,0,false,*Frame};
             if(Joint->busy()&&PrepareHeld)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_PREPARE_HOLD player=%d tick=%llu tx=%llu body=%llu"),V.PlayerId,
@@ -2830,7 +2838,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::CapsuleProfile Capsule{Def->Definition.profile,V.HX,V.HZ,.01};
         const T::FeatureCoverage Coverage=CatchCoverage32(*Def,Center);
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
-        const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(!Active||Next%15==0);
+        const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+        const bool FieldPerf=WorldMetrics||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(!Active||Next%15==0));
         const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
         const auto Current=MigratedSupport?
             F::FieldFrame{T::BoundFieldTraversal::build({Offer.scope,Tick,Capsule.revision,B->bound->id.content.job,true},
@@ -2883,6 +2892,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto P=Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
                 Active?&*Prior:nullptr,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
                 Active?&*Prior:nullptr,Binding);
+            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
+                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
+                int32(bool(P)),(FPlatformTime::Seconds()-FieldStart)*1000.);
             if(!P||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("vault_step"));return;}
             d32::AcceptedTraversalFrame Frame{P->step.next,{}};
             if(P->step.status==T::ActionStatus::Ready){
@@ -2982,8 +2994,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 Refuse(TEXT("clip"));return;
             }
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
-            if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween)){
-                Refuse(TEXT("hop_full_root_clearance"));return;
+            if(Hop){
+                const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer.targets[SourceRole],*Offer.targets[0],
+                    Center,Hang,{Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Offer.predecessor,[&](){
+                        return HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween);
+                    });
+                if(!Route.ownerAccepted){Refuse(TEXT("hop_full_root_clearance"));return;}
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),
+                    int32(bool(Route.graph)),Route.graph?unsigned(Route.graph->edge.dependencies.size()):0u);
             }
             if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
                 return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
@@ -7424,10 +7443,11 @@ struct FPWGv3J3Client {
         const T::CapsuleProfile Capsule{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
         const T::FeatureCoverage Coverage=CatchCoverage32(*Def,Center);
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
-        const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0);
-        static const bool VaultDetailEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&
-            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
-        const bool VaultDetail=(Def->Vault11||Def->VaultRun)&&VaultDetailEnabled&&(Start||Next%15==0||(Old&&Old->clip.position>=1.55));
+        const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+        const bool FieldPerf=WorldMetrics||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0));
+        static const bool VaultDetailEnabled=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics")))&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+        const bool VaultDetail=(Def->Vault11||Def->VaultRun)&&VaultDetailEnabled&&(WorldMetrics||Start||Next%15==0||(Old&&Old->clip.position>=1.55));
         // CP158: the admitted restored seed is immutable during this synchronous
         // preparation. Validate native identity for each key once, never across ticks.
         const double VaultBatchBegin=VaultDetail?FPlatformTime::Seconds():0.;
@@ -7460,6 +7480,7 @@ struct FPWGv3J3Client {
             if(!Contract||!Scratch||Successor)return false;
             const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
             const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding,Replica->Ground(In.pawn,Roster));
+            const double NativeTotalMs=NativeDetail?(FPlatformTime::Seconds()-NativeBegin)*1000.:0.;
             if(NativeDetail){
                 // Diagnostic only: a prepared terminal release is NOT an
                 // active grip. Bind the witness to the exact admitted owner,
@@ -7467,13 +7488,16 @@ struct FPWGv3J3Client {
                 const bool Grip=Frame&&Frame->drive&&Frame->drive->command.mode==T::DriveMode::Grip;
                 UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_AP_PREPARE player=%llu tick=%llu keys=%u batch_ms=%.3f total_ms=%.3f accepted=%d replay=%d sequence=%llu generation=%llu tx=%llu body=%llu active=%d phase=%d held=%u grip=%d expires=%llu"),
                     (unsigned long long)Member->player,(unsigned long long)Next,unsigned(VaultKeys->size()),NativeBatchMs,
-                    (FPlatformTime::Seconds()-NativeBegin)*1000.,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating),
+                    NativeTotalMs,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating),
                     (unsigned long long)Offer->sequence,(unsigned long long)Member->generation,
                     (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Offer->nativeFront->body.id,
                     int32(Frame&&Frame->state.ticket.active&&!Frame->state.suspended),
                     Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
                     int32(Grip),(unsigned long long)Offer->expires);
             }
+            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=autonomous player=%llu tick=%llu sequence=%llu asset=%u resim=%d runs=%llu ready=%d ms=%.6f"),
+                (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(Params.TimeStep.bIsResimulating),
+                (unsigned long long)Bound->source->totalRuns,int32(bool(Frame)),NativeTotalMs);
             if(!Frame)return false;
             In={In.pawn,0,0,false,*Frame};return true;
         }
@@ -7594,7 +7618,16 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                !CatchStartSelection32(*Offer,*Def,Selection)||
                !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
-            if(Hop&&!HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween))return false;
+            if(Hop){
+                const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer->targets[SourceRole],*Offer->targets[0],
+                    Center,Hang,{Coverage.min,Coverage.max},Offer->asset,Offer->sequence,Offer->predecessor,[&](){
+                        return HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween);
+                    });
+                if(!Route.ownerAccepted)return false;
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),
+                    int32(bool(Route.graph)),Route.graph?unsigned(Route.graph->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating));
+            }
             if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
                 return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
             })!=T::Availability::Valid))return false;

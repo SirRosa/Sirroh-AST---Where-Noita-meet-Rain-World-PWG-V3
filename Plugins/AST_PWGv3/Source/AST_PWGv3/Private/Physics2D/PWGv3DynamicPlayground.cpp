@@ -2198,8 +2198,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040FirstNativeVisualOwnership,"PWGv3.GP040.C
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040FirstNativeVisualOwnership::RunTest(const FString&){
     namespace T=pwg::traversal;
-    if(!TestTrue(TEXT("Run with -PWGv3GP040NativeAstVisual"),
-        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"))))return false;
+    const bool bNativeVisual=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"));
     auto* World=UWorld::CreateWorld(EWorldType::Game,false);
     if(!TestNotNull(TEXT("Isolated world"),World))return false;
     FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -2216,14 +2215,14 @@ bool FGP040FirstNativeVisualOwnership::RunTest(const FString&){
         Active->ticket.plan.targets[0].source=T::Source::Terrain;
         // First presentation has no usable montage or mesh: actual refusal path.
         Consumer.Present(*Pawn,Active,EmptyCatalogue,nullptr);
-        TestTrue(TEXT("Refused first native publication still owns invalid sample"),Consumer.VisualPawn.Get()==Pawn);
+        TestTrue(TEXT("First refusal binds owner only in native mode"),Consumer.VisualPawn.Get()==(bNativeVisual?Pawn:nullptr));
         TestFalse(TEXT("Refused publication never fabricates IK"),Consumer.NativeVisual.bValid);
         TestFalse(TEXT("Refused publication has no visible montage"),Consumer.bVisible);
         Consumer.Present(*Pawn,std::nullopt,EmptyCatalogue,nullptr);
-        TestTrue(TEXT("Release retains explicit cleared sample for same pawn"),Consumer.VisualPawn.Get()==Pawn&&!Consumer.NativeVisual.bValid);
+        TestTrue(TEXT("Release retains explicit cleared native sample; opt-out stays unowned"),Consumer.VisualPawn.Get()==(bNativeVisual?Pawn:nullptr)&&!Consumer.NativeVisual.bValid);
         Active->suspended=true;
         Consumer.Present(*Other,Active,EmptyCatalogue,nullptr);
-        TestTrue(TEXT("Replacement with suspended ticket cannot retain old pawn"),Consumer.VisualPawn.Get()==Other&&!Consumer.NativeVisual.bValid);
+        TestTrue(TEXT("Replacement cannot retain old pawn; opt-out stays unowned"),Consumer.VisualPawn.Get()==(bNativeVisual?Other:nullptr)&&!Consumer.NativeVisual.bValid);
         TestFalse(TEXT("Replacement leaves no stale anchor"),Consumer.VisualAnchor.has_value());
     }
     World->DestroyWorld(false);
