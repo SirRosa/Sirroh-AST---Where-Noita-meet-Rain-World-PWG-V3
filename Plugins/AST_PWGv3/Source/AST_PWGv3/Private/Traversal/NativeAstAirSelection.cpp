@@ -1714,6 +1714,107 @@ bool FGP040Vault10ClipCorrection::RunTest(const FString&){return RunAuthoredClip
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault5ClipCorrection,"PWGv3.GP040.C16.Vault5ClipCorrection",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040Vault5ClipCorrection::RunTest(const FString&){return RunAuthoredClipCorrection(*this,5);}
+// CP658: read-only actual authored terminal bone/curve witness. Compare
+// root-relative body configuration, not world contacts or evaluated IK.
+// No pose write, no new selector or automatic successor authorization.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault5PoseSource,"PWGv3.GP040.C03.Vault5PoseSource",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault5PoseSource::RunTest(const FString&){
+#define PS_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    PS_CHECK(Library&&GIClass&&PawnClass&&GEngine);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);PS_CHECK(Scene);
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);GEngine->DestroyWorldContext(Scene);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FActorSpawnParameters spawn;spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=Scene->SpawnActor<APawn>(PawnClass,FVector::ZeroVector,FRotator::ZeroRotator,spawn);
+    PS_CHECK(Pawn&&!Pawn->HasActorBegunPlay()&&!Pawn->GetController());
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    auto* Mesh=Mover?Mover->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr;
+    if(!Mesh||!Mesh->GetSkeletalMeshAsset()||Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE){
+        TInlineComponentArray<USkeletalMeshComponent*> Candidates(Pawn);Mesh=nullptr;
+        for(auto* candidate:Candidates){
+            if(!IsValid(candidate)||!candidate->GetSkeletalMeshAsset()||candidate->GetBoneIndex(TEXT("attach"))==INDEX_NONE)continue;
+            PS_CHECK(!Mesh);Mesh=candidate;
+        }
+    }
+    PS_CHECK(Mesh&&Mesh->GetOwner()==Pawn&&Mesh->GetSkeletalMeshAsset());
+    auto* MeshAsset=Mesh->GetSkeletalMeshAsset();
+    const auto& skeleton=MeshAsset->GetRefSkeleton();
+    const FName names[]{TEXT("attach"),TEXT("hand_l"),TEXT("hand_r"),TEXT("foot_l"),TEXT("foot_r")};
+    const FName curveNames[]{TEXT("LeftHandIK"),TEXT("RightHandIK"),TEXT("LeftFootIK"),TEXT("RightFootIK")};
+    TArray<FBoneIndexType> indices{0};
+    std::array<int32,5> meshIndices{};
+    for(unsigned i=0;i<5;++i){
+        meshIndices[i]=skeleton.FindBoneIndex(names[i]);PS_CHECK(meshIndices[i]>0);
+        indices.Add(FBoneIndexType(meshIndices[i]));
+    }
+    skeleton.EnsureParentsExistAndSort(indices);
+    const FQuat basis=Mesh->GetRelativeRotation().Quaternion();PS_CHECK(basis.IsNormalized());
+    TArray<UAnimMontage*> Catalogue;PS_CHECK(OriginalCatalogue(Library,Scene,Catalogue));
+    std::array<std::array<std::array<FVector,5>,3>,3> poses{};
+    unsigned row=0;
+    for(uint64 Type:{5,94,95}){
+        PS_CHECK(Catalogue.IsValidIndex(int32(Type)-1));
+        auto* Asset=Catalogue[int32(Type)-1];
+        PS_CHECK(Asset&&Asset->GetSkeleton()&&Asset->GetSkeleton()->IsCompatibleMesh(MeshAsset)&&
+            Asset->SlotAnimTracks.Num()==1&&Asset->GetPlayLength()>3.f/60.f);
+        if(Type==5)PS_CHECK(Asset->GetPathName()==vault11::AssetPath5);
+        for(unsigned sample=0;sample<3;++sample){
+            const float length=Asset->GetPlayLength();
+            const float time=sample==2?std::nextafter(length,0.f):length-float(2-sample)/60.f;
+            const auto* segment=Asset->SlotAnimTracks[0].AnimTrack.GetSegmentAtTime(time);
+            PS_CHECK(segment&&segment->GetAnimReference());
+            FMemMark mark(FMemStack::Get());
+            FBoneContainer bones(indices,UE::Anim::FCurveFilterSettings(UE::Anim::ECurveFilterMode::DisallowAll),*MeshAsset);
+            FCSPose<FCompactPose> pose;
+            UMotionWarpingUtilities::ExtractComponentSpacePose(Asset,bones,time,false,pose);
+            const auto root=pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(0));
+            PS_CHECK(!root.ContainsNaN()&&root.GetRotation().IsNormalized());
+            for(unsigned i=0;i<5;++i){
+                const auto index=bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(meshIndices[i]));
+                PS_CHECK(index.GetInt()>=0&&index.GetInt()<bones.GetCompactPoseNumBones());
+                const auto bone=pose.GetComponentSpaceTransform(index);PS_CHECK(!bone.ContainsNaN());
+                // Remove authored root trajectory, rotate to actual pawn
+                // visual basis; these are offsets, not contact positions.
+                poses[row][sample][i]=basis.RotateVector(root.InverseTransformPosition(bone.GetLocation()));
+                PS_CHECK(!poses[row][sample][i].ContainsNaN());
+            }
+            const UAnimSequenceBase* source=segment->GetAnimReference();
+            const float t=FMath::Clamp(segment->ConvertTrackPosToAnimPos(time),segment->AnimStartTime,segment->AnimEndTime);
+            FString curves;
+            for(unsigned i=0;i<4;++i){
+                if(source->HasCurveData(curveNames[i])){
+                    const float value=source->EvaluateCurveData(curveNames[i],FAnimExtractContext(double(t)));
+                    PS_CHECK(FMath::IsFinite(value));curves+=FString::Printf(TEXT(" %s=%.6f"),*curveNames[i].ToString(),value);
+                }else curves+=FString::Printf(TEXT(" %s=ABSENT"),*curveNames[i].ToString());
+            }
+            const auto& p=poses[row][sample];
+            AddInfo(FString::Printf(TEXT("VAULT5_POSE_SOURCE asset=%llu sample=%u time=%.9f attach=%s lh=%s rh=%s lf=%s rf=%s%s"),
+                (unsigned long long)Type,sample,time,*p[0].ToString(),*p[1].ToString(),*p[2].ToString(),*p[3].ToString(),*p[4].ToString(),*curves));
+        }
+        ++row;
+    }
+    for(unsigned sample=0;sample<3;++sample){
+        // Compare relative to attach so root offsets do not masquerade
+        // as articulation differences. No numerical classification gate.
+        std::array<double,2> all{},feet{};
+        for(unsigned reference=1;reference<=2;++reference)for(unsigned i=1;i<5;++i){
+            const auto delta=(poses[0][sample][i]-poses[0][sample][0])-
+                (poses[reference][sample][i]-poses[reference][sample][0]);
+            all[reference-1]+=delta.SizeSquared();
+            if(i>=3)feet[reference-1]+=delta.SizeSquared();
+        }
+        AddInfo(FString::Printf(TEXT("VAULT5_POSE_DELTA sample=%u attach_relative_rms94=%.6f rms95=%.6f feet_rms94=%.6f feet_rms95=%.6f linked_ik=0"),
+            sample,std::sqrt(all[0]/4.),std::sqrt(all[1]/4.),std::sqrt(feet[0]/2.),std::sqrt(feet[1]/2.)));
+    }
+#undef PS_CHECK
+    return TestEqual(TEXT("actual terminal source clips extracted"),row,3u);
+}
+
 
 // C08: read-only audit of the actual original corner chooser, catalogue and
 // lateral locomotion. No pose publication, input, new action ID or motor.
