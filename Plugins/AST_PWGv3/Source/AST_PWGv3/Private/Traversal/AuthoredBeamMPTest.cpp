@@ -233,16 +233,17 @@ bool RunBeamOwnerPrediction(FAutomationTestBase& Test,bool bWalkOn,bool bSupport
             // intervals, including a temporarily missing ground contact.
             // Do not change the historical strict-continuity test.
             for(int I=0;I<160;++I){
-                const float X=World.pose(Pawn).p.x;
-                BMC(Advance(X>Mid+4.f?-165.f:0.f,0.f));
+                const float X=World.pose(Pawn).p.x,Delta=Mid-X;
+                // Test-only approach controller; native owner still integrates all motion.
+                BMC(Advance(FMath::Abs(Delta)<1.f?0.f:FMath::Clamp(Delta*5.f,-165.f,165.f),0.f));
                 const auto P=World.pose(Pawn);
                 ApproachMin=FMath::Min(ApproachMin,P.p.z);ApproachMax=FMath::Max(ApproachMax,P.p.z);
                 UnsupportedApproach+=!World.ground(Pawn).support.id;
                 BMC(Pair(*Axis,H,A));
                 if(HostBeam&&FMath::Abs(P.p.x-Mid)<12.f&&FMath::Abs(P.v.x)<1.f)break;
             }
-            Test.AddInfo(FString::Printf(TEXT("BEAM_REVERSE_APPROACH profile=%u recipient=%llu min_z=%.6f max_z=%.6f unsupported=%u"),
-                Resolution,(unsigned long long)Recipient,ApproachMin,ApproachMax,UnsupportedApproach));
+            Test.AddInfo(FString::Printf(TEXT("BEAM_REVERSE_APPROACH profile=%u recipient=%llu min_z=%.6f max_z=%.6f unsupported=%u final_x=%.6f final_vx=%.6f"),
+                Resolution,(unsigned long long)Recipient,ApproachMin,ApproachMax,UnsupportedApproach,World.pose(Pawn).p.x,World.pose(Pawn).v.x));
             BMC(HostBeam&&APBeam&&Enters==1&&Exits==0&&H.bSupported&&H.bCanEnter&&!H.bAtEnd);
             BMC(FMath::Abs(World.pose(Pawn).p.x-Mid)<12.f&&ApproachMax-ApproachMin<2.f);
             const float XBeforeJump=World.pose(Pawn).p.x;
