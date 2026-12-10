@@ -345,7 +345,8 @@ inline TOptional<FBeamLane> DescribeSectionBeam(const UDataTable& Table,FName Ro
 // X/Z test lane at reachable jump height. Host and AP derive the same
 // immutable descriptor before accepting any receipt. No new writer.
 inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredBeamContract(
-        uint64_t WorldId,uint64_t Epoch,const d32::terrain::j3::Roster& Roster){
+        uint64_t WorldId,uint64_t Epoch,const d32::terrain::j3::Roster& Roster,TOptional<FBeamLane>* OutLane=nullptr){
+    if(OutLane)OutLane->Reset();
     namespace C=d32::terrain::j3;
     auto Out=C::authoredNativeBodyAdmission32(WorldId,Epoch,Roster);
     if(!Out||!IsInGameThread())return {};
@@ -372,6 +373,7 @@ inline std::optional<d32::terrain::j3::ObjectAdmission> AuthoredBeamContract(
     UE_LOG(LogTemp,Display,TEXT("GP040_BEAM_CONTRACT instance=%s local=%s component=%s key=%llu x=(%.6f,%.6f) z=(%.6f,%.6f)"),
         *Lane->InstanceId,*Lane->LocalId.ToString(),*Lane->ComponentId.ToString(),(unsigned long long)Key.id,
         Section->MinX,Section->MaxX,Section->BottomZ,Section->TopZ);
+    if(OutLane)*OutLane=*Lane;
     return Out;
 }
 

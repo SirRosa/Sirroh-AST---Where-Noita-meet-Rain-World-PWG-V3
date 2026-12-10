@@ -874,6 +874,7 @@ struct FPWGv3DynamicWorld {
     bool bVerifiedAttachedBootstrap=false;
     bool bJ3=false,bAttached=false;
     std::shared_ptr<const d32::terrain::j3::ObjectAdmission> NativeObjectContract;
+    TOptional<pwg::field::traversal32::authored::FBeamLane> BeamLane;
     // Before the existing owner-channel bootstrap, preserve the original NP9
     // local selection. After construction every live receipt uses the pinned
     // channel mode rather than re-reading independent command-line booleans.
@@ -3708,7 +3709,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))return false;
             auto Contract=AuthoredBeam?
-                pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster()):
+                pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster(),&BeamLane):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
                 C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster(),VaultFixture,ExtendedRunFixture);
             if(!Contract){UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY contract"));return false;}
@@ -6813,6 +6814,7 @@ struct FPWGv3J3Client {
     struct FObservedRoster { Roster Members{};NativeRoster Native{}; };
     const FPWGv3J3Admission Admission;
     const uint8 TraversalProtocol;
+    TOptional<pwg::field::traversal32::authored::FBeamLane> BeamLane;
     std::shared_ptr<d32::terrain::j3::gripcutover::IndexOwner> TraversalDependencies=std::make_shared<d32::terrain::j3::gripcutover::IndexOwner>();
     // Only the actual local AST catalogue builder may populate these trusted
     // definitions. No network payload provides a physical profile or masks.
@@ -7114,7 +7116,7 @@ struct FPWGv3J3Client {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))
                 throw std::invalid_argument("J3 mutually exclusive authored source");
             auto Contract=AuthoredBeam?
-                pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
+                pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members,&BeamLane):
                 AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
                 C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members,VaultFixture,ExtendedRunFixture);
             if(!Contract)throw std::invalid_argument("J3 NP10 authored native object roster");

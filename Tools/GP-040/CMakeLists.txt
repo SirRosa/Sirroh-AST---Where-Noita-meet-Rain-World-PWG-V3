@@ -47,6 +47,8 @@ gp040_native_test(native_boundary C14NativeBoundaryTests.cpp GP040NativeBoundary
 gp040_native_test(hop_corner HopCornerProofTests.cpp GP040HopCorner)
 gp040_native_test(backhop_source BackHopSourceProofTests.cpp GP040BackHopSource)
 gp040_native_test(beam_prediction BeamOwnerPredictionTests.cpp GP040BeamPrediction)
+gp040_native_test(beam_entry_ray BeamEntryRayTests.cpp GP040BeamEntryRay)
+target_include_directories(beam_entry_ray PRIVATE "${SRC}/AST_PWGv3/Private/Physics2D/GP020D32")
 
 gp040_native_test(dependency_wire NativeDependencyWireTests.cpp GP040DependencyWire)
 

@@ -3,6 +3,7 @@
 #pragma once
 #include <box2d/box2d.h>
 #include <box2d/math_functions.h>
+#include "BeamEntryRay32.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -868,6 +869,11 @@ public:
         auto a=b2Body_GetWorldPoint(b2Joint_GetBodyA(j),b2Joint_GetLocalFrameA(j).p),b=b2Body_GetWorldPoint(b2Joint_GetBodyB(j),b2Joint_GetLocalFrameB(j).p);return 100*b2Length(b2Sub(a,b));
     }
     ContactView ground(Key k)const{auto b=nativeBody(k);if(!b2Body_IsValid(b))return {};auto s=support(b);if(B2_IS_NULL(s.body))return {};return {s.key,cm(s.point),cm(b2Body_GetWorldPointVelocity(s.body,s.point)),s.normal.y,s.impulse,s.normal.x};}
+    // C10: exact current support and first native blocking hit, not a second solver.
+    bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta)const{
+        return healthy()&&bindingValid(pawn)&&bindingValid(beam)&&ground(pawn).support==beam&&
+            finite(start)&&finite(delta)&&FirstNativeBeamHit32(nativeBody(pawn),nativeBody(beam),meters(start),meters(delta));
+    }
     XZ pointVelocity(Key k,XZ worldPoint)const{return cm(b2Body_GetWorldPointVelocity(nativeBody(k),meters(worldPoint)));}
     bool setPawn(Key k){return frame==0&&attachPawn(k);}
 private:
