@@ -27,6 +27,15 @@ int main() {
             air==0&&drop==0&&ground==0&&up==0&&down==0&&back==0;
         if(NativeAstReachConfirmValid(direction,confirm,present,air,drop,ground,up,down,back)!=expected)return 6;
     }
+    using pwg::traversal::NativeAstLowerDropCommandValid;
+    for(bool present:{false,true})for(unsigned air:{0u,1u,2u})
+    for(unsigned drop:{0u,1u,2u})for(unsigned ground:{0u,1u,2u})
+    for(unsigned up:{0u,1u,2u})for(unsigned down:{0u,1u,2u})
+    for(unsigned back:{0u,1u,2u,3u})for(unsigned reach:{0u,1u,2u,3u})
+    for(std::uint64_t confirm:{0ULL,1ULL,18446744073709551615ULL}){
+        const bool expected=present&&drop==1&&air==0&&ground==0&&up==0&&down==0&&back==0&&reach==0&&confirm==0;
+        if(NativeAstLowerDropCommandValid(present,air,drop,ground,up,down,back,reach,confirm)!=expected)return 7;
+    }
     // Raw malformed GroundCheck cannot be interpreted as a real edge.
     if(NativeAstGroundCommandValid(2,true,0,0,0,0,0,false))return 3;
     using pwg::traversal::NativeAstOutwardRelease;
