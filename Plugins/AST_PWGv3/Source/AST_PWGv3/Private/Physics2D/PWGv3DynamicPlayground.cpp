@@ -2126,17 +2126,17 @@ void APWGv3DynamicPlayground::PresentRidePlatform(){
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform")))return;
     auto Hide=[&](){if(RidePlatformView)RidePlatformView->SetVisibility(false);if(RideViewport)RideViewport->Pump(nullptr,nullptr,RideVisualEpoch,0,FVector::ZeroVector,false,false,false);};
     if(!bActive||!J1Interactive()||TraversalNPProtocolRequested()!=10){Hide();return;}
-    const Contract* Owner=nullptr;d32::Pose Pose{};uint64 Epoch=0,Frame=0;
+    const Contract* AdmissionContract=nullptr;d32::Pose Pose{};uint64 Epoch=0,Frame=0;
     APawn* Rider=nullptr;bool Riding=false,Neutral=false,Matched=false;
     FVector RiderRoot=FVector::ZeroVector;
     if(HasAuthority()){
         if(!Physics||!Physics->NativeObjectContract||!Physics->Solver||!Physics->Session||!Physics->Clock||
            !Physics->Clock->healthy()||!Physics->Solver->healthy()||Physics->Session->tick()!=Physics->Clock->tick()){Hide();return;}
-        Owner=&*Physics->NativeObjectContract;
+        AdmissionContract=&*Physics->NativeObjectContract;
         Epoch=Physics->Epoch;Frame=Physics->Session->tick();
-        if(Owner->objects.size()!=1||Owner->objects.front().owner.shape!=Shape::RidePlatform||
-           !Physics->Solver->bindingValid(Owner->objects.front().owner.key)){Hide();return;}
-        const auto Key=Owner->objects.front().owner.key;
+        if(AdmissionContract->objects.size()!=1||AdmissionContract->objects.front().owner.shape!=Shape::RidePlatform||
+           !Physics->Solver->bindingValid(AdmissionContract->objects.front().owner.key)){Hide();return;}
+        const auto Key=AdmissionContract->objects.front().owner.key;
         Pose=Physics->Solver->pose(Key);
         // Actual remote rider for the AP-origin fixture. Capture only an
         // independently committed authority pawn; mesh itself is not gated by rider.
@@ -2177,8 +2177,8 @@ void APWGv3DynamicPlayground::PresentRidePlatform(){
            !d32::terrain::j3::npSyntax(*Packet,{NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,NP->bAuthorityBundle},
                 d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode)||
            Packet->seed.ownPlayer!=uint64(PS->GetPlayerId())||Objects->objects.size()!=1){Hide();return;}
-        Owner=Objects.get();Epoch=Packet->seed.epoch;Frame=Packet->seed.frame;
-        const auto Key=Owner->objects.front().owner.key;
+        AdmissionContract=Objects.get();Epoch=Packet->seed.epoch;Frame=Packet->seed.frame;
+        const auto Key=AdmissionContract->objects.front().owner.key;
         const auto Body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Key;});
         const auto Member=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& M){
             return M.player==uint64(PS->GetPlayerId())&&M.generation==uint64(PS->PawnEpoch)&&M.capsule.id==uint64(NP->OwnId);});
@@ -2188,11 +2188,11 @@ void APWGv3DynamicPlayground::PresentRidePlatform(){
         Neutral=!Member->last.active;
         Matched=Rider->GetActorLocation().Equals(RiderRoot,.1);
     }
-    if(!Owner||!Owner->valid()||Owner->domainEpoch!=Epoch||!Frame||Frame>MAX_int32||
-       Owner->objects.size()!=1||Owner->objects.front().owner.key.id!=3||
-       Owner->objects.front().owner.shape!=Shape::RidePlatform||!d32::ride32::poseValid(Pose.p,Pose.v)||
+    if(!AdmissionContract||!AdmissionContract->valid()||AdmissionContract->domainEpoch!=Epoch||!Frame||Frame>MAX_int32||
+       AdmissionContract->objects.size()!=1||AdmissionContract->objects.front().owner.key.id!=3||
+       AdmissionContract->objects.front().owner.shape!=Shape::RidePlatform||!d32::ride32::poseValid(Pose.p,Pose.v)||
        Pose.angle!=0||Pose.omega!=0){Hide();return;}
-    const auto Half=Owner->objects.front().body.half;
+    const auto Half=AdmissionContract->objects.front().body.half;
     const FVector Center(Pose.p.x,0,Pose.p.z);
     const FVector Extent(Half.x,30.,Half.z); // independent 60cm visual depth, planar physics unchanged
     if(!RidePlatformView){
