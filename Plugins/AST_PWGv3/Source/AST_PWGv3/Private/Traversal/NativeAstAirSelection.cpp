@@ -5817,11 +5817,14 @@ static bool RunStationaryVaultOwnerSeam(FAutomationTestBase& Test,bool GraphOnly
     }
     VAULT_OWNER_CHECK(runtime.bundle()->bound==b);
 
-    const FeatureCoverage coverage{{-600,-300},{600,650}};
     auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
     for(int side:{-1,1}){
         const auto def=O::Capture11(*Candidate,Mesh,side,30,86,80);VAULT_OWNER_CHECK(def);
         const auto pawn=side>0?p1:p2;const uint64_t player=side>0?1:2;
+        const auto pose=world.pose(pawn).p;
+        // Exact live CaptureVaultIngress envelope for the graph cases.
+        const FeatureCoverage coverage=GraphOnly?FeatureCoverage{{pose.x-300.,pose.z-300.},{pose.x+300.,pose.z+300.}}:
+            FeatureCoverage{{-600,-300},{600,650}};
         const Scope scope{17,9,player,1};
         const CapsuleProfile cap{def->trusted.action.profile,30,86,.01};
         auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},
@@ -5842,8 +5845,13 @@ static bool RunStationaryVaultOwnerSeam(FAutomationTestBase& Test,bool GraphOnly
                 pawn,world.ground(pawn),cap,coverage,binding);
             VAULT_OWNER_CHECK(draft);
             const auto contact=world.ground(pawn);
-            auto graph=O::VaultRouteGraph::build(*def,*draft,*closure,current,packet->seed,pawn,contact,cap,coverage,binding);
+            auto graph=O::VaultRouteGraph::fromSelection(*def,chosen,*front,1,start,start+240,*closure,current,packet->seed,
+                pawn,contact,cap,coverage,binding);
             VAULT_OWNER_CHECK(graph&&graph->profile()==cap.revision&&graph->asset()==11&&graph->edge().from==0&&graph->edge().to==1);
+            VAULT_OWNER_CHECK(TW::encode(graph->offer())==TW::encode(*draft));
+            auto wrongClip=chosen;wrongClip.Rate=.9;
+            VAULT_OWNER_CHECK(!O::VaultRouteGraph::fromSelection(*def,wrongClip,*front,1,start,start+240,*closure,current,
+                packet->seed,pawn,contact,cap,coverage,binding));
             VAULT_OWNER_CHECK(graph->nodes()[0].kind==LocalNodeKind::Stand&&graph->nodes()[1].kind==LocalNodeKind::Stand&&
                 graph->nodes()[0].native==contact.support&&graph->nodes()[1].native.id&&
                 side*(graph->nodes()[1].center.x-graph->nodes()[0].center.x)<0.);
@@ -6649,6 +6657,8 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
         const TCHAR* reason=TEXT("unclassified");
         const auto proof=O::ProveRun(*run,*draft,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,&reason,false,admission);
         RUN_OWNER_CHECK(!offer&&!proof&&FCString::Strcmp(reason,TEXT("sweep"))==0&&world.stateHash()==before);
+        if(GraphOnly)RUN_OWNER_CHECK(!O::VaultRouteGraph::fromSelection(*run,selected,*front,1,start,start+300,*closure,current,
+            packet->seed,p1,world.ground(p1),cap,coverage,binding,admission));
         Test.AddInfo(FString::Printf(TEXT("VAULT12_NP10_DEFAULT_LAYOUT_BLOCKED profile=%u side=%d reason=%s PASS"),unsigned(resolution),side,reason));
         ++Passed;continue;
     }
@@ -6659,8 +6669,13 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     RUN_OWNER_CHECK(world.stateHash()==before);
     if(GraphOnly){
         const auto contact=world.ground(p1);
-        auto graph=O::VaultRouteGraph::build(*run,*offer,*closure,current,packet->seed,p1,contact,cap,coverage,binding,admission);
+        auto graph=O::VaultRouteGraph::fromSelection(*run,selected,*front,1,start,start+300,*closure,current,
+            packet->seed,p1,contact,cap,coverage,binding,admission);
         RUN_OWNER_CHECK(graph&&graph->profile()==cap.revision&&graph->asset()==Type&&graph->edge().from==0&&graph->edge().to==1);
+        RUN_OWNER_CHECK(TW::encode(graph->offer())==TW::encode(*offer));
+        auto wrongClip=selected;wrongClip.Rate=.9;
+        RUN_OWNER_CHECK(!O::VaultRouteGraph::fromSelection(*run,wrongClip,*front,1,start,start+300,*closure,current,
+            packet->seed,p1,contact,cap,coverage,binding,admission));
         RUN_OWNER_CHECK(graph->nodes()[0].native==contact.support&&graph->nodes()[1].native==exact->anchors.floor&&
             graph->nodes()[1].center.x==exact->grid.endX&&
             graph->nodes()[1].center.x!=exact->anchors.geometry.landing.x);
@@ -6987,7 +7002,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultLocalGraph,"PWGv3.GP040.C18.VaultLoc
 bool FGP040VaultLocalGraph::RunTest(const FString&){
     const bool stationary=RunStationaryVaultOwnerSeam(*this,true);
     const bool moving=RunVaultOwnerSeam(*this,true,true,1,12,true);
-    return stationary&&moving;
+    const bool blocked=RunVaultOwnerSeam(*this,true,true,2,12,true);
+    return stationary&&moving&&blocked;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12OwnerSeam,"PWGv3.GP040.C05.Vault12OwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
