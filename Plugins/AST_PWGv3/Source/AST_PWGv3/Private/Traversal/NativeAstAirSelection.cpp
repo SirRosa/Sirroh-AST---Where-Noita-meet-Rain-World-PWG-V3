@@ -2341,6 +2341,168 @@ bool FGP040VaultToBracedContract::RunTest(const FString&){
     AddInfo(FString::Printf(TEXT("VAULT5_SUMMARY cases=%u intervals=%u"),Cases,Intervals));
     return TestEqual(TEXT("three actual widths, both directions, no gameplay admission"),Cases,6u);
 }
+// CP644: physical type5 fixture, not a production registration or MP proof.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultToBracedPhysicalProof,"PWGv3.GP040.C05.VaultToBracedPhysicalProof",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultToBracedPhysicalProof::RunTest(const FString&){
+    struct Fixture final:Provider,ClearanceGeometry{
+        std::array<Ref,2> Refs;std::array<Anchor,2> Anchors;
+        CapsuleProfile Cap;Vec2 Center;Bounds2 Wall,Floor;std::vector<CollisionEdge> E;bool RemovedBack=false;
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-1000&&B.max.x<=1000&&B.min.z>=-500&&B.max.z<=500?Availability::Valid:Availability::Unavailable;}
+        Interior interior(Vec2 v,const View&)const override{
+            auto In=[&](const Bounds2& B){return v.x>B.min.x&&v.x<B.max.x&&v.z>B.min.z&&v.z<B.max.z;};
+            return In(Wall)||In(Floor)?Interior::Solid:Interior::Air;}
+        const std::vector<CollisionEdge>& edges()const override{return E;}
+        Evidence resolve(const Ref& R,const View& V)const override{
+            for(size_t I=0;I<Refs.size();++I)if(d32::sameRef(R,Refs[I]))return {I==1&&RemovedBack?Availability::Removed:Availability::Valid,V.tick,V.receipt,Anchors[I]};
+            return {Availability::Invalid,V.tick,V.receipt,{}};}
+        Clearance clearance(const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& V)const override{
+            return sweepCapsulePath(V,Cap,{{Center,0},{Center,0}},*this,1).evidence;}
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    World->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    unsigned Passed=0;
+    for(double Width:{20.,50.,60.}){
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=Width;G.VaultHeight=200;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=0.;
+        TArray<FNativeAstAirCandidate> Candidates;
+        if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return false;
+        const auto* Row=Candidates.FindByPredicate([](const auto& X){return X.ParkourType==5;});
+        if(!Row||Row->InState!=4||Row->OutState!=3)return false;
+        auto* Asset=Row->Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Visual=World->SpawnActor<ACharacter>();if(!Visual)return false;
+        auto* Mesh=Visual->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        vault11::VaultToBracedProfile Profile;if(!vault11::captureVaultToBraced(Asset,Mesh,Profile))return false;
+        const auto& P=Profile.active;
+        for(int Side:{-1,1}){
+            vault11::Targets Targets;const FVector Front(0,0,90),Back(-Side*Width,0,90);
+            if(!vault11::vaultToBracedTargets(Profile,Front,Back,Side,Targets))return false;
+            const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            FTransform Raw(Facing,FVector(Side*50.,0,86.));float From=0.f;
+            for(unsigned N=1;From<float(P.length)&&N<=300;++N){
+                const float To=FMath::Min(float(P.length),float(double(N)/60.));
+                if(To<=From||!vault11::stepVaultToBraced(Profile,Targets,From,To,Raw))return false;From=To;
+            }
+            if(From!=float(P.length))return false;
+            const auto End=Raw.GetLocation();const auto Forward=Raw.GetRotation().GetForwardVector();
+            if(!TestTrue(TEXT("original rear facing and capsule clearance"),Side*Forward.X>.99&&-Side*(End.X-Back.X)>30&&End.Z<90))return false;
+            const Vec2 Goal{End.X,End.Z};
+            const d32::Key Floor{9,1},Wall{9,2},Pawn{9,3};d32::World Physics(9);
+            if(!Physics.box(Floor,{float(Side*200),-25},{200,25},0)||
+                !Physics.box(Wall,{float(-Side*Width/2),-65},{float(Width/2),155},0)||
+                !Physics.capsule(Pawn,{float(Side*50),88},30,86,80)||!Physics.setPawn(Pawn)||!Physics.capture())return false;
+            uint64 Base=0;for(;Base<30;)if(!Physics.step(++Base,{})||!Physics.capture())return false;
+            const auto Initial=Physics.pose(Pawn);
+            if(!TestTrue(TEXT("native grounded entry"),Physics.ground(Pawn).support==Floor))return false;
+            // Test-local definition, deliberately not an admitted production identity.
+            ActionDefinition Def;Def.id=644;Def.revision=1;Def.asset=5;Def.assetRevision=1;Def.profile=644;Def.length=P.length;
+            Def.modes[0]=DriveMode::Supported;Def.modes[1]=DriveMode::Grip;
+            Def.supportRoles[0]=Role::Front;Def.supportRoles[1]=Role::Back;
+            Def.limits[0]={600.,80.*981.*3.,20.,12.};Def.limits[1]=Def.limits[0];
+            Def.gripOffsets[1]={Goal.x-Back.X,Goal.z-Back.Z};
+            const Scope S{17,9,1,1};Fixture F;F.Cap={Def.profile,30,86,.01};F.Center={Initial.p.x,Initial.p.z};
+            F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77}};
+            F.Anchors={Anchor{0,90,0,1,0,0},Anchor{Back.X,90,0,1,0,0}};
+            F.Wall={{FMath::Min(0.,Back.X),-220},{FMath::Max(0.,Back.X),90}};
+            F.Floor={{FMath::Min(0.,Side*400.),-50},{FMath::Max(0.,Side*400.),0}};
+            // Exterior union boundary, no internal seam between wall and floor.
+            const double Far=Side*400.;
+            F.E={{{Far,-50},{0,-50}},{{0,-50},{0,-220}},{{0,-220},{Back.X,-220}},
+                 {{Back.X,-220},{Back.X,90}},{{Back.X,90},{0,90}},{{0,90},{0,0}},
+                 {{0,0},{Far,0}},{{Far,0},{Far,-50}}};
+            if(Side<0)for(auto& E:F.E)std::swap(E.a,E.b);
+            Plan Ticket;Ticket.scope=S;Ticket.sequence=1;Ticket.startTick=101+Base;Ticket.expiresTick=Ticket.startTick+300;Ticket.profile=Def.profile;
+            Ticket.targets[0]=F.Refs[0];Ticket.targets[1]=F.Refs[1];Ticket.required[0]=bit(Role::Front)|bit(Role::Back);Ticket.required[1]=bit(Role::Back);Ticket.grips[1]=bit(Role::Back);
+            const View First{S,Ticket.startTick,Def.profile,77,true};
+            FNativeAstAirSelection Sel;Sel.Montage=Asset;Sel.ParkourType=5;Sel.InState=Row->InState;Sel.OutState=Row->OutState;Sel.ClimbStyle=Row->ClimbStyle;Sel.Section=1;Sel.StartTime=0.;Sel.Rate=1.;
+            ClipSample Clip;if(!MakeAcceptedAstAirClip(Sel,Def,Asset,Ticket,First,Clip))return false;
+            auto Start=beginAction(Ticket,Def,Clip,First,F);
+            auto Clear=[&](const View& V,Vec2 A,Vec2 B){return sweepCapsulePath(V,F.Cap,{{A,0},{B,0}},F,1).evidence.status==Availability::Valid;};
+            auto Apply=[&](const ActionStep& Step,uint64 Frame){
+                const auto Pose=Physics.pose(Pawn);const Vec2 Center{Pose.p.x,Pose.p.z};const View V{S,100+Frame,Def.profile,77,true};
+                if(Step.status!=ActionStatus::Ready&&Step.status!=ActionStatus::Ended)return false;
+                d32::AcceptedTraversalFrame Accepted{Step.next,{}};
+                if(Step.status==ActionStatus::Ready){
+                    if(Step.drive.status!=DriveStatus::Ready)return false;const auto& D=Step.drive.command;
+                    if(!Clear(V,Center,Center+D.relativeVelocity*(1./60.)))return false;
+                    const auto A=D.supportRole==Role::Back?F.Anchors[1]:F.Anchors[0];
+                    const auto Local=d32::cm(b2Body_GetLocalPoint(Physics.nativeBody(Wall),d32::meters({float(A.x),float(A.z)})));
+                    Accepted.drive=d32::NativeTraversalDrive{D,Wall,Local};
+                }
+                if(!d32::validAcceptedTraversal(Accepted,Pawn,V.tick))return false;
+                d32::Command Cmd;Cmd.type=d32::Command::Traversal;Cmd.key=Pawn;Cmd.domainTick=V.tick;Cmd.action=Accepted.state;
+                if(Accepted.drive){Cmd.traversal=*Accepted.drive;Cmd.traversal.command.tick=Frame;}
+                if(!Physics.step(Frame,{Cmd})||!Physics.capture())return false;
+                const auto After=Physics.pose(Pawn);
+                return !Physics.traversalGripLost(Pawn)&&Physics.freshPair(Pawn,Floor)>=-.05f&&Physics.freshPair(Pawn,Wall)>=-.05f&&
+                    std::hypot(After.v.x,After.v.z)<=600.01&&Clear(V,Center,{After.p.x,After.p.z});
+            };
+            auto Step=[&](uint64 Frame){
+                const auto Old=Physics.traversalAction(Pawn);if(!Old)return ActionStep{};
+                const auto Pose=Physics.pose(Pawn);F.Center={Pose.p.x,Pose.p.z};
+                const View V{S,100+Frame,Def.profile,77,true};
+                const auto Pos=Old->clip.position;
+                const double Top=90.+86.+8.;
+                const bool Across=std::abs(F.Center.x-Goal.x)<3.;
+                const bool Lifted=F.Center.z>=90.+86.+3.;
+                const bool Descend=Pos>=P.windows[1].begin;
+                Vec2 Target=Descend?Goal:Vec2{Lifted?Goal.x:F.Center.x,Top};
+                Vec2 Error=Target-F.Center;const double Dist=std::hypot(Error.x,Error.z);
+                const double Speed=FMath::Min(Descend?240.:420.,FMath::Min((Descend?8.:12.)*Dist,std::sqrt(2.*981.*Dist)));
+                Vec2 Vel=Dist>1.e-6?Error*(Speed/Dist):Vec2{};
+                double NextPos=FMath::Min(P.length,Pos+1./60.);
+                if(!Descend){NextPos=FMath::Min(NextPos,double(P.windows[1].begin));if(NextPos>=P.windows[1].begin&&(!Across||!Lifted))NextPos=Pos;}
+                const bool Grip=Old->ticket.phase==Phase::Attached||(Pos>=P.length&&std::hypot(F.Center.x-Goal.x,F.Center.z-Goal.z)<3.&&std::hypot(Pose.v.x,Pose.v.z)<20.);
+                if(Grip)Vel={};
+                ClipSample Sample=Old->clip;Sample.position=NextPos;Sample.simTick=V.tick;
+                return advanceAction(*Old,V,Grip?Phase::Attached:Phase::Approach,false,Sample,F,[&](const ClipSample&,const ClipSample&,const Decision&,Vec2& Out){Out=Vel;return true;});
+            };
+            struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
+            auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Pawn),*Physics.traversalAction(Pawn)});};
+            auto Replay=[&](uint64 Begin,uint64 Finish){
+                if(Finish-Begin>=121||!Physics.restore(Begin))return false;
+                for(uint64 I=Begin+1;I<=Finish;++I){
+                    if(!Apply(I==Base+1?Start:Step(I),I))return false;
+                    const auto& R=History[size_t(I-Base-1)];const auto A=Physics.pose(Pawn);
+                    if(Physics.stateHash()!=R.Hash||A.p.x!=R.Pose.p.x||A.p.z!=R.Pose.p.z||A.v.x!=R.Pose.v.x||A.v.z!=R.Pose.v.z||
+                        !d32::sameAction(*Physics.traversalAction(Pawn),R.State))return false;
+                }return true;
+            };
+            bool Good=Apply(Start,Base+1);if(Good)Save();
+            unsigned Held=0;uint64 Last=Base,Finish=Base+1;double Peak=0.;
+            for(uint64 I=Base+2;Good&&I<=Base+299;++I){
+                const auto Next=Step(I);Good=Apply(Next,I);
+                const auto A=Physics.pose(Pawn);Peak=FMath::Max(Peak,double(std::hypot(A.v.x,A.v.z)));
+                if(!Good){AddInfo(FString::Printf(TEXT("VAULT5_DENY width=%.0f side=%d tick=%llu status=%d pos=%.6f center=%.4f,%.4f vel=%.4f,%.4f"),Width,Side,I-Base,int32(Next.status),Next.next.clip.position,A.p.x,A.p.z,A.v.x,A.v.z));break;}
+                Save();Finish=I;
+                const auto State=Physics.traversalAction(Pawn);
+                if(State&&State->ticket.active&&State->ticket.phase==Phase::Attached&&State->ticket.held==bit(Role::Back)&&
+                    !Physics.ground(Pawn).support.id&&std::hypot(A.p.x-Goal.x,A.p.z-Goal.z)<5.)++Held;else Held=0;
+                if((I-Base)%80==0){Good=Replay(Last,I);Last=I;}
+                if(Held>=30)break;
+            }
+            if(Good&&Finish>Last)Good=Replay(Last,Finish);
+            const auto A=Physics.pose(Pawn);const auto State=Physics.traversalAction(Pawn);
+            Good=Good&&Held>=30&&State&&State->ticket.active&&State->clip.position==P.length;
+            AddInfo(FString::Printf(TEXT("VAULT5_PHYSICAL width=%.0f side=%d frames=%llu held=%u peak=%.6f goal=%.6f,%.6f actual=%.6f,%.6f pass=%d"),Width,Side,Finish-Base,Held,Peak,Goal.x,Goal.z,A.p.x,A.p.z,int32(Good)));
+            if(Good){
+                F.RemovedBack=true;const auto Abort=Step(Finish+1);
+                Good=Abort.status==ActionStatus::Ended&&Apply(Abort,Finish+1)&&!Physics.traversalAction(Pawn)->ticket.active;
+                TestTrue(TEXT("removed rear anchor aborts existing grip"),Good);
+            }
+            TestTrue(TEXT("bounded native crossing and rear grip, no rear floor, exact replay"),Good);Passed+=unsigned(Good);
+        }
+    }
+    return TestEqual(TEXT("six native VaultToBraced physical cases"),Passed,6u);
+}
 // CP177: real native ground drive during the existing 30-tick offer lead.
 // Diagnostic only. No selection, dependency, production activation or body writes.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunLeadAudit,"PWGv3.GP040.VaultRunLeadAudit",
