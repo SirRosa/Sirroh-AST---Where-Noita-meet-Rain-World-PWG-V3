@@ -1,0 +1,39 @@
+{
+  "candidate": "CP725 preserve first-install native bounds guard with walkable seam",
+  "base": "35e5ff725def40d1912cdad3a1e8bafc0295096b",
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Traversal/AuthoredBeamLaneUE.h",
+      "pre": "eaa19d0f7384be9083a96cbd8f696daad9050667",
+      "post": "3d3eb953748c1404d18c9295a1cd0c4ac146f225",
+      "ops": [
+        {
+          "old": "            const bool bGap=WX>=300&&WX<400&&WZ>=-140&&WZ<30;\n            if(WZ==30-Cell&&(bGap||WX==300-Cell||WX==400)&&!Mat->solid)return false;",
+          "neu": "            // The first-install safety gate uses actual Box2D body bounds,\n            // including the native collision margin. Leave a physical\n            // 10cm seam on either side (smaller than the standing capsule\n            // radius) rather than disabling that guard.\n            const bool bGap=WX>=290&&WX<410&&WZ>=-140&&WZ<30;\n            if(WZ==30-Cell&&(bGap||WX==290-Cell||WX==410)&&!Mat->solid)return false;"
+        }
+      ]
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "pre": "006f8310f87f2cf95f6b69bc5ad96c3472030097",
+      "post": "740ec70cefab58a0efd5820a710000a41ef35eb5",
+      "ops": [
+        {
+          "old": "GP040_BEAM_WALKON_FIELD x=(300,400) floor=30 gap_bottom=-140 profile=%u",
+          "neu": "GP040_BEAM_WALKON_FIELD beam=(300,400) gap=(290,410) floor=30 gap_bottom=-140 profile=%u"
+        }
+      ]
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Traversal/AuthoredBeamMPTest.cpp",
+      "pre": "8f541e6c260057e75a7d1ce150baf9855b1b62a8",
+      "post": "e8b52ac8eec56c01ec7c2f7fbc7df889b1eb61b5",
+      "ops": [
+        {
+          "old": "        BMC(World.box(Body.key,Body.pose.p,Body.half,Body.mass,Body.lock,Body.friction));",
+          "neu": "        BMC(World.box(Body.key,Body.pose.p,Body.half,Body.mass,Body.lock,Body.friction));\n        if(bWalkOn){\n            const auto Bounds=b2Body_ComputeBounds(World.nativeBody(Support));\n            Test.AddInfo(FString::Printf(TEXT(\"BEAM_NATIVE_AABB x=(%.9f,%.9f) z=(%.9f,%.9f)\"),double(Bounds.lowerBound.x)*100.,double(Bounds.upperBound.x)*100.,double(Bounds.lowerBound.y)*100.,double(Bounds.upperBound.y)*100.));\n            BMC(Bounds.lowerBound.x>2.9f&&Bounds.upperBound.x<4.1f);\n        }"
+        }
+      ]
+    }
+  ]
+}
