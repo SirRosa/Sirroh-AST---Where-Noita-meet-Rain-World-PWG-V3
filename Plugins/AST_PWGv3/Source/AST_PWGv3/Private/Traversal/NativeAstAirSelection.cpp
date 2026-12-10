@@ -6721,10 +6721,10 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
 // CP168: exact terrain and owner seam for the distinct Vault6 row.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault6OwnerSeam,"PWGv3.GP040.Vault6OwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FGP040Vault6OwnerSeam::RunTest(const FString&){
+static bool RunVault6OwnerSeam(FAutomationTestBase& Test,bool GraphOnly){
     using namespace vault_owner_test;
     namespace O=d32::vaultowner;
-#define VAULT_OWNER_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+#define VAULT_OWNER_CHECK(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
     auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
@@ -6800,13 +6800,15 @@ bool FGP040Vault6OwnerSeam::RunTest(const FString&){
     }
     VAULT_OWNER_CHECK(runtime.bundle()->bound==b);
 
-    const FeatureCoverage coverage{{-600,-300},{600,650}};
     auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
     for(int side:{-1,1}){
         const auto def=O::Capture11<6>(*Candidate,Mesh,side,30,86,80);VAULT_OWNER_CHECK(def);
         const auto pawn=side>0?p1:p2;const uint64_t player=side>0?1:2;
         const Scope scope{17,9,player,1};
         const CapsuleProfile cap{def->trusted.action.profile,30,86,.01};
+        const auto sourcePose=world.pose(pawn);
+        const FeatureCoverage coverage=GraphOnly?FeatureCoverage{{sourcePose.p.x-300.,sourcePose.p.z-300.},
+            {sourcePose.p.x+300.,sourcePose.p.z+300.}}:FeatureCoverage{{-600,-300},{600,650}};
         auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},
             runtime,pawn,scope,cap,coverage,materials);};
         auto receipt=[&](){D::topology::Registry registry;registry.bodies={p1,p2};
@@ -6837,6 +6839,35 @@ bool FGP040Vault6OwnerSeam::RunTest(const FString&){
         invalid=*offer;invalid.initial.reset();VAULT_OWNER_CHECK(!TW::encode(invalid));
         const auto proof=O::Prove11<6>(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,binding);
         VAULT_OWNER_CHECK(proof&&proof->intervals>0&&world.stateHash()==before);
+        if(GraphOnly){
+            const auto contact=world.ground(pawn);
+            const auto graph=O::VaultRouteGraph::fromSelection(*def,chosen,*front,1,start,start+240,*closure,current,
+                packet->seed,pawn,contact,cap,coverage,binding);
+            VAULT_OWNER_CHECK(graph&&graph->asset()==6&&graph->profile()==cap.revision&&graph->edge().from==0&&graph->edge().to==1);
+            VAULT_OWNER_CHECK(TW::encode(graph->offer())==encoded&&graph->nodes()[0].native==contact.support&&
+                graph->nodes()[1].native==proof->exact.floor&&side*(graph->nodes()[1].center.x-graph->nodes()[0].center.x)<0.);
+            VAULT_OWNER_CHECK(graph->terrainFreshness(current)==GraphFreshness::Current&&
+                graph->witness(*def,*offer,*closure,current,packet->seed,pawn,contact,cap,coverage,binding));
+            auto wrongClip=chosen;wrongClip.Rate=.9;
+            VAULT_OWNER_CHECK(!O::VaultRouteGraph::fromSelection(*def,wrongClip,*front,1,start,start+240,*closure,current,
+                packet->seed,pawn,contact,cap,coverage,binding));
+            auto wrongCap=cap;wrongCap.halfHeightCm=60.;
+            VAULT_OWNER_CHECK(!graph->witness(*def,*offer,*closure,current,packet->seed,pawn,contact,wrongCap,coverage,binding));
+            auto wrongTarget=*offer;wrongTarget.targets[2]=wrongTarget.targets[0];
+            VAULT_OWNER_CHECK(!graph->witness(*def,wrongTarget,*closure,current,packet->seed,pawn,contact,cap,coverage,binding));
+            VAULT_OWNER_CHECK(world.stateHash()==before&&!world.traversalAction(pawn));
+            const auto tick=world.tick();std::weak_ptr<const BoundFieldTraversal> weak=current.field;
+            current.field.reset();VAULT_OWNER_CHECK(weak.expired());
+            const auto next=runtime.step(clock.nextNative(),events);const auto poll=runtime.pump();
+            VAULT_OWNER_CHECK(next.stepped&&runtime.healthy()&&runtime.interactive()&&runtime.bundle()->bound==b&&
+                (poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady)&&world.tick()==tick+1);
+            current=field();packet=receipt();VAULT_OWNER_CHECK(current.field&&packet);
+            VAULT_OWNER_CHECK(graph->terrainFreshness(current)==GraphFreshness::NeedsRecheck&&
+                !graph->witness(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,binding));
+            Test.AddInfo(FString::Printf(TEXT("C18_VAULT_GRAPH asset=6 profile=%u side=%d nodes=2 edges=1 deps=%llu"),
+                unsigned(resolution),side,(unsigned long long)graph->edge().dependencies.size()));
+            continue;
+        }
         auto damaged=*offer;damaged.targets[2]=damaged.targets[0];
         VAULT_OWNER_CHECK(!O::Prove11<6>(*def,damaged,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,binding));
         VAULT_OWNER_CHECK(!O::Step11<6>(*def,*offer,*closure,current,packet->seed,pawn,world.ground(pawn),cap,coverage,nullptr,binding));
@@ -6851,13 +6882,14 @@ bool FGP040Vault6OwnerSeam::RunTest(const FString&){
         VAULT_OWNER_CHECK(prepared->step.next.clip.position==chosen.StartTime);
         VAULT_OWNER_CHECK(prepared->step.drive.command.supportRole==Role::Landing&&prepared->floor==proof->exact.floor);
         VAULT_OWNER_CHECK(world.stateHash()==beforeStart);
-        AddInfo(FString::Printf(TEXT("VAULT6_OWNER_SEAM profile=%u side=%d intervals=%u holds=%u support=%llu PASS"),
+        Test.AddInfo(FString::Printf(TEXT("VAULT6_OWNER_SEAM profile=%u side=%d intervals=%u holds=%u support=%llu PASS"),
             unsigned(resolution),side,proof->intervals,proof->holds,(unsigned long long)prepared->floor.id));
     }
     }
 #undef VAULT_OWNER_CHECK
     return true;
 }
+bool FGP040Vault6OwnerSeam::RunTest(const FString&){return RunVault6OwnerSeam(*this,false);}
 // CP186: canonical terrain/owner admission experiment, no live registration.
 // CP206: inspect original authored chooser at actual AST gaits.
 // This is an asset/catalogue audit, NOT PoseSearch selection or motor admission.
@@ -7023,7 +7055,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
         TArray<double>{0.,.45,C::VaultRunObserved375Early,C::VaultRunObserved375,
         C::VaultRunObserved375Type15Early,double(8.f/30.f),double(9.f/30.f),C::VaultRunObserved375Type15};
     for(uint8 Type:Types)for(double RunStart:Starts){
-    if(GraphOnly&&RunStart!=double(.4f))continue;
+    if(GraphOnly&&RunStart!=(Walk?double(.4f):.45))continue;
     const float Speed=ThinRun?300.f:Walk?165.f:RunStart==0.?150.f:RunStart==.45?300.f:375.f;
     if(Speed==375.f&&(Type==14?(RunStart!=C::VaultRunObserved375Early&&RunStart!=C::VaultRunObserved375):
         !C::vaultRunObservedPose375Type15(RunStart)))continue;
@@ -7561,7 +7593,7 @@ static bool RunVaultOwnerSeam(FAutomationTestBase& Test,bool Walk,bool WithObjec
     }
     }
 #undef RUN_OWNER_CHECK
-    const unsigned Expected=GraphOnly?4u:(Walk||ThinRun)?8u:44u;
+    const unsigned Expected=GraphOnly?(Walk||ThinRun?4u:8u):(Walk||ThinRun)?8u:44u;
     Test.TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,Expected);
     Test.TestEqual(TEXT("canonical moving owner scoped cases"),Passed,Expected);
     return true;
@@ -7574,6 +7606,20 @@ bool FGP040VaultLocalGraph::RunTest(const FString&){
     const bool moving=RunVaultOwnerSeam(*this,true,true,1,12,true);
     const bool blocked=RunVaultOwnerSeam(*this,true,true,2,12,true);
     return stationary&&moving&&blocked;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultLocalGraphExtended,"PWGv3.GP040.C18.VaultLocalGraphExtended",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultLocalGraphExtended::RunTest(const FString&){
+    // New graph projections only; CP652 already covers 11/12.
+    // Use existing admitted owner layouts and one authored start per type.
+    bool ok=RunVault6OwnerSeam(*this,true);
+    for(uint8 type:{uint8(7),uint8(8),uint8(13)})
+        ok=RunVaultOwnerSeam(*this,true,true,0,type,true)&&ok;
+    for(uint8 type:{uint8(9),uint8(10)})
+        ok=RunVaultOwnerSeam(*this,false,true,0,type,true)&&ok;
+    // NP10 authored positive run fixture (both 14 and 15).
+    ok=RunVaultOwnerSeam(*this,false,true,3,14,true)&&ok;
+    return ok;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault12OwnerSeam,"PWGv3.GP040.C05.Vault12OwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

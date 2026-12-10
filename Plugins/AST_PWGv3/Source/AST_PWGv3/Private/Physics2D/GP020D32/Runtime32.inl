@@ -1896,14 +1896,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             }
         }else if(!O::SelectionVault(*Def->Vault11,S))return true;
         const auto Start=Tick+T::NativeAstGroundOfferLeadTicks;
-        // The two certified graph contracts use the same selected row,
-        // owner proof and exact offer as before. Other Vault contracts
-        // keep their existing owner ingress until their graph is proven.
+        // The selected Vault6/11 and moving Vault rows already use the
+        // exact owner proof shared by VaultRouteGraph. Try only that row;
+        // never infer an opposite edge or another montage from geometry.
         // No graph is retained across frames. The graph is a candidate,
         // not an additional movement policy: if the local projection is
         // unavailable, only the unchanged proof of the SAME selected
         // action may admit ordinary ingress; no graph edge is claimed.
-        const bool GraphContract=(Vault11&&S.ParkourType==11)||(VaultRun&&S.ParkourType==12);
+        const bool GraphContract=VaultRun?bool(Def->VaultRun):bool(Def->Vault11);
         std::optional<d32::terrain::j3::TerrainActionDependency> Offer;
         if(GraphContract){
             const double GraphStart=FPlatformTime::Seconds();
