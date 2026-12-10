@@ -5480,10 +5480,11 @@ static std::optional<TerrainTargetDescriptor> exactFront(const BoundFieldTravers
 // No gameplay input injection, new runtime owner, or asset writes.
 // CP269: execute the new shared VerticalStart owner on actual native terrain.
 // An isolated catalogue fixture, not a synthetic CheckParkour/MP acceptance.
-static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int SuccessStyle=-1){
+static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int SuccessStyle=-1,bool ActualRunFreeFixture=false){
     using namespace vault_owner_test;
     namespace N=F::traversal32;namespace O=d32::verticalowner;
 #define VERTICAL_OWNER_CHECK(x) do{if(!Test.TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    VERTICAL_OWNER_CHECK(!ActualRunFreeFixture||(Far&&SuccessStyle==1));
     auto* Table=LoadObject<UChooserTable>(nullptr,VerticalChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
@@ -5528,8 +5529,14 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int Success
         // Fixture geometry is chosen once from the previous proven peak
         // and the actual authored attach height. The runtime still must
         // discover its canonical target at the real completed notify.
-        const int Upper=SuccessStyle<0?600:int(std::round(((Far?138.:180.)+warp.VerticalCheckAttachZ.value_or(0.)+200.)/10.))*10;
+        // CP15 proved the existing live Free fixture's Far ingress
+        // geometry and native 375 gait through the unmodified lead.
+        // This distinct owner test must now prove the actual root tail
+        // and notify/terminal grip at those measured parameters.
+        const int Upper=ActualRunFreeFixture?270:SuccessStyle<0?600:int(std::round(((Far?138.:180.)+warp.VerticalCheckAttachZ.value_or(0.)+200.)/10.))*10;
         const int BaseTop=SuccessStyle==1?Upper-100:Upper;
+        const int Mid=ActualRunFreeFixture?-side*310:0;
+        const int Left=Mid-100,Right=Mid+100,Face=Mid+side*100;
         Test.AddInfo(FString::Printf(TEXT("VERTICAL_SUCCESS_FIXTURE type=%u style=%d upper=%d base=%d attach_offset=%.5f"),
             unsigned(def.Definition.asset),SuccessStyle,Upper,BaseTop,warp.VerticalCheckAttachZ.value_or(0.)));
         F::Chunks chunks;
@@ -5538,9 +5545,11 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int Success
             for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
                 const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
                 const int LipInset=Far&&SuccessStyle==1?20:0;
-                const bool baseWall=wx>=-100&&wx<100&&wz>=30&&wz<BaseTop;
-                const bool freeLip=SuccessStyle==1&&wx>=-100+LipInset&&wx<100-LipInset&&wz>=Upper-30&&wz<Upper;
-                cells[size_t(z)*cfg.side+x]=(baseWall||freeLip||(wz>=20&&wz<30))?7:0;
+                const bool baseWall=wx>=Left&&wx<Right&&wz>=30&&wz<BaseTop;
+                const bool freeLip=SuccessStyle==1&&wx>=Left+LipInset&&wx<Right-LipInset&&wz>=Upper-30&&wz<Upper;
+                cells[size_t(z)*cfg.side+x]=ActualRunFreeFixture?
+                    (wz<30?(k.x<0?7:42):((baseWall||freeLip)?7:0)):
+                    ((baseWall||freeLip||(wz>=20&&wz<30))?7:0);
             }
             auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);VERTICAL_OWNER_CHECK(ch);
             chunks.emplace(k,std::move(ch));
@@ -5551,7 +5560,8 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int Success
         ON_SCOPE_EXIT {if(task.joinable())task.join();};
         VERTICAL_OWNER_CHECK(owner);auto initial=owner->diagnosticRoot();
         D::World world(9);D::Key p1{9,1},p2{9,2};
-        VERTICAL_OWNER_CHECK(world.capsule(p1,{float(side*(Far?550:180)),126},30,86,80)&&world.capsule(p2,{float(-side*180),126},30,86,80));
+        VERTICAL_OWNER_CHECK(world.capsule(p1,{float(ActualRunFreeFixture?Face+side*600:side*(Far?550:180)),126},30,86,80)&&
+            world.capsule(p2,{float(-side*(ActualRunFreeFixture?800:180)),126},30,86,80));
         VERTICAL_OWNER_CHECK(world.setPawn(p1)&&world.setPawn(p2));
         D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
         auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
@@ -5571,14 +5581,17 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int Success
             return (poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady)&&runtime.interactive()&&runtime.bundle()->bound==b;
         };
         for(unsigned i=0;i<60;++i)VERTICAL_OWNER_CHECK(advance({p1,0,0,false}));
-        const D::Input lead{p1,Far?float(-side*300):0.f,0,Far};
-        // Request at real moving reach: 265 cm to wall, leaving roughly
-        // 120 cm after 29 ticks at 300 cm/s. Neither the 30-tick ACK lead
-        // nor the exact Far/Near recheck is shortened or bypassed.
+        const float Speed=ActualRunFreeFixture?375.f:300.f;
+        const double RequestGap=ActualRunFreeFixture?320.:265.;
+        const D::Input lead{p1,Far?-side*Speed:0.f,0,Far};
+        // Historical 300 gait unchanged. For the distinct CP15 live
+        // Free geometry use the proven 375-gait window instead. Neither
+        // the 30-tick ACK lead nor exact Far/Near recheck is bypassed.
         if(Far){
-            for(unsigned i=0;i<180&&side*world.pose(p1).p.x-100.>265.;++i)
+            for(unsigned i=0;i<180&&side*(world.pose(p1).p.x-Face)>RequestGap;++i)
                 VERTICAL_OWNER_CHECK(advance(lead));
-            VERTICAL_OWNER_CHECK(std::abs(world.pose(p1).v.x+side*300.f)<5.);
+            VERTICAL_OWNER_CHECK(std::abs(world.pose(p1).v.x+side*Speed)<5.);
+            if(ActualRunFreeFixture)VERTICAL_OWNER_CHECK(side*(world.pose(p1).p.x-Face)>=310.&&side*(world.pose(p1).p.x-Face)<=320.);
         }
         const Scope scope{17,9,1,1};const CapsuleProfile cap{def.Definition.profile,30,86,.01};
         const FeatureCoverage coverage{{-900,-300},{900,650}};
@@ -5609,8 +5622,9 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int Success
         while(world.tick()+1<offer.start)VERTICAL_OWNER_CHECK(advance(lead));
         const auto atStart=world.pose(p1);
         Test.AddInfo(FString::Printf(TEXT("VERTICAL_OWNER_LEAD type=%u resolution=%u side=%d request_gap=%.5f start_gap=%.5f vx=%.5f"),
-            unsigned(offer.asset),resolution,side,side*source.p.x-100.,side*atStart.p.x-100.,double(atStart.v.x)));
-        VERTICAL_OWNER_CHECK((side*atStart.p.x-100.>100.)==Far);
+            unsigned(offer.asset),resolution,side,side*(source.p.x-Face),side*(atStart.p.x-Face),double(atStart.v.x)));
+        VERTICAL_OWNER_CHECK((side*(atStart.p.x-Face)>100.)==Far);
+        if(ActualRunFreeFixture)VERTICAL_OWNER_CHECK(std::abs(atStart.v.x+side*Speed)<5.);
         double peak=source.p.z;bool ended=false,held=false;unsigned intervals=0;
         std::optional<O::Offer> successor;
         const CapsuleProfile successCap{SuccessDef.Definition.profile,30,86,.01};
@@ -5712,6 +5726,11 @@ bool FGP040VerticalFarSuccessOwner::RunTest(const FString&){
     const bool Braced=RunVerticalStartOwner(*this,true,0);
     const bool Free=RunVerticalStartOwner(*this,true,1);
     return Braced&&Free;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalFarActualRunFreeOwner,"PWGv3.GP040.VerticalFarActualRunFreeOwner",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VerticalFarActualRunFreeOwner::RunTest(const FString&){
+    return RunVerticalStartOwner(*this,true,1,true);
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040DropGraphOwnerSeam,"PWGv3.GP040.DropGraphOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
