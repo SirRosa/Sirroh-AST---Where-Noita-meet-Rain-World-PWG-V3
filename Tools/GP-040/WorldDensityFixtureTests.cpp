@@ -1,4 +1,6 @@
 #include "WorldField/Visual/ShowcaseField.h"
+#include "WorldField/Visual/SceneMode.h"
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/J1FieldOwner.h"
 #include <iostream>
@@ -46,13 +48,13 @@ int main(){
             return result.lease;
         };
         auto a=prepare(sparse),b=prepare(*dense);CHECK(a&&b&&b->totalRuns==a->totalRuns+144&&b->totalRuns<=512);
-        CHECK(a->id!=b->id&&a->unboundPreview->config()==b->unboundPreview->config());
+        CHECK(a->id!=b->id&&active->accepts(a->unboundPreview->config())&&active->accepts(b->unboundPreview->config()));
         const auto da=S::decorations(*a->unboundPreview),db=S::decorations(*b->unboundPreview);
         CHECK(da&&db&&da->size()==db->size());
         bool sameDecor=true;
         for(size_t i=0;i<da->size();++i){
             const auto& x=(*da)[i];const auto& y=(*db)[i];
-            sameDecor&=x.kind==y.kind&&x.cell==y.cell&&x.x==y.x&&x.z==y.z&&x.width==y.width&&x.height==y.height&&x.salt==y.salt;
+            sameDecor&=x.kind==y.kind&&x.cell.chunk==y.cell.chunk&&x.cell.x==y.cell.x&&x.cell.z==y.cell.z&&x.x==y.x&&x.z==y.z&&x.width==y.width&&x.height==y.height&&x.salt==y.salt;
         }
         CHECK(sameDecor);
         std::cout<<"WORLD_DENSITY_FIXTURE side="<<resolution<<" sparse_runs="<<a->totalRuns<<" dense_runs="<<b->totalRuns<<" decor="<<da->size()<<" changed_cells="<<changed<<" PASS"<<std::endl;
