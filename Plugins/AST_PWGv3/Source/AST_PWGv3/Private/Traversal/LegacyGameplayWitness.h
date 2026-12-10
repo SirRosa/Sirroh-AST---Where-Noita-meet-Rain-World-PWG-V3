@@ -101,8 +101,8 @@ public:
             const auto BoneLinear=RigidValid?Base->GetPhysicsLinearVelocity(Bone):FVector::ZeroVector;
             const auto BoneOmega=RigidValid?Base->GetPhysicsAngularVelocityInRadians(Bone):FVector::ZeroVector;
             const auto BonePoint=RigidValid?Base->GetPhysicsLinearVelocityAtPoint(SyncPosition,Bone):FVector::ZeroVector;
-            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_BASE_FRAME sample=%u captured_pos=%s captured_rot=%s intent=%s local_vel=%s current_valid=%d current_root=%s rigid_valid=%d com=%s bone_linear=%s bone_omega=%s bone_point_velocity=%s"),
-                Sample,*CapturedPosition.ToString(),*CapturedRotation.ToString(),*Intent.ToString(),*LocalVelocity.ToString(),
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_BASE_FRAME sample=%u pawn_id=%s captured_pos=%s captured_rot=%s intent=%s local_vel=%s current_valid=%d current_root=%s rigid_valid=%d com=%s bone_linear=%s bone_omega=%s bone_point_velocity=%s"),
+                Sample,*Path(P),*CapturedPosition.ToString(),*CapturedRotation.ToString(),*Intent.ToString(),*LocalVelocity.ToString(),
                 int32(TransformValid),*CurrentRoot.ToString(),int32(RigidValid),*COM.ToString(),*BoneLinear.ToString(),
                 *BoneOmega.ToString(),*BonePoint.ToString());
         }
