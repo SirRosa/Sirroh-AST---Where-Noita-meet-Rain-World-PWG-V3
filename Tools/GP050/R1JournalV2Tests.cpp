@@ -69,7 +69,7 @@ int main(int argc,char** argv){
  const auto oldDir=Q::fs::absolute(argv[2]).lexically_normal();
  const auto access=P::Access::ServerInternal;
  auto id=identity(true);auto owner=makeOwner(id);auto anchor=owner->diagnosticRoot();
- auto *field=owner.get();Q::Receipt witness;std::array<Q::RequestMetadata,3> records{};
+ auto *field=owner.get();Q::Receipt witness;J::BoundLease initialBound;std::array<Q::RequestMetadata,3> records{};
  std::array<J::BoundLease,3> bounds{};
  const std::array<F::Address,3> cells{{{{-1,0},127,2},{{0,0},0,2},{{-1,0},126,2}}};
  const std::array<F::MaterialId,3> ids{7,42,123};
@@ -164,12 +164,31 @@ int main(int argc,char** argv){
     for(uint64_t tx=1;tx<=4;++tx){
       auto r=durable.nextReplay(access);CHECK(r&&r->bound->source->base==prior&&r->receipt.tx==tx);
       CHECK(bool(r->metadata)==(tx>1));if(tx>1)CHECK(*r->metadata==records[size_t(tx-2)]);
+      if(tx==1)initialBound=r->bound;
       Q::Receipt replayed;CHECK(durable.persistBound(access,prior,r->bound,replayed)==Q::Status::Ok&&replayed==r->receipt);
       CHECK(durable.observePublished(access,r->bound,r->bound->finalRoot,replayed)==Q::Status::Ok);
       prior=r->bound->finalRoot;
     }
     CHECK(!durable.replaying()&&durable.readyForAdmission()&&W::rootHash(*prior)==witness.root);
     std::cout<<"R1 COLD tx=4 replay=4 highwater=3 exact root, ledger, material counts, metadata PASS"<<std::endl;
+ }
+ // Independent WAL defense: an attempted reuse of gameplay sequence under a
+ // fresh J1 ID must be atomically rejected even if the caller bypassed D3.
+ {
+    auto duplicateDir=dir.parent_path()/(dir.filename().string()+"-duplicate");
+    CHECK(!Q::fs::exists(duplicateDir)&&Q::fs::create_directory(duplicateDir));
+    Q::Journal journal(duplicateDir,policy,id,initialBound->source->base,true);Q::Receipt initialReceipt,firstReceipt,attempt;
+    CHECK(journal.append(access,initialBound->source->base,initialBound,initialReceipt)==Q::Status::Ok);
+    CHECK(journal.append(access,bounds[0]->source->base,bounds[0],firstReceipt,Q::Fault::None,{},records[0])==Q::Status::Ok);
+    CHECK(journal.append(access,bounds[0]->source->base,bounds[0],attempt,Q::Fault::None,{},records[0])==Q::Status::Duplicate&&attempt==firstReceipt);
+    auto reused=records[1];reused.key.sequence=records[0].key.sequence;
+    CHECK(journal.append(access,bounds[1]->source->base,bounds[1],attempt,Q::Fault::None,{},reused)==Q::Status::Conflict);
+    auto altered=records[0];altered.payload[20]^=1;
+    CHECK(journal.append(access,bounds[0]->source->base,bounds[0],attempt,Q::Fault::None,{},altered)==Q::Status::Conflict);
+    auto after=journal.recover(access,&firstReceipt);
+    CHECK(after.status==Q::Status::Ok&&after.root->transaction()==2&&after.highestRequest==1&&after.ledger==firstReceipt.ledger);
+    CHECK(!Q::fs::exists(duplicateDir/"3.record")&&!Q::fs::exists(duplicateDir/"3.record.pending"));
+    std::cout<<"R1 WAL duplicate exact receipt, altered payload and rekeyed sequence conflict PASS"<<std::endl;
  }
  // Explicit format denial, independent registry hash and predecessor digest.
  auto raw=bytes(dir/"2.record");auto bad=raw;bad[4]=3;bad.resize(bad.size()-32);W::Writer w;w.bytes=bad;Q::seal(w);
