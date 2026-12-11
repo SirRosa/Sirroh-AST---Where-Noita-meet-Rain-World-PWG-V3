@@ -325,9 +325,12 @@ inline bool vaultRunDependencyShape(const TerrainActionDependency& d){
 }
 // Type5 is a turning vault to a held rear ledge, not a grounded hurdle.
 // Both endpoints of the same top run, with the destination in Front.
+// DEC062 actual AP128 PoseSearch sample (float 4/30), not a rounded substitute.
+inline constexpr double Vault5ObservedStart=double(4.f/30.f);
+inline constexpr bool vault5StartPosition(double p){return p==0.||p==Vault5ObservedStart;}
 inline bool vault5DependencyShape(const TerrainActionDependency& d){
     if(d.asset!=5||d.nativeFront||d.predecessor||!d.initial||d.initial->section!=1||
-       d.initial->position!=0.||d.initial->rate!=1.||!d.targets[0]||!d.targets[3]||
+       !vault5StartPosition(d.initial->position)||d.initial->rate!=1.||!d.targets[0]||!d.targets[3]||
        d.targets[1]||d.targets[2]||d.expires<=d.start||d.expires-d.start!=300)return false;
     auto side=[](const tr::TerrainTargetDescriptor& t){
         const auto& r=t.run;
