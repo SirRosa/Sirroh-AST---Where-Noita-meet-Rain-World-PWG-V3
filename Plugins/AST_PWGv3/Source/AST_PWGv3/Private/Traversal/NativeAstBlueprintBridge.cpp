@@ -344,6 +344,20 @@ EAstIKPolicy NativeIKPolicy(const FString& In,const FString& State,const FPWGv3A
         return EAstIKPolicy::FromTo;
     return EAstIKPolicy::Refused;
 }
+// CP13: local, transient input to the ORIGINAL rig. No graph/mesh
+// writes outside the existing native AST update owner.
+bool NativeFootOutputScope(const FPWGv3AstVisual& V,EAstIKPolicy Policy){
+    // Authored ClimbStyle 0 = Braced (same existing Vault5 terminal policy).
+    return V.bValid&&V.bAttached&&V.IKWeight==1.f&&V.ClimbStyle==0&&Policy==EAstIKPolicy::Dynamic;
+}
+bool SetNativeFootRigOutput(UAnimInstance& Anim,bool bEnable){
+    const FStructProperty* Node=nullptr;const void* NodeData=nullptr;
+    auto* Rig=OriginalRigInstance(Anim,Node,NodeData);
+    auto* Gate=IsValid(Rig)?FindFProperty<FBoolProperty>(Rig->GetClass(),TEXT("PWGv3PreserveFootIK")):nullptr;
+    if(!Gate)return false;
+    Gate->SetPropertyValue_InContainer(Rig,bEnable);
+    return Gate->GetPropertyValue_InContainer(Rig)==bEnable;
+}
 bool CanSetEnum(FProperty* Prop,uint8 Value) {
     if(auto* E=CastField<FEnumProperty>(Prop))return E->GetEnum()&&E->GetEnum()->IsValidEnumValue(Value);
     if(auto* B=CastField<FByteProperty>(Prop))return B->Enum&&B->Enum->IsValidEnumValue(Value);
@@ -365,6 +379,9 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
         const auto* P=Anim->TryGetPawnOwner();
         return P&&pwg::traversal::OwnerToken&&pwg::traversal::Hooks.Visual&&pwg::traversal::Hooks.Visual(*P,Ignored);
     }
+    // Clear on EVERY safe original IK update before all early returns,
+    // including opt-out, invalid owner, release, refused policy and reinit.
+    SetNativeFootRigOutput(*Anim,false);
     FPWGv3AstVisual Visual;
     const bool bOwned=ReadNativeAstVisual(Anim,Visual);
     auto* Weight=WeightField(Anim);
@@ -418,6 +435,7 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     SetEnum(State,Anim,Visual.ParkourState);
     for(const auto& P:Types)SetEnum(P.Key,Anim,P.Value);
     SetWeight(Visual.IKWeight);
+    if(NativeFootOutputScope(Visual,Policy))SetNativeFootRigOutput(*Anim,true);
     if(bFinalizeWitness)ArmNativeRigWitness(*Anim,Visual);
     if(!bFinalizeWitness&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040IKTrace"))&&
        (Old!=Visual.ParkourState||GFrameCounter%30==0))ObserveNativeContactTrace(Anim,Visual);
@@ -537,6 +555,28 @@ bool FGP040MovingRigWitnessIdentity::RunTest(const FString&){
     B=A;++B.WitnessSequence;TestFalse(TEXT("Successor refuses old witness"),SameRigWitnessOwner(A,B));
     B=A;++B.MontageInstanceId;TestFalse(TEXT("Montage replacement refuses old witness"),SameRigWitnessOwner(A,B));
     B=A;B.bAttached=false;TestFalse(TEXT("Release refuses old witness"),SameRigWitnessOwner(A,B));
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NativeFootRigOutputScope,"PWGv3.GP040.C03.NativeFootRigOutputScope",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NativeFootRigOutputScope::RunTest(const FString&){
+    FPWGv3AstVisual V;V.bValid=true;V.bAttached=true;V.IKWeight=1.f;V.ClimbStyle=0;
+    TestTrue(TEXT("Attached native Braced dynamic full weight"),NativeFootOutputScope(V,EAstIKPolicy::Dynamic));
+    auto B=V;B.bValid=false;TestFalse(TEXT("Invalid or released owner"),NativeFootOutputScope(B,EAstIKPolicy::Dynamic));
+    B=V;B.bAttached=false;TestFalse(TEXT("Approach or release"),NativeFootOutputScope(B,EAstIKPolicy::Dynamic));
+    B=V;B.ClimbStyle=1;TestFalse(TEXT("Free style"),NativeFootOutputScope(B,EAstIKPolicy::Dynamic));
+    B=V;B.IKWeight=0.f;TestFalse(TEXT("Zero weight"),NativeFootOutputScope(B,EAstIKPolicy::Dynamic));
+    B=V;B.IKWeight=.5f;TestFalse(TEXT("Partial weight"),NativeFootOutputScope(B,EAstIKPolicy::Dynamic));
+    TestFalse(TEXT("Constant"),NativeFootOutputScope(V,EAstIKPolicy::Constant));
+    TestFalse(TEXT("FromTo"),NativeFootOutputScope(V,EAstIKPolicy::FromTo));
+    TestFalse(TEXT("Refused"),NativeFootOutputScope(V,EAstIKPolicy::Refused));
+    TestFalse(TEXT("Disabled"),NativeFootOutputScope(V,EAstIKPolicy::Disabled));
+    auto* Rig=LoadObject<UClass>(nullptr,OriginalRigClass);
+    if(!TestNotNull(TEXT("Original CR_ParkourIK generated class"),Rig))return false;
+    auto* Gate=FindFProperty<FBoolProperty>(Rig,TEXT("PWGv3PreserveFootIK"));
+    if(!TestNotNull(TEXT("Actual original rig member (asset edit required)"),Gate))return false;
+    auto* CDO=Rig->GetDefaultObject();
+    TestTrue(TEXT("Original asset default false"),CDO&&!Gate->GetPropertyValue_InContainer(CDO));
     return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040OriginalRigWitnessSchema,"PWGv3.GP040.C03.OriginalRigWitnessSchema",
