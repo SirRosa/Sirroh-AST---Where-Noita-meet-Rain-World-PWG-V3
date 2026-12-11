@@ -11,6 +11,14 @@
 #include "MoveLibrary/MoverBlackboard.h"
 #include "MoveLibrary/BasedMovementUtils.h"
 #include "MoverComponent.h"
+#include "DefaultMovementSet/CharacterMoverComponent.h"
+#include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
+#include "DefaultMovementSet/Settings/StanceSettings.h"
+#include "Components/CapsuleComponent.h"
+#include "MotionWarpingAdapter.h"
+#include "Misc/Parse.h"
+#include "Misc/CommandLine.h"
+#include "InputCoreTypes.h"
 #include "MoverDataModelTypes.h"
 #include "MotionWarpingComponent.h"
 #include "Engine/World.h"
@@ -149,6 +157,26 @@ public:
         const auto PhysicsLinear=Physics?Base->GetPhysicsLinearVelocity(Sync->GetMovementBaseBoneName()):FVector::ZeroVector;
         const auto Angular=Physics?Base->GetPhysicsAngularVelocityInRadians(Sync->GetMovementBaseBoneName()):FVector::ZeroVector;
         const bool Owned=UPWGv3AstBlueprintBridge::IsNativeAstOwned(Parkour);
+        // Opt-in source witness only: the original possessed pawn owns all stance changes.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LegacyCompactSource"))&&!Owned&&!PWGv3PhysicsRuntime::IsInstalled(*Mover)&&P->HasAuthority()){
+            const auto* CharacterMover=Cast<UCharacterMoverComponent>(Mover);
+            const auto* Capsule=P->FindComponentByClass<UCapsuleComponent>();
+            const auto* Common=Mover->FindSharedSettings<UCommonLegacyMovementSettings>();
+            const auto* Stance=Mover->FindSharedSettings<UStanceSettings>();
+            auto* OriginalWarp=P->FindComponentByClass<UMotionWarpingComponent>();
+            auto* Adapter=OriginalWarp?OriginalWarp->GetOwnerAdapter():nullptr;
+            const auto* OriginalMesh=Adapter?Adapter->GetMesh():nullptr;
+            const auto* OriginalAnim=OriginalMesh&&!OriginalMesh->IsRunningParallelEvaluation()?OriginalMesh->GetAnimInstance():nullptr;
+            const bool Valid=CharacterMover&&Capsule&&Common&&Stance&&Adapter&&OriginalMesh&&OriginalAnim;
+            UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_COMPACT_SOURCE sample=%u frame=%llu pawn=%s class=%s valid=%d key_c=%d mode=%s doing=%d want=%d crouching=%d handling=%d radius=%.6f half=%.6f speed=%.6f accel=%.6f authored_half=%.6f authored_speed=%.6f authored_accel=%.6f root=%s sync_pos=%s sync_vel=%s feet_z=%.6f adapter=%s adapter_offset=%s adapter_rotation=%s mesh=%s anim=%s"),
+                Sample,(unsigned long long)GFrameCounter,*Path(P),*Path(P->GetClass()),int32(Valid),int32(PC->IsInputKeyDown(EKeys::C)),*Mode.ToString(),Active,
+                CharacterMover?int32(CharacterMover->GetCrouchIntent()):-1,CharacterMover?int32(CharacterMover->IsCrouching()):-1,CharacterMover?int32(CharacterMover->GetHandleStanceChanges()):-1,
+                Capsule?double(Capsule->GetScaledCapsuleRadius()):-1.,Capsule?double(Capsule->GetScaledCapsuleHalfHeight()):-1.,
+                Common?double(Common->MaxSpeed):-1.,Common?double(Common->Acceleration):-1.,
+                Stance?double(Stance->CrouchHalfHeight):-1.,Stance?double(Stance->CrouchingMaxSpeed):-1.,Stance?double(Stance->CrouchingMaxAcceleration):-1.,
+                *Position.ToString(),*SyncPosition.ToString(),*Vel.ToString(),Capsule?double(Position.Z-Capsule->GetScaledCapsuleHalfHeight()):0.,
+                *Path(Adapter),Adapter?*Adapter->GetBaseVisualTranslationOffset().ToString():TEXT("none"),Adapter?*Adapter->GetBaseVisualRotationOffset().ToString():TEXT("none"),*Path(OriginalMesh),*Path(OriginalAnim));
+        }
         UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_SAMPLE sample=%u frame=%llu wall=%.6f interval=%.6f delta=%.6f map=%s pawn_class=%s pawn_id=%s transition=%d possessed=1 begun=1 native_owned=%d native_installed=%d doing=%d air=%d mode=%s sync=1 pawn=%s sync_pos=%s sync_vel=%s base=%s base_owner_class=%s base_bone=%s base_local=%s base_transform_valid=%d base_pos=%s base_rot=%s physics=%d component_vel=%s physics_linear=%s omega=%s root_point_velocity_valid=%d root_point_velocity=%s"),
             Sample,(unsigned long long)GFrameCounter,Now,Interval,double(Delta),*World->GetPathName(),*P->GetClass()->GetPathName(),*Path(P),int32(Transition),
             int32(Owned),int32(PWGv3PhysicsRuntime::IsInstalled(*Mover)),Active,int32(Can->GetPropertyValue_InContainer(Parkour)),*Mode.ToString(),
