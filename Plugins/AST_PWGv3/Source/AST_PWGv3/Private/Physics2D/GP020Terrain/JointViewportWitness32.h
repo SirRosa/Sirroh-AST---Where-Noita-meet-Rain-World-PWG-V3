@@ -92,9 +92,9 @@ inline std::optional<Layout> productLayout(const j::BoundLease& b,uint16_t botto
     if(cfg.cellCmDenominator!=1||!((side==128&&cm==10)||(side==256&&cm==5))||
        uint32_t(bottom)+thickness>=uint32_t(side))return {};
     auto material=[&](const j::Root& r,int x,int z)->std::optional<f::MaterialId>{
-        if(z<0||z>=side||x<-side||x>=side)return {};
-        auto it=r->chunks().find({x<0?-1:0,0});if(it==r->chunks().end())return {};
-        return it->second->at(uint16_t(x<0?x+side:x),uint16_t(z));
+        if(z<-side||z>=side||x<-side||x>=side)return {};
+        auto it=r->chunks().find({x<0?-1:0,z<0?-1:0});if(it==r->chunks().end())return {};
+        return it->second->at(uint16_t(x<0?x+side:x),uint16_t(z<0?z+side:z));
     };
     Layout l;l.product=true;l.removed=true;
     size_t n=0,solids=0;
@@ -109,16 +109,30 @@ inline std::optional<Layout> productLayout(const j::BoundLease& b,uint16_t botto
     // A changed air run wide enough for a real 3x3 capture. Across x=0
     // the same scan treats both owners as one canonical run.
     const int z=int(bottom+thickness/2);
-    int bestStart=0,best=0,start=0,len=0;
-    for(int x=-side;x<side;++x){
-        const auto old=material(base,x,z),now=material(root,x,z);
-        const auto* def=old?base->registry().find(*old):nullptr;
-        if(def&&def->solid&&now&&*now==0){
-            if(!len)start=x;
-            ++len;if(len>best){best=len;bestStart=start;}
-        }else len=0;
-    }
-    if(!best||!add(bestStart+best/2,z,true))return {};
+    int bestStart=0,best=0,bestZ=z;
+    auto scanRow=[&](int row){
+        int start=0,len=0;
+        for(int x=-side;x<side;++x){
+            const f::Key key{x<0?-1:0,row<0?-1:0};
+            const auto prior=base->chunks().find(key),next=root->chunks().find(key);
+            // Immutable unchanged chunks cannot contain a changed cell.
+            if(prior==base->chunks().end()||next==root->chunks().end()||prior->second==next->second){
+                len=0;x=x<0?-1:side-1;continue;
+            }
+            const auto old=material(base,x,row),now=material(root,x,row);
+            const auto* def=old?base->registry().find(*old):nullptr;
+            if(def&&def->solid&&now&&*now==0){
+                if(!len)start=x;
+                ++len;if(len>best){best=len;bestStart=start;bestZ=row;}
+            }else len=0;
+        }
+    };
+    scanRow(z);
+    // Product tool may remove a ledge/wall/ceiling without touching the
+    // floor. Only the canonical before/after delta may select a witness.
+    // The four visible owners are bounded to 4*256*256 cells.
+    if(!best)for(int row=-side;row<side;++row)if(row!=z)scanRow(row);
+    if(!best||!add(bestStart+best/2,bestZ,true))return {};
     // 11 separated canonical controls in the visible two-owner floor.
     // Avoid the changed witness so the pixel median regions do not overlap.
     for(int x=-side+side/12;x<side&&n<12;x+=std::max(1,side/12))add(x,z,false);

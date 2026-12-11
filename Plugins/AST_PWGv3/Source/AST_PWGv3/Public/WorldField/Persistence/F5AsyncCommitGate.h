@@ -136,6 +136,7 @@ public:
         return result;
     }
     bool deferred()const noexcept override{return true;}
+    bool productViewport()const noexcept override{return generalizedMaterials_;}
     uint64_t leadTicks()const noexcept override{return lead_;}
     // MAIN calls once for the admitted request, before sealing/schedule.
     // The metadata must originate from the trusted D3 entry, never from RPC.

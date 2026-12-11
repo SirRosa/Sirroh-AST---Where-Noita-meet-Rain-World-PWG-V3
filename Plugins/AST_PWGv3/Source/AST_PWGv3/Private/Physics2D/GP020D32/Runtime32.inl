@@ -6947,7 +6947,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     TW::StaticGripTransfer Transfer{(*Old)->Offer,Rebound};
                     if(!TW::transferSyntax(Transfer)){Joint->stop();return false;}
                     V->CatchOffer->Dependency=Rebound;V->HangUpOffer.reset();
-                    const auto Exact=Joint->retainedGripBundle(G.pawn,*State,Proof.after);
+                    const auto Exact=F5&&F5->ProductMode()?Joint->retainedGripBundle(G.pawn,*State,Proof.after):Joint->bundle();
                     if(!Exact||Exact->bound->id!=Proof.after.activation||(GripCutoverBound&&GripCutoverBound!=Exact->bound)){
                         Joint->stop();return false;
                     }
@@ -7073,7 +7073,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                         Joint->stop();return false;
                     }
                     UE_LOG(LogGP020C,Display,TEXT("GP040_GRIP_CUTOVER_PIN frame=%llu tx=%llu grips=%d"),
-                        (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,int32(GripWitnesses.size()));
+                        (unsigned long long)Next,(unsigned long long)GripCutoverBound->id.content.nextTx,int32(GripWitnesses.size()));
                 }
                 if(bAttached&&V.bLocal){
                     const auto& S=Receipt->seed;const auto* C=Joint->selectedAttached();
