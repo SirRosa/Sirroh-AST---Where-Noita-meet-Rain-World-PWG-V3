@@ -2,6 +2,7 @@
 // Portable renderer only; no UE or network-runtime claim.
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "Physics2D/GP020Terrain/J3TransferWindow32.h"
+#include "Physics2D/GP020Terrain/J3GP050Subscription32.h"
 #include "Physics2D/GP020Terrain/J3RepairPacking32.h"
 #include "WorldField/J1FieldOwner.h"
 #include "WorldField/J1RenderOwner.h"
@@ -132,7 +133,23 @@ static void profile(uint16_t side){
  CHECK(W::rootHash(*resynced.value->bound()->finalRoot)==hostHashes[3]);
  // Real snapshot bytes through the existing bounded compression/framing path.
  auto packed=T::packRepairField(repair,true,T::transport::Profile::Scaled);CHECK(packed);
- T::TransferId tag{17,1,1,2,1,2,4};
+ // Actual J3 resubscription fence: initial install, interrupted delta,
+ // new generation's full snapshot on the same pawn/field/domain.
+ T::gp050::SubscriptionFence hostSub,clientSub;
+ const auto& owners=id.active.owners();const auto& halo=id.active.resident();
+ CHECK(hostSub.BeginSubscription(1,1,id.active,owners,halo)&&clientSub.BeginSubscription(1,1,id.active,owners,halo));
+ auto env=[](uint64_t tx,const std::vector<uint8_t>& b){
+     return T::gp050::TransferEnvelope{tx,uint32_t(b.size()),uint16_t((b.size()+T::PartMax-1)/T::PartMax),T::payloadHash(b)};
+ };
+ CHECK(hostSub.observeWire(1,env(1,packet[0]))&&clientSub.observeWire(1,env(1,packet[0])));
+ CHECK(hostSub.installedWire(1,true)&&clientSub.installedWire(1,true));
+ auto interrupted=env(2,packet[1]);
+ CHECK(hostSub.observeWire(2,interrupted)&&clientSub.observeWire(2,interrupted));
+ CHECK(hostSub.resubscribeWire(2,id.active)&&clientSub.resubscribeWire(2,id.active));
+ CHECK(hostSub.generation()==2&&clientSub.generation()==2);
+ CHECK(hostSub.observeWire(3,env(4,*packed))&&clientSub.observeWire(3,env(4,*packed)));
+ CHECK(clientSub.inspectWire(2,interrupted)==T::gp050::SubscriptionAdmission::Stale);
+ T::TransferId tag{17,1,1,2,1,3,4};
  T::FieldAssembler assembly(tag,T::transport::Profile::Scaled);
  std::vector<std::pair<T::PartHeader,std::vector<uint8_t>>> fragments;
  CHECK(T::emitField(tag,*packed,[&](auto h,auto b){fragments.emplace_back(h,std::vector<uint8_t>(b.begin(),b.end()));return true;},T::transport::Profile::Scaled));
@@ -150,9 +167,14 @@ static void profile(uint16_t side){
  CHECK(unpacked&&*unpacked==repair);
  auto full=A::J3FieldCodec::decode(*unpacked,id,first.value->bound()->finalRoot,true);
  CHECK(full.status==W::Status::Ok&&full.value&&full.value->bound()->id==hostIds[3]);
+ CHECK(!clientSub.installedWire(3,false)&&clientSub.needsSnapshot());
+ CHECK(clientSub.installedWire(3,true)&&hostSub.installedWire(3,true));
+ CHECK(hostSub.observeWire(4,env(5,packet[4]))&&clientSub.observeWire(4,env(5,packet[4])));
  auto successor=A::J3FieldCodec::decode(packet[4],id,full.value->bound()->finalRoot,false);
  CHECK(successor.status==W::Status::Ok&&successor.value&&successor.value->bound()->id==hostIds[4]);
  CHECK(W::rootHash(*successor.value->bound()->finalRoot)==W::rootHash(*client));
- std::cout<<"M3 codec gap snapshot profile="<<side<<" from=1 to=4 then=5 fragments="<<fragments.size()<<" equal_root_geometry=1\n";
+ CHECK(hostSub.installedWire(4,false)&&clientSub.installedWire(4,false));
+ CHECK(!clientSub.needsSnapshot()&&clientSub.generation()==2&&clientSub.highSerial()==4);
+ std::cout<<"M3 subscription + codec gap snapshot profile="<<side<<" from=1 to=4 then=5 fragments="<<fragments.size()<<" equal_root_geometry=1\n";
 }
 int main(){profile(128);profile(256);std::cout<<"PASS checks="<<checks<<"\n";}
