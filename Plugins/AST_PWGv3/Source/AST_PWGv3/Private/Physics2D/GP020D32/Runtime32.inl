@@ -857,6 +857,9 @@ struct FPWGv3DynamicWorld {
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
     std::unique_ptr<PWGv3J3UE::FAuthorityPeer> J3Peer;
     std::unique_ptr<d32::terrain::j3::RemovalAuthority> J3RemovalGate;
+    std::unique_ptr<pwg::gp050::RequestIdentity<>> GP050Identity;
+    pwg::gp050::IntentQueue<> GP050Queue;
+    std::optional<pwg::j1::Request> GP050InFlight;
     std::unique_ptr<d32::terrain::j3::Membership> J3Members;
     TWeakObjectPtr<APlayerState> J3DepartedState;
     struct FAttachedLogout {
@@ -1690,7 +1693,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(!OldLeaseRejected||!OldFeatureRejected||!OldKeyRetired||!NoStaleGround||!Controls||!NextRevision){Joint->stop();return false;}
             }
         }
-        return Joint->healthy();
+        return Joint->healthy()&&PumpGP050Queue();
     }
     // A cold terrain-only replay uses the one actual world/renderer and
     // archived logical frame numbers. It never feeds NP or releases gameplay.
@@ -3631,7 +3634,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(Durable&&Durable->tx!=F5AckTx&&JointInteractive()){
             if(Durable->tx<=F5AckTx){Joint->stop();return false;}
             const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
-            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_ACK tx=%llu record=%s root=%s ledger7=%llu ledger42=%llu"),
+            if(Durable->ledger.isV2()){
+                UE_LOG(LogGP020C,Display,TEXT("GP050_F5_PUBLISHED tx=%llu record=%s root=%s materials=%llu"),
+                    (unsigned long long)Durable->tx,*Hex(Durable->record),*Hex(Durable->root),
+                    (unsigned long long)Durable->ledger.generalized()->count);
+            }else UE_LOG(LogGP020C,Display,TEXT("GP031_F5_ACK tx=%llu record=%s root=%s ledger7=%llu ledger42=%llu"),
                 (unsigned long long)Durable->tx,*Hex(Durable->record),*Hex(Durable->root),
                 (unsigned long long)Durable->ledger[0],(unsigned long long)Durable->ledger[1]);
             const auto Metrics=F5->Metrics();
@@ -3643,17 +3650,18 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         return true;
     }
-    bool ValidateGP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Q){
+    bool ValidateGP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Q,
+                           const pwg::gp050::ValidatedIntent* Recheck=nullptr){
         namespace G=pwg::gp050;namespace F=pwg::field;
         const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();
         const auto* GS=Controller.GetWorld()->GetGameState<APWGv3SandboxGameState>();
         auto B=Joint?Joint->bundle():nullptr;
-        const uint64 Before=B?B->bound->id.content.nextTx:0;
+        const uint64 Before=B&&B->bound?B->bound->id.content.nextTx:0;
         auto Reject=[&](G::IntakeCode Code){
             UE_LOG(LogGP020C,Display,TEXT("GP050_D1_REJECT player=%d seq=%lld reason=%d tx=%llu"),PS?PS->GetPlayerId():-1,Q.Sequence,int32(Code),(unsigned long long)Before);
             return false;
         };
-        if(!bJ3||!Controller.HasAuthority()||!JointInteractive()||!Solver||!Clock||!B||!B->bound||!B->bound->finalRoot)
+        if(!bJ3||bAttached||!Controller.HasAuthority()||!Solver||!Clock)
             return Reject(G::IntakeCode::NotReady);
         auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==&Controller;});
         if(!V||!PS||!J3NativeMatches(*V)||V->PlayerId<=0||V->PawnEpoch<=0||Q.PawnGeneration!=V->PawnEpoch||
@@ -3663,17 +3671,44 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            !b2Body_IsValid(Solver->nativeBody(V->Key))||!b2Body_IsEnabled(Solver->nativeBody(V->Key)))
             return Reject(G::IntakeCode::NotAlive);
         FGuid IntakeSession;
-        const auto& Id=B->bound->id.content;
         if(!GS||!FGuid::Parse(GS->SessionId,IntakeSession)||!IntakeSession.IsValid()||Q.Session!=IntakeSession||
-           uint64(Q.World)!=Id.request.world||uint64(Q.FieldEpoch)!=Id.request.fieldEpoch||uint64(Q.DomainEpoch)!=Id.request.domainEpoch||
-           Q.Tx<=0||uint64(Q.Tx)!=Before)
+           Q.World<=0||Q.FieldEpoch<=0||Q.DomainEpoch<=0||uint64(Q.DomainEpoch)!=Epoch)
             return Reject(G::IntakeCode::WrongEpoch);
         const auto& Tool=G::SandboxRemovalV1;
         if(Q.ToolId!=int32(Tool.id)||Q.ToolRevision!=int32(Tool.revision))return Reject(G::IntakeCode::WrongTool);
         if(!GS->bFixtureReady||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool")))return Reject(G::IntakeCode::NoPermission);
         const auto Now=Solver->tick();
-        if(Q.Tick<=0||uint64(Q.Tick)>Now||Now-uint64(Q.Tick)>30)return Reject(G::IntakeCode::StaleTick);
         if(Q.Sequence<=0)return Reject(G::IntakeCode::DuplicateOrOld);
+        if(Q.CellX<0||Q.CellZ<0||Q.CellX>=J1Active.side()||Q.CellZ>=J1Active.side()||
+           Q.OffsetXmm<0||Q.OffsetZmm<0||Q.OffsetXmm>=int32(J1Active.side()==128?100:50)||
+           Q.OffsetZmm>=int32(J1Active.side()==128?100:50))return Reject(G::IntakeCode::InvalidTarget);
+        G::ValidatedIntent I;
+        I.key.principal=uint64(V->PlayerId);I.key.connectionIncarnation=TCHAR_TO_UTF8(*PS->ConnectionId);
+        I.key.pawnGeneration=uint64(V->PawnEpoch);I.key.sequence=uint64(Q.Sequence);
+        I.key.sessionEpoch=TCHAR_TO_UTF8(*GS->SessionId);I.key.domainEpoch=Epoch;
+        I.world=uint64(Q.World);I.fieldEpoch=uint64(Q.FieldEpoch);I.baseTx=Before;
+        I.intentTick=Q.Tick>0?uint64(Q.Tick):0;I.acceptedTick=Now;
+        I.target={{{Q.ChunkX,Q.ChunkZ},uint16(Q.CellX),uint16(Q.CellZ)},uint16(Q.OffsetXmm),uint16(Q.OffsetZmm)};
+        I.tool=Tool;
+        if(Recheck){
+            if(I.key!=Recheck->key||I.world!=Recheck->world||I.fieldEpoch!=Recheck->fieldEpoch||
+               G::canonicalPayload(I)!=G::canonicalPayload(*Recheck))return Reject(G::IntakeCode::WrongOwner);
+        }else if(GP050Identity){
+            // Exact current native identity, no client-supplied principal.
+            // Classify retained retries even when Tx/tick/cooldown moved on.
+            if(!GP050Identity->bind(G::scopeOf(I.key)))return Reject(G::IntakeCode::WrongOwner);
+            if(auto Seen=GP050Identity->classifySeenValidated(I,I.key)){
+                UE_LOG(LogGP020C,Display,TEXT("GP050_D3_SEEN player=%d seq=%lld status=%d request=%llu execute=0"),
+                    V->PlayerId,Q.Sequence,int32(Seen->outcome.status),(unsigned long long)Seen->outcome.j1.id);
+                return false;
+            }
+        }
+        if(!B||!B->bound||!B->bound->finalRoot||!JointInteractive())return Reject(G::IntakeCode::NotReady);
+        const auto& Id=B->bound->id.content;
+        if(I.world!=Id.request.world||I.fieldEpoch!=Id.request.fieldEpoch||I.key.domainEpoch!=Id.request.domainEpoch||
+           Q.Tx<=0||uint64(Q.Tx)!=Before)return Reject(G::IntakeCode::WrongEpoch);
+        if(!Recheck&&(Q.Tick<=0||uint64(Q.Tick)>Now||Now-uint64(Q.Tick)>30))return Reject(G::IntakeCode::StaleTick);
+        if(!Recheck){
         // Bound expensive LOS work even for rejected fresh packets; at most
         // eight checks per member per 15-tick window. No change to Tx.
         if(Now<V->GP050AttemptWindow||Now-V->GP050AttemptWindow>=Tool.cooldownTicks){
@@ -3685,6 +3720,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             const auto& Last=*V->GP050LastAccepted;
             if(uint64(Q.Sequence)<=Last.key.sequence)return Reject(G::IntakeCode::DuplicateOrOld);
             if(Now<Last.acceptedTick||Now-Last.acceptedTick<Tool.cooldownTicks)return Reject(G::IntakeCode::Cooldown);
+        }
         }
         const auto Root=B->bound->finalRoot;
         const auto& Cfg=Root->config();
@@ -3762,18 +3798,98 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 R.blocked=true;return 0.f;
             },&R);
         if(R.blocked)return Reject(G::IntakeCode::Occluded);
-        G::ValidatedIntent I;
-        I.key.principal=uint64(V->PlayerId);I.key.connectionIncarnation=TCHAR_TO_UTF8(*PS->ConnectionId);
-        I.key.pawnGeneration=uint64(V->PawnEpoch);I.key.sequence=uint64(Q.Sequence);
-        I.key.sessionEpoch=TCHAR_TO_UTF8(*GS->SessionId);I.key.domainEpoch=Id.request.domainEpoch;
-        I.world=Id.request.world;I.fieldEpoch=Id.request.fieldEpoch;I.baseTx=Before;I.intentTick=uint64(Q.Tick);I.acceptedTick=Now;
-        I.target={Target,uint16(Q.OffsetXmm),uint16(Q.OffsetZmm)};I.tool=Tool;
+        if(Recheck)return true;
+        if(!GP050Identity){
+            GP050Identity=std::make_unique<G::RequestIdentity<>>(I.world,I.fieldEpoch,G::ExactIdentity(I.key.sessionEpoch),I.key.domainEpoch,Id.request.id);
+            if(!GP050Identity->bind(G::scopeOf(I.key)))return Reject(G::IntakeCode::WrongOwner);
+        }
+        const bool Product=F5&&F5->ProductMode();
+        const bool QueuePilot=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050QueuePilot"));
+        if((Product||QueuePilot)&&!GP050Queue.room(I))return Reject(G::IntakeCode::NotReady);
+        auto Admission=GP050Identity->admitValidated(I,I.key);
+        if(!Admission.execute)return Reject(G::IntakeCode::DuplicateOrOld);
+        if((Product||QueuePilot)&&!GP050Queue.push(I,Admission)){
+            GP050Identity->reject(G::keyOf(I.key),Admission.outcome.j1);return Reject(G::IntakeCode::NotReady);
+        }
+        UE_LOG(LogGP020C,Display,TEXT("GP050_D3_PENDING player=%d seq=%lld request=%llu queued=%d"),V->PlayerId,Q.Sequence,
+            (unsigned long long)Admission.outcome.j1.id,int32(Product||QueuePilot));
         V->GP050LastAccepted=std::move(I);
         UE_LOG(LogGP020C,Display,TEXT("GP050_D1_ACCEPT player=%d local=%d seq=%lld tick=%llu tx=%llu chunk=%lld,%lld cell=%d,%d"),V->PlayerId,int32(V->bLocal),Q.Sequence,(unsigned long long)Now,(unsigned long long)Before,Q.ChunkX,Q.ChunkZ,Q.CellX,Q.CellZ);
         return true;
     }
+    // Called after the existing Joint pump, never from the fixed-step
+    // callback. Only a v2 F5 domain may submit real product work. M1 owns
+    // selection of that policy; a queue pilot merely witnesses preparation.
+    bool PumpGP050Queue(){
+        namespace G=pwg::gp050;namespace J=pwg::j1;
+        const auto* E=GP050Queue.front();
+        if(!E)return !GP050InFlight;
+        if(!GP050Identity||!Joint||!Solver||!Clock||!Joint->healthy())return false;
+        const bool Product=F5&&F5->ProductMode();
+        auto Finish=[&](bool NoChange){
+            const auto Id=E->request;
+            const bool Done=NoChange?GP050Identity->noChange(E->key,Id):GP050Identity->reject(E->key,Id);
+            return Done&&GP050Queue.pop(Id);
+        };
+        if(GP050InFlight){
+            if(!Product)return false;
+            if(Joint->busy())return true;
+            auto Active=Joint->bundle();
+            if(!Active||!Active->bound)return false;
+            const auto Id=E->request;
+            if(Active->bound->id.content.request==Id){
+                // Query actual retained J1 outcome using the identical request.
+                // No next writer may start before exact durable publication.
+                if(!JointInteractive())return true;
+                const auto Retained=Joint->submit(*GP050InFlight);
+                if(!GP050Identity->publish(E->key,Id,Retained,Active->bound,*F5,E->intent.tool.cost))return false;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_D5_SUCCESS request=%llu tx=%llu"),(unsigned long long)Id.id,
+                    (unsigned long long)Active->bound->id.content.nextTx);
+            }else{
+                // Staged metadata can be cleared only if F5 proves no job
+                // started; otherwise stop the domain, never cancel after durable.
+                if(!F5->DiscardRequestMetadata(Id)||!GP050Identity->confirmPreDurableAbort(E->key,Id))return false;
+            }
+            GP050InFlight.reset();return GP050Queue.pop(Id);
+        }
+        const auto Now=Solver->tick();
+        if(GP050Queue.expired(Now))return Finish(false);
+        if(Joint->busy()||!JointInteractive())return true;
+        auto B=Joint->bundle();if(!B||!B->bound)return false;
+        const auto& I=E->intent;
+        auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return uint64(X.PlayerId)==I.key.principal&&uint64(X.PawnEpoch)==I.key.pawnGeneration;});
+        auto* C=V?Cast<APWGv3SandboxController>(V->Controller.Get()):nullptr;
+        FPWGv3GP050ToolRequest Q;
+        if(!C||!FGuid::Parse(UTF8_TO_TCHAR(I.key.sessionEpoch.c_str()),Q.Session))return Finish(false);
+        Q.World=int64(I.world);Q.FieldEpoch=int64(I.fieldEpoch);Q.DomainEpoch=int64(I.key.domainEpoch);
+        Q.Tx=int64(B->bound->id.content.nextTx);Q.Tick=int64(Now);Q.Sequence=int64(I.key.sequence);
+        Q.PawnGeneration=int32(I.key.pawnGeneration);Q.ToolId=int32(I.tool.id);Q.ToolRevision=int32(I.tool.revision);
+        Q.ChunkX=I.target.cell.chunk.x;Q.ChunkZ=I.target.cell.chunk.z;Q.CellX=I.target.cell.x;Q.CellZ=I.target.cell.z;
+        Q.OffsetXmm=I.target.offsetXmm;Q.OffsetZmm=I.target.offsetZmm;
+        if(!ValidateGP050Tool(*C,Q,&I))return Finish(false);
+        auto Prepared=GP050Queue.prepare(B->bound->finalRoot,J1Active);
+        if(Prepared.code==G::RasterCode::NoChange)return Finish(true);
+        if(Prepared.code==G::RasterCode::MissingHalo||Prepared.code==G::RasterCode::Stale){
+            if(GP050Queue.retry(Now))return true;
+            return Finish(false);
+        }
+        if(Prepared.code!=G::RasterCode::Ready||!Prepared.request)return Finish(false);
+        UE_LOG(LogGP020C,Display,TEXT("GP050_D4_PREPARED request=%llu base=%llu cells=%llu materials=%llu product=%d"),
+            (unsigned long long)E->request.id,(unsigned long long)Prepared.request->baseTransaction,
+            (unsigned long long)Prepared.request->cells.size(),(unsigned long long)Prepared.sink.size(),int32(Product));
+        if(!Product)return Finish(false); // explicit diagnostic only; no false Success
+        if(!GP050Identity->beginDurable(E->key,E->request))return false;
+        const auto Metadata=GP050Identity->durableMetadata(E->key,E->request);
+        if(!Metadata||!F5->SetRequestMetadata(*Metadata))return false;
+        auto Result=Joint->submit(*Prepared.request);
+        if(Result.code!=J::Code::Pending){
+            if(!F5->DiscardRequestMetadata(E->request)||!GP050Identity->confirmPreDurableAbort(E->key,E->request))return false;
+            return GP050Queue.pop(E->request);
+        }
+        GP050InFlight=std::move(*Prepared.request);return true;
+    }
     bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){
-        if(!bJ3||!JointInteractive()||(!bAttached&&!J3RemovalGate)||!Controller.HasAuthority()||
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))||!bJ3||!JointInteractive()||(!bAttached&&!J3RemovalGate)||!Controller.HasAuthority()||
            Tx<=0||Tick<=0||Nonce<=0)return false;
         const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==&Controller;});
         const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();

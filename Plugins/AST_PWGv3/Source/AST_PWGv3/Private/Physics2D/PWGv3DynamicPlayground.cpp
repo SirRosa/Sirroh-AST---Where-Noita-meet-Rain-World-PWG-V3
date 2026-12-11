@@ -33,6 +33,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #include "NetworkPredictionModelDefRegistry.h"
 #include "NetworkPredictionSimulation.h"
 #include "Integration/GP050ToolIntake.h"
+#include "WorldField/GP050/IntentQueue.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
 #include "Physics2D/GP020D32/GP040RideViewportUE.h"
 
