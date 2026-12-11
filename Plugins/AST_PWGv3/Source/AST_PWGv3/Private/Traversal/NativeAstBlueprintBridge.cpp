@@ -565,6 +565,31 @@ EAstIKPolicy NativeIKPolicy(const FString& In,const FString& State,const FPWGv3A
 }
 // CP13: local, transient input to the ORIGINAL rig. No graph/mesh
 // writes outside the existing native AST update owner.
+// DEC065: R07 proves the original rig's target is already correct on
+// first Attached, but Alpha Interpolate's retained work memory displaces
+// both hand controls. Reinitialize that original local rig instance at the
+// exact VaultToBraced zero-weight -> dynamic handoff, before evaluation.
+// This uses UE's normal next-execution initialization (no forced solve,
+// no change to the rig graph, target, weight, motor or montage clock).
+bool Vault5Handoff(const UAnimInstance& Anim,const FPWGv3AstVisual& V,int64 Old,double OldWeight,EAstIKPolicy Policy){
+    if(!V.bValid||!V.bAttached||V.IKWeight!=1.f||OldWeight!=0.||Old!=V.ApproachState||
+       V.ApproachState!=4||V.ParkourState!=3||V.ClimbStyle!=0||Policy!=EAstIKPolicy::Dynamic||
+       !V.WitnessPlayer||!V.WitnessPawnEpoch||!V.WitnessSequence||!V.WitnessTx||V.WitnessBody)return false;
+    const auto* Mesh=Anim.GetSkelMeshComponent();
+    auto* Main=Mesh?Mesh->GetAnimInstance():nullptr;
+    const auto* Instance=Main?Main->GetMontageInstanceForID(V.MontageInstanceId):nullptr;
+    constexpr TCHAR Vault5Asset[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/M_Neutral_Traversal_VaultToBraced_1_0_stand_F_Lfoot_Montage.M_Neutral_Traversal_VaultToBraced_1_0_stand_F_Lfoot_Montage");
+    return Instance&&IsValid(Instance->Montage.Get())&&Instance->Montage->GetPathName()==Vault5Asset;
+}
+void RequestVault5RigHandoff(UAnimInstance& Anim,const FPWGv3AstVisual& V){
+    const FStructProperty* Node=nullptr;const void* NodeData=nullptr;
+    auto* Rig=OriginalRigInstance(Anim,Node,NodeData);
+    const auto* Init=IsValid(Rig)?NativeGetter(Rig->GetClass(),TEXT("RequestInit"),0):nullptr;
+    const bool bReady=Init&&Init->ParmsSize==0&&Init->HasAnyFunctionFlags(FUNC_BlueprintCallable);
+    if(bReady)Rig->ProcessEvent(const_cast<UFunction*>(Init),nullptr);
+    UE_LOG(LogTemp,Display,TEXT("GP040_VAULT5_IK_HANDOFF pawn=%s sequence=%llu tick=%llu requested=%d"),
+        *GetNameSafe(Anim.TryGetPawnOwner()),(unsigned long long)V.WitnessSequence,(unsigned long long)V.WitnessTick,int32(bReady));
+}
 bool NativeFootOutputScope(const FPWGv3AstVisual& V,EAstIKPolicy Policy){
     return V.bValid&&V.bAttached&&V.IKWeight==1.f&&V.ClimbStyle==0&&Policy==EAstIKPolicy::Dynamic;
 }
@@ -646,6 +671,8 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
         Types.Emplace(Prop,uint8(Value));
     }
     const bool bFinalizeWitness=Visual.bAttached&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040RigWitness"));
+    const double OldWeight=Weight->GetFloatingPointPropertyValue(Weight->ContainerPtrToValuePtr<void>(Anim));
+    if(Vault5Handoff(*Anim,Visual,Old,OldWeight,Policy))RequestVault5RigHandoff(*Anim,Visual);
     // Commit both validated transforms before enabling the original rig.
     if(StartPoint)*StartPoint->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbStartPoint;
     *Point->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbPoint;
