@@ -9,10 +9,14 @@ namespace T=pwg::traversal;
 constexpr auto Front=T::bit(T::Role::Front),Source=T::bit(T::Role::Support);
 constexpr std::array<uint8_t,T::PhaseCount> Required{uint8_t(Front|Source),Front,0,0};
 constexpr std::array<uint8_t,T::PhaseCount> Grips{0,Front,0,0};
+// DEC064: retain the original montage's authored/warped orientation,
+// sampled on the same fixed clip clock as the terminal root proof.
+struct FacingSample5 {float clip=0.f;FQuat rotation=FQuat::Identity;};
 struct Definition5 {
     T::vault11::VaultToBracedProfile warp;
     T::ActionDefinition action;
     int side=0; // final outward side; original approach is -side
+    std::array<TArray<FacingSample5>,2> facing;
 };
 inline std::optional<Definition5> Capture5(const T::FNativeAstAirCandidate& candidate,USkeletalMeshComponent* mesh,
     int side,double radius,double half,double mass){
@@ -37,14 +41,31 @@ inline std::optional<Definition5> Capture5(const T::FNativeAstAirCandidate& cand
         const auto facing=FRotationMatrix::MakeFromX(FVector(side,0,0)).ToQuat();
         if(initial>=p.windows[0].end||m->GetSectionIndexFromPosition(float(initial))!=0)return {};
         FTransform actor(facing,FVector(-side*50.,0,half));float from=float(initial);
+        TArray<FacingSample5> curve;
+        curve.Add({from,facing});
         for(unsigned n=1;from<float(p.length)&&n<=300;++n){
             const float to=FMath::Min(float(p.length),float(initial+double(n)/60.));
             if(to<=from||!T::vault11::stepVaultToBraced(out.warp,targets,from,to,actor))return {};from=to;
+            const auto forward=actor.GetRotation().GetForwardVector();
+            // Same upright native capsule policy as ordinary Mover output.
+            if(forward.ContainsNaN()||FVector(forward.X,forward.Y,0).SizeSquared()<.01)return {};
+            const auto upright=FRotationMatrix::MakeFromZX(FVector::UpVector,forward).ToQuat();
+            if(!upright.IsNormalized())return {};
+            curve.Add({from,upright});
         }
         const auto end=actor.GetLocation()-rear;
         if(from!=float(p.length)||!actor.GetRotation().GetForwardVector().Equals(FVector(-side,0,0),1.e-4)||
            !actor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)||
            side*end.X<=radius||side*end.X>200.||end.Z>=0.||end.Z<-200.||std::abs(end.Y)>.5)return {};
+        // Rotation targets are independent of width. Prove that for every
+        // admitted geometry, rather than choosing an unverified curve.
+        auto& stored=out.facing[initial==0.?0:1];
+        if(stored.IsEmpty())stored=MoveTemp(curve);
+        else{
+            if(stored.Num()!=curve.Num())return {};
+            for(int32 i=0;i<stored.Num();++i)
+                if(stored[i].clip!=curve[i].clip||stored[i].rotation.AngularDistance(curve[i].rotation)>1.e-4)return {};
+        }
         const T::Vec2 next{double(FMath::RoundToInt64(end.X*100.))*.01,double(FMath::RoundToInt64(end.Z*100.))*.01};
         if(offset&&!sameVec(*offset,next))return {};offset=next;
     }
@@ -66,7 +87,7 @@ inline std::optional<Definition5> Capture5(const T::FNativeAstAirCandidate& cand
     a.supportRoles[0]=T::Role::Support;a.supportRoles[1]=T::Role::Front;
     a.limits[0]={600.,mass*981.*3.,20.,12.};a.limits[1]=a.limits[0];a.gripOffsets[1]=*offset;
     uint64 revision=14695981039346656037ULL;
-    for(auto n:{uint64(880),assetRevision,a.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(887),assetRevision,a.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!std::isfinite(v)||std::abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
@@ -84,9 +105,34 @@ inline std::optional<Definition5> Capture5(const T::FNativeAstAirCandidate& cand
         pwg::field::hashWord(revision,uint64(w.rotation));
     }
     if(!hashNumber(out.warp.inactiveBack.begin)||!hashNumber(out.warp.inactiveBack.end))return {};
+    for(const auto& curve:out.facing){
+        if(curve.Num()<2||!curve.Last().rotation.GetForwardVector().Equals(FVector(-side,0,0),1.e-4))return {};
+        pwg::field::hashWord(revision,uint64(curve.Num()));
+        for(const auto& sample:curve)if(!hashNumber(sample.clip)||!hashTransform(FTransform(sample.rotation)))return {};
+    }
     a.revision=revision;a.profile=revision;if(!a.valid())return {};
     return out;
 #endif
+}
+// Stateless absolute orientation; correction/replay and a stalled clip
+// consume the same sample, never integrate a second rotation clock.
+inline std::optional<FQuat> Facing5(const Definition5& d,const T::ActionState& s,
+    const d32::terrain::j3::TerrainActionDependency& offer){
+    const auto& a=d.action;const auto& p=s.ticket.plan;
+    if(!s.ticket.active||s.suspended||s.definition.asset!=5||s.definition.id!=a.id||
+       s.definition.revision!=a.revision||s.definition.profile!=a.profile||s.definition.assetRevision!=a.assetRevision||
+       !d32::terrain::j3::vault5DependencyShape(offer)||offer.scope!=p.scope||offer.sequence!=p.sequence||
+       offer.start!=p.startTick||offer.expires!=p.expiresTick||offer.profile!=p.profile||offer.definition!=a.id||
+       offer.definitionRevision!=a.revision||offer.assetRevision!=a.assetRevision||s.clip.section!=1||s.clip.rate!=1.)return {};
+    const auto& curve=d.facing[offer.initial->position==0.?0:1];
+    const double position=s.clip.position;
+    if(curve.Num()<2||!std::isfinite(position)||position<double(curve[0].clip)-1.e-6||position>double(curve.Last().clip)+1.e-6)return {};
+    if(position<=curve[0].clip)return curve[0].rotation;
+    for(int32 i=1;i<curve.Num();++i)if(position<=curve[i].clip){
+        const auto& lo=curve[i-1];const auto& hi=curve[i];
+        return FQuat::Slerp(lo.rotation,hi.rotation,FMath::Clamp((position-lo.clip)/(hi.clip-lo.clip),0.,1.)).GetNormalized();
+    }
+    return curve.Last().rotation;
 }
 struct Binding5 {T::Vec2 source,rear;};
 inline bool geometry5(const Definition5& d,const Binding5& b,const T::CapsuleProfile& cap){
