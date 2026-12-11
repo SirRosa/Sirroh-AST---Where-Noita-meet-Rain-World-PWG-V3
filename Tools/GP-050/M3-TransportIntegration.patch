@@ -1,0 +1,289 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 82d23a95..0e2794cb 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -7795,7 +7795,7 @@ struct FPWGv3J3Client {
+     }
+     bool RequestResync(){
+         if(ResetId.IsValid())return false; // one frozen initial transfer, no recovery/delta
+-        auto* PC=Owner.Get();const auto S=Replica->Serial();
++        auto* PC=Owner.Get();const auto S=Replica->RecoverySerial();
+         if(!PC||!S||S==RequestedResyncSerial||S>uint64_t(MAX_int64))return false;
+         if(!Replica->PermitSnapshot())return false;
+         RequestedResyncSerial=S;PC->ServerJ3Resync(int64(S));return true;
+@@ -7905,16 +7905,23 @@ struct FPWGv3J3Client {
+            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation||
+            P.Digest.Num()!=32||!P.Cutover.IsEmpty()||!P.FragmentValid(P.Payload.Num()))return false;
+         if(uint64(P.Serial)<=RequestedResyncSerial)return true; // retired fragments drain, no ACK
++        const auto K=P.FragmentKey();
++        if(Scaled){
++            using Admit=d32::terrain::j3::TransferRecovery::Admit;
++            const auto A=Replica->ScaledFragmentAdmission(K);
++            if(A==Admit::Stale)return true; // no allocation, no clock progress
++            if(A==Admit::Rejected)return false;
++        }
+         if(Scaled&&uint64(P.Serial)!=InitialPartSerial){
+             if(uint64(P.Serial)<InitialPartSerial)return true;
+             if(P.Index||P.FragmentOffset||(InitialPartSerial>RequestedResyncSerial&&InitialParts.active()))return false;
+             InitialParts=pwg::j3pace::Assembly{};InitialNextPart=0;InitialPartSerial=uint64(P.Serial);
+         }
+         if(P.Index!=InitialNextPart)return false;
+-        const auto K=P.FragmentKey();
+         const auto Status=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
+             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
+         if(Status==pwg::j3pace::Status::Reject)return false;
++        if(Status==pwg::j3pace::Status::Duplicate)return true; // identical in-flight fragment, no deadline refresh
+         if(Scaled&&!Replica->NoteScaledFragment(K,P.FragmentTotal,P.FragmentOffset,P.Payload.Num())){
+             UE_LOG(LogGP020C,Error,TEXT("GP031_SCALED_PROGRESS_DENIED serial=%lld tx=%lld part=%d offset=%d"),
+                 P.Serial,P.Transaction,int32(P.Index),P.FragmentOffset);
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index 5830a1b9..e2c3bd38 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -465,7 +465,12 @@ public:
+             if(id.nextTx!=ScaledTransaction||now-ScaledTransactionStart>=std::chrono::seconds(pwg::j3pace::ProgressWindow::HardSeconds))return false;
+         }
+         if(SentTx){
+-            if(uint64_t(SentTx)!=id.nextTx||now>=Deadline)return false;
++            if(uint64_t(SentTx)!=id.nextTx)return false;
++            if(now>=Deadline){
++                // Product only: bounded grace for the exact existing
++                // resync RPC after receiver idle loss. No more payload sends.
++                return bool(ProductOffer)&&now<Deadline+std::chrono::seconds(pwg::j3transport::IdleSeconds);
++            }
+             if(Window.complete())return true;
+         }else{
+             if(Serial==MAX_int64||id.nextTx<=uint64_t(AckedTx))return false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h
+index 5d07bce4..aa1cbed4 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h
+@@ -49,6 +49,10 @@ public:
+     // incomplete serial silently; after timeout a new full snapshot is needed.
+     PartStatus accept(const PartHeader& h,std::span<const uint8_t> bytes,Clock::time_point now=Clock::now()){
+         if(!sameChannel(channel_,h.id)||!partValid(h,bytes.size(),profile_))return PartStatus::Rejected;
++        // A retired or unrelated future serial cannot expire/erase the
++        // current stage. The owner pump explicitly expires it.
++        if(pending_&&h.id.serial<pending_->first.id.serial)return PartStatus::Stale;
++        if(pending_&&h.id.serial>pending_->first.id.serial)return PartStatus::Busy;
+         if(pending_&&(now>=pending_->deadline||now>=pending_->absolute)){pending_.reset();return PartStatus::Expired;}
+         if(!pending_){
+             if(h.id.serial<=high_||h.id.transaction<lastTx_)return PartStatus::Stale;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+index 09dab05e..988dec66 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+@@ -68,6 +68,7 @@ public:
+               std::optional<d32::wire::TraversalReceipt> PeerTraversal={}):
+         Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),Resolve,Objects),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+         Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,Objects),
++        Recovery(Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+         ScaledProgress(Recovered?pwg::j3pace::ProgressWindow::Start::RecoveredTX2:pwg::j3pace::ProgressWindow::Start::Fresh),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
+         if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
+            !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
+@@ -211,6 +212,12 @@ public:
+         if(admission==Admit::New){
+             if(Contract.attached()&&!Contract.acceptsFirst(Header,Receipt,Roster))return S::Conflict;
+             if(Header.index!=0||!Recovery.start(Header.id.serial))return S::Rejected;
++            const auto prior=Domain->committedBound();
++            const uint64_t tx=prior?prior->id.content.nextTx:0;
++            // A forward gap can only consume a full canonical snapshot.
++            // Product profile is negotiated, not chosen from packet bytes.
++            if(Identity.generalizedMaterials&&!Contract.attached()&&tx&&
++               Header.id.transaction>tx&&Header.id.transaction-tx>1)bSnapshot=true;
+             Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();
+         }
+         d32::wire::Bytes expandedCutover;
+@@ -312,18 +319,31 @@ public:
+     }
+     // No bytes/authority accepted here. The owner calls only after actual
+     // contiguous fragment assembly accepted the new range on its pinned roster.
+-    bool NoteScaledFragment(const pwg::j3pace::Key& K,int32 Total,int32 Offset,int32 N){
++    // Preflight BEFORE the outer assembler replaces/allocates its stage.
++    C::TransferRecovery::Admit ScaledFragmentAdmission(const pwg::j3pace::Key& K)const noexcept{
++        using Admit=C::TransferRecovery::Admit;
+         if(!IsInGameThread()||!Healthy()||PreparedField||TransportProfile()!=pwg::j3transport::Profile::Scaled||
+-           K.profile!=TransportProfile()||uint64_t(K.world)!=Channel.world||uint64_t(K.epoch)!=Channel.domainEpoch||
+-           uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return false;
++           !K.valid()||K.profile!=TransportProfile()||uint64_t(K.world)!=Channel.world||uint64_t(K.epoch)!=Channel.domainEpoch||
++           uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return Admit::Rejected;
++        const auto A=Recovery.classify(uint64_t(K.serial));
++        if(A==Admit::Stale||A==Admit::Rejected)return A;
+         const auto Prior=Domain->committedBound();
+         const uint64_t PriorTx=Prior?Prior->id.content.nextTx:0;
+-        if(PriorTx==UINT64_MAX||uint64_t(K.tx)!=(PriorTx?PriorTx+1:(Recovered?2:1)))return false;
++        const auto Tx=uint64_t(K.tx);
++        const bool Gap=Identity.generalizedMaterials&&!Contract.attached()&&PriorTx&&Tx>PriorTx&&Tx-PriorTx>1;
++        if(PriorTx==UINT64_MAX||(!Gap&&Tx!=(PriorTx?PriorTx+1:(Recovered?2:1))))return Admit::Rejected;
++        return A;
++    }
++    bool NoteScaledFragment(const pwg::j3pace::Key& K,int32 Total,int32 Offset,int32 N){
+         using Admit=C::TransferRecovery::Admit;
+-        const auto A=Recovery.classify(uint64_t(K.serial));
++        const auto A=ScaledFragmentAdmission(K);
+         if(A==Admit::Stale||A==Admit::Rejected)return false;
++        const auto Prior=Domain->committedBound();
++        const uint64_t PriorTx=Prior?Prior->id.content.nextTx:0;
++        const auto Tx=uint64_t(K.tx);
++        const bool Gap=Identity.generalizedMaterials&&!Contract.attached()&&PriorTx&&Tx>PriorTx&&Tx-PriorTx>1;
+         const auto Now=Clock::now();
+-        if(!ScaledProgress.observe(K,Total,Offset,N,A==Admit::New,PriorTx==ScaledProgress.transaction(),Now))return false;
++        if(!ScaledProgress.observe(K,Total,Offset,N,A==Admit::New,PriorTx==ScaledProgress.transaction(),Now,Gap,Recovery.waiting()))return false;
+         if(Recovery.waiting()&&!Recovery.replacementProgress(uint64_t(K.serial),Now))return false;
+         if(Assembly.assembling()){
+             C::PartHeader H{{Channel.world,Channel.fieldEpoch,Channel.domainEpoch,Channel.player,Channel.pawnGeneration,
+@@ -340,8 +360,13 @@ public:
+         if(TransportProfile()==pwg::j3transport::Profile::Scaled)ScaledProgress.finish(Tx);
+     }
+     bool NeedsSnapshot()const noexcept{return bSnapshot;}
++    uint64_t RecoverySerial()const noexcept{
++        return Identity.generalizedMaterials&&ScaledProgress.pending()?
++            std::max(Recovery.current(),ScaledProgress.serial()):Recovery.current();
++    }
+     bool PermitSnapshot()noexcept{
+-        if(!Healthy()||PreparedField||Work||Verified||Domain->busy()||!Recovery.request())return false;
++        if(!Healthy()||PreparedField||Work||Verified||Domain->busy()||
++           !Recovery.requestAccepted(RecoverySerial()))return false;
+         bSnapshot=true;Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();return true;
+     }
+     void MarkInstalled()noexcept{Recovery.installed();}
+@@ -359,12 +384,15 @@ public:
+             if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){Close();return result;}
+             return J::Code::Pending;
+         }
++        if(Recovery.expired()||ScaledProgress.hardExpired()){Close();return J::Code::Poisoned;}
++        if(Recovery.waiting())return J::Code::Pending;
+         if(ScaledProgress.expired()){
+             UE_LOG(LogTemp,Error,TEXT("GP031_SCALED_TRANSFER_TIMEOUT tx=%llu"),(unsigned long long)ScaledProgress.transaction());
++            if(Identity.generalizedMaterials&&!Contract.attached()&&!Work&&!Verified&&!Domain->busy()){
++                bSnapshot=true;Domain->suspend();return J::Code::Cancelled;
++            }
+             Close();return J::Code::Poisoned;
+         }
+-        if(Recovery.expired()){Close();return J::Code::Poisoned;}
+-        if(Recovery.waiting())return J::Code::Pending;
+         if(Assembly.expire()){bSnapshot=true;Domain->suspend();return J::Code::Cancelled;}
+         if(Work){
+             if(!Work->done.load(std::memory_order_acquire)){
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h
+index 94134cf4..cb2d64c9 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h
+@@ -40,8 +40,10 @@ class TransferRecovery final {
+     uint64_t current_=0,retired_=0,installed_=0;
+     uint8_t attempts_=0;
+     bool waiting_=false,closed_=false;
+-    Clock::time_point deadline_{};
++    Clock::time_point deadline_{},absolute_{};
++    transport::Profile profile_;
+ public:
++    explicit TransferRecovery(transport::Profile profile=transport::Profile::Legacy)noexcept:profile_(profile){}
+     enum class Admit{Current,New,Stale,Rejected};
+     Admit classify(uint64_t serial)const noexcept{
+         if(closed_||!serial)return Admit::Rejected;
+@@ -50,21 +52,31 @@ public:
+         if(current_==UINT64_MAX||serial!=current_+1||(current_&&!waiting_&&current_!=installed_))return Admit::Rejected;
+         return Admit::New;
+     }
+-    bool start(uint64_t serial)noexcept{
+-        if(classify(serial)!=Admit::New)return false;
++    bool start(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
++        if(classify(serial)!=Admit::New||expired(now))return false;
+         current_=serial;waiting_=false;return true;
+     }
+     bool request(Clock::time_point now=Clock::now())noexcept{
+         if(closed_||waiting_||!current_||current_==installed_||attempts_>=2)return false;
+-        retired_=current_;++attempts_;waiting_=true;deadline_=now+std::chrono::seconds(10);return true;
++        retired_=current_;++attempts_;waiting_=true;
++        deadline_=now+std::chrono::seconds(transport::IdleSeconds);
++        absolute_=now+std::chrono::seconds(transport::lifetimeSeconds(profile_));
++        return true;
+     }
++    // First logical part may be lost after authenticated fragments. Only
++    // the owner passes that accepted serial, never a speculative future id.
++    bool requestAccepted(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
++        if(closed_||waiting_||attempts_>=2||!serial)return false;
++        if(serial!=current_&&!start(serial,now))return false;
++        return request(now);
++    }
+     // Actual accepted fragments of the specifically requested next serial
+     // may keep its idle wait alive. ProgressWindow owns the hard tx cap.
+     bool replacementProgress(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
+-        if(!waiting_||now>=deadline_||classify(serial)!=Admit::New)return false;
+-        deadline_=now+std::chrono::seconds(transport::IdleSeconds);return true;
++        if(!waiting_||now>=deadline_||now>=absolute_||classify(serial)!=Admit::New)return false;
++        deadline_=std::min(absolute_,now+std::chrono::seconds(transport::IdleSeconds));return true;
+     }
+-    bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&now>=deadline_;}
++    bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&(now>=deadline_||now>=absolute_);}
+     bool waiting()const noexcept{return waiting_;}
+     uint64_t current()const noexcept{return current_;}
+     void installed()noexcept{if(!waiting_&&!closed_&&current_){installed_=current_;attempts_=0;}}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+index c5386cca..9d96fe80 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+@@ -89,7 +89,11 @@ public:
+     enum class Start {Fresh=1,RecoveredTX2=2};
+     explicit ProgressWindow(Start start=Start::Fresh) noexcept:initialTx_(static_cast<int64_t>(start)){}
+     bool pending()const noexcept{return key_&&!finished_;}
+-    uint64_t transaction()const noexcept{return key_?uint64_t(key_->tx):0;}
++    uint64_t transaction()const noexcept{return key_?uint64_t(key_->tx):0;}
++    uint64_t serial()const noexcept{return key_?uint64_t(key_->serial):0;}
++    bool hardExpired(Clock::time_point now=Clock::now())const noexcept{
++        return pending()&&now-start_>=std::chrono::seconds(HardSeconds);
++    }
+     bool allows(uint64_t tx,Clock::time_point now=Clock::now())const noexcept{
+         return pending()&&tx==transaction()&&now>=last_&&
+             now-start_<std::chrono::seconds(HardSeconds)&&
+@@ -99,16 +103,22 @@ public:
+         return pending()&&!allows(transaction(),now);
+     }
+     bool observe(const Key& k,int32_t total,int32_t offset,int32_t n,
+-                 bool newSerial,bool previousInstalled,Clock::time_point now=Clock::now())noexcept{
++                 bool newSerial,bool previousInstalled,Clock::time_point now=Clock::now(),
++                 bool allowForwardSnapshot=false,bool authorizedRetry=false)noexcept{
+         if(k.profile!=transport::Profile::Scaled||!k.valid()||!shape(total,offset,n,k.profile)||
+            k.count!=(size_t(k.total)+transport::Part-1)/transport::Part)return false;
+         if(key_&&(k.world!=key_->world||k.epoch!=key_->epoch||k.recipient!=key_->recipient||k.generation!=key_->generation))return false;
+         if(!key_||k.tx!=key_->tx){
+             if(!newSerial||k.index||offset||(!key_?(k.tx!=initialTx_||k.serial!=1):
+-                (!previousInstalled||k.tx<=key_->tx||k.tx-key_->tx!=1||k.serial<=key_->serial||k.serial-key_->serial!=1)))return false;
++                (!previousInstalled||k.tx<=key_->tx||
++                 (k.tx-key_->tx!=1&&!allowForwardSnapshot)||k.serial<=key_->serial||k.serial-key_->serial!=1)))return false;
+             start_=now;finished_=false;
+         }else{
+-            if(!allows(transaction(),now))return false;
++            // A locally requested replacement may restart after idle loss,
++            // never after the original transaction's absolute deadline.
++            const bool retry=authorizedRetry&&newSerial&&k.serial!=key_->serial&&
++                now>=last_&&!hardExpired(now)&&pending();
++            if(!allows(transaction(),now)&&!retry)return false;
+             if(k.serial!=key_->serial){
+                 if(!newSerial||k.serial<=key_->serial||k.serial-key_->serial!=1||k.index||offset)return false;
+                 // A resync restarts only the byte cursor, never the deadline.
+@@ -126,7 +136,7 @@ public:
+         finished_=true;return true;
+     }
+ };
+-enum class Status {Reject,Pending,Complete};
++enum class Status {Reject,Pending,Complete,Duplicate};
+ class Assembly {
+     std::optional<Key> key_;
+     int32_t total_=0;
+@@ -141,7 +151,14 @@ public:
+             try{bytes_.reserve(size_t(total));}catch(...){return Status::Reject;}
+             key_=key;total_=total;
+         }
+-        if(*key_!=key||total_!=total||size_t(offset)!=bytes_.size())return Status::Reject;
++        if(*key_!=key||total_!=total)return Status::Reject;
++        if(size_t(offset)<bytes_.size()){
++            // Exact repeated byte range, no cursor or idle progress.
++            if(bytes.size()<=bytes_.size()-size_t(offset)&&
++               std::equal(bytes.begin(),bytes.end(),bytes_.begin()+offset))return Status::Duplicate;
++            return Status::Reject;
++        }
++        if(size_t(offset)!=bytes_.size())return Status::Reject;
+         bytes_.insert(bytes_.end(),bytes.begin(),bytes.end());
+         return bytes_.size()==size_t(total_)?Status::Complete:Status::Pending;
+     }
