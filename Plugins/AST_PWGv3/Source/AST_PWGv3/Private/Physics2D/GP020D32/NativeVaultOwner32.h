@@ -209,7 +209,7 @@ inline std::optional<GroundProbe11> Probe11(const T::BoundFieldTraversal& frame,
     }
     if(!wall||!top)return {};
     auto m=T::measureNativeVaultLanding(frame,*front,center,cap);
-    if(m.status!=T::Availability::Valid||std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=((Type==6||Type==7||Type==8||ThinRun)?20.:50.)||m.vaultHeightCm!=90.)return {};
+    if(m.status!=T::Availability::Valid||std::abs(m.wallHeightCm-90.)>.05||m.wallDepthCm!=((Type==6||Type==7||Type==8||ThinRun)?20.:50.)||(Type==5?!(m.vaultHeightCm>=200.):m.vaultHeightCm!=90.))return {};
     const T::Vec2 groundFrom{point.x+side*60.,point.z},groundTo{groundFrom.x,center.z-cap.halfHeightCm-20.};
     const T::Vec2 pathFrom{center.x+side*60.,center.z+50.};
     const auto ground=T::sweepGroundSphere(frame,groundFrom,groundTo,25.);
