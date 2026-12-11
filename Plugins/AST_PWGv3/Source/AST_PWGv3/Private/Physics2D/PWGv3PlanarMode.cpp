@@ -837,6 +837,31 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                         *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstDropCheck));
                 }
             }
+            // CP810: the ordinary producer supplied real input, but the
+            // legacy Parkour Movement Input dispatch never reached the ledge
+            // bridge. Sample the original BPC pins before the existing Hop
+            // serializer (and before Space/FarHop confirmation). Do not
+            // derive an action from generic Mover intent or a key code.
+            FPWGv3AstVisual AttachedLedge;
+            const auto* NormalInput=InputCmdResult.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+            const bool SameLedgeOwner=PS&&GS&&AstHopController.Get()==Pn->GetController()&&
+                AstHopPawnEpoch==PS->PawnEpoch&&AstHopReadyEpoch==GS->ReadyEpoch;
+            if((HopCmd||BackCmd)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&Pn->GetController()&&
+               NormalInput&&!NormalInput->GetMoveInput_WorldSpace().ContainsNaN()&&
+               AstLastLedgeScheduleFrame!=GFrameCounter&&
+               (!SameLedgeOwner||AstLastBackHopSampleFrame!=GFrameCounter)&&
+               AstProducer(*Pn)==this&&AstHopVisual(*Pn,AttachedLedge)&&AttachedLedge.bAttached&&AttachedLedge.ParkourState==3){
+                AstLastLedgeScheduleFrame=GFrameCounter;
+                const int32 Result=pwg::traversal::ScheduleOriginalAstLedgeInput(*Pn);
+                const bool Sampled=Result==0&&AstLastBackHopSampleFrame==GFrameCounter&&
+                    AstHopController.Get()==Pn->GetController()&&AstHopPawnEpoch==PS->PawnEpoch&&AstHopReadyEpoch==GS->ReadyEpoch;
+                // Failed read/owner change never preserves a stale BackHop
+                // hold to mask the existing outward-direction release.
+                if(!Sampled){AstHopHeld=AstHopCheck=0;bAstBackHopHeld=bAstBackHopCheck=false;AstLastBackHopSampleFrame=MAX_uint64;}
+                if(AstHopCheck||bAstBackHopCheck||(!Sampled&&GFrameCounter%60==0))
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_LEDGE_SCHEDULE pawn=%s role=%d engine=%llu result=%d sampled=%d hop=%d back=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter,Result,int32(Sampled),int32(AstHopCheck),int32(bAstBackHopCheck));
+            }
             // As with the original X action, recover only a real local
             // input edge if the old mode switch skipped Check Parkour.
             FPWGv3AstVisual Hang;

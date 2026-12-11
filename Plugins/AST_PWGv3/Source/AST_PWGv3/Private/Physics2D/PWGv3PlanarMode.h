@@ -245,6 +245,7 @@ public:
     int8 AstHopCheck=0,AstHopHeld=0; // signed original direction, one request per edge
     bool bAstBackHopCheck=false,bAstBackHopHeld=false;
     uint64 AstLastBackHopSampleFrame=MAX_uint64;
+    uint64 AstLastLedgeScheduleFrame=MAX_uint64; // bounded local fallback attempt, not replicated
     TWeakObjectPtr<AController> AstHopController;
     int32 AstHopPawnEpoch=INDEX_NONE,AstHopReadyEpoch=INDEX_NONE;
     uint64 AstLastDropFrame=MAX_uint64;
