@@ -11,6 +11,8 @@
 #include "J3RecoveredInitial32.h"
 #include "F6MetricsUE.h"
 #include "J3RepairPacking32.h"
+#include "J3CutoverCompressionUE.h"
+#include "J3ProjectedCutover32.h"
 #include "J2ViewportUE.h"
 #include "Components/SceneComponent.h"
 #include "WorldField/PWGv3J1RenderUE.h"
@@ -29,6 +31,8 @@ class FReplica final {
     uint64_t PreparedPairFrame=0;
     bool bPreparedPairCommit=false;
     C::CutoverReceipt Cutover;
+    std::optional<C::PartHeader> ProjectedCutoverHeader;
+    d32::wire::Bytes ProjectedCutover;
     uint64_t PresentedSerial=0;
     Clock::time_point DecodeFinished{},StageStarted{};
     std::unique_ptr<C::ClientReplica> Domain;
@@ -46,7 +50,7 @@ class FReplica final {
     bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
     void Close()noexcept{
         bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;
-        Recovery.close();Cutover.discard();
+        Recovery.close();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();
         if(Domain){if(bPrepared)Domain->closeMembership();else Domain->suspend();}
         Verified={};Latest.clear();
     }
@@ -56,9 +60,14 @@ public:
              uint16_t Bottom,uint16_t Thickness,uint16_t Half,bool FaultInitial=false,bool FaultDelta=false,
              std::shared_ptr<const C::AttachedAdmission> Attached={},d32::wire::Profile Selected=d32::wire::Profile::Legacy,
              d32::wire::Profile Peer=d32::wire::Profile::Legacy,
-             std::optional<C::RecoveredInitialPin> RecoveredPin={}):
-        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
-        Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+             std::optional<C::RecoveredInitialPin> RecoveredPin={},
+             d32::wire::TraversalReceipt Traversal=d32::wire::TraversalReceipt::Disabled,
+             d32::wire::ActionResolver Resolve={},
+             std::shared_ptr<C::gripcutover::IndexOwner> GripIndex={},C::gripcutover::ProfileLookup GripProfile={},
+              std::shared_ptr<const C::ObjectAdmission> Objects={},
+              std::optional<d32::wire::TraversalReceipt> PeerTraversal={}):
+        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),Resolve,Objects),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+        Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,Objects),
         ScaledProgress(Recovered?pwg::j3pace::ProgressWindow::Start::RecoveredTX2:pwg::j3pace::ProgressWindow::Start::Fresh),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
         if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
            !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
@@ -75,7 +84,7 @@ public:
         if(!Probe::PrepareScene(Owner))throw std::runtime_error("J3 replica scene admission");
         auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner,Identity.active);
         if(!Renderer)throw std::runtime_error("J3 replica renderer");
-        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active);
+        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),std::move(Resolve),std::move(GripIndex),std::move(GripProfile),std::move(Objects));
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
     // Trusted receiver owner supplies exact independent reservation pins;
@@ -157,6 +166,11 @@ public:
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
     bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
     bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx;}
+    bool AwaitGripDependency(std::span<const uint8_t> Bytes,uint8_t Protocol,const C::NPStamp& Stamp,const C::Roster& Roster){
+        if(!IsInGameThread()||!Healthy()||PreparedField||
+           !Contract.awaitsGripDependency(Bytes,Protocol,Stamp,Roster,Bound(),ConfirmedFrame()))return false;
+        Domain->suspend();return true;
+    }
     // Called only for authenticated authority NP history (never local output).
     bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy()||PreparedField)return false;
@@ -197,9 +211,25 @@ public:
         if(admission==Admit::New){
             if(Contract.attached()&&!Contract.acceptsFirst(Header,Receipt,Roster))return S::Conflict;
             if(Header.index!=0||!Recovery.start(Header.id.serial))return S::Rejected;
-            Cutover.discard();Domain->suspend();
+            Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();
         }
-        if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
+        d32::wire::Bytes expandedCutover;
+        if(C::npcompact::hasMagic(Receipt,cutcompact::Magic)){
+            if(bSnapshot||Header.index!=0||!C::npcompact::transferScope(Contract.profile(),TransportProfile(),
+                C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Conflict;
+            auto decoded=cutcompact::Unpack(Receipt,pwg::j3transport::cutover(TransportProfile()));
+            if(!decoded)return S::Conflict;
+            expandedCutover=std::move(*decoded);Receipt=expandedCutover;
+        }
+        if(C::npcompact::hasMagic(Receipt,cutcompact::ProjectedMagic)){
+            if(bSnapshot||Header.index||Header.count!=1||admission!=Admit::New||
+               !C::npcompact::transferScope(Contract.profile(),TransportProfile(),C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Conflict;
+            auto decoded=cutcompact::Unpack(Receipt,pwg::j3transport::cutover(TransportProfile()),cutcompact::ProjectedMagic);
+            if(!decoded)return S::Conflict;
+            // Not admitted as a receipt. Store only bounded untrusted
+            // transport bytes until exact verified field lease exists.
+            ProjectedCutoverHeader=Header;ProjectedCutover=std::move(*decoded);
+        }else if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
         if(admission==Admit::New)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_RECEIVED serial=%llu tx=%llu bytes=%d"),
             (unsigned long long)Header.id.serial,(unsigned long long)Header.id.transaction,int32(Receipt.size()));
         // Opt-in controlled *client refusal*, not claimed packet loss. Keep
@@ -226,10 +256,16 @@ public:
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         const auto wireSize=payload->size();
-        const bool packed=C::packedRepairField(*payload);
+        const bool projected=C::npcompact::hasMagic(*payload,C::npcompact::ProjectedFieldMagic);
+        const bool compact=projected||C::npcompact::hasMagic(*payload,C::npcompact::FieldMagic);
+        const bool packed=C::packedRepairField(*payload)||compact;
         const uint8_t packingVersion=packed?(*payload)[3]:0;
         const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
-        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
+        if(compact){
+            if(bSnapshot||!C::npcompact::transferScope(Contract.profile(),TransportProfile(),C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Rejected;
+            payload=C::npcompact::unpackTransfer(*payload,projected?C::npcompact::ProjectedFieldMagic:C::npcompact::FieldMagic,8,C::npcompact::LocalCap);
+            if(!payload||!C::hasFieldMagic(*payload,C::CanonicalMagic))return S::Rejected;
+        }else payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
         if(!payload)return S::Rejected;
         if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%llu serial=%llu phase=decode_input raw=%llu payload_capacity=%llu"),
             (unsigned long long)Header.id.transaction,(unsigned long long)Header.id.serial,
@@ -238,7 +274,7 @@ public:
         // Legacy v1 remains snapshot-only, and scaled deltas require v2.
         if(packed&&(payload->size()<8||
            (*payload)[6]!=uint8_t(bSnapshot?F::j3wire::Kind::Snapshot:F::j3wire::Kind::Delta)||
-           (!bSnapshot&&(packingVersion!=2||TransportProfile()!=pwg::j3transport::Profile::Scaled))))return S::Rejected;
+           (!bSnapshot&&((packingVersion!=2&&!((packingVersion==3||packingVersion==4)&&compact))||TransportProfile()!=pwg::j3transport::Profile::Scaled))))return S::Rejected;
         if(TransportProfile()==pwg::j3transport::Profile::Scaled)
             UE_LOG(LogTemp,Display,TEXT("GP031_SCALED_FIELD_UNPACK tx=%lld snapshot=%d raw=%d wire=%d version=%d"),
                 int64(Header.id.transaction),int32(bSnapshot),int32(payload->size()),int32(wireSize),int32(packingVersion));
@@ -259,10 +295,10 @@ public:
         auto mailbox=std::make_shared<Mailbox>();
         auto dispatch=PWGv3J1UE::CreateDispatcher();
         const auto pin=local?std::optional<C::RecoveredInitialPin>{}:Recovered;
-        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full,pin]()mutable{
+        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full,pin,projected]()mutable{
             const auto start=Clock::now();
             try{
-                mailbox->result=Codec::decode(data,id,local,full);
+                mailbox->result=Codec::decode(data,id,local,full,projected);
                 if(pin&&(!mailbox->result.value||!pin->matches(mailbox->result.value->bound(),full)))
                     mailbox->result={F::j3wire::Status::Invalid,{}};
             }
@@ -306,7 +342,7 @@ public:
     bool NeedsSnapshot()const noexcept{return bSnapshot;}
     bool PermitSnapshot()noexcept{
         if(!Healthy()||PreparedField||Work||Verified||Domain->busy()||!Recovery.request())return false;
-        bSnapshot=true;Assembly.discard();Cutover.discard();Domain->suspend();return true;
+        bSnapshot=true;Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();return true;
     }
     void MarkInstalled()noexcept{Recovery.installed();}
     uint64_t Serial()const noexcept{return Recovery.current();}
@@ -346,6 +382,16 @@ public:
             // A transfer-local committed topology receipt proves exactly the
             // same native geometry closure independently of the NP correction
             // schedule. It cannot update LatestFrame/LatestTx or open motion.
+            if(ProjectedCutoverHeader){
+                // The verified lease still owns the exact previously installed
+                // root. All existing receipt syntax, roster, topology and
+                // native dependency checks run on the reconstructed bytes.
+                auto raw=C::projectedcutover::expand(ProjectedCutover,Verified->bound(),Identity.active);
+                if(ProjectedCutoverHeader->id!=Transfer||!raw||!Cutover.part(*ProjectedCutoverHeader,*raw,Roster)){
+                    ProjectedCutoverHeader.reset();ProjectedCutover.clear();Verified={};bSnapshot=true;return J::Code::Stale;
+                }
+                ProjectedCutoverHeader.reset();ProjectedCutover.clear();
+            }
             const auto preparation=Cutover.forTransfer(Transfer);
             const auto before=Clock::now();
             auto stage=Domain->stage(Verified,preparation,Roster);
@@ -402,12 +448,30 @@ public:
     size_t HistoryBytes()const noexcept{return Domain->historyBytes();}
     size_t ExactWireBytes()const noexcept{return Latest.size();}
     const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
+    std::optional<C::ClientDomain::RemoteGroundFrame> RemoteGroundFrame(uint64_t Player,uint64_t Generation,uint64_t Start,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()?Domain->remoteGroundFrame(Player,Generation,Start,Roster):std::nullopt;
+    }
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
         return Interactive()&&Domain->restore(Frame,Stamp,Roster);
     }
     d32::ContactView Ground(d32::Key Key,const C::Roster& Roster){return Interactive()?Domain->ground(Key,Roster):d32::ContactView{};}
+    bool BeamEntryRay(d32::Key Pawn,d32::Key Beam,d32::XZ Start,d32::XZ Delta,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()&&Domain->beamEntryRay(Pawn,Beam,Start,Delta,Roster);
+    }
+    std::optional<std::vector<d32::Key>> TerrainPairBindings(const d32::topology::Seed& Seed,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()?Domain->terrainPairBindings(Seed,Stamp,Roster):std::nullopt;
+    }
+    std::optional<std::vector<d32::Key>> NativeObjectBindings(const d32::topology::Seed& Seed,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()?Domain->nativeObjectBindings(Seed,Stamp,Roster):std::nullopt;
+    }
     bool SupportBinding(d32::Key Key,const C::Roster& Roster){return Interactive()&&Domain->supportBinding(Key,Roster);}
+    std::optional<d32::XZ> TerrainLocalAnchor(d32::Key Key,d32::XZ Point,uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
+        return Interactive()?Domain->terrainLocalAnchor(Key,Point,Frame,Stamp,Roster):std::nullopt;
+    }
     J::BoundLease Bound()const noexcept{return Domain->committedBound();}
+    std::shared_ptr<const C::GeometryClosure> TraversalClosure()const noexcept{
+        return Interactive()?Domain->traversalClosure():nullptr;
+    }
 };
 } // namespace PWGv3J3UE

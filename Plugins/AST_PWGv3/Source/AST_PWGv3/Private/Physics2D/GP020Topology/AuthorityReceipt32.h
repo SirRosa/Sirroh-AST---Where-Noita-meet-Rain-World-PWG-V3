@@ -12,6 +12,7 @@ struct Registry {
     std::vector<Group> groups;
     std::vector<Member> members;
     transport::Profile transportProfile=transport::Profile::Legacy;
+    std::vector<NativeObjectOwnerRecord> objectOwners;
 };
 class AuthorityReceipt {
     friend class d32::terrain::j3::JoinAdmission;
@@ -57,7 +58,7 @@ class AuthorityReceipt {
         Body b;b.key=r.key;b.pose=world.pose(r.key);b.mass=b2Body_GetMass(r.body);
         b.lock=b2Body_GetMotionLocks(r.body).angularZ;b.friction=friction;b.noContacts=hidden;
         auto type=b2Body_GetType(r.body);
-        if(type!=b2_dynamicBody&&type!=b2_staticBody)return {};
+        if(type!=b2_dynamicBody&&type!=b2_staticBody&&type!=b2_kinematicBody)return {};
         switch(b2Shape_GetType(r.shape)){
         case b2_polygonShape:{
             auto g=b2Shape_GetPolygon(r.shape);
@@ -70,7 +71,7 @@ class AuthorityReceipt {
                 mask|=1u<<((v.x>0?1:0)+(v.y>0?2:0));
             }
             if(mask!=15)return {};
-            b.half=cm({hx,hz});b.shape=type==b2_staticBody?Shape::StaticBox:Shape::Box;break;
+            b.half=cm({hx,hz});b.shape=type==b2_staticBody?Shape::StaticBox:type==b2_kinematicBody?Shape::RidePlatform:Shape::Box;break;
         }
         case b2_circleShape:{
             auto g=b2Shape_GetCircle(r.shape);if(type!=b2_dynamicBody||!zeroVec(g.center))return {};
@@ -119,7 +120,7 @@ private:
            registry.terrain.size()+registry.bodies.size()+registry.joints.size()!=w.records.size())return {};
         Seed s;s.transportProfile=registry.transportProfile;s.epoch=w.epoch;s.frame=w.frame;s.revision=w.revision;s.high=w.high;s.nativeOrigin=nativeOrigin;
         s.geometryRevision=registry.geometryRevision;s.originId=registry.originId;s.ownPlayer=ownPlayer;
-        s.members=registry.members;s.groups=registry.groups;
+        s.members=registry.members;s.groups=registry.groups;s.objectOwners=registry.objectOwners;
         std::set<uint64_t> seen;
         for(auto& rec:w.records){
             if(rec.key.epoch!=w.epoch||!seen.insert(rec.key.id).second)return {};
@@ -161,12 +162,14 @@ private:
            counts.jointCount!=int(s.joints.size()))return {};
         auto order=[](const auto& a,const auto& b){return a.key.id<b.key.id;};
         std::sort(s.segments.begin(),s.segments.end(),order);std::sort(s.bodies.begin(),s.bodies.end(),order);std::sort(s.joints.begin(),s.joints.end(),order);
+        std::sort(s.objectOwners.begin(),s.objectOwners.end(),order);
         std::sort(s.groups.begin(),s.groups.end(),[](auto& a,auto& b){return a.id<b.id;});
         std::sort(s.members.begin(),s.members.end(),[](auto& a,auto& b){return a.player<b.player;});
         std::vector<Key> caps;
         for(auto& m:s.members)if(!m.rig){
             auto i=std::find_if(w.intents.begin(),w.intents.end(),[&](const Intent& x){return x.pawn==m.capsule;});
             if(i==w.intents.end()||m.last.pawn!=i->pawn||m.last.targetX!=i->relativeSpeedCm||m.last.jump!=i->jumpCm||m.last.active!=i->active)return {};
+            m.action=w.traversalAction(m.capsule);
             caps.push_back(m.capsule);
         }
         std::sort(caps.begin(),caps.end(),[](auto a,auto b){return a.id<b.id;});

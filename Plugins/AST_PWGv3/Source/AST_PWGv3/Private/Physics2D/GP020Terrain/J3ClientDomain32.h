@@ -8,6 +8,8 @@
 #include "../GP020Wire/TopologyWire32.h"
 #include <memory>
 #include <optional>
+#include <string>
+#include "Traversal/BoundFieldTraversal.h"
 namespace d32::terrain::j3 {
 namespace j=pwg::j1;namespace f=pwg::field;
 enum class FieldInstall {Snapshot,Delta};
@@ -124,6 +126,29 @@ public:
     const j::BoundLease& bound()const noexcept{return bound_;}
     const wire::GeometryStamp& stamp()const noexcept{return stamp_;}
     uint64_t revision()const noexcept{return bound_->id.content.geometryRevision;}
+    // Bind only the complete canonical descriptor to its exact admitted
+    // activation. No native key or peer-local ordinal is supplied by wire.
+    std::optional<tr::Ref> targetRef(const tr::TerrainTargetDescriptor& desc)const{
+        if(desc.activation!=bound_->id||desc.parameter>tr::ParameterOne)return {};
+        const auto it=std::find(features_.begin(),features_.end(),desc.feature);
+        if(it==features_.end()||std::count(features_.begin(),features_.end(),desc.feature)!=1)return {};
+        const size_t index=size_t(it-features_.begin());
+        if(!tr::equalRun(desc.run,descriptors_[index]))return {};
+        const auto& owners=bound_->source->owners;
+        size_t ordinal=0,base=0;
+        for(const auto& owner:owners){
+            ++ordinal;auto contour=bound_->finalRoot->derived(owner.key);
+            if(!contour)return {};
+            if(owner.key==desc.feature.owner){
+                if(index<base||index-base>=contour->runs.size()||
+                   !tr::equalRun(contour->runs[index-base],desc.run))return {};
+                return tr::Ref{tr::Source::Terrain,uint64_t(ordinal),owner.owner.revision,uint64_t(index-base+1),
+                    bound_->id.content.job,tr::decodeParameter(desc.parameter)};
+            }
+            base+=contour->runs.size();
+        }
+        return {};
+    }
     // Exact independently reconstructed canonical feature + segment ID;
     // a point must lie on that actual finite segment, not a nearby fallback.
     bool anchorMatches(const j::FeatureKey& feature,Key key,XZ point,const wire::Packet& p)const{
@@ -176,6 +201,221 @@ public:
         return true;
     }
 };
+// Full dependency sent once on the existing authenticated owner channel
+// at action admission/rebind/checkpoint. The local definition and required
+// masks come from the trusted AST catalogue, NOT from the peer's stamp.
+// This value binds an already approved action; it does not admit a request,
+// allocate an ActionId or replace the existing owner's history.
+struct TerrainStartClip {
+    uint64_t section=0;
+    double position=0,rate=1;
+    bool valid()const{
+        return section&&section<=INT32_MAX&&std::isfinite(position)&&position>=0&&rate==1.;
+    }
+};
+// NP10 target identity is not a terrain contour. The immutable owner and
+// exact body-local anchor must be verified against native history before ACK.
+struct NativeActionTarget32 {
+    j::ActivationId activation;
+    tr::Ref ref;
+    Key body;
+    uint64_t shapeRevision=0,capabilities=0;
+    tr::Vec2 localAnchor;
+    bool valid()const noexcept{
+        return ref.valid()&&(ref.source==tr::Source::Body||ref.source==tr::Source::POI)&&
+            body.id&&body.epoch&&shapeRevision&&capabilities&&localAnchor.finite()&&
+            std::abs(localAnchor.x)<=1000&&std::abs(localAnchor.z)<=1000&&
+            (ref.source!=tr::Source::Body||(ref.owner==body.id&&ref.generation==body.epoch&&
+                ref.bundle==shapeRevision));
+    }
+};
+struct TerrainActionDependency {
+    tr::Scope scope;
+    uint64_t sequence=0,start=0,expires=0,definition=0,definitionRevision=0,asset=0,assetRevision=0,profile=0;
+    std::array<std::optional<tr::TerrainTargetDescriptor>,tr::RoleCount> targets{};
+    // Only the captured initial chooser result, not a second action owner.
+    std::optional<TerrainStartClip> initial;
+    uint64_t predecessor=0; // authenticated exact prior action for vertical Hop
+    std::optional<NativeActionTarget32> nativeFront; // NP10 single-front target, never a terrain descriptor
+};
+// CP131: reject malformed Hurdle11 dependencies at the common receiver
+// boundary even when a caller supplies a matching catalogue ID. This is
+// the static proven subset, not admission of a live action. Exact pose,
+// terrain reach, profile and full root witness remain owner requirements.
+inline constexpr uint8_t Vault11RoleMask=tr::bit(tr::Role::Front)|tr::bit(tr::Role::Back)|tr::bit(tr::Role::Landing);
+// Preserve the actual float PoseSearch sample; never round it to zero.
+// Only zero and the observed 2/60 second sample are eligible for the
+// full independently recomputed owner proof, not an arbitrary interval.
+inline constexpr double Vault11ObservedStart=double(2.f/60.f);
+inline bool vault11StartPosition(double p){return p==0.||p==Vault11ObservedStart;}
+// CP186: fixture-proven initial clip/approach policy. NOT a claim of live PoseSearch.
+inline bool vaultRunAsset(uint64_t a){return a==7||a==8||a==9||a==10||a==12||a==13||a==14||a==15;}
+// Actual original type14 PoseSearch selected 0.4f (CP474/476 R04)
+// and approximately 1/3s (R05) at the same natural run gait.
+// Admit the bounded float-valued start window, preserving the exact
+// selected value, not forcing a frame. Actual original selection,
+// first warp window, measured 375 gait, exact native geometry,
+// ACK lead and actual start/sweep proof remain independent gates.
+inline constexpr double VaultRunObserved375=double(.4f);
+inline constexpr double VaultRunObserved375Early=double(1.f/3.f);
+// CP508/516 actual host selector type15 at measured 375 gait chose
+// 11/30 and 7/30 seconds. Certify the finite 30Hz float grid between
+// these two observed endpoints, not an arbitrary continuous interval.
+// Exact asset, first warp, native measured gait and full motor proof
+// remain independent authority and AP checks.
+inline constexpr double VaultRunObserved375Type15=double(11.f/30.f);
+inline constexpr double VaultRunObserved375Type15Early=double(7.f/30.f);
+inline bool vaultRunObservedPose375Type15(double p){
+    for(int sample=7;sample<=11;++sample)if(p==double(float(sample)/30.f))return true;
+    return false;
+}
+inline bool vaultRunObservedPose375(double p){
+    return p>=double(.30f)&&p<=double(.42f)&&double(float(p))==p;
+}
+// CP818 candidate: exact finite grid between CP812/815 (8/30) and
+// previously physically proved .5f (15/30). Every interior sample
+// is independently exercised by VaultWalkInteriorGrid before use.
+inline bool vaultWalkObservedGrid(double p){
+    for(int sample=8;sample<=15;++sample)if(p==double(float(sample)/30.f))return true;
+    return false;
+}
+inline std::optional<double> vaultRunStartSpeed(double p,uint64_t asset=0){
+    // CP616/630 exact physical proof samples. CP812 type13 and CP815 type7
+    // actually selected float(8/30) at 165 cm/s; retain that exact sample with the existing
+    // independently recomputed owner, geometry, lead and motor proof.
+    // PoseSearch SelectedTime is float. Preserve its exact binary value
+    // as well as the existing double proof sample; never round it.
+    const bool sample45=p==.45||p==double(.45f);
+    // CP833 actual Vault10 and CP837 actual Vault9 at authored 375 cm/s, float(7/30).
+    // Both assets must independently pass the full finite 30 Hz owner/AP grid.
+    if((asset==9||asset==10)&&vaultRunObservedPose375Type15(p))return 375.;
+    if(asset==9||asset==10)return (p==0.||sample45)?std::optional<double>(300.):std::nullopt;
+    if(asset==7||asset==8||asset==12||asset==13)return (p==double(.4f)||p==double(.5f)||((asset==13||asset==7||asset==8)&&vaultWalkObservedGrid(p))||(asset==12&&p>=double(9.f/30.f)&&vaultWalkObservedGrid(p)))?std::optional<double>(165.):std::nullopt;
+    if(p==0.)return 150.;
+    if(sample45)return 300.;
+    if(asset==14&&vaultRunObservedPose375(p))return 375.;
+    if(asset==15&&vaultRunObservedPose375Type15(p))return 375.;
+    return {};
+}
+template<unsigned Type=11>
+inline bool vault11DependencyShape(const TerrainActionDependency& d){
+    static_assert(Type==11||Type==6||Type==7||Type==8||Type==9||Type==10||Type==12||Type==13||Type==14||Type==15);
+    constexpr bool Run=Type==7||Type==8||Type==9||Type==10||Type==12||Type==13||Type==14||Type==15;
+    if(d.asset!=Type||!d.initial||d.initial->section!=1||
+       (Run?!vaultRunStartSpeed(d.initial->position,d.asset).has_value():!vault11StartPosition(d.initial->position))||
+       d.initial->rate!=1.||d.predecessor||!d.targets[0]||!d.targets[1]||!d.targets[2]||d.targets[3]||
+       d.expires<=d.start||d.expires-d.start<180||d.expires-d.start>300||
+       (Run&&d.expires-d.start!=300))return false;
+    auto side=[](const tr::TerrainTargetDescriptor& t){
+        const auto& r=t.run;
+        if(r.direction!=2||r.a.z!=r.b.z||r.a.x<=r.b.x)return 0;
+        if(t.parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z)return 1;
+        if(t.parameter==tr::ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)return -1;
+        return 0;
+    };
+    const int outward=side(*d.targets[0]);
+    const auto& floor=*d.targets[2];
+    return outward&&side(*d.targets[1])==-outward&&d.definition==2*Type+uint64_t(outward>0)&&
+        d.targets[0]->feature==d.targets[1]->feature&&tr::equalRun(d.targets[0]->run,d.targets[1]->run)&&
+        floor.run.direction==2&&floor.run.a.z==floor.run.b.z&&floor.run.a.x>floor.run.b.x&&
+        floor.parameter>0&&floor.parameter<tr::ParameterOne&&floor.feature!=d.targets[0]->feature;
+}
+inline bool vaultRunDependencyShape(const TerrainActionDependency& d){
+    return d.asset==7?vault11DependencyShape<7>(d):d.asset==8?vault11DependencyShape<8>(d):d.asset==9?vault11DependencyShape<9>(d):d.asset==10?vault11DependencyShape<10>(d):d.asset==12?vault11DependencyShape<12>(d):d.asset==13?vault11DependencyShape<13>(d):d.asset==14?vault11DependencyShape<14>(d):d.asset==15&&vault11DependencyShape<15>(d);
+}
+// Type5 is a turning vault to a held rear ledge, not a grounded hurdle.
+// Both endpoints of the same top run, with the destination in Front.
+// DEC062 actual AP128 PoseSearch sample (float 4/30), not a rounded substitute.
+inline constexpr double Vault5ObservedStart=double(4.f/30.f);
+inline constexpr bool vault5StartPosition(double p){return p==0.||p==Vault5ObservedStart;}
+inline bool vault5DependencyShape(const TerrainActionDependency& d){
+    if(d.asset!=5||d.nativeFront||d.predecessor||!d.initial||d.initial->section!=1||
+       !vault5StartPosition(d.initial->position)||d.initial->rate!=1.||!d.targets[0]||!d.targets[3]||
+       d.targets[1]||d.targets[2]||d.expires<=d.start||d.expires-d.start!=300)return false;
+    auto side=[](const tr::TerrainTargetDescriptor& t){
+        const auto& r=t.run;
+        if(r.direction!=2||r.a.z!=r.b.z||r.a.x<=r.b.x)return 0;
+        if(t.parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z)return 1;
+        if(t.parameter==tr::ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)return -1;
+        return 0;
+    };
+    const auto& rear=*d.targets[0];const auto& source=*d.targets[3];
+    const int outward=side(rear);
+    return outward&&side(source)==-outward&&d.definition==10+uint64_t(outward>0)&&
+        rear.activation==source.activation&&rear.feature==source.feature&&tr::equalRun(rear.run,source.run);
+}
+inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActionDependency& received,
+        const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
+        const std::array<uint8_t,tr::PhaseCount>& grips,const GeometryClosure& closure){
+    const auto& id=closure.bound()->id;
+    if(received.nativeFront||!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
+       received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
+       received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
+       received.start<id.activationTick||bool(received.predecessor)!=tr::nativeExplicitSuccessorAsset(received.asset)||
+       (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length))||
+       ((tr::nativeExplicitSuccessorAsset(received.asset)||tr::nativeLowerDropAsset(received.asset))&&(!received.initial||received.initial->position>=trusted.length)))return {};
+    if(tr::nativeVerticalStartAsset(received.asset)){
+        constexpr auto front=tr::bit(tr::Role::Front);
+        if(!received.initial||received.initial->position>=trusted.length||!received.targets[0]||
+           received.targets[0]->run.direction!=(trusted.id%2?1:3)||
+           trusted.id/2!=trusted.asset||trusted.velocitySpace!=tr::RootVelocitySpace::World)return {};
+        for(unsigned i=0;i<tr::PhaseCount;++i)
+            if(required[i]!=front||grips[i]||trusted.modes[i]!=tr::DriveMode::Supported||
+               trusted.supportRoles[i]!=tr::Role::Front||trusted.gripOffsets[i].x!=0||trusted.gripOffsets[i].z!=0)return {};
+    }
+    if(tr::nativeVerticalSuccessAsset(received.asset)){
+        constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+        if(!received.targets[0]||!received.targets[unsigned(tr::Role::Support)]||
+           received.targets[0]->run.direction!=2||
+           received.targets[0]->parameter!=(trusted.id%2?0:tr::ParameterOne)||
+           received.targets[unsigned(tr::Role::Support)]->run.direction!=(trusted.id%2?1:3)||
+           trusted.id/2!=trusted.asset||trusted.velocitySpace!=tr::RootVelocitySpace::World||
+           required!=std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}||
+           grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
+           trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
+           trusted.supportRoles[0]!=tr::Role::Front||trusted.supportRoles[1]!=tr::Role::Front)return {};
+    }
+    if(tr::nativeLowerDropAsset(received.asset)){
+        constexpr auto front=tr::bit(tr::Role::Front);
+        if(required!=std::array<uint8_t,tr::PhaseCount>{front,front,0,0}||
+           grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
+           trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
+           trusted.supportRoles[0]!=tr::Role::Front||trusted.supportRoles[1]!=tr::Role::Front)return {};
+    }
+    if(received.asset==5){
+        constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+        if(!vault5DependencyShape(received)||trusted.velocitySpace!=tr::RootVelocitySpace::World||
+           required!=std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}||
+           grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
+           trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
+           trusted.supportRoles[0]!=tr::Role::Support||trusted.supportRoles[1]!=tr::Role::Front||
+           trusted.limits[0].maxSpeedCmS!=600.||!sameLimits(trusted.limits[0],trusted.limits[1])||
+           trusted.gripOffsets[0].x!=0.||trusted.gripOffsets[0].z!=0.||
+           (trusted.id%2?1.:-1.)*trusted.gripOffsets[1].x<=30.||trusted.gripOffsets[1].z>=0.)return {};
+    }
+    if(received.asset==11||received.asset==6||vaultRunAsset(received.asset)){
+        const bool shape=vaultRunAsset(received.asset)?vaultRunDependencyShape(received):
+            received.asset==6?vault11DependencyShape<6>(received):vault11DependencyShape(received);
+        if(!shape||trusted.velocitySpace!=tr::RootVelocitySpace::World)return {};
+        for(unsigned i=0;i<tr::PhaseCount;++i)
+            if(required[i]!=Vault11RoleMask||grips[i]||trusted.modes[i]!=tr::DriveMode::Supported||
+               trusted.supportRoles[i]!=tr::Role::Landing||trusted.limits[i].maxSpeedCmS!=600.||
+               trusted.gripOffsets[i].x!=0.||trusted.gripOffsets[i].z!=0.)return {};
+    }
+    wire::ActionDependency out;
+    out.definition=trusted;auto& p=out.plan;
+    p.scope=received.scope;p.sequence=received.sequence;p.startTick=received.start;p.expiresTick=received.expires;
+    p.profile=received.profile;p.required=required;p.grips=grips;p.predecessor=received.predecessor;
+    uint8_t all=0;for(auto mask:required)all|=mask;
+    for(unsigned i=0;i<tr::RoleCount;++i){
+        if(bool(received.targets[i])!=bool(all&(1u<<i)))return {};
+        if(received.targets[i]){
+            auto ref=closure.targetRef(*received.targets[i]);if(!ref)return {};
+            p.targets[i]=*ref;
+        }
+    }
+    return p.valid()?std::optional<wire::ActionDependency>(out):std::nullopt;
+}
 // Exact identity from the admitted server roster / actual local AST descriptor.
 // Never fill this trusted contract from the unverified physics packet itself.
 inline bool matchesCapsuleMembers(const topology::Seed& s,std::span<const Participant> r,uint64_t recipient){
@@ -202,6 +442,129 @@ inline bool matchesParticipants(const topology::Seed& s,std::span<const Particip
 // Client admission is still strictly two actual members. The one-member
 // descriptor is used only by the authenticated surviving authority.
 inline bool matchesRoster(const topology::Seed& s,const Roster& r,uint64_t recipient){return matchesParticipants(s,r,recipient);}
+// Independently authored/admitted native owner descriptors. Immutable for
+// the current channel; cannot be populated from the receipt being checked.
+struct ObjectAdmission {
+    uint64_t world=0,fieldEpoch=0,domainEpoch=0;
+    struct Entry {topology::NativeObjectOwnerRecord owner;topology::Body body;};
+    std::vector<Entry> objects;
+    // Explicit, independently authored generator namespace. The POI owner
+    // mints a numeric Ref and binds it to its full placement/local identity
+    // and shape-local authored feature. Neither a packet nor a Body feature
+    // may manufacture this record. Empty means no admitted POI features.
+    struct POIFeature {
+        std::string instanceId,localId;
+        tr::Ref ref;
+        Key body;
+        uint64_t shapeRevision=0,capabilities=0;
+        tr::Vec2 a,b,normal;
+        // Exact source spline anchor, distinct from physical contact.
+        struct LaneSource {
+            std::string componentId;
+            uint8_t kind=0,style=0;
+            tr::Vec2 authoredPoint;
+        };
+        std::optional<LaneSource> lane{};
+    };
+    std::vector<POIFeature> poiFeatures;
+    const POIFeature* poiFeature(const tr::Ref& ref)const noexcept{
+        if(ref.source!=tr::Source::POI||!ref.valid())return nullptr;
+        const auto i=std::find_if(poiFeatures.begin(),poiFeatures.end(),[&](const auto& p){
+            return p.ref.source==ref.source&&p.ref.owner==ref.owner&&p.ref.generation==ref.generation&&
+                   p.ref.feature==ref.feature&&p.ref.bundle==ref.bundle;});
+        return i==poiFeatures.end()?nullptr:&*i;
+    }
+    // Validate the immutable independent contract before accepting any wire data.
+    bool valid()const noexcept{
+        if(!world||!fieldEpoch||!domainEpoch||objects.empty()||objects.size()>62)return false;
+        uint64_t previous=0;
+        for(const auto& x:objects){
+            const auto& o=x.owner;const auto& b=x.body;
+            if(o.key.epoch!=domainEpoch||o.key.id<=previous||!o.shapeRevision||
+               b.key!=o.key||b.shape!=o.shape||!wire::eq(b.half,o.half)||
+               !topology::motion(b.pose)||!d32::finite(b.half)||b.half.x<1||b.half.z<1||
+               b.half.x>1000||b.half.z>1000||b.noContacts||
+               !std::isfinite(b.mass)||b.mass<0||b.mass>500||
+               !std::isfinite(b.friction)||b.friction<0||b.friction>2)return false;
+            using S=topology::Shape;
+            if(b.shape==S::StaticBox){if(b.mass!=0||!b.lock||!topology::zero(b.pose.v)||b.pose.angle!=0||b.pose.omega!=0)return false;}
+            else if(b.shape==S::Box){if(b.mass<=0||(b.lock&&b.pose.omega!=0))return false;}
+            else if(b.shape==S::RidePlatform){if(objects.size()!=1||o.ledgeCapabilities||b.mass!=0||!b.lock||b.friction!=.25f||b.pose.angle!=0||b.pose.omega!=0||!ride32::poseValid(b.pose.p,b.pose.v)||!wire::eq(b.half,cm(meters(ride32::half))))return false;}
+            else if(b.shape==S::Circle){if(b.mass<=0||b.half.x!=b.half.z||b.lock||b.friction!=0||o.ledgeCapabilities)return false;}
+            else return false;
+            previous=o.key.id;
+        }
+        if(poiFeatures.size()>256)return false;
+        for(size_t i=0;i<poiFeatures.size();++i){
+            const auto& p=poiFeatures[i];const auto& r=p.ref;
+            if(p.instanceId.empty()||p.localId.empty()||p.instanceId.size()>128||p.localId.size()>128||
+               p.instanceId.find('\0')!=std::string::npos||p.localId.find('\0')!=std::string::npos||
+               r.source!=tr::Source::POI||!r.valid()||r.parameter!=0||!p.capabilities||
+               !p.shapeRevision||!p.a.finite()||!p.b.finite()||!p.normal.finite()||
+               (std::hypot(p.b.x-p.a.x,p.b.z-p.a.z)<1.&&
+                (p.a.x!=p.b.x||p.a.z!=p.b.z)))return false;
+            // A transverse authored POI spline intersects the planar lane
+            // at a single point. Equal endpoints represent exactly that
+            // point; a sub-centimeter fabricated segment is still invalid.
+            const auto body=std::find_if(objects.begin(),objects.end(),[&](const auto& x){return x.owner.key==p.body;});
+            if(body==objects.end()||p.shapeRevision!=body->owner.shapeRevision||
+               (body->owner.shape!=topology::Shape::Box&&body->owner.shape!=topology::Shape::StaticBox))return false;
+            const double hx=body->owner.half.x,hz=body->owner.half.z;
+            auto surface=[&](tr::Vec2 v){
+                if(std::abs(v.x)>hx+.001||std::abs(v.z)>hz+.001)return false;
+                const auto n=p.normal;
+                return (n.x==1&&n.z==0&&std::abs(v.x-hx)<.001)||
+                       (n.x==-1&&n.z==0&&std::abs(v.x+hx)<.001)||
+                       (n.x==0&&n.z==1&&std::abs(v.z-hz)<.001)||
+                       (n.x==0&&n.z==-1&&std::abs(v.z+hz)<.001);
+            };
+            if(!surface(p.a)||!surface(p.b))return false;
+            const bool point=p.a.x==p.b.x&&p.a.z==p.b.z;
+            // A point must identify its actual authored source and capability.
+            if(point!=bool(p.lane))return false;
+            if(p.lane){
+                const auto& l=*p.lane;
+                if(l.componentId.empty()||l.componentId.size()>128||l.componentId.find('\0')!=std::string::npos||
+                   l.kind>2||l.style>1||p.capabilities!=(uint64_t(1)<<l.kind)||
+                   !l.authoredPoint.finite()||p.normal.x!=0.||p.normal.z!=1.||
+                   l.authoredPoint.x!=p.a.x||p.a.z-l.authoredPoint.z<0.||
+                   p.a.z-l.authoredPoint.z>.25)return false;
+            }
+            for(size_t j=0;j<i;++j){
+                const auto& q=poiFeatures[j];
+                const bool names=p.instanceId==q.instanceId&&p.localId==q.localId;
+                const bool owner=r.owner==q.ref.owner;
+                if(names!=owner||(p.body==q.body)!=owner)return false;
+                if(owner&&(p.body!=q.body||r.generation!=q.ref.generation||r.bundle!=q.ref.bundle||
+                           r.feature==q.ref.feature||
+                           (p.lane&&q.lane&&p.lane->componentId==q.lane->componentId)))return false;
+            }
+        }
+        return true;
+    }
+    bool matchesOwners(const wire::Packet& p)const{
+        const auto& s=p.seed;
+        if(!valid()||
+           p.geometry.world!=world||p.geometry.fieldEpoch!=fieldEpoch||s.epoch!=domainEpoch||
+           !wire::stampValid(p,wire::Profile::Legacy)||!topology::valid(s)||
+           !s.joints.empty()||!s.groups.empty()||s.bodies.size()!=s.members.size()+objects.size()||
+           s.objectOwners.size()!=objects.size())return false;
+        auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.01f;};
+        for(size_t i=0;i<objects.size();++i){
+            const auto& x=objects[i];
+            if(!(x.owner==s.objectOwners[i])||x.body.key!=x.owner.key||x.body.shape!=x.owner.shape||
+               !wire::eq(x.body.half,x.owner.half))return false;
+            const auto y=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const auto& b){return b.key==x.body.key;});
+            if(y==s.bodies.end()||x.body.lock!=y->lock||x.body.noContacts!=y->noContacts||
+               !near(x.body.mass,y->mass)||!near(x.body.friction,y->friction)||
+               (x.body.shape==topology::Shape::StaticBox&&!wire::eq(x.body.pose.p,y->pose.p)))return false;
+        }
+        return true;
+    }
+    bool descriptor(const wire::Packet& p,const Roster& roster,uint64_t recipient)const{
+        return matchesOwners(p)&&matchesCapsuleMembers(p.seed,roster,recipient);
+    }
+};
 // Trusted independently admitted fixed attached layout; no receipt-derived
 // authority, no dynamic detach, no active rig or reconnect capability.
 struct AttachedAdmission {
@@ -278,8 +641,11 @@ struct InstalledField {
 };
 class ClientDomain final {
     const std::shared_ptr<const AttachedAdmission> attached_;
+    const std::shared_ptr<const ObjectAdmission> objects_;
     const wire::Profile profile_;
     const wire::transport::Profile transport_;
+    const wire::TraversalReceipt traversal_;
+    const wire::ActionResolver resolve_;
     wire::Gate gate_;
     std::unique_ptr<topology::FrozenDomain> world_;
     std::shared_ptr<const GeometryClosure> geometry_;
@@ -299,7 +665,7 @@ class ClientDomain final {
         return true;
     }
     bool descriptor(const wire::Packet& p,const Roster& roster)const{
-        return attached_?attached_->descriptor(p,roster,recipient_):matchesRoster(p.seed,roster,recipient_);
+        return attached_?attached_->descriptor(p,roster,recipient_):objects_?objects_->descriptor(p,roster,recipient_):matchesRoster(p.seed,roster,recipient_);
     }
     bool geometryMatches(const wire::Packet& p,const GeometryClosure& closure)const{
         return closure.matches(p)&&(!attached_||attached_->geometry(p,closure));
@@ -335,27 +701,47 @@ class ClientDomain final {
     }
 public:
     explicit ClientDomain(uint64_t recipient,std::shared_ptr<const AttachedAdmission> attached={},
-                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,wire::transport::Profile tp=wire::transport::Profile::Legacy):
-        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),profile_(selected),transport_(tp),gate_(profile_,tp),recipient_(recipient){
-        if(!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
+                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,wire::transport::Profile tp=wire::transport::Profile::Legacy,
+                          wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
+                          wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={},
+                          std::shared_ptr<const ObjectAdmission> objects={}):
+        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),objects_(objects?std::make_shared<const ObjectAdmission>(*objects):nullptr),profile_(selected),transport_(tp),
+        traversal_(traversal),resolve_(std::move(resolve)),gate_(profile_,tp,traversal_,resolve_),recipient_(recipient){
+        if(!wire::compatibleProfile(selected,peer)||!wire::validTraversalReceipt(traversal_)||traversal_!=peerTraversal||
+           (wire::hasActions(traversal_)&&!resolve_)||bool(attached_)!=(selected==wire::Profile::Attached)||
+           bool(objects_)!=(traversal_==wire::TraversalReceipt::Version2Owners)||(objects_&&(!objects_->valid()||attached_||!wire::profileCap(selected,tp,traversal_))))
             throw std::invalid_argument("topology profile negotiation");
     }
+    const ObjectAdmission* objectContract()const noexcept{return objects_.get();}
     wire::Profile profile()const noexcept{return profile_;}
+    wire::TraversalReceipt traversalReceipt()const noexcept{return traversal_;}
+    std::optional<wire::Packet> decodeReceipt(std::span<const uint8_t> data)const{
+        return wire::decode(data,profile_,transport_,traversal_,resolve_);
+    }
+    size_t receiptCap()const noexcept{return wire::profileCap(profile_,transport_,traversal_);}
     bool admits(const wire::Packet& p,const Roster& roster,const GeometryClosure& closure)const{
-        return descriptor(p,roster)&&geometryMatches(p,closure);
+        if(!descriptor(p,roster)||!geometryMatches(p,closure))return false;
+        for(const auto& m:p.seed.members)if(m.action){
+            if(!wire::hasActions(traversal_))return false;
+            auto checked=wire::hydrateAction(p.geometry,m,p.seed.frame,wire::actionStamp(*m.action),resolve_);
+            if(!checked||!sameAction(*checked,*m.action))return false;
+        }
+        return true;
     }
     // Prepare a new physics/history closure while the real field and renderer
     // are still staged. NO gameplay is exposed until the actual CAS and
     // matching local presentation. Allocation and native binding validation
     // finish before the field owner commits.
     std::unique_ptr<ClientDomain> prepareCutover(std::span<const uint8_t> data,const Roster& roster,
-            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind){
+            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind,wire::ActionResolver candidateResolve={}){
         blocked_=true;
         try{
             if(membershipClosed_||!target)return {};
             const auto* old=gate_.receipt();
             if(old&&!descriptor(*old,roster)){membershipClosed_=true;return {};}
-            auto p=wire::decode(data,profile_,transport_);
+            const auto& resolver=candidateResolve?candidateResolve:resolve_;
+            auto stagedGate=gate_.withResolver(resolver);
+            auto p=wire::decode(data,profile_,transport_,traversal_,resolver);
             if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target)||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return {};
             if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
@@ -367,14 +753,14 @@ public:
             if(gap&&kind!=FieldInstall::Snapshot)return {};
             if(old&&kind==FieldInstall::Delta&&target->bound()->id.content.baseTx!=old->geometry.transaction)return {};
             if(!remember(*p))return {};
-            auto admission=gate_.inspect(data,*p);
+            auto admission=stagedGate.inspect(data,*p);
             if(admission==wire::Admission::Rejected||admission==wire::Admission::Duplicate)return {};
             auto replacement=topology::FrozenDomain::fromAuthority(p->seed);
             if(!replacement)return {};
             for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
-            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_);
-            out->gate_=gate_;
+            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolver,objects_);
+            out->gate_=std::move(stagedGate);
             if(!out->gate_.commit(data,*p,admission))return {};
             out->geometry_=target;out->world_=std::move(replacement);
             out->pending_=pending_;out->blocked_=true;
@@ -387,7 +773,7 @@ public:
             const std::shared_ptr<const GeometryClosure>& target)const{
         if(membershipClosed_||gate_.receipt()||world_||!blocked_||profile_!=wire::Profile::Attached)return {};
         try{
-            ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_);
+            ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolve_);
             return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
         }catch(...){return {};}
     }
@@ -405,6 +791,33 @@ public:
     const topology::Seed* receipt()const noexcept{return ready()?&world_->receipt():nullptr;}
     const topology::Seed* gameplay(const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?&world_->receipt():nullptr;}
     static constexpr uint64_t maxLead()noexcept{return MaxLead;}
+    struct RemoteGroundFrame {const topology::Seed* seed=nullptr;ContactView ground;};
+    // ACK only for another player's moving ground offer. Do not certify
+    // the remote velocity after the existing two-tick command hold has
+    // expired. Consume a retained *completed* native contact within that
+    // hold, rooted at the latest independently verified authority frame.
+    // No restore, extra step, altered input or changed simulation owner.
+    std::optional<RemoteGroundFrame> remoteGroundFrame(uint64_t player,uint64_t generation,uint64_t start,
+            const Roster& roster,const InstalledField& installed){
+        if(player==recipient_||(traversal_!=wire::TraversalReceipt::Version1&&
+           (traversal_!=wire::TraversalReceipt::Version2Owners||!objects_))||!checkLocal(roster,installed))return {};
+        const auto& auth=gate_.receipt()->seed;
+        if(start<=auth.frame||start-auth.frame>31+RemoteHold||auth.frame==UINT64_MAX)return {};
+        const auto m=std::find_if(auth.members.begin(),auth.members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&!x.rig;});
+        if(m==auth.members.end()||m->action&&m->action->ticket.active||!m->lastCommand||m->lastCommand>auth.frame||
+           auth.frame-m->lastCommand>=RemoteHold||!m->last.active||m->last.jump!=0||m->last.traversal)return {};
+        for(uint64_t offset=RemoteHold;offset>0;--offset){
+            const uint64_t frame=auth.frame+offset;
+            if(frame>=start||start-frame>31||frame-m->lastCommand>RemoteHold)continue;
+            const auto* at=world_->receiptAt(frame);const auto contact=world_->groundAt(m->capsule,frame);
+            if(!at||!contact||!contact->support.id||contact->nz<.9f||!world_->binding(contact->support))continue;
+            const auto held=std::find_if(at->members.begin(),at->members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&x.capsule==m->capsule;});
+            if(held==at->members.end()||held->lastCommand!=frame||held->last.targetX!=m->last.targetX||held->last.active!=m->last.active||held->last.jump!=0||held->last.traversal)continue;
+            if(objects_&&!objects_->descriptor({geometry_->stamp(),*at,{}},roster,recipient_))continue;
+            return RemoteGroundFrame{at,*contact};
+        }
+        return {};
+    }
     const wire::Packet* authority()const noexcept{return gate_.receipt();}
     size_t frames()const noexcept{return ready()?world_->frames():0;}
     size_t historyBytes()const noexcept{return ready()?world_->snapshotBytes():0;}
@@ -422,7 +835,12 @@ public:
             // Even malformed/stale incoming data cannot leave prediction open
             // when the independently supplied current local field has changed.
             if(geometry_&&(!installed.coherent()||installed.closure->bound()!=geometry_->bound()))blocked_=true;
-            auto p=wire::decode(data,profile_,transport_);
+            auto p=decodeReceipt(data);
+            // An authenticated traversal receipt with unavailable dependency
+            // cannot be treated as ordinary motion on a prior action state.
+            // Keep the installed world/history but close prediction until
+            // a fully hydrated authority frame is received.
+            if(!p&&wire::hasActions(traversal_)){blocked_=true;return Receive::Rejected;}
             if(!p||!descriptor(*p,roster)||(old&&!fixedMembers(p->seed,old->seed))||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return Receive::Rejected;
             if(old&&(!sameSession(*p,*old)||p->seed.frame<old->seed.frame||
@@ -462,7 +880,7 @@ public:
             std::unique_ptr<topology::FrozenDomain> replacement;
             if(same){
                 const auto* at=world_->receiptAt(p->seed.frame);
-                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
+                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
                 if(exact&&exact->size()==data.size()&&std::equal(data.begin(),data.end(),exact->begin())){
                     if(world_->receipt().frame==p->seed.frame)result=Receive::Reused;
                     else if(world_->restore(p->seed.frame))result=Receive::Restored;
@@ -485,12 +903,12 @@ public:
     bool confirmExact(std::span<const uint8_t> data,const Roster& roster,const InstalledField& installed){
         try{
             if(!checkLocal(roster,installed))return false;
-            auto p=wire::decode(data,profile_,transport_);const auto* old=gate_.receipt();
+            auto p=decodeReceipt(data);const auto* old=gate_.receipt();
             if(!p||!old||!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
                !descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
                p->seed.frame<old->seed.frame||p->seed.frame>world_->receipt().frame)return false;
             const auto* at=world_->receiptAt(p->seed.frame);
-            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
+            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
             if(!exact||exact->size()!=data.size()||!std::equal(data.begin(),data.end(),exact->begin()))return false;
             const auto admission=gate_.inspect(data,*p);
             if(admission==wire::Admission::Rejected)return false;
@@ -505,9 +923,21 @@ public:
         if(s.frame<auth.frame||s.frame-auth.frame>=MaxLead)return false;
         const auto own=std::find_if(s.members.begin(),s.members.end(),[&](const auto& m){return m.player==recipient_;});
         if(own==s.members.end()||!topology::validInput(local,own->capsule))return false;
+        if(local.traversal){
+            if(!wire::hasActions(traversal_)||!validTraversalInput(local,s.frame+1))return false;
+            const auto& state=local.traversal->state;
+            auto checked=wire::hydrateAction(geometry_->stamp(),*own,s.frame+1,wire::actionStamp(state),resolve_);
+            if(!checked||!sameAction(*checked,state))return false;
+            if(own->action&&!continuesTraversal(*own->action,state))return false;
+            if((!own->action||!own->action->ticket.active)&&state.ticket.active&&state.ticket.plan.startTick!=s.frame+1)return false;
+        }else if(own->action&&own->action->ticket.active)return false;
         std::vector<Input> inputs;inputs.reserve(2);
         for(const auto& m:auth.members){
             if(m.player==recipient_){inputs.push_back(local);continue;}
+            // No extrapolation of another player's traversal motor. Hold
+            // prediction at this boundary until its authoritative correction.
+            const auto current=std::find_if(s.members.begin(),s.members.end(),[&](const auto& x){return x.player==m.player;});
+            if(current==s.members.end()||(current->action&&current->action->ticket.active))return false;
             Input i{m.capsule,0,0,false};
             if(m.lastCommand&&s.frame+1>=m.lastCommand&&s.frame+1-m.lastCommand<=RemoteHold){
                 i.targetX=m.last.targetX;i.active=m.last.active;
@@ -521,11 +951,11 @@ public:
     // retained seed in the current revision, never rebuild from local bytes.
     bool alignExact(std::span<const uint8_t> bytes,const Roster& roster,const InstalledField& installed){
         if(!checkLocal(roster,installed))return false;
-        auto p=wire::decode(bytes,profile_,transport_);
+        auto p=decodeReceipt(bytes);
         if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
            p->seed.frame<gate_.receipt()->seed.frame)return false;
         const auto* at=world_->receiptAt(p->seed.frame);
-        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
+        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
         if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return false;
         return world_->receipt().frame==p->seed.frame||restoreLocal(p->seed.frame,p->geometry,roster,installed);
     }
@@ -536,9 +966,56 @@ public:
         return true;
     }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
+    bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster,const InstalledField& installed){
+        return checkLocal(roster,installed)&&world_->beamEntryRay(pawn,beam,start,delta);
+    }
+    // CP158: one exact-frame gate for the bounded terrain-only two-capsule
+    // inventory. Consumed synchronously; no retained or cross-frame proof.
+    std::optional<std::vector<Key>> terrainPairBindings(const topology::Seed& expected,
+            const wire::GeometryStamp& stamp,const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed)||geometry_->stamp()!=stamp||
+           &world_->receipt()!=&expected||expected.bodies.size()!=2||
+           expected.segments.empty()||expected.segments.size()>512||
+           !expected.joints.empty()||!expected.groups.empty())return {};
+        std::vector<Key> keys;keys.reserve(expected.bodies.size()+expected.segments.size());
+        auto add=[&](Key key){
+            if(!world_->binding(key)||std::find(keys.begin(),keys.end(),key)!=keys.end())return false;
+            keys.push_back(key);return true;
+        };
+        for(const auto& b:expected.bodies)
+            if(b.shape!=topology::Shape::Capsule||!add(b.key))return {};
+        for(const auto& s:expected.segments)if(!add(s.key))return {};
+        return keys;
+    }
+    // NP10 native objects: batch the same exact local roster/geometry gate
+    // once, then verify every actual native key. The returned list is a
+    // synchronous frame-local proof, never retained or reused after a step.
+    std::optional<std::vector<Key>> nativeObjectBindings(const topology::Seed& expected,
+            const wire::GeometryStamp& stamp,const Roster& roster,const InstalledField& installed){
+        if(!objects_||traversal_!=wire::TraversalReceipt::Version2Owners||
+           !checkLocal(roster,installed)||geometry_->stamp()!=stamp||
+           &world_->receipt()!=&expected||expected.bodies.size()>64||
+           expected.segments.empty()||expected.segments.size()>512||
+           !expected.joints.empty()||!expected.groups.empty())return {};
+        const wire::Packet p{stamp,expected,{}};
+        if(!objects_->descriptor(p,roster,recipient_)||!geometry_->matches(p))return {};
+        std::vector<Key> keys;keys.reserve(expected.bodies.size()+expected.segments.size());
+        auto add=[&](Key key){
+            if(!world_->binding(key)||std::find(keys.begin(),keys.end(),key)!=keys.end())return false;
+            keys.push_back(key);return true;
+        };
+        for(const auto& b:expected.bodies)if(!add(b.key))return {};
+        for(const auto& s:expected.segments)if(!add(s.key))return {};
+        return keys;
+    }
     // Existing local solver binding, available only behind the exact local field/roster gate.
     bool supportBinding(Key k,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->binding(k);
+    }
+    std::optional<XZ> terrainLocalAnchor(Key k,XZ point,uint64_t frame,const wire::GeometryStamp& stamp,
+                                         const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed)||geometry_->stamp()!=stamp||world_->receipt().frame!=frame)return {};
+        return world_->terrainLocalAnchor(k,point);
     }
 };
 } // namespace d32::terrain::j3

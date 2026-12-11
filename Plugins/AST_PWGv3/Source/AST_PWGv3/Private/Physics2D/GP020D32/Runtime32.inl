@@ -1,10 +1,39 @@
 // Included only in opt-in 3.2 build by PWGv3DynamicPlayground.cpp.
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
+#include "Traversal/NativeAstAirSelection.h"
+#include "Traversal/GroundObstacleMeasure.h"
+#include "Traversal/GroundLedgeTrace.h"
+#include "Traversal/LedgeCapability.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
+#include "Traversal/NativeAstHopCommand.h"
+#include "Traversal/NativeActionAdapter.h"
+#include "Physics2D/GP020D32/NativeCatchMotor32.h"
+#include "Physics2D/GP020D32/NativeAstBodyQuery32.h"
+#include "Misc/ScopeExit.h"
+#include "Physics2D/GP020D32/NativeVerticalHopTarget32.h"
+#include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
+#include "Physics2D/GP020D32/NativeVaultToBracedOwner32.h"
+#include "Physics2D/GP020D32/NativeVaultRouteGraph32.h"
+#include "Physics2D/GP020D32/NativeVerticalStartOwner32.h"
+#include "WorldField/Traversal/NativeTraversalField32.h"
+#include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "WorldField/Traversal/NativeObjectInventory32.h"
+#include "WorldField/Traversal/NativeCatchGraph32.h"
+#include "WorldField/BackHopFixtureA.h"
+#include "WorldField/Vault5FixtureA.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
+#include "MotionWarpingComponent.h"
+#include "MotionWarpingAdapter.h"
+#include "Physics2D/GP020D32/GP040CatchViewportUE.h"
 #include "Physics2D/GP020D32/Prediction32.h"
 #include "SandboxPanel/PWGv3FixtureCore.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
 #include "DefaultMovementSet/MovementModifiers/StanceModifier.h"
+#include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
+#include "EngineUtils.h"
+#include "HAL/PlatformMemory.h"
 #include "Physics2D/GP020P3/RigPrepareUE.h"
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
@@ -18,6 +47,9 @@
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "WorldField/Visual/ShowcaseUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
+#include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
+#include "WorldField/Traversal/AuthoredPOISectionUE.h"
+#include "WorldField/Traversal/AuthoredBeamLaneUE.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "WorldField/Persistence/F5NativeAdapterUE.h"
@@ -40,6 +72,69 @@
 #include "UObject/StructOnScope.h"
 #include "Components/PrimitiveComponent.h"
 namespace {
+// Opt-in evidence from the admitted pawn's actual Mover settings and
+// captured catalogue, never from defaults or terrain resolution. No state
+// is written, no profile ID is minted here, no persistent graph is retained.
+void TraceGP040Capability32(APawn& Pawn,uint64 Player,uint64 Generation,
+    const TArray<pwg::traversal::FNativeAstCatchDefinition>& Entries){
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CapabilityMetrics")))return;
+    const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    const auto* Settings=M?M->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
+    const auto* Cap=Pawn.FindComponentByClass<UCapsuleComponent>();
+    const bool Valid=Settings&&Cap&&FMath::IsFinite(Settings->MaxSpeed)&&FMath::IsFinite(Settings->JumpUpwardsSpeed);
+    if(!Valid){
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CAPABILITY_UNAVAILABLE player=%llu generation=%llu role=%d"),Player,Generation,int32(Pawn.GetLocalRole()));
+        return;
+    }
+    UE_LOG(LogGP020C,Display,TEXT("GP040_CAPABILITY pawn=%s player=%llu generation=%llu role=%d settings=%s radius_cm=%.6f half_cm=%.6f max_speed=%.6f jump=%.6f slope_cos=%.6f step_cm=%.6f floor_cm=%.6f perch_cm=%.6f accel=%.6f decel=%.6f friction=%.6f upright=%d base_rotation_ignored=%d"),
+        *Pawn.GetName(),Player,Generation,int32(Pawn.GetLocalRole()),*Settings->GetClass()->GetPathName(),
+        Cap->GetScaledCapsuleRadius(),Cap->GetScaledCapsuleHalfHeight(),Settings->MaxSpeed,Settings->JumpUpwardsSpeed,
+        Settings->MaxWalkSlopeCosine,Settings->MaxStepHeight,Settings->FloorSweepDistance,Settings->PerchRadiusThreshold,
+        Settings->Acceleration,Settings->Deceleration,Settings->GroundFriction,int32(Settings->bShouldRemainVertical),int32(Settings->bIgnoreBaseRotation));
+    for(const auto& Row:Entries){
+        const auto& D=Row.Definition;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CAPABILITY_ROW player=%llu role=%d id=%llu profile=%llu revision=%llu asset=%llu asset_rev=%llu side=%d style=%u radius_cm=%.6f half_cm=%.6f reach_x=%.6f reach_z=%.6f clip_length=%.6f warp_start=%.6f warp_end=%.6f force=%.6f max_error=%.6f"),
+            Player,int32(Pawn.GetLocalRole()),D.id,D.profile,D.revision,D.asset,D.assetRevision,Row.OutwardSide,
+            unsigned(Row.Candidate.ClimbStyle),Row.RadiusCm,Row.HalfHeightCm,D.gripOffsets[1].x,D.gripOffsets[1].z,
+            D.length,Row.Warp.WindowStart,Row.Warp.WindowEnd,D.limits[1].maxForceKgCmS2,D.limits[1].maxGripErrorCm);
+    }
+    uint64 Actors=0,Components=0,Primitives=0,Registered=0;
+    for(TActorIterator<AActor> It(Pawn.GetWorld());It;++It){
+        if(!IsValid(*It)||It->IsActorBeingDestroyed())continue;
+        ++Actors;TInlineComponentArray<UActorComponent*> All(*It);
+        for(const auto* C:All)if(IsValid(C)){
+            ++Components;Registered+=uint64(C->IsRegistered());
+            Primitives+=uint64(C->IsA<UPrimitiveComponent>());
+        }
+    }
+    const auto Mem=FPlatformMemory::GetStats();
+    UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_CENSUS player=%llu role=%d actors=%llu components=%llu primitives=%llu registered=%llu used_physical=%llu peak_physical=%llu used_virtual=%llu"),
+        Player,int32(Pawn.GetLocalRole()),Actors,Components,Primitives,Registered,
+        (unsigned long long)Mem.UsedPhysical,(unsigned long long)Mem.PeakUsedPhysical,(unsigned long long)Mem.UsedVirtual);
+}
+// Same exact obstacle inventory for authority and restored AP. The caller
+// supplies immutable owner records independent of the seed being checked.
+// An empty ledger is legal only for the existing two-capsule terrain scope.
+template<class Binding>
+std::optional<pwg::field::traversal32::NativeMovingFrame> NativeCatchObstacles32(
+    const pwg::field::traversal32::FieldFrame& Field,const d32::topology::Seed& Seed,
+    d32::Key Pawn,pwg::traversal::FeatureCoverage Coverage,
+    const std::vector<d32::topology::NativeObjectOwnerRecord>& Records,Binding&& IsBound){
+    namespace F=pwg::field::traversal32;
+    if(Seed.members.size()!=2||!Seed.joints.empty()||!Seed.groups.empty()||Seed.objectOwners!=Records)return {};
+    if(!Records.empty()){
+        const auto Inventory=F::nativeObjectInventory(Seed,Records);
+        return Inventory?F::movingFrame(Field,Seed,Pawn,Coverage,*Inventory,true,std::forward<Binding>(IsBound)):std::nullopt;
+    }
+    if(Seed.bodies.size()!=2)return {};
+    for(const auto& Body:Seed.bodies){
+        if(Body.shape!=d32::topology::Shape::Capsule||Body.noContacts||
+           std::count_if(Seed.members.begin(),Seed.members.end(),[&](const auto& M){
+               return M.capsule==Body.key&&!M.rig;
+           })!=1)return {};
+    }
+    return F::movingFrame(Field,Seed,Pawn,Coverage,{},true,std::forward<Binding>(IsBound));
+}
 d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
 FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
 // The actual native F transaction and ordinary D32 must describe the same
@@ -93,6 +188,604 @@ FPWGv3J3PreparedPairTag PreparedBytesTag32(int64 Serial,int32 Frame,std::span<co
 FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
     return PreparedBytesTag32(O.Serial,O.Frame,std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())));
 }
+using d32::catchmotor::ContinueCatch32;
+using d32::catchmotor::CatchStepDestination32;
+using d32::catchmotor::VerticalHopTarget32;
+// Same exact historical geometry check on authority and autonomous replay.
+bool BackHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
+    const pwg::traversal::TerrainTargetDescriptor& Source,const pwg::traversal::TerrainTargetDescriptor& Target,
+    const pwg::traversal::CapsuleProfile& Capsule,const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::Vec2 Center){
+    namespace T=pwg::traversal;
+    if(!T::NativeAstBackHopAsset(Def.Definition.asset)||Source.activation!=Target.activation)return false;
+    const auto Ref=Field.localRef(Target);const auto A=Field.resolve(Target);
+    if(!Ref||A.status!=T::Availability::Valid)return false;
+    const auto Interior=Field.geometry().interior({A.anchor.x-Def.OutwardSide,A.anchor.z-Capsule.halfHeightCm},Field.view());
+    if(Interior==T::Interior::Unknown||Def.Candidate.ClimbStyle!=uint8(Interior==T::Interior::Air))return false;
+    const auto Row=T::ledgeCapabilityForShape(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle,Def.RadiusCm,Def.HalfHeightCm);
+    if(!Row)return false;
+    const auto Q=Field.backHopLedges(Row->queryProfile(),Source,Center,512,32,65536,Row->style);
+    return Q.status==T::LedgeStatus::Ready&&!Q.targets.empty()&&d32::sameRef(Q.targets.front().ref,*Ref);
+}
+using d32::catchmotor::HopRootWitness32;
+// Lower Drop is a fresh Ground action, never a held successor.
+// Scoped stationary terrain pilot: exact same top support, authored
+// Mantle-depth classification and destination style.
+std::optional<pwg::traversal::LocalDropRoute> LowerDropTarget32(const pwg::traversal::BoundFieldTraversal& Field,
+    const pwg::traversal::TerrainTargetDescriptor& Target,const pwg::traversal::CapsuleProfile& Capsule,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
+    const d32::ContactView& Ground,d32::Key Support){
+    namespace T=pwg::traversal;
+    const T::Vec2 Center{Pose.p.x,Pose.p.z};
+    if(!T::NativeAstLowerDropAsset(Def.Definition.asset)||!Ground.support.id||Ground.support!=Support||
+       Ground.nz<.9f||std::hypot(Pose.v.x,Pose.v.z)>20.||!Center.finite())return {};
+    const auto Row=T::ledgeCapabilityForShape(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle,Def.RadiusCm,Def.HalfHeightCm);
+    return Row?T::localDropRoute(Field,*Row,Target,Center,Ground.point.z):std::nullopt;
+}
+
+// Graph-only projection of an actual native standing support; no
+// nearest-feature search or synthetic ground contact.
+std::optional<pwg::traversal::StandSample> ApproachStandSample32(
+    const pwg::traversal::BoundFieldTraversal& Field,
+    const pwg::field::traversal32::Result& Ground,pwg::traversal::Vec2 Center){
+    namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+    if(Ground.status!=F::Status::Ready||Ground.space!=F::Space::Clear||!Ground.handle||
+       Ground.handle->lease.lock()!=Field.lease()||!Center.finite())return {};
+    T::TerrainTargetDescriptor Target{Field.lease()->id,Ground.handle->feature,Ground.handle->run,0};
+    auto Left=Target;Left.parameter=T::ParameterOne;
+    const auto A=Field.resolve(Left),B=Field.resolve(Target);
+    if(A.status!=T::Availability::Valid||B.status!=T::Availability::Valid||
+       A.anchor.z!=B.anchor.z||B.anchor.x<=A.anchor.x)return {};
+    const auto U=T::encodeParameter((B.anchor.x-Center.x)/(B.anchor.x-A.anchor.x));if(!U)return {};
+    Target.parameter=*U;
+    return T::StandSample{Target,Center};
+}
+// Exact canonical top corridor and capsule-sized landing. A valid
+// terminal target does not authorize a diagonal sweep through the wall.
+std::optional<pwg::traversal::Vec2> HangUpLanding32(const pwg::traversal::BoundFieldTraversal& Field,
+    const pwg::traversal::TerrainTargetDescriptor& Target,const pwg::traversal::CapsuleProfile& Capsule,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::Vec2 Center){
+    namespace T=pwg::traversal;
+    const auto M=T::measureGroundObstacle(Field,Target,Center,Capsule);
+    if(M.status!=T::Availability::Valid||M.depthCm<=60||M.depthCm>150)return {};
+    const auto End=Def.Definition.gripOffsets[3];
+    const double Inward=-Def.OutwardSide*End.x;
+    if(Inward<Capsule.radiusCm||Inward+Capsule.radiusCm>M.depthCm||
+       std::abs(End.z-Capsule.halfHeightCm)>15.)return {};
+    const T::Vec2 Landing{M.front.x+End.x,M.front.z+Capsule.halfHeightCm+.02};
+    if(T::sweepCapsulePath(Field.view(),Capsule,{{Landing,0},{Landing,0}},Field.geometry(),1).evidence.status!=T::Availability::Valid)return {};
+    return Landing;
+}
+pwg::traversal::ActionStep ContinueHangUp32(const pwg::traversal::ActionState& Old,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
+    const pwg::traversal::View& View,const pwg::traversal::Provider& Provider,
+    const FSimulationTickParams& Params,UAnimMontage* Asset,UMoverBlackboard& Scratch,
+    pwg::traversal::Vec2 Front,pwg::traversal::Vec2 Landing,const d32::ContactView& Ground,d32::Key Support){
+    namespace T=pwg::traversal;
+    auto Clip=Old.clip;Clip.simTick=View.tick;
+    Clip.position=FMath::Min(Clip.length,Clip.position+Def.Warp.RateScale*Clip.rate/60.);
+    auto Phase=Old.ticket.phase;
+    if(Phase==T::Phase::Approach&&Clip.position>=Def.Warp.WindowStart)Phase=T::Phase::Attached;
+    else if(Phase==T::Phase::Attached&&Clip.position>=Def.Warp.WindowEnd)Phase=T::Phase::Transfer;
+    else if(Phase==T::Phase::Transfer&&Clip.position>=Clip.length)Phase=T::Phase::Recovery;
+    const T::Vec2 Center{Pose.p.x,Pose.p.z};
+    const bool Finish=Old.ticket.phase==T::Phase::Recovery&&Old.clip.position>=Clip.length&&
+        Ground.support==Support&&Ground.nz>=.9f&&std::abs(Ground.point.z-Front.z)<2.&&
+        std::abs(Center.x-Landing.x)<8.&&std::abs(Center.z-Landing.z)<3.&&
+        std::hypot(Pose.v.x,Pose.v.z)<20.;
+    if(Finish)Clip.phase=T::ClipPhase::Finished;
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock WarpClock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    FMoverTickStartData Start=Params.StartState;
+    auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat();
+    Sync.SetTransforms_WorldSpace(Vector32(Pose.p),Facing.Rotator(),Vector32(Pose.v),FVector::ZeroVector);
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def.Warp.FrontWarpOffset}};
+    auto Step=T::AdvanceNativeAction(Old,View,Phase,Finish,Clip,Provider,Asset,WarpClock,Start,Time,
+        FVector::ZeroVector,Def.Warp.VisualRelative,Bindings,Scratch,false,&Def.Warp).Action;
+    if(Step.status==T::ActionStatus::Ready&&Step.drive.status==T::DriveStatus::Ready){
+        auto& V=Step.drive.command.relativeVelocity;
+        // Only after the last authored interval, settle onto verified top
+        // using ordinary bounded motor impulses and actual support contact.
+        if(Old.clip.position>=Clip.length){
+            V=(Landing-Center)*6.;
+            const double Speed=std::hypot(V.x,V.z);if(Speed>100.)V=V*(100./Speed);
+        }
+        const double Speed=std::hypot(V.x,V.z);
+        if(Speed>Step.drive.command.limits.maxSpeedCmS)V=V*(Step.drive.command.limits.maxSpeedCmS/Speed);
+    }
+    return Step;
+}
+// C18 frozen authored climb route. Use the same accepted warp evaluator,
+// fixed rate, supported velocity cap and verified front-corner projection as
+// ContinueHangUp32. This is query evidence, not future native poses/contact.
+// Never make this optional graph projection a second gameplay gate.
+template<class ClearSegment>
+bool HangUpRootWitness32(const pwg::traversal::ActionStep& Start,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
+    const pwg::traversal::View& View,const FSimulationTickParams& Params,UAnimMontage* Asset,
+    UMoverBlackboard& Scratch,pwg::traversal::Vec2 Front,pwg::traversal::Vec2 Landing,
+    const pwg::traversal::ClearanceGeometry& Geometry,ClearSegment&& Clear){
+    namespace T=pwg::traversal;
+    if(Start.status!=T::ActionStatus::Ready||!T::NativeAstHangUpAsset(Def.Definition.asset)||
+       !Def.Warp.bPlanarHangUp||!Asset||Asset!=Def.Candidate.Montage.Get()||
+       Start.next.clip.position>=Start.next.clip.length||Start.next.clip.position>=Def.Warp.WindowStart||
+       !std::isfinite(Start.next.clip.rate)||Start.next.clip.rate<=0||
+       !std::isfinite(Def.Warp.RateScale)||Def.Warp.RateScale<=0||
+       View.tick>=Start.next.ticket.plan.expiresTick)return false;
+    const auto Side=Def.OutwardSide;
+    const T::CapsuleProfile Cap{View.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+    T::Vec2 Pos{Pose.p.x,Pose.p.z};
+    if(!Cap.valid()||!Pos.finite()||!Front.finite()||!Landing.finite())return false;
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def.Warp.FrontWarpOffset}};
+    const double MaxSpeed=Def.Definition.limits[0].maxSpeedCmS;
+    if(!std::isfinite(MaxSpeed)||MaxSpeed<=0.)return false;
+    for(const auto& Limits:Def.Definition.limits)if(Limits.maxSpeedCmS!=MaxSpeed)return false;
+    const uint64 Budget=std::min<uint64>(240,Start.next.ticket.plan.expiresTick-View.tick);
+    uint64 Intervals=0;
+    auto advance=[&](T::Vec2 Velocity){
+        if(!Velocity.finite()||++Intervals>Budget)return false;
+        const double Speed=std::hypot(Velocity.x,Velocity.z);
+        if(Speed>MaxSpeed)Velocity=Velocity*(MaxSpeed/Speed);
+        const auto C=T::constrainGroundApproach(View,Cap,Geometry,Pos,Velocity*(1./60.),Front,Side,true,false);
+        if(C.status!=T::Availability::Valid||!Clear(Pos,Pos+C.delta))return false;
+        Pos=Pos+C.delta;return true;
+    };
+    for(float From=float(Start.next.clip.position);From<float(Start.next.clip.length);){
+        const float To=FMath::Min(float(Start.next.clip.length),From+float(Def.Warp.RateScale*Start.next.clip.rate/60.));
+        if(To<=From)return false;
+        FMoverTickStartData Input=Params.StartState;
+        auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        Sync.SetTransforms_WorldSpace(FVector(Pos.x,0,Pos.z),Facing.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+        const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
+            FVector::ZeroVector,Def.Warp,Bindings,Scratch);
+        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!advance(Root.Velocity))return false;
+        From=To;
+    }
+    // Same bounded supported feedback as ContinueHangUp32 after clip end.
+    // Do not fabricate its actual terminal native ground contact.
+    while(std::abs(Pos.x-Landing.x)>=8.||std::abs(Pos.z-Landing.z)>=3.||
+          std::hypot(Pos.x-Landing.x,Pos.z-Landing.z)*6.>=20.){
+        const auto Error=std::hypot(Pos.x-Landing.x,Pos.z-Landing.z);
+        auto V=(Landing-Pos)*6.;const double Speed=std::hypot(V.x,V.z);
+        if(Speed>100.)V=V*(100./Speed);
+        if(!advance(V)||std::hypot(Pos.x-Landing.x,Pos.z-Landing.z)>=Error)return false;
+    }
+    return Intervals&&Clear(Pos,Landing);
+}
+// Shared motor clearance endpoint is defined in NativeCatchMotor32.h.
+// Shared authority/AP projection at the actual fixed motor boundary.
+bool ConstrainGroundCatchStep32(pwg::traversal::DriveCommand& Drive,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const pwg::traversal::View& View,
+    const pwg::traversal::CapsuleProfile& Capsule,const pwg::traversal::BoundFieldTraversal& Field,
+    pwg::traversal::Vec2 Center,pwg::traversal::Vec2 Hang,pwg::traversal::Vec2 Front,bool Authority){
+    namespace T=pwg::traversal;
+    if((!T::NativeAstGroundCatchAsset(Def.Definition.asset)&&!T::NativeAstHangUpAsset(Def.Definition.asset))||Drive.mode!=T::DriveMode::Supported)return true;
+    const auto Wanted=Drive.relativeVelocity;
+    const auto Delta=CatchStepDestination32(Drive,Hang,Center)-Center;
+    const auto Result=T::constrainGroundApproach(View,Capsule,Field.geometry(),Center,Delta,Front,Def.OutwardSide,
+        T::NativeAstHangUpAsset(Def.Definition.asset),Def.Definition.asset==3||Def.Definition.asset==4);
+    if(Result.status==T::Availability::Valid&&Result.blocked)Drive.relativeVelocity=Result.delta*60.;
+    if(Result.blocked||Result.status!=T::Availability::Valid)
+        UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_CONTACT_STEP role=%s player=%llu tick=%llu status=%d mask=%u x=%.5f z=%.5f wanted=(%.3f,%.3f) actual=(%.3f,%.3f)"),
+            Authority?TEXT("authority"):TEXT("autonomous"),(unsigned long long)View.scope.pawn,(unsigned long long)View.tick,
+            int32(Result.status),unsigned(Result.blocked),Center.x,Center.z,Wanted.x,Wanted.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z);
+    return Result.status==T::Availability::Valid;
+}
+bool CatchReleaseDrop32(const pwg::traversal::ActionState& State,const FSimulationTickParams& Params){
+    if(pwg::traversal::nativeVerticalStartAsset(State.definition.asset)||pwg::traversal::NativeAstVaultAsset(State.definition.asset)||pwg::traversal::NativeAstHangUpAsset(State.definition.asset)||State.ticket.phase!=pwg::traversal::Phase::Attached||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
+    const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+    return Cmd&&Cmd->DropCheck==1;
+}
+bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const FSimulationTickParams& Params){
+    const auto* Back=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+    const bool BackHeld=Back&&Back->Intent>0&&Back->Intent<=2&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"));
+    return !pwg::traversal::nativeVerticalStartAsset(State.definition.asset)&&!pwg::traversal::NativeAstVaultAsset(State.definition.asset)&&!pwg::traversal::NativeAstHangUpAsset(State.definition.asset)&&State.ticket.phase==pwg::traversal::Phase::Attached&&
+        pwg::traversal::NativeAstOutwardRelease(Params.ProposedMove.bHasDirIntent,Params.ProposedMove.DirectionIntent.X,Def.OutwardSide,BackHeld);
+}
+// Resolve the scalar start selection against the actual trusted asset.
+// No live animation state or PoseSearch is sampled during correction.
+// Same local-origin, canonical corridor as CP193; moving diagnostic only.
+pwg::traversal::FeatureCoverage VaultRunCoverage32(){return {{-1250,-300},{1250,650}};}
+pwg::traversal::FeatureCoverage CatchCoverage32(const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::Vec2 Center){
+    if(Def.VaultRun)return VaultRunCoverage32();
+    const double Reach=(pwg::traversal::NativeAstBackHopAsset(Def.Definition.asset)||Def.VerticalStart||Def.VerticalSuccess)?400.:300.;
+    return {{Center.x-Reach,Center.z-Reach},{Center.x+Reach,Center.z+Reach}};
+}
+// The existing type5 probe remains an independent admission requirement.
+// Do not substitute Prove5 for it; the owner is downstream, not a bypass.
+template<class Binding>
+bool RegisteredVault5Proof32(const d32::vaultbraced::Definition5& Def,
+    const d32::terrain::j3::TerrainActionDependency& Offer,
+    const d32::terrain::j3::GeometryClosure& Closure,const pwg::field::traversal32::FieldFrame& Field,
+    const d32::topology::Seed& Seed,d32::Key Pawn,const d32::ContactView& Ground,
+    const pwg::traversal::CapsuleProfile& Cap,pwg::traversal::FeatureCoverage Coverage,Binding&& Bind){
+    namespace O=d32::vaultowner;namespace B=d32::vaultbraced;namespace T=pwg::traversal;
+    if(!Field.field||!Offer.targets[3])return false;
+    const auto Inv=O::Inventory11(Field,Seed,Pawn,Ground,Coverage,Bind);
+    if(!Inv)return false;
+    const auto Probe=O::Probe11<5>(*Field.field,*Inv,Cap,-Def.side);
+    return Probe&&Probe->style==1&&T::exactTerrainTarget(Probe->front,*Offer.targets[3])&&
+        bool(B::Prove5(Def,Offer,Closure,Field,Seed,Pawn,Ground,Cap,Coverage,Bind));
+}
+template<class Binding>
+std::optional<d32::vaultowner::PreparedStep11> RegisteredVault5Step32(const d32::vaultbraced::Definition5& Def,
+    const d32::terrain::j3::TerrainActionDependency& Offer,
+    const d32::terrain::j3::GeometryClosure& Closure,const pwg::field::traversal32::FieldFrame& Field,
+    const d32::topology::Seed& Seed,d32::Key Pawn,const d32::ContactView& Ground,
+    const pwg::traversal::CapsuleProfile& Cap,pwg::traversal::FeatureCoverage Coverage,
+    const pwg::traversal::ActionState* Old,Binding&& Bind){
+    if(!Field.field)return {};
+    if(Field.field->view().tick+1==Offer.start&&!RegisteredVault5Proof32(Def,Offer,Closure,Field,Seed,Pawn,Ground,Cap,Coverage,Bind))return {};
+    const auto P=d32::vaultbraced::Step5(Def,Offer,Closure,Field,Seed,Pawn,Ground,Cap,Coverage,Old,Bind);
+    return P?std::optional<d32::vaultowner::PreparedStep11>({P->step,P->support,P->point}):std::nullopt;
+}
+bool CatchStartSelection32(const d32::terrain::j3::TerrainActionDependency& Offer,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::FNativeAstAirSelection& Selection){
+    if(Def.Vault5){
+        Selection=d32::vaultbraced::Received5(*Def.Vault5,Offer);
+        return d32::terrain::j3::vault5DependencyShape(Offer)&&d32::vaultbraced::Selection5(*Def.Vault5,Selection);
+    }
+    if(Def.VaultRun){
+        Selection=d32::vaultowner::ReceivedSelection11(Def.VaultRun->captured,Offer);
+        return d32::terrain::j3::vaultRunDependencyShape(Offer)&&d32::vaultowner::SelectionRun(*Def.VaultRun,Selection);
+    }
+    if(Def.Vault11){
+        Selection=d32::vaultowner::ReceivedSelection11(*Def.Vault11,Offer);
+        return (Offer.asset==6?d32::terrain::j3::vault11DependencyShape<6>(Offer):d32::terrain::j3::vault11DependencyShape(Offer))&&d32::vaultowner::SelectionVault(*Def.Vault11,Selection);
+    }
+    return Offer.initial&&Offer.initial->valid()&&d32::catchmotor::ResolveCatchStart32(
+        Offer.initial->section,Offer.initial->position,Offer.initial->rate,Def,Selection);
+}
+// Native Front uses the same AST chooser/root evaluator and accepted D5
+// command as terrain. The exact current native anchor is restamped only
+// as evidence for the upcoming command interval, never a future pose.
+// World32 verifies the actual relative sweep on each real microstep.
+std::optional<d32::AcceptedTraversalFrame> PrepareNativeFront32(
+    const d32::terrain::j3::TerrainActionDependency& Offer,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,
+    const d32::terrain::j3::GeometryClosure& Closure,const d32::terrain::j3::ObjectAdmission& Contract,
+    const d32::wire::Packet& Packet,const d32::terrain::j3::Roster& Roster,uint64 Recipient,d32::Key Pawn,
+    const pwg::field::traversal32::FieldFrame& Field,pwg::traversal::FeatureCoverage Coverage,
+    const pwg::traversal::ActionState* Old,const FSimulationTickParams& Params,UMoverBlackboard& Scratch,
+    const std::function<bool(d32::Key)>& Binding,const d32::ContactView& Ground){
+    namespace T=pwg::traversal;namespace W=d32::terrain::j3::traversalwire;
+    const char* Failure="prepare";
+    const auto Frame=W::NativeFrontStep::prepare(Offer,{Def.Definition,Def.Required,Def.Grips},Closure,Contract,
+        Packet,Roster,Recipient,Pawn,Field,Coverage,Old,Binding,&Failure,&Ground);
+    auto* Asset=Def.Candidate.Montage.Get();
+    const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"));
+    if(!Frame||!Asset){
+        if(Detail)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_FRONT_REFUSE player=%llu tick=%llu body=%llu stage=%s clip=%.6f x=%.3f z=%.3f replay=%d"),
+            (unsigned long long)Offer.scope.pawn,(unsigned long long)(Packet.seed.frame+1),(unsigned long long)Offer.nativeFront->body.id,
+            ANSI_TO_TCHAR(Frame?"missing_asset":Failure),Old?Old->clip.position:-1.,Field.capsuleCenter.x,Field.capsuleCenter.z,int32(Params.TimeStep.bIsResimulating));
+        return {};
+    }
+    T::ActionStep Step;
+    if(!Old){
+        T::FNativeAstAirSelection Selection;T::ClipSample Clip;
+        if(!CatchStartSelection32(Offer,Def,Selection)||
+           !T::MakeAcceptedAstAirClip(Selection,Frame->definition(),Asset,Frame->plan(),Frame->view(),Clip))return {};
+        Step=T::beginAction(Frame->plan(),Frame->definition(),Clip,Frame->view(),*Frame);
+    }else{
+        const auto& A=Frame->anchor();
+        Step=ContinueCatch32(*Old,Def,Frame->pose(),Frame->hang(),Frame->view(),*Frame,Params,Asset,Scratch,{A.vx,A.vz});
+    }
+    const auto Accepted=Frame->accept(Step,&Failure);
+    if(!Accepted&&Detail){
+        const auto P=Frame->pose();const auto H=Frame->hang();const auto A=Frame->anchor();
+        UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_FRONT_REFUSE player=%llu tick=%llu body=%llu stage=%s clip=%.6f status=%d drive=%d x=%.3f z=%.3f hang=(%.3f,%.3f) anchor=(%.3f,%.3f) v=(%.3f,%.3f) replay=%d"),
+            (unsigned long long)Offer.scope.pawn,(unsigned long long)(Packet.seed.frame+1),(unsigned long long)Offer.nativeFront->body.id,
+            ANSI_TO_TCHAR(Failure),Old?Old->clip.position:-1.,int32(Step.status),int32(Step.drive.status),
+            P.p.x,P.p.z,H.x,H.z,A.x,A.z,A.vx,A.vz,int32(Params.TimeStep.bIsResimulating));
+    }
+    return Accepted;
+}
+// Presentation-only owner, tied to the exact admitted pawn, not an
+// additional simulation state/clock. Paused native montage instance only.
+struct FCatchMontageConsumer {
+    pwg::traversal::FNativeMontagePresentation Montage;
+    PWGv3AstBodyQuery32::FLease NativeBodyQuery;
+    int32 LastBodyQueryGate=INDEX_NONE;
+    uint64 Serial=0,LastFrame=0,LastSequence=0;
+    uint64 LastReceipt=0;
+    int32 LastReceiptPhase=INDEX_NONE;
+    FGP040CatchViewport Capture;
+    uint64 LastDiagnosticFrame=0;
+    int32 LastDiagnostic=INDEX_NONE;
+    TWeakObjectPtr<USkeletalMeshComponent> OrderedMesh;
+    TWeakObjectPtr<AActor> TickOwner;
+    bool bVisible=false;
+    TWeakObjectPtr<APawn> VisualPawn;
+    FPWGv3AstVisual NativeVisual;
+    std::optional<pwg::j1::ActivationId> VisualActivation;
+    std::optional<pwg::traversal::Anchor> VisualAnchor;
+    std::optional<pwg::traversal::Ref> VisualTerrainRef;
+    std::optional<pwg::traversal::TerrainTargetDescriptor> VisualTerrainDescriptor;
+    uint64 VisualSequence=0,CachedReachSequence=0;
+    std::optional<pwg::j1::ActivationId> CachedReachActivation;
+    double CachedReachDegree=0.;
+    void ResetVisualAnchor(){
+        VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
+        VisualTerrainRef.reset();VisualTerrainDescriptor.reset();
+        CachedReachSequence=0;CachedReachActivation.reset();CachedReachDegree=0.;
+    }
+    bool MatchesTerrainVisualKey(const pwg::traversal::Ref& Ref,
+        const pwg::traversal::TerrainTargetDescriptor& Desc)const{
+        return VisualTerrainRef&&VisualTerrainDescriptor&&d32::sameRef(*VisualTerrainRef,Ref)&&
+            VisualTerrainDescriptor->activation==Desc.activation&&VisualTerrainDescriptor->feature==Desc.feature&&
+            VisualTerrainDescriptor->parameter==Desc.parameter&&pwg::traversal::equalRun(VisualTerrainDescriptor->run,Desc.run);
+    }
+    void RefreshNativeReach(const d32::terrain::j3::TerrainActionDependency* Preview,const pwg::j1::BoundLease& B,uint64 Tick){
+        namespace T=pwg::traversal;
+        NativeVisual.ReachSequence=0;NativeVisual.ReachDegree=0.;
+        if(!Preview||!B||!NativeVisual.bValid||NativeVisual.ParkourState!=3||
+           !VisualActivation||*VisualActivation!=B->id||Preview->predecessor!=VisualSequence||
+           Tick<Preview->start||Tick>=Preview->expires||!Preview->targets[0]||Preview->targets[0]->activation!=B->id||
+           !Preview->targets[unsigned(T::Role::Support)]||!VisualAnchor){CachedReachSequence=0;CachedReachActivation.reset();return;}
+        if(CachedReachSequence==Preview->sequence&&CachedReachActivation&&*CachedReachActivation==B->id){
+            NativeVisual.ReachSequence=Preview->sequence;NativeVisual.ReachDegree=CachedReachDegree;
+            NativeVisual.ReachDirection=T::nativeDownHopAsset(Preview->asset)?-1:1;return;
+        }
+        CachedReachSequence=0;CachedReachActivation.reset();
+        const T::View View{Preview->scope,Tick,Preview->profile,B->id.content.job,true};
+        const auto A=*VisualAnchor;
+        auto Field=T::BoundFieldTraversal::build(View,B,B,Tick,{{A.x-300,A.z-300},{A.x+300,A.z+300}},
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+        if(!Field)return;
+        const auto S=Field->resolve(*Preview->targets[unsigned(T::Role::Support)]),D=Field->resolve(*Preview->targets[0]);
+        if(S.status!=T::Availability::Valid||D.status!=T::Availability::Valid||
+           std::abs(S.anchor.x-A.x)>.01||std::abs(S.anchor.z-A.z)>.01||std::abs(D.anchor.x-A.x)>.01||
+           std::abs(D.anchor.z-A.z)<=110.||std::abs(D.anchor.z-A.z)>146.)return;
+        double Degree=0.;if(!T::NativeAstHopDegrees(NativeVisual.ClimbPoint,FVector(D.anchor.x,0,D.anchor.z),Degree))return;
+        CachedReachSequence=Preview->sequence;CachedReachActivation=B->id;CachedReachDegree=Degree;
+        NativeVisual.ReachSequence=Preview->sequence;NativeVisual.ReachDegree=Degree;
+        NativeVisual.ReachDirection=T::nativeDownHopAsset(Preview->asset)?-1:1;
+    }
+    // The accepted native ticket owns presentation even while its first
+    // montage publication is busy/refused. Invalid native data must clear
+    // the linked graph, not fall back to the legacy BPC target copy.
+    void BindVisualPawn(APawn& Pawn){
+        if(VisualPawn.Get()!=&Pawn){
+            ResetVisualAnchor();
+        }
+        VisualPawn=&Pawn;
+    }
+    void RefreshNativeVisual(APawn& Pawn,const pwg::traversal::ActionState& State,
+        const pwg::traversal::FNativeAstCatchDefinition& Def,
+        const d32::terrain::j3::TerrainActionDependency* Offer,const pwg::j1::BoundLease& B,d32::XZ Center,
+        const std::optional<pwg::traversal::Anchor>& NativeAnchor){
+        namespace T=pwg::traversal;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return;
+        BindVisualPawn(Pawn);NativeVisual={};
+        const auto& P=State.ticket.plan;
+        if(!Offer||!B||Offer->scope!=P.scope||Offer->sequence!=P.sequence)return;
+        if(Offer->nativeFront){
+            // Moving target requires a newly validated anchor even when a
+            // same-frame correction reuses the visible montage instance.
+            ResetVisualAnchor();
+            if(Offer->nativeFront->activation!=B->id||!NativeAnchor||!NativeAnchor->valid()||
+               !d32::sameRef(Offer->nativeFront->ref,P.targets[0]))return;
+            VisualAnchor=*NativeAnchor;VisualActivation=B->id;VisualSequence=P.sequence;
+        }else if(!Offer->targets[0]||Offer->targets[0]->activation!=B->id)return;
+        // Same clip/sequence can survive a correction while the accepted
+        // target or offer descriptor changes. Only the exact previously
+        // resolved terrain identity may reuse its cached presentation anchor.
+        else if(!VisualAnchor||!VisualActivation||*VisualActivation!=B->id||VisualSequence!=P.sequence||
+                !MatchesTerrainVisualKey(P.targets[0],*Offer->targets[0])){
+            ResetVisualAnchor();
+            const T::View View{P.scope,State.clip.simTick,Def.Definition.profile,B->id.content.job,true};
+            const T::FeatureCoverage Coverage=CatchCoverage32(Def,{Center.x,Center.z});
+            auto Field=T::BoundFieldTraversal::build(View,B,B,View.tick,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            if(!Field)return;
+            const auto Ref=Field->localRef(*Offer->targets[0]);const auto Result=Field->resolve(*Offer->targets[0]);
+            if(!Ref||!d32::sameRef(*Ref,P.targets[0])||Result.status!=T::Availability::Valid)return;
+            VisualAnchor=Result.anchor;VisualActivation=B->id;VisualSequence=P.sequence;
+            VisualTerrainRef=*Ref;VisualTerrainDescriptor=*Offer->targets[0];
+        }
+        // Type5's approach chooser style is not the final style. Only
+        // an exact completed rear grip on a still-solid foot probe may
+        // enable the original attached AST state and IK. The cached
+        // anchor cannot substitute for this current-lease proof.
+        const bool Vault5=State.definition.asset==5;
+        bool Vault5Braced=false;
+        if(Vault5&&State.ticket.phase==T::Phase::Attached){
+            const T::View View{P.scope,State.clip.simTick,Def.Definition.profile,B->id.content.job,true};
+            const T::CapsuleProfile Cap{Def.Definition.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+            auto Field=T::BoundFieldTraversal::build(View,B,B,View.tick,CatchCoverage32(Def,{Center.x,Center.z}),
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            if(!Field||!Offer->targets[0])return;
+            const auto Braced=d32::catchmotor::Vault5TerminalBraced32(State,*Field,*Offer->targets[0],Cap,Def.OutwardSide);
+            if(!Braced)return;
+            VisualAnchor=*Braced;Vault5Braced=true;
+        }
+        // Native terrain is extruded along Y: the authored spline's
+        // outward right vector maps to the admitted Catch side. Original
+        // MakeRotFromX(-Right) faces into that same exact canonical edge.
+        const auto& A=*VisualAnchor;
+        const FVector Into=Offer->nativeFront?FVector(-Def.OutwardSide*A.nz,0,Def.OutwardSide*A.nx):FVector(-Def.OutwardSide,0,0);
+        NativeVisual.ClimbPoint=FTransform(FRotationMatrix::MakeFromX(Into).ToQuat(),FVector(A.x,0,A.z));
+        NativeVisual.bAttached=State.ticket.phase==T::Phase::Attached;
+        // The original Hop state (NewEnumerator6) copies the held ledge to
+        // ClimbStartPoint before assigning the reach destination. Reconstruct
+        // both from the same accepted plan/lease, including on correction;
+        // never read the last displayed ClimbPoint as the predecessor.
+        if(!NativeVisual.bAttached&&T::NativeAstLedgeHopAsset(Def.Definition.asset)&&
+           !Offer->nativeFront&&P.predecessor&&Offer->predecessor==P.predecessor){
+            const unsigned R=unsigned(T::Role::Support);
+            if(Offer->targets[R]&&Offer->targets[R]->activation==B->id){
+                const T::View View{P.scope,State.clip.simTick,Def.Definition.profile,B->id.content.job,true};
+                auto Field=T::BoundFieldTraversal::build(View,B,B,View.tick,CatchCoverage32(Def,{Center.x,Center.z}),
+                    [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                if(Field){
+                    const auto& Source=*Offer->targets[R];
+                    // Existing backHopLedges owner requires destination side
+                    // == -source side. Same-side vertical Hop preserves facing.
+                    const bool BackHop=T::NativeAstBackHopAsset(Def.Definition.asset);
+                    const int SourceSide=BackHop?-Def.OutwardSide:Def.OutwardSide;
+                    const auto Ref=Field->localRef(Source);const auto S=Field->resolve(Source);
+                    const auto DestRef=Field->localRef(*Offer->targets[0]);
+                    const auto D=Field->resolve(*Offer->targets[0]);
+                    if(Ref&&d32::sameRef(*Ref,P.targets[R])&&!d32::sameRef(*Ref,P.targets[0])&&
+                       DestRef&&d32::sameRef(*DestRef,P.targets[0])&&
+                       D.status==T::Availability::Valid&&d32::sameAnchor(D.anchor,A)&&
+                       S.status==T::Availability::Valid&&S.anchor.valid()&&
+                       Field->convexGripCorner(Source,SourceSide)==T::LedgeStatus::Ready&&
+                       Field->convexGripCorner(*Offer->targets[0],Def.OutwardSide)==T::LedgeStatus::Ready&&
+                       (BackHop||FMath::Abs(S.anchor.x-A.x)<=.01)){
+                        NativeVisual.ClimbStartPoint=FTransform(FRotationMatrix::MakeFromX(FVector(-SourceSide,0,0)).ToQuat(),
+                            FVector(S.anchor.x,0,S.anchor.z));
+                        NativeVisual.bHasClimbStartPoint=true;
+                    }
+                }
+            }
+        }
+        NativeVisual.ApproachState=Def.Candidate.InState;
+        const bool HangUp=!Vault5Braced&&(Vault5||T::NativeAstHangUpAsset(Def.Definition.asset)||T::NativeAstVaultAsset(Def.Definition.asset)||bool(Def.VerticalStart));
+        NativeVisual.ParkourState=!HangUp&&State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
+        NativeVisual.ClimbStyle=Vault5Braced?0:Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;
+        // Only called after successful Publish or exact IsCurrent. The
+        // linked graph must still consume that very instance and sample.
+        NativeVisual.MontageInstanceId=Montage.InstanceId();
+        NativeVisual.MontagePosition=State.clip.position;
+        NativeVisual.WitnessPlayer=P.scope.pawn;NativeVisual.WitnessPawnEpoch=P.scope.pawnEpoch;
+        NativeVisual.WitnessSequence=P.sequence;NativeVisual.WitnessTick=State.clip.simTick;
+        NativeVisual.WitnessTx=B->id.content.nextTx;
+        NativeVisual.WitnessBody=Offer->nativeFront?Offer->nativeFront->body.id:0;
+        NativeVisual.bValid=NativeVisual.MontageInstanceId!=INDEX_NONE;
+    }
+    // A transfer can temporarily close ordinary gameplay while the
+    // authoritative native grip is retained. The published visual must
+    // independently match the actual current activation and owned clip.
+    // A cached pre-CAS anchor or a pending/failed montage publication
+    // cannot re-enable the AST IK consumer.
+    bool MatchesPublishedNativeGrip(const pwg::j1::ActivationId& Activation,
+        const pwg::traversal::ClipSample& Clip,UAnimInstance* Anim,UAnimMontage* Asset)const{
+        return bVisible&&NativeVisual.bValid&&VisualAnchor&&VisualAnchor->valid()&&
+            VisualActivation&&*VisualActivation==Activation&&VisualSequence==Clip.action&&
+            LastSequence==Clip.action&&LastFrame==Clip.simTick&&
+            Montage.IsCurrent(Anim,Asset,Clip,1.f);
+    }
+    void Unorder(){
+        if(auto* Mesh=OrderedMesh.Get())if(auto* Owner=TickOwner.Get())Mesh->RemoveTickPrerequisiteActor(Owner);
+        OrderedMesh.Reset();TickOwner.Reset();
+    }
+    ~FCatchMontageConsumer(){Unorder();}
+    void Clear(){
+        Capture.Pump(nullptr,nullptr,false);
+        NativeBodyQuery.Release();LastBodyQueryGate=INDEX_NONE;NativeVisual={};ResetVisualAnchor();
+        if(bVisible&&!Montage.Release())return;
+        if(bVisible)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_CLEAR sequence=%llu tick=%llu"),(unsigned long long)LastSequence,(unsigned long long)LastFrame);
+        bVisible=false;LastFrame=0;LastSequence=0;
+        Unorder();
+    }
+    void Present(APawn& Pawn,const std::optional<pwg::traversal::ActionState>& State,
+        const TArray<pwg::traversal::FNativeAstCatchDefinition>& Catalogue,AActor* Presenter,
+        const d32::terrain::j3::TerrainActionDependency* Offer=nullptr,const pwg::j1::BoundLease& Bound={},d32::XZ Center={},
+        const std::optional<pwg::traversal::Anchor>& NativeAnchor={},
+        const std::optional<PWGv3AstBodyQuery32::FSample>& BodyQuery={}){
+        namespace T=pwg::traversal;
+        // Publication is transactional. Busy/owner replacement cannot
+        // leave last frame's IK enabled for a corrected or retired action.
+        // The owned montage is still retired/retried by its existing policy.
+        NativeVisual={};
+        ON_SCOPE_EXIT {
+            const bool WantsBody=NativeVisual.bValid&&State&&State->ticket.plan.targets[0].source==T::Source::Body;
+            const bool Exact=WantsBody&&BodyQuery&&NativeVisual.WitnessBody==BodyQuery->Body.id&&
+                NativeVisual.WitnessTx==BodyQuery->Tx&&NativeVisual.WitnessTick==BodyQuery->Tick;
+            if(!Exact)NativeBodyQuery.Release();
+            const int32 Gate=!WantsBody?INDEX_NONE:!Exact?1:NativeBodyQuery.Publish(Presenter,BodyQuery)?0:2;
+            if(Gate!=LastBodyQueryGate&&Gate!=INDEX_NONE)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_AST_BODY_QUERY_GATE pawn=%s tick=%llu tx=%llu body=%llu gate=%d"),
+                    *GetNameSafe(&Pawn),(unsigned long long)NativeVisual.WitnessTick,(unsigned long long)NativeVisual.WitnessTx,
+                    (unsigned long long)NativeVisual.WitnessBody,Gate);
+            LastBodyQueryGate=Gate;
+        };
+        if(State&&State->ticket.active&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))
+            BindVisualPawn(Pawn);
+        if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
+        if((State->ticket.plan.targets[0].source==T::Source::Body||State->ticket.plan.targets[0].source==T::Source::POI)&&
+           (!Offer||!Offer->nativeFront||!NativeAnchor)){Clear();return;}
+        const auto& A=*State;const auto& C=A.clip;
+        const auto* Def=Catalogue.FindByPredicate([&](const auto& X){
+            const auto& Y=X.Definition;return Y.id==A.definition.id&&Y.revision==A.definition.revision&&
+                Y.asset==C.asset&&Y.assetRevision==C.assetRevision&&Y.profile==A.definition.profile;
+        });
+        auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+        auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+        auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+        // Exact same authored visual owner as the trusted catalogue capture.
+        auto* Mesh=Adapter?Adapter->GetMesh():(M?M->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr);
+        auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+        auto* Asset=Def?Def->Candidate.Montage.Get():nullptr;
+        auto Trace=[&](int32 Gate){
+            if(Gate==LastDiagnostic&&C.simTick<LastDiagnosticFrame+60)return;
+            LastDiagnostic=Gate;LastDiagnosticFrame=C.simTick;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MONTAGE_GATE pawn=%s role=%d tick=%llu gate=%d mesh=%s anim=%s initialized=%d parallel=%d asset=%s active=%d phase=%d"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),(unsigned long long)C.simTick,Gate,*GetNameSafe(Mesh),*GetNameSafe(Anim),
+                int32(Anim&&Anim->IsInitialized()),int32(Mesh&&Mesh->IsRunningParallelEvaluation()),*GetNameSafe(Asset),
+                int32(A.ticket.active),int32(C.phase));
+        };
+        if(!Anim||!Asset){Trace(!Def?1:!Asset?2:!Mesh?3:4);Clear();return;}
+        if(!Presenter||Mesh->GetOwner()!=&Pawn){Trace(5);Clear();return;}
+        if(OrderedMesh.Get()!=Mesh||TickOwner.Get()!=Presenter){
+            if(bVisible&&!Montage.Release()){Trace(6);return;}
+            bVisible=false;Unorder();
+            // The next actual component tick starts its own animation work.
+            // Only this admitted pawn is ordered; do not flush, disable parallel
+            // evaluation, change animation settings or wait in the physics step.
+            Mesh->AddTickPrerequisiteActor(Presenter);OrderedMesh=Mesh;TickOwner=Presenter;
+        }
+        // Same frame/action does not imply the same admitted clip after rollback.
+        // Validate the actual owner/instance too: AnimInstance can reinitialize
+        // without changing the simulation tick, mesh, or action sequence.
+        if(bVisible&&Montage.IsCurrent(Anim,Asset,C,1.f)){
+            RefreshNativeVisual(Pawn,A,*Def,Offer,Bound,Center,NativeAnchor);
+            Capture.Pump(&Pawn,&A,true,Mesh,NativeVisual.ClimbPoint.GetLocation(),NativeVisual.IKWeight,NativeVisual.bValid);return;
+        }
+        const auto Kind=!bVisible||LastSequence!=C.action||C.simTick<=LastFrame||
+            !Montage.HasLiveInstance(Anim,Asset)?T::SampleKind::Correction:T::SampleKind::Forward;
+        T::ClipUpdate Range;
+        const auto Result=Montage.Publish(Anim,Asset,++Serial,C,Kind,1.f,Range);
+        if(Result==T::EClipPublish::Busy){Trace(7);return;}
+        if(Result!=T::EClipPublish::Published){
+            Trace(20+int32(Result));
+            if(bVisible||LastFrame!=C.simTick)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_REFUSED pawn=%s tick=%llu result=%u"),
+                *GetNameSafe(&Pawn),(unsigned long long)C.simTick,unsigned(Result));
+            Clear();LastFrame=C.simTick;return;
+        }
+        Trace(0);
+        RefreshNativeVisual(Pawn,A,*Def,Offer,Bound,Center,NativeAnchor);
+        const bool New=!bVisible||LastSequence!=C.action;
+        bVisible=true;LastFrame=C.simTick;LastSequence=C.action;
+        // A simulated proxy may skip every multiple of 30. Report actual
+        // phase transitions and bounded elapsed-frame milestones instead.
+        if(New||LastReceiptPhase!=int32(A.ticket.phase)||C.simTick<LastReceipt||C.simTick>=LastReceipt+30){
+            LastReceipt=C.simTick;LastReceiptPhase=int32(A.ticket.phase);
+            const auto* Instance=Anim->GetMontageInstanceForID(Montage.InstanceId());
+            if(!Instance||Instance->Montage!=Asset||Instance->IsPlaying()||
+               !FMath::IsNearlyEqual(double(Instance->GetPosition()),C.position,1.e-5)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_REFUSED pawn=%s tick=%llu reason=instance_observation"),
+                    *GetNameSafe(&Pawn),(unsigned long long)C.simTick);
+                Clear();return;
+            }
+            const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL pawn=%s role=%d tick=%llu sequence=%llu instance=%d clip=%.6f phase=%u observed=%.6f weight=%.3f player_id=%d pawn_epoch=%d tx=%llu body=%llu ik_valid=%d"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),(unsigned long long)C.simTick,(unsigned long long)C.action,
+                Montage.InstanceId(),C.position,unsigned(A.ticket.phase),Instance->GetPosition(),Instance->GetWeight(),
+                PS?PS->GetPlayerId():INDEX_NONE,PS?PS->PawnEpoch:INDEX_NONE,
+                (unsigned long long)(Bound?Bound->id.content.nextTx:0),
+                (unsigned long long)(Offer&&Offer->nativeFront?Offer->nativeFront->body.id:0),
+                int32(NativeVisual.bValid&&VisualActivation&&Bound&&*VisualActivation==Bound->id&&VisualSequence==C.action));
+        }
+        Capture.Pump(&Pawn,&A,true,Mesh,NativeVisual.ClimbPoint.GetLocation(),NativeVisual.IKWeight,NativeVisual.bValid);
+    }
+};
 struct FPawn32{
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
     std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
@@ -100,8 +793,27 @@ struct FPawn32{
     float HX=0,HZ=0;int32 LastNativeFrame=INDEX_NONE;
     int64_t LastUsedNativeFrame=-1;uint64_t LastCommandFrame=0;bool bMissing=true;d32::Input Input{},LastApplied{};
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
+    TArray<pwg::traversal::FNativeAstCatchDefinition> CatchCatalogue;
+    bool CatchCaptureAttempted=false;
+    TSharedPtr<FCatchMontageConsumer> CatchVisual;
+    // Once-only authority selection retained by the existing pawn owner.
+    // No action/physics writes occur in this ingress-only pilot.
+    struct FCatchOffer {
+        d32::terrain::j3::TerrainActionDependency Dependency;
+        pwg::traversal::FNativeAstAirSelection Selection;
+        // Exact original jump held until this scheduled ground offer
+        // starts or is refused. No new RPC, timer or physics writer.
+        float DeferredJump=0;
+    };
+    std::optional<FCatchOffer> CatchOffer,HangUpOffer,ReachOffer;
+    uint64 CatchSequence=0,CatchLastRequest=0;
 };
-struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
+struct FObject32{
+    d32::Key Key{};float HX=0,HZ=0;bool bBall=false;
+    // Explicit policy belongs to the existing native creation owner.
+    // Legacy assembly objects have no independent traversal grant.
+    std::optional<pwg::field::traversal32::NativeObjectOwnerRecord> Owner{};
+};
 // Strict reflected boundary: verify exact parameter count/type/name before invocation.
 struct FCall32{
     UFunction* Fn;TUniquePtr<FStructOnScope> Args;
@@ -216,6 +928,16 @@ struct FPWGv3DynamicWorld {
     std::optional<d32::terrain::j3::PeerConnection> VerifiedAttachedHost,VerifiedAttachedInitialRemote;
     bool bVerifiedAttachedBootstrap=false;
     bool bJ3=false,bAttached=false;
+    std::shared_ptr<const d32::terrain::j3::ObjectAdmission> NativeObjectContract;
+    TOptional<pwg::field::traversal32::authored::FBeamLane> BeamLane;
+    // Before the existing owner-channel bootstrap, preserve the original NP9
+    // local selection. After construction every live receipt uses the pinned
+    // channel mode rather than re-reading independent command-line booleans.
+    d32::wire::TraversalReceipt SelectedTraversalReceipt32()const noexcept{
+        if(!bJ3||bAttached)return d32::wire::TraversalReceipt::Disabled;
+        if(J3Peer)return J3Peer->ReceiptMode();
+        return d32::terrain::j3::npTraversal(APWGv3DynamicPlayground::TraversalNPProtocolRequested());
+    }
     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
     std::unique_ptr<PWGv3Hybrid::FPresentation> HPresentation;
     bool HSeedPublished=false;
@@ -244,6 +966,12 @@ struct FPWGv3DynamicWorld {
     uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0,J1Scale=1;
     uint64_t F6LastPumpFrame=MAX_uint64;
     pwg::field::a2::ActiveSet J1Active=pwg::field::a2::ActiveSet::legacy();
+    std::shared_ptr<const d32::terrain::j3::GeometryClosure> VaultClosure;
+    std::shared_ptr<const d32::terrain::j3::GeometryClosure> VaultGeometry(const pwg::j1::BoundLease& B){
+        if(!B)return {};
+        if(!VaultClosure||VaultClosure->bound()!=B)VaultClosure=d32::terrain::j3::GeometryClosure::deriveVerified(B,J1Active);
+        return VaultClosure;
+    }
     uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;d32::PredictionGeometry PrimitiveGeometry;
     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
@@ -633,6 +1361,15 @@ struct FPWGv3DynamicWorld {
             (bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
              F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active));
         if(Chunks.size()!=J1Active.resident().size())return false;
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))){
+            if(!bJ3||bAttached||!*Scaled||!Showcase||APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=10||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+            using namespace pwg::field::traversal32::authored;
+            const auto Lane=AuthoredBeamLane(C.world,Epoch,true);
+            if(!Lane||!PrepareBeamWalkOnField(C,*Registry,Epoch,Chunks,*Lane))return false;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_BEAM_WALKON_FIELD beam=(300,400) gap=(290,410) floor=30 gap_bottom=-140 profile=%u"),unsigned(C.side));
+        }
         // Opt-in non-attached MP mutation fixture only. The removed upper
         // strip is still canonical field terrain. An independent retained
         // lower row catches the actual falling capsule, without changing
@@ -656,6 +1393,199 @@ struct FPWGv3DynamicWorld {
                 if(!Next)return false;It->second=std::move(Next);
             }
             UE_LOG(LogGP020C,Display,TEXT("INT_TERRAIN_CATCH_AUTHORED world=%d bottom_cm=0 top_cm=10 upper_top_cm=30 half_gap_cm=120"),WorldId);
+        }
+        // A separate harness-only canonical fixture, not a gameplay teleport.
+        // Existing showcase has no reachable elevated corner from its initial
+        // floor: after F10 the pawns land ~6m below the strip. Add one real
+        // grippable column in the normal initial scene, retaining all legacy
+        // baseline spawn/terrain and the original AST movement/physics.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))){
+            if(!bJ3||bAttached||!Showcase||!*Scaled||
+               !APWGv3DynamicPlayground::TraversalNPRequested()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
+            const bool AP=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureAP"));
+            const bool Shallow=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureShallow"));
+            if(Shallow&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return false;
+            const bool Wide=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"));
+            if(Wide&&Shallow)return false;
+            const bool Vault11=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
+            const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
+            const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
+            const bool Vault5=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5"));
+            const bool Vault5Fixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5Fixture"));
+            if(Vault5!=Vault5Fixture)return false;
+            const bool VerticalFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRunFixture"));
+            const bool VerticalNearFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalNearFixture"));
+            if(VerticalNearFixture&&!VerticalFixture)return false;
+            const bool HostVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultFixture"));
+            if(HostVaultFixture&&(!VaultRun||AP))return false;
+            const bool ThinVaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040ThinVaultFixture"));
+            if(ThinVaultFixture&&!VaultRun)return false;
+            // Restore the historical CP508/516/517 actual geometry only
+            // in a dedicated harness case. It exercises the now-proved
+            // connected source-material seam without altering any owner,
+            // selector, default fixture, or real level.
+            const bool HostVaultSeamFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultSeamFixture"));
+            if(HostVaultSeamFixture&&(!HostVaultFixture||ThinVaultFixture))return false;
+            if(int(Vault11)+int(Vault6)+int(VaultRun)+int(Vault5)+int(VerticalFixture)>1)return false;
+            if(VerticalFixture&&(Wide||Shallow||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
+            const bool Vault=Vault11||Vault6||VaultRun||Vault5;
+            if(Vault&&(Wide||Shallow||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
+            const int Width=(Vault6||ThinVaultFixture)?20:Wide?120:(Shallow||Vault)?50:80;
+            const int FixtureTop=Vault?120:240;
+            // CP517: the original host selector succeeded, but predicted
+            // entry crossed the x0 source-material seam. In this explicit
+            // isolated fixture place the obstacle at [-90,-40], preserving
+            // the whole existing source margin and negative run-out.
+            // The narrow moving-hurdle rows use the same proven front
+            // face (+40 AP / -40 host), not a different run-up or source
+            // support. Only the obstacle width changes.
+            const int Left=ThinVaultFixture?(AP?40:-40-Width):
+                HostVaultSeamFixture?-170:HostVaultFixture?-90:VaultRun?(AP?40:-90):(AP?210:-210-Width),Right=Left+Width;
+            // Canonical static ledge with air at authored foot probe.
+            // Test-only geometry, never force a chooser style.
+const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
+            const bool Hop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
+            const bool FarHop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"));
+            if((Hop&&(Free||Shallow||Vault))||(Vault&&Free)||(FarHop&&(!Hop||!Wide)))return false;
+            const int HopTop=FarHop?370:340;
+            const int FixtureBottom=Free?180:VaultRun?50:30;
+            const bool BackFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopFixture"));
+            if(BackFixture){
+                // Explicit isolated CP230 canonical source and destination
+                // columns, translated for the actual host/AP reset spawns.
+                // Neither a target nor an action/pose is injected.
+                if(Wide||Free||Hop||Shallow||Vault||VerticalFixture||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"))||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))||
+                    !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"))||
+                    Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
+                const auto Layout=F::backhopfixture::select(AP);
+                for(auto& [Key,Old]:Chunks){
+                    if(!Old)return false;
+                    std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                    const int Cell=C.cellCmNumerator;
+                    for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                        const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
+                        Cells[size_t(Z)*C.side+X]=F::MaterialId(Layout.material(Wx,Wz));
+                    }
+                    auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
+                    if(!New)return false;Old=std::move(New);
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP040_BACKHOP_FIXTURE center=%d source_left=%d source_right=%d target_left=%d target_right=%d top=240 ap=%d"),
+                    Layout.center,Layout.sourceLeft(),Layout.sourceRight(),Layout.center-300,Layout.center+300,int32(AP));
+            }else if(Vault5Fixture){
+                // Actual canonical MP terrain, translated from the CP666 contour.
+                // Keep all ordinary admission, chooser, ACK and motor gates intact.
+                if(GS.bPersistenceEnabled||Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
+                const auto Layout=F::vault5fixture::select(AP);
+                const int Cell=C.cellCmNumerator;
+                if(!F::vault5fixture::contour(Layout,Cell))return false;
+                for(auto& [Key,Old]:Chunks){
+                    if(!Old)return false;
+                    std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                    for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                        const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
+                        Cells[size_t(Z)*C.side+X]=F::MaterialId(Layout.material(Wx,Wz,Cell));
+                    }
+                    auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
+                    if(!New)return false;Old=std::move(New);
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT5_FIXTURE front=%d rear=%d top=120 approach=30 rear_floor=-80 recess=20 pit_end=%d ap=%d"),
+                    Layout.front,Layout.rear(),Layout.front+Layout.inward*Layout.pitEnd,int32(AP));
+            }else if(VerticalFixture){
+                // Explicit harness-only translation of CP482 native Far
+                // Success fixture (actual canonical contour, no target
+                // or action injection). Independent live ingress must
+                // still choose the original wall/ledge and prove it.
+                if(Hop||Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
+                const int Mid=AP?310:-310,WallLeft=Mid-100,WallRight=Mid+100;
+                // At the original 260cm top the normal ledge query won at
+                // actual authority gap310.595. Raise only the explicit test
+                // top by one 10cm cell; the authored successor trace still
+                // has to find the real contour (no query/owner change).
+                // Near85 successor trace from CP304 is centered at Z266.37;
+                // top290 is beyond the ordinary ground capsule (Z285.99),
+                // yet inside the authored successor +/-35cm trace. This is
+                // an actual contour, not a bypass of either query.
+                const int Upper=VerticalNearFixture?290:270,Base=Free?Upper-100:Upper,Inset=Free&&!VerticalNearFixture?20:0;
+                for(auto& [Key,Old]:Chunks){
+                    if(!Old)return false;
+                    std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                    const int Cell=C.cellCmNumerator;
+                    for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                        const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
+                        const bool Wall=Wx>=WallLeft&&Wx<WallRight&&Wz>=30&&Wz<Base;
+                        const bool Lip=Free&&Wx>=WallLeft+Inset&&Wx<WallRight-Inset&&Wz>=Upper-30&&Wz<Upper;
+                        Cells[size_t(Z)*C.side+X]=Wz<30?(Key.x<0?7:42):((Wall||Lip)?7:0);
+                    }
+                    auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
+                    if(!New)return false;Old=std::move(New);
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_RUN_FIXTURE left=%d right=%d upper=%d base=%d free=%d"),WallLeft,WallRight,Upper,Base,int32(Free));
+            }else if(VaultRun){
+                // Same CP193 canonical suspended obstacle and long floor.
+                // Explicit isolated harness fixture, no live world mutation.
+                if(Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
+                for(auto& [Key,Old]:Chunks){
+                    if(!Old)return false;
+                    std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                    const int Cell=C.cellCmNumerator;
+                    for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                        const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
+                        Cells[size_t(Z)*C.side+X]=Wz<30?(Key.x<0?7:42):((Wx>=Left&&Wx<Right&&Wz>=50&&Wz<120)?7:0);
+                    }
+                    auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
+                    if(!New)return false;Old=std::move(New);
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_FIXTURE left=%d right=%d floor=30 gap=20"),Left,Right);
+            }else{
+            const F::Key K{AP?0:-1,0};auto It=Chunks.find(K);
+            if(It==Chunks.end()||!It->second)return false;
+            const auto& Old=*It->second;
+            std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+            const int Cell=C.cellCmNumerator;
+            for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                const int Wx=int(K.x)*1280+int(X)*Cell,Wz=int(Z)*Cell;
+                auto M=Old.at(X,Z);
+                if(Wx>=Left&&Wx<Right&&((Wz>=FixtureBottom&&Wz<FixtureTop)||(Hop&&Wz>=250&&Wz<HopTop))){
+                    if(M!=0)return false;M=7;
+                }
+                Cells[size_t(Z)*C.side+X]=M;
+            }
+            auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
+            if(!Next)return false;It->second=std::move(Next);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=%d ap=%d bottom=%d free=%d hop_top=%d"),Left,Right,FixtureTop,int32(AP),FixtureBottom,int32(Free),Hop?HopTop:0);
+            }
+        }
+        // C19 comparison only: real canonical terrain, same bounds/spawn,
+        // never change the normal fixture or an admitted session.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldDenseFixture"))){
+            if(!bJ3||bAttached||!*Scaled||!Showcase||GS.bPersistenceEnabled||
+               !APWGv3DynamicPlayground::TraversalNPRequested()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NP10NativeTest"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTTerrainCatchPilot"))||
+               FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root=")))return false;
+            auto Dense=F::visual::showcase::denseWorldFixture(C,*Registry,Epoch,J1Active,Chunks);
+            if(!Dense)return false;
+            Chunks=std::move(*Dense);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_DENSITY_FIXTURE role=host side=%u islands=36 island_cm=20"),unsigned(C.side));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
@@ -827,6 +1757,1797 @@ struct FPWGv3DynamicWorld {
         for(int32 I=0;I<2;++I){const auto& V=Pawns[I];R[size_t(I)]={uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),V.Key,V.HX,V.HZ,80};}
         return R;
     }
+    void CaptureCatchCatalogue(FPawn32& V){
+        if(!APWGv3DynamicPlayground::TraversalNPRequested()||V.CatchCaptureAttempted||!J3NativeMatches(V))return;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        const auto Status=pwg::traversal::CaptureNativeAstCatchCatalogue(*Pawn,V.HX,V.HZ,80,V.CatchCatalogue);
+        if(Status==pwg::traversal::EAstAirCapture::Busy)return;
+        V.CatchCaptureAttempted=true;
+        TraceGP040Capability32(*Pawn,uint64(V.PlayerId),uint64(V.PawnEpoch),V.CatchCatalogue);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CATALOGUE role=authority player=%d generation=%d status=%d count=%d"),
+            V.PlayerId,V.PawnEpoch,int32(Status),V.CatchCatalogue.Num());
+        for(const auto& X:V.CatchCatalogue)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_DEFINITION role=authority player=%d id=%llu revision=%llu asset=%llu assetrev=%llu side=%d offset_x=%.4f offset_z=%.4f"),
+            V.PlayerId,(unsigned long long)X.Definition.id,(unsigned long long)X.Definition.revision,
+            (unsigned long long)X.Definition.asset,(unsigned long long)X.Definition.assetRevision,
+            X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
+    }
+    // Existing owner retains the original grip until the exact ACKed
+    // successor frame. Never replace the active offer during selection.
+    void ClearReachOffer(FPawn32& V){
+        if(!V.ReachOffer)return;
+        if(J3Peer)J3Peer->CancelReachPreview(V.ReachOffer->Dependency);
+        V.ReachOffer.reset();
+    }
+    bool CaptureFarHopConfirmation(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstReachCmd>();
+        if(!V.ReachOffer)return Cmd&&Cmd->Confirm;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||Params.TimeStep.bIsResimulating)return false;
+        const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        if(Cmd&&Cmd->Confirm){
+            const auto* Up=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopCheckCmd>();
+            const auto* Down=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+            const auto* Back=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+            if(!T::NativeAstReachConfirmValid(Cmd->Direction,Cmd->Confirm,Air!=nullptr,
+                Air?Air->AirCheck:0,Air?Air->DropCheck:0,GroundCmd?GroundCmd->GroundCheck:0,
+                Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0)){
+                ClearReachOffer(V);return true;
+            }
+        }
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        const auto Old=Solver->traversalAction(V.Key);
+        const auto& P=V.ReachOffer->Dependency;
+        const auto Direction=T::nativeDownHopAsset(P.asset)?2:1;
+        if(!Cmd||Cmd->Direction!=Direction||!Air||Air->DropCheck||(GroundCmd&&GroundCmd->GroundCheck)||
+           !B||!V.CatchOffer||V.HangUpOffer||Ground.support.id||!Old||!Old->ticket.active||Old->suspended||
+           Old->ticket.phase!=T::Phase::Attached||Old->ticket.held!=T::bit(T::Role::Front)||
+           Old->ticket.plan.sequence!=P.predecessor||V.CatchOffer->Dependency.sequence!=P.predecessor||
+           !P.targets[0]||!P.targets[unsigned(T::Role::Support)]||
+           P.targets[0]->activation!=B->bound->id||Tick>=P.expires){
+            ClearReachOffer(V);return Cmd&&Cmd->Confirm;
+        }
+        if(!Cmd->Confirm)return false;
+        auto Saved=*V.ReachOffer;ClearReachOffer(V);
+        if(Cmd->Confirm!=Saved.Dependency.sequence||V.CatchSequence==MAX_uint64||
+           Tick+T::NativeAstGroundOfferLeadTicks>=V.CatchOffer->Dependency.expires)return true;
+        auto& O=Saved.Dependency;
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+            return X.Definition.id==O.definition&&X.Definition.revision==O.definitionRevision&&
+                X.Definition.asset==O.asset&&X.Definition.assetRevision==O.assetRevision;});
+        if(!Def)return true;
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};
+        const auto Coverage=CatchCoverage32(*Def,Center);
+        const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,Cap,Coverage,
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+        const auto& Source=*O.targets[unsigned(T::Role::Support)];
+        const auto& Target=*O.targets[0];
+        if(!Field.field||!F::hostFieldSupport(*Field.field,Source,*Joint)||!F::hostFieldSupport(*Field.field,Target,*Joint)||
+           !VerticalHopTarget32(*Field.field,Source,Target,Cap,Def->OutwardSide,Center,Def->Candidate.ClimbStyle,Direction==2,true))return true;
+        const auto Ref=Field.field->localRef(Source);const auto A=Field.field->resolve(Target);
+        if(!Ref||!d32::sameRef(*Ref,Old->ticket.plan.targets[0])||A.status!=T::Availability::Valid)return true;
+        const T::Vec2 Hang{A.anchor.x+Def->Definition.gripOffsets[1].x,A.anchor.z+Def->Definition.gripOffsets[1].z};
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,[&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+        if(!Obstacles||Obstacles->sweepFrozenCapsulePair(Cap,Center,Hang)!=T::Availability::Valid||
+           T::sweepCapsulePath(Field.field->view(),Cap,{{Center,0},{Hang,0}},Field.field->geometry(),1).evidence.status!=T::Availability::Valid)return true;
+        O.sequence=V.CatchSequence+1;O.start=Tick+T::NativeAstGroundOfferLeadTicks;O.expires=O.start+300;
+        T::FNativeAstAirSelection Checked;
+        if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(O,*Def,Checked)||!J3Peer->QueueTraversal(O,B->bound,Tick,nullptr,nullptr,&V.CatchOffer->Dependency))return true;
+        V.CatchSequence=O.sequence;V.HangUpOffer=std::move(Saved);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_FAR_HOP_CONFIRMED player=%d sequence=%llu preview=%llu start=%llu"),V.PlayerId,
+            (unsigned long long)V.CatchSequence,(unsigned long long)Cmd->Confirm,(unsigned long long)V.HangUpOffer->Dependency.start);
+        return true;
+    }
+    void CaptureHopIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        using D=d32::terrain::j3::TerrainActionDependency;
+        const bool UpEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
+        const bool FarEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"));
+        const bool BackEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"));
+        if((!UpEnabled&&!BackEnabled)||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
+           !V.CatchOffer||V.HangUpOffer||Ground.support.id||Params.TimeStep.bIsResimulating)return;
+        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopCheckCmd>();
+        const auto* BackCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+        const bool Back=BackEnabled&&BackCmd&&BackCmd->Intent==1;
+        const auto* DownCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+        const bool Up=UpEnabled&&Cmd&&Cmd->HopUp==1;
+        const bool Down=UpEnabled&&DownCmd&&DownCmd->HopDown==1;
+        const auto* Air=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        if(int(Back)+int(Up)+int(Down)!=1||
+           !T::NativeAstHopCommandValid(Cmd?Cmd->HopUp:0,DownCmd?DownCmd->HopDown:0,BackCmd?BackCmd->Intent:0,
+               Air!=nullptr,Air?Air->AirCheck:0,Air?Air->DropCheck:0,GroundCmd?GroundCmd->GroundCheck:0))return;
+        const auto Old=Solver->traversalAction(V.Key);
+        const auto& O=V.CatchOffer->Dependency;
+        if(!Old||!Old->ticket.active||Old->ticket.phase!=T::Phase::Attached||Old->ticket.held!=T::bit(T::Role::Front)||
+           Old->ticket.plan.sequence!=O.sequence||Old->suspended||!O.targets[0])return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        if(!B||O.targets[0]->activation!=B->bound->id||Tick+T::NativeAstGroundOfferLeadTicks>=O.expires||
+           V.CatchSequence==MAX_uint64)return;
+        const auto* OldDef=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==O.definition&&X.Definition.revision==O.definitionRevision;});
+        if(!OldDef||OldDef->Candidate.ClimbStyle>1||T::NativeAstHangUpAsset(O.asset))return;
+        const int SourceSide=OldDef->OutwardSide,Side=Back?-SourceSide:SourceSide;
+        const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==(Back?80:36);});
+        if(!Profile)return;
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const auto Coverage=CatchCoverage32(*Profile,Center);
+        const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+        const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,Capsule,Coverage,Materials);
+        if(!Field.field||!F::hostFieldSupport(*Field.field,*O.targets[0],*Joint))return;
+        const auto Source=Field.field->resolve(*O.targets[0]);const auto SourceRef=Field.field->localRef(*O.targets[0]);
+        if(Source.status!=T::Availability::Valid||!SourceRef||!d32::sameRef(*SourceRef,Old->ticket.plan.targets[0]))return;
+        // The chooser's type5 entry style describes approach, not the
+        // completed rear grip. Require the exact current rear foothold.
+        const bool Vault5=Old->definition.asset==5;
+        if(Vault5&&!d32::catchmotor::Vault5TerminalBraced32(*Old,*Field.field,*O.targets[0],Capsule,SourceSide))return;
+        const uint8 HeldStyle=Vault5?0:OldDef->Candidate.ClimbStyle;
+        const T::Vec2 Probe{Source.anchor.x,Source.anchor.z+(Down?-90.:90.)};
+        const T::LedgeProfile Ledge{{Capsule.revision,1,Back?300.:56.,0,.99,{0,1}},Capsule,
+            std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+        std::vector<T::LedgeTarget> Ordered;
+        if(Back){
+            // Discover a bounded union using all four authored terminal offsets.
+            // This is geometry only: the original chooser below still selects
+            // the action, and its own exact profile must pass before any offer.
+            for(uint64 Asset:{80,81,82,83}){
+                const auto* Variant=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Definition.asset==Asset;
+                });
+                if(!Variant)return;
+                auto ProbeProfile=Ledge;
+                ProbeProfile.hangOutwardCm=std::abs(Variant->Definition.gripOffsets[1].x);
+                ProbeProfile.hangDownCm=-Variant->Definition.gripOffsets[1].z;
+                const auto Q=Field.field->backHopLedges(ProbeProfile,*O.targets[0],Center,512,32,65536,int(Variant->Candidate.ClimbStyle));
+                if(Q.status==T::LedgeStatus::NoTarget)continue;
+                if(Q.status!=T::LedgeStatus::Ready)return;
+                for(const auto& Candidate:Q.targets){
+                    if(std::none_of(Ordered.begin(),Ordered.end(),[&](const auto& X){return d32::sameRef(X.ref,Candidate.ref);}))
+                        Ordered.push_back(Candidate);
+                }
+            }
+        }else{
+            // Enumerate actual rows in the requested direction and held style,
+            // before the original chooser selects destination and montage.
+            for(uint64 Asset:{36,37,38,39,40,41,42,43,56,57,58,59,60,61}){
+                if(T::nativeDownHopAsset(Asset)!=Down||T::nativeVerticalHopSourceStyle(Asset)!=HeldStyle)continue;
+                const auto* Variant=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Definition.asset==Asset;
+                });
+                if(!Variant)return;
+                auto ProbeProfile=Ledge;
+                ProbeProfile.hangOutwardCm=std::abs(Variant->Definition.gripOffsets[1].x);
+                ProbeProfile.hangDownCm=-Variant->Definition.gripOffsets[1].z;
+                const auto Q=Field.field->ledges(ProbeProfile,Probe,Center);
+                if(Q.status==T::LedgeStatus::NoTarget)continue;
+                if(Q.status!=T::LedgeStatus::Ready)return;
+                for(const auto& Candidate:Q.targets)
+                    if(std::none_of(Ordered.begin(),Ordered.end(),[&](const auto& X){return d32::sameRef(X.ref,Candidate.ref);}))
+                        Ordered.push_back(Candidate);
+            }
+        }
+        UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_QUERY player=%d tick=%llu count=%d"),V.PlayerId,(unsigned long long)Tick,int32(Ordered.size()));
+        if(Ordered.empty())return;
+        std::sort(Ordered.begin(),Ordered.end(),[&](const auto& A,const auto& B){
+            const auto DA=std::hypot(A.anchor.x-Center.x,A.anchor.z-Center.z);
+            const auto DB=std::hypot(B.anchor.x-Center.x,B.anchor.z-Center.z);
+            if(DA!=DB)return DA<DB;
+            if(T::featureKey(A.ref)!=T::featureKey(B.ref))return T::featureKey(A.ref)<T::featureKey(B.ref);
+            return A.descriptor.parameter<B.descriptor.parameter;
+        });
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
+            [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+        auto* Pawn=V.Pawn.Get();
+        if(!Obstacles||!Pawn)return;
+        for(const auto& Target:Ordered){
+            const bool Far=!Back&&std::abs(Target.anchor.z-Source.anchor.z)>110.;
+            if((Far&&!FarEnabled)||(!Back&&!VerticalHopTarget32(*Field.field,*O.targets[0],Target.descriptor,Capsule,Side,Center,-1,Down,Far))||
+               !F::hostFieldSupport(*Field.field,Target.descriptor,*Joint))continue;
+            T::FNativeAstAirSelection Selection;T::EAstAirCapture Status;
+            if(Back){
+                const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-Capsule.halfHeightCm},Field.field->view());
+                if(Interior==T::Interior::Unknown)continue;
+                Status=T::CaptureNativeAstBackHopSelection(*Pawn,FVector(Target.anchor.x,0,Target.anchor.z),FVector(Side,0,0),uint8(Interior==T::Interior::Air),Selection);
+            }else{
+                const FTransform LastClimb(FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat(),FVector(Source.anchor.x,0,Source.anchor.z));
+                T::FNativeAstHopChooserInput H;
+                if(!T::NativeAstHopDegrees(LastClimb,FVector(Target.anchor.x,0,Target.anchor.z),H.HopDegrees))continue;
+                const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-Capsule.halfHeightCm},Field.field->view());
+                if(Interior==T::Interior::Unknown)continue;
+                H.CurrentClimbStyle=HeldStyle;H.NextClimbStyle=uint8(Interior==T::Interior::Air);
+                Status=T::CaptureNativeAstHopSelection(*Pawn,H,FVector(Target.anchor.x,0,Target.anchor.z),FVector(Side,0,0),Selection);
+            }
+            if(Status!=T::EAstAirCapture::Captured)continue;
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                return X.OutwardSide==Side&&(Back?T::NativeAstBackHopAsset(X.Definition.asset):T::NativeAstHopAsset(X.Definition.asset))&&
+                    X.Candidate.ParkourType==Selection.ParkourType&&X.Candidate.Montage==Selection.Montage;
+            });
+            if(!Def||(!Back&&T::nativeDownHopAsset(Def->Definition.asset)!=Down)||Selection.InState!=Def->Candidate.InState||Selection.OutState!=Def->Candidate.OutState||
+                Selection.StartTime>=Def->Warp.WindowEnd||Selection.Rate!=1.)continue;
+            const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
+            const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,SelectedCapsule,Coverage,Materials);
+            if(!Selected.field||!(Back?BackHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,*Def,Center):
+                VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center,Def->Candidate.ClimbStyle,Down,Far)))continue;
+            const T::Vec2 SelectedHang{Target.anchor.x+Def->Definition.gripOffsets[1].x,Target.anchor.z+Def->Definition.gripOffsets[1].z};
+            const auto SelectedObstacles=AuthorityCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
+                [&](d32::Key K){return Solver->bindingValid(K);});
+            if(!SelectedObstacles)continue;
+            if(Back){
+                if(SelectedObstacles->sweep(SelectedCapsule,SelectedHang,SelectedHang,{},0.,true)!=T::Availability::Valid)continue;
+            }else{
+                // instant sweep explicitly refuses nonzero paths. This is
+                // only the exact current two-capsule geometric preflight;
+                // scheduled start still proves the full authored root path.
+                if(SelectedObstacles->sweepFrozenCapsulePair(SelectedCapsule,Center,SelectedHang)!=T::Availability::Valid||
+                   T::sweepCapsulePath(Selected.field->view(),SelectedCapsule,{{Center,0},{SelectedHang,0}},Selected.field->geometry(),1).evidence.status!=T::Availability::Valid)continue;
+            }
+            D Offer;Offer.scope=O.scope;Offer.sequence=V.CatchSequence+1;Offer.predecessor=O.sequence;
+            Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+            Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+            Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
+            Offer.targets[unsigned(T::Role::Front)]=Target.descriptor;Offer.targets[unsigned(T::Role::Support)]=O.targets[0];
+            Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+            T::FNativeAstAirSelection Checked;
+            if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(Offer,*Def,Checked))return;
+            if(Far){
+                // Save Long Parkour Result: capture the real chooser result
+                // without scheduling a successor or replacing the held grip.
+                Offer.start=Tick;Offer.expires=std::min(Tick+180,O.expires);
+                if(!J3Peer->SendReachPreview(Offer,O,B->bound,Tick))return;
+                ClearReachOffer(V);
+                V.CatchSequence=Offer.sequence;V.ReachOffer=FPawn32::FCatchOffer{Offer,Selection};
+                UE_LOG(LogGP020C,Display,TEXT("GP040_FAR_HOP_PREVIEW player=%d sequence=%llu previous=%llu tick=%llu expires=%llu type=%u"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,(unsigned long long)Offer.expires,unsigned(Offer.asset));
+                return;
+            }
+            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick,nullptr,nullptr,&O))return;
+            ClearReachOffer(V);
+            V.CatchSequence=Offer.sequence;V.HangUpOffer=FPawn32::FCatchOffer{Offer,Selection};
+            UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%u rise=%.3f"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,
+                (unsigned long long)Offer.start,unsigned(Offer.asset),Target.anchor.z-Source.anchor.z);
+            return;
+        }
+    }
+    static bool NativeAstGroundEdge32(const FSimulationTickParams& Params){
+        const auto& Input=Params.StartState.InputCmd.InputCollection;
+        const auto* G=Input.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        if(!G||G->GroundCheck!=1)return false;
+        const auto* A=Input.FindDataByType<FPWGv3AstInputCmd>();
+        const auto* Up=Input.FindDataByType<FPWGv3AstHopCheckCmd>();
+        const auto* Down=Input.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+        const auto* Back=Input.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+        const auto* Reach=Input.FindDataByType<FPWGv3AstReachCmd>();
+        return pwg::traversal::NativeAstGroundCommandValid(
+            G->GroundCheck,A!=nullptr,A?A->AirCheck:0,A?A->DropCheck:0,
+            Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0,
+            Reach&&Reach->Confirm!=0);
+    }
+    static bool NativeAstLowerDropEdge32(const FSimulationTickParams& Params){
+        const auto& Input=Params.StartState.InputCmd.InputCollection;
+        const auto* A=Input.FindDataByType<FPWGv3AstInputCmd>();
+        const auto* G=Input.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        const auto* Up=Input.FindDataByType<FPWGv3AstHopCheckCmd>();
+        const auto* Down=Input.FindDataByType<FPWGv3AstHopDownCheckCmd>();
+        const auto* Back=Input.FindDataByType<FPWGv3AstBackHopCheckCmd>();
+        const auto* Reach=Input.FindDataByType<FPWGv3AstReachCmd>();
+        return pwg::traversal::NativeAstLowerDropCommandValid(
+            A!=nullptr,A?A->AirCheck:0,A?A->DropCheck:0,G?G->GroundCheck:0,
+            Up?Up->HopUp:0,Down?Down->HopDown:0,Back?Back->Intent:0,
+            Reach?Reach->Direction:0,Reach?Reach->Confirm:0);
+    }
+    void CaptureHangUpIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        using D=d32::terrain::j3::TerrainActionDependency;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
+           !V.CatchOffer||V.HangUpOffer||Ground.support.id||Params.TimeStep.bIsResimulating)return;
+        if(!NativeAstGroundEdge32(Params))return;
+        const auto Old=Solver->traversalAction(V.Key);
+        const auto& O=V.CatchOffer->Dependency;
+        if(!Old||!Old->ticket.active||Old->ticket.phase!=T::Phase::Attached||Old->ticket.plan.sequence!=O.sequence||
+           Old->suspended||T::NativeAstHangUpAsset(O.asset)||!O.targets[0])return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        if(!B||O.targets[0]->activation!=B->bound->id||Tick+T::NativeAstGroundOfferLeadTicks>=O.expires||
+           V.CatchSequence==MAX_uint64)return;
+        const auto* OldDef=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==O.definition&&X.Definition.revision==O.definitionRevision;});
+        if(!OldDef)return;
+        const int Side=OldDef->OutwardSide;
+        const bool Vault5=Old->definition.asset==5;
+        const uint8 Style=Vault5?0:OldDef->Candidate.ClimbStyle;
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ParkourType==25+Style;});
+        if(!Def)return;
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_REQUEST player=%d tick=%llu previous=%llu x=%.3f z=%.3f"),
+            V.PlayerId,(unsigned long long)Tick,(unsigned long long)O.sequence,Center.x,Center.z);
+        auto Deny=[&](const TCHAR* Why){UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_REFUSE player=%d tick=%llu reason=%s"),V.PlayerId,(unsigned long long)Tick,Why);};
+        const T::CapsuleProfile Capsule{Def->Definition.profile,V.HX,V.HZ,.01};
+        const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+        const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,Capsule,Coverage,
+            [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
+        if(!Field.field||!F::hostFieldSupport(*Field.field,*O.targets[0],*Joint)){Deny(TEXT("support"));return;}
+        const auto Ref=Field.field->localRef(*O.targets[0]);
+        if(!Ref||!d32::sameRef(*Ref,Old->ticket.plan.targets[0])){Deny(TEXT("front_identity"));return;}
+        if(Vault5&&!d32::catchmotor::Vault5TerminalBraced32(*Old,*Field.field,*O.targets[0],Capsule,Side)){Deny(TEXT("vault5_terminal_braced"));return;}
+        const auto Measure=T::measureGroundObstacle(*Field.field,*O.targets[0],Center,Capsule);
+        const auto Landing=HangUpLanding32(*Field.field,*O.targets[0],Capsule,*Def,Center);
+        if(!Landing||Measure.status!=T::Availability::Valid){Deny(TEXT("landing"));return;}
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
+            [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+        if(!Obstacles||Obstacles->sweep(Capsule,*Landing,*Landing,{},0.,true)!=T::Availability::Valid){Deny(TEXT("landing_inventory"));return;}
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        T::FNativeAstGroundChooserInput G;G.bFromHang=true;G.WallHeight=Measure.heightCm;G.WallDepth=Measure.depthCm;
+        G.LedgeType=2;G.NextClimbStyle=Style;G.CharacterMovementSpeed=FMath::Abs(double(Pose.v.x));
+        T::FNativeAstAirSelection Selection;
+        const auto Status=T::CaptureNativeAstHangUpSelection(*Pawn,G,FVector(Measure.front.x,0,Measure.front.z),FVector(Side,0,0),Selection);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_SELECT player=%d tick=%llu status=%d type=%u height=%.3f depth=%.3f landing=(%.3f,%.3f) pose=%.6f"),
+            V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(Selection.ParkourType),Measure.heightCm,Measure.depthCm,Landing->x,Landing->z,Selection.StartTime);
+        if(Status!=T::EAstAirCapture::Captured||Selection.ParkourType!=Def->Candidate.ParkourType||
+           Selection.Montage!=Def->Candidate.Montage||Selection.InState!=Def->Candidate.InState||
+           Selection.OutState!=Def->Candidate.OutState||Selection.StartTime>=Def->Warp.WindowStart){Deny(TEXT("selection"));return;}
+        D Offer;Offer.scope=O.scope;Offer.sequence=V.CatchSequence+1;Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+        Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+        Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=O.targets[0];
+        Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+        T::FNativeAstAirSelection Checked;
+        if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(Offer,*Def,Checked)||
+           !J3Peer->QueueTraversal(Offer,B->bound,Tick,nullptr,nullptr,&O)){Deny(TEXT("offer"));return;}
+        V.CatchSequence=Offer.sequence;V.HangUpOffer=FPawn32::FCatchOffer{Offer,Selection};
+        UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%u"),
+            V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Offer.asset));
+    }
+    // Scoped Vault11 from the original authenticated grounded CheckParkour.
+    // No alternative chooser, synthetic request, pose or clip substitution.
+    bool CaptureVaultIngress(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,
+                            const d32::ContactView& Ground,int Side){
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace O=d32::vaultowner;namespace W=d32::terrain::j3::traversalwire;
+        const bool Vault11=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
+        const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
+        const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
+        const bool Vault5=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5"));
+        const bool GaitAudit=VaultRun&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRunGaitAudit"));
+        if(int(Vault11)+int(Vault6)+int(VaultRun)+int(Vault5)!=1||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+        const auto Pose=Solver->pose(V.Key);
+        const bool Walk=VaultRun&&std::abs(-Side*Pose.v.x-165.)<5.;
+        const bool StaticVault=SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners;
+        if(StaticVault&&(!VaultRun||!NativeObjectContract))return false;
+        const auto VaultRoster=J3Roster();
+        const O::VaultInventoryAdmission VaultAdmission=StaticVault?O::VaultInventoryAdmission{NativeObjectContract.get(),&VaultRoster}:O::VaultInventoryAdmission{};
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return Vault5?
+            X.OutwardSide==-Side&&bool(X.Vault5)&&X.Definition.asset==5:
+            X.OutwardSide==Side&&(VaultRun?bool(X.VaultRun)&&X.Definition.asset==(Walk?12:14):bool(X.Vault11)&&X.Definition.asset==(Vault6?6:11));});
+        if(!Def||V.CatchSequence==MAX_uint64)return false;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        if(!B||(!VaultRun&&std::hypot(Pose.v.x,Pose.v.z)>1.))return false;
+        T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};
+        const T::FeatureCoverage Coverage=VaultRun?VaultRunCoverage32():T::FeatureCoverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        const auto Closure=VaultGeometry(B->bound);
+        if(!Field.field||!Receipt||!Closure||!Closure->matches(*Receipt)||(StaticVault&&!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId))))return false;
+        auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        const auto Inventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding,VaultAdmission);
+        if(!Inventory)return false;
+        auto Probe=Walk?O::Probe11<12>(*Field.field,*Inventory,Cap,Side):GaitAudit?O::Probe11<14,true>(*Field.field,*Inventory,Cap,Side):
+            VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):Vault5?O::Probe11<5>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
+        // Width is measured by the same native probe, not guessed from the selected clip.
+        if(Walk&&!Probe)Probe=O::Probe11<8>(*Field.field,*Inventory,Cap,Side);
+        // Thin moving rows need their own measured 20cm probe for the
+        // read-only native gait audit. Never use the observation-only
+        // envelope for a motor offer; GaitAudit returns before admission.
+        if(GaitAudit&&!Walk&&!Probe)Probe=O::Probe11<9,true>(*Field.field,*Inventory,Cap,Side);
+        if(VaultRun&&!Walk&&!Probe)Probe=O::Probe11<9>(*Field.field,*Inventory,Cap,Side);
+        if(VaultRun&&!Walk&&!Probe)Probe=O::Probe11<10>(*Field.field,*Inventory,Cap,Side);
+        if(!Probe){
+            if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX);
+            if(Vault5)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT5_INGRESS_DENY player=%d tick=%llu reason=existing_probe"),V.PlayerId,(unsigned long long)Tick);
+            return GaitAudit||Vault5; // original jump remains available; no substitute offer
+        }
+        // Same lead envelope as full proof; no selector outside it.
+        if(Walk&&!GaitAudit&&!O::WalkLeadEntry(Side*(Center.x-Probe->measured.frontPoint.x),
+            T::NativeAstGroundOfferLeadTicks))return false;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return true;
+        const auto& M=Probe->measured;
+        T::FNativeAstGroundChooserInput G;G.WallHeight=M.wallHeightCm;G.WallDepth=M.wallDepthCm;G.VaultHeight=M.vaultHeightCm;
+        G.CharacterMovementSpeed=std::abs(double(Pose.v.x));G.LedgeType=1;G.NextClimbStyle=Probe->style;
+        T::FNativeAstAirSelection S;
+        const auto Status=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(M.frontPoint.x,0,M.frontPoint.z),FVector(Side,0,0),S);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_SELECT player=%d tick=%llu status=%d type=%u style=%u in=%u out=%u pose_start=%.17g speed=%.6f"),
+            V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(S.ParkourType),unsigned(S.ClimbStyle),unsigned(S.InState),unsigned(S.OutState),S.StartTime,G.CharacterMovementSpeed);
+        if(GaitAudit){
+            // Observation only: this branch cannot enqueue or start any Vault,
+            // irrespective of the selected montage or pose-search sample.
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=1 status=%d type=%u style=%u in=%u out=%u section=%llu pose=%.17g rate=%.17g x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f reach=%.6f height=%.6f depth=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(S.ParkourType),unsigned(S.ClimbStyle),unsigned(S.InState),unsigned(S.OutState),
+                (unsigned long long)S.Section,S.StartTime,S.Rate,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX,
+                Side*(Center.x-M.frontPoint.x),M.wallHeightCm,M.wallDepthCm);
+            return true;
+        }
+        if(Status!=T::EAstAirCapture::Captured||(StaticVault&&!d32::terrain::j3::vaultRunAsset(S.ParkourType)))return true;
+        if(VaultRun){
+            Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.VaultRun&&X.Definition.asset==S.ParkourType;});
+            if(!Def||!O::SelectionRun(*Def->VaultRun,S)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_OFFER_DENY player=%d tick=%llu reason=selection pose=%.17g"),
+                    V.PlayerId,(unsigned long long)Tick,S.StartTime);
+                return true;
+            }
+            // Geometry used to select the montage is not a trusted profile for a different asset.
+            // Rebind on a distinct chosen asset even if the capability revision is equal.
+            if(Def->Definition.profile!=Cap.revision||S.ParkourType!=(Walk?12:14)){
+                Cap.revision=Def->Definition.profile;
+                Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,
+                    [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                if(!Field.field||Joint->bundle()!=B||Clock->tick()!=Tick)return true;
+                const auto SelectedInventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding,VaultAdmission);
+                if(!SelectedInventory)return true;
+                Probe=S.ParkourType==7?O::Probe11<7>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==8?O::Probe11<8>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==9?O::Probe11<9>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==10?O::Probe11<10>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==13?O::Probe11<13>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
+                if(!Probe||Probe->style!=S.ClimbStyle)return true;
+            }
+        }else if(Vault5){
+            if(!d32::vaultbraced::Selection5(*Def->Vault5,S)||Probe->style!=S.ClimbStyle){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT5_INGRESS_DENY player=%d tick=%llu reason=selection pose=%.17g"),V.PlayerId,(unsigned long long)Tick,S.StartTime);
+                return true;
+            }
+        }
+        else if(!O::SelectionVault(*Def->Vault11,S))return true;
+        const auto Start=Tick+T::NativeAstGroundOfferLeadTicks;
+        // The selected Vault6/11 and moving Vault rows already use the
+        // exact owner proof shared by VaultRouteGraph. Try only that row;
+        // never infer an opposite edge or another montage from geometry.
+        // No graph is retained across frames. The graph is a candidate,
+        // not an additional movement policy: if the local projection is
+        // unavailable, only the unchanged proof of the SAME selected
+        // action may admit ordinary ingress; no graph edge is claimed.
+        const bool GraphContract=!Vault5&&(VaultRun?bool(Def->VaultRun):bool(Def->Vault11));
+        std::optional<d32::terrain::j3::TerrainActionDependency> Offer;
+        if(Vault5){
+            const auto Draft=d32::vaultbraced::Draft5(*Def->Vault5,S,*Field.field,Probe->front,V.CatchSequence+1,Start,Start+300);
+            if(Draft&&RegisteredVault5Proof32(*Def->Vault5,*Draft,*Closure,Field,Receipt->seed,V.Key,Ground,Cap,Coverage,Binding))Offer=Draft;
+        }
+        if(GraphContract){
+            const double GraphStart=FPlatformTime::Seconds();
+            const auto Graph=VaultRun?
+                O::VaultRouteGraph::fromSelection(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
+                    Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,VaultAdmission):
+                O::VaultRouteGraph::fromSelection(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
+                    Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
+            if(Graph&&Graph->terrainFreshness(Field)==T::GraphFreshness::Current)Offer=Graph->offer();
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CapabilityMetrics")))
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT_GRAPH player=%d tick=%llu asset=%u profile=%llu valid=%d nodes=%u edges=%u deps=%u query_ms=%.6f"),
+                    V.PlayerId,(unsigned long long)Tick,unsigned(S.ParkourType),(unsigned long long)Cap.revision,
+                    int32(bool(Offer)),Graph?2u:0u,Graph?1u:0u,Graph?unsigned(Graph->edge().dependencies.size()):0u,
+                    (FPlatformTime::Seconds()-GraphStart)*1000.);
+        }
+        if(!Offer&&!Vault5){
+            Offer=VaultRun?O::OfferRun(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
+                Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,VaultAdmission):O::OfferVault(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
+                Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
+        }
+        if(VaultRun&&!Offer){
+            const auto draft=O::RunDependency(*Def->VaultRun,*Field.field,Probe->front,Field.capsuleCenter,Cap,
+                V.CatchSequence+1,Start,Start+300,S.StartTime);
+            const TCHAR* Why=TEXT("draft");
+            if(draft)O::ProveRun(*Def->VaultRun,*draft,*Closure,Field,Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,&Why,false,VaultAdmission);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_OFFER_DENY player=%d tick=%llu reason=%s pose=%.17g reach=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,Why,S.StartTime,Side*(Center.x-Probe->measured.frontPoint.x));
+        }
+        std::optional<W::StaticVaultWitness> VaultWitness;
+        if(Offer&&StaticVault)VaultWitness=W::StaticVaultWitness::prove(*Offer,*Def->VaultRun,*Closure,*NativeObjectContract,
+            *Receipt,VaultRoster,uint64(V.PlayerId),Field,Coverage,Ground,Binding);
+        if(!Offer||(StaticVault&&!VaultWitness)||Joint->bundle()!=B||Clock->tick()!=Tick||
+           !J3Peer->QueueTraversal(*Offer,B->bound,Tick,nullptr,VaultWitness?&*VaultWitness:nullptr)){
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_INGRESS_DENY player=%d tick=%llu reason=proof_or_queue"),V.PlayerId,(unsigned long long)Tick);
+            return true;
+        }
+        V.CatchSequence=Offer->sequence;V.CatchOffer=FPawn32::FCatchOffer{*Offer,S,In.jump};V.CatchLastRequest=Tick;
+        In.jump=0;if(!VaultRun){In.targetX=0;In.active=false;}
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_INGRESS player=%d sequence=%llu tick=%llu start=%llu side=%d x=%.3f z=%.3f"),
+            V.PlayerId,(unsigned long long)Offer->sequence,(unsigned long long)Tick,(unsigned long long)Start,Side,Center.x,Center.z);
+        return true;
+    }
+    // Original CheckParkour branch 0EFD89FF else -> E4563B9C.
+    // Called only for a complete negative ordinary ledge query. No generic
+    // fallback after a denied chooser, ACK or an incomplete geometry view.
+    void CaptureVerticalStartIngress(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,
+            const d32::ContactView& Ground,int Side){
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
+           V.CatchSequence==MAX_uint64)return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        auto Deny=[&](const TCHAR* Gate){
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_INGRESS_DENY player=%d tick=%llu gate=%s x=%.5f z=%.5f vx=%.5f facing_x=%.6f side=%d"),
+                V.PlayerId,(unsigned long long)Tick,Gate,Center.x,Center.z,double(Pose.v.x),
+                Sync?Sync->GetOrientation_WorldSpace().Vector().X:0.,Side);
+        };
+        if(!B||!Sync||Sync->GetOrientation_WorldSpace().Vector().X*(-Side)<.99){Deny(TEXT("facing_or_bundle"));return;}
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const T::FeatureCoverage Coverage{{Center.x-400,Center.z-400},{Center.x+400,Center.z+400}};
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        if(!Receipt){Deny(TEXT("receipt"));return;}
+        auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        const T::FNativeAstCatchDefinition* Def=nullptr;
+        std::optional<T::VerticalWallProbe> Wall;
+        for(uint64 Type:{uint64(85),uint64(84)}){
+            const auto* Candidate=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.VerticalStart&&X.OutwardSide==Side&&X.Definition.asset==Type;});
+            if(!Candidate){Deny(TEXT("catalogue"));return;}
+            const T::CapsuleProfile Cap{Candidate->Definition.profile,V.HX,V.HZ,.01};
+            const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,Materials);
+            const auto Inventory=AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
+            if(!Inventory){Deny(TEXT("inventory"));return;}
+            auto Probe=d32::verticalowner::probe(Field,*Inventory,Receipt->seed,V.Key,Ground,Pose,Cap,Side);
+            if(!Probe||!Probe->wall){Deny(TEXT("wall_probe"));return;}
+            if(Type!=(Probe->far?84:85))continue;
+            if(!F::hostFieldSupport(*Field.field,*Probe->wall,*Joint)){Deny(TEXT("support"));return;}
+            Wall=std::move(Probe);Def=Candidate;break;
+        }
+        if(!Def||!Wall){Deny(TEXT("definition"));return;}
+        auto* Pawn=V.Pawn.Get();if(!Pawn){Deny(TEXT("pawn"));return;}
+        T::FNativeAstVerticalChooserInput Input;Input.bFar=Wall->far;
+        T::FNativeAstAirSelection Selection;
+        const auto Status=T::CaptureNativeAstVerticalStartSelection(*Pawn,Input,
+            FVector(Wall->frontLocation.x,0,Wall->frontLocation.z),FVector(Side,0,0),Selection);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_SELECT player=%d tick=%llu status=%d type=%u expected=%llu far=%d start=%.9f branch=(%.9f,%.9f) warp_end=%.9f"),
+            V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(Selection.ParkourType),
+            (unsigned long long)Def->Definition.asset,int32(Wall->far),Selection.StartTime,
+            Def->VerticalStart->BranchStart,Def->VerticalStart->BranchEnd,Def->Warp.WindowEnd);
+        if(Status!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
+           Selection.ParkourType!=Def->Definition.asset||Selection.StartTime<Def->VerticalStart->BranchStart||
+           Selection.StartTime>Def->VerticalStart->BranchEnd||Selection.StartTime>=Def->Warp.WindowEnd){Deny(TEXT("selection"));return;}
+        d32::verticalowner::Offer Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
+        Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+        Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+        Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=*Wall->wall;
+        Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+        T::FNativeAstAirSelection Checked;
+        if(!CatchStartSelection32(Offer,*Def,Checked)||Joint->bundle()!=B||Clock->tick()!=Tick||
+           !J3Peer->QueueTraversal(Offer,B->bound,Tick)){Deny(TEXT("clip_or_queue"));return;}
+        V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection,In.jump};V.CatchLastRequest=Tick;
+        In.jump=0;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_INGRESS player=%d sequence=%llu tick=%llu type=%llu start=%llu"),
+            V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.asset,(unsigned long long)Offer.start);
+    }
+    // Original wall-run notify seam. Queue one immutable success offer
+    // using the completed native frame at the authored CheckLedge crossing.
+    // The existing J3 ACK and actual scheduled motor admission remain required.
+    void CaptureVerticalSuccessIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace O=d32::verticalowner;
+        if(!V.CatchOffer||V.HangUpOffer||Ground.support.id||Params.TimeStep.bIsResimulating||
+           !Joint||!JointInteractive()||Joint->busy()||!J3Peer||!Solver||!Clock||
+           V.CatchSequence==MAX_uint64)return;
+        const auto Old=Solver->traversalAction(V.Key);
+        const auto& Source=V.CatchOffer->Dependency;
+        const auto* StartDef=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+            return X.VerticalStart&&X.Definition.id==Source.definition&&X.Definition.revision==Source.definitionRevision;
+        });
+        if(!Old||!StartDef||!Source.targets[0]||Old->ticket.plan.sequence!=Source.sequence||
+           !O::checkCrossedNow(*StartDef,*Old))return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        const uint64 Start=Tick+O::SuccessLeadTicks;
+        const auto& P=*StartDef->VerticalStart;
+        if(!B||Source.targets[0]->activation!=B->bound->id||Start>=Source.expires||
+           Old->clip.position+double(O::SuccessLeadTicks)*Old->clip.rate/60.>P.BlendEnd)return;
+        const int Side=StartDef->OutwardSide;
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const double AttachZ=Center.z+*P.Warp.VerticalCheckAttachZ;
+        const T::FeatureCoverage Coverage{{Center.x-400,Center.z-400},{Center.x+400,Center.z+400}};
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        if(!Receipt)return;
+        auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        std::optional<T::LedgeTarget> Target;const T::FNativeAstCatchDefinition* Def=nullptr;
+        for(uint8 Style:{uint8(0),uint8(1)}){
+            const auto* Candidate=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                return X.VerticalSuccess&&X.OutwardSide==Side&&X.Definition.asset==86+Style;
+            });
+            if(!Candidate)return;
+            const T::CapsuleProfile Cap{Candidate->Definition.profile,V.HX,V.HZ,.01};
+            const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Source.scope,Cap,Coverage,Materials);
+            const auto Inventory=AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
+            if(!Field.field||!Inventory)return;
+            const auto S=Field.field->localRef(*Source.targets[0]);
+            const auto Wall=Field.field->resolve(*Source.targets[0]);
+            if(!S||!d32::sameRef(*S,Old->ticket.plan.targets[0])||
+               Wall.status!=T::Availability::Valid||!F::hostFieldSupport(*Field.field,*Source.targets[0],*Joint))return;
+            const T::CapsuleProfile Trace{Cap.revision,25.,35.,.01};
+            const T::Vec2 From{Wall.anchor.x+Side*65.,AttachZ+200.},To{Wall.anchor.x-Side*25.,AttachZ+200.};
+            if(Inventory->sweepFrozenCapsulePair(Trace,From,To)!=T::Availability::Valid)return;
+            const T::LedgeProfile Profile{{Cap.revision,1,1.,0,.99,{0,1}},Cap,
+                std::abs(Candidate->Definition.gripOffsets[1].x),-Candidate->Definition.gripOffsets[1].z,Side};
+            const auto Q=Field.field->verticalSuccessLedges(Profile,*Source.targets[0],Center,AttachZ,Style);
+            if(Q.status==T::LedgeStatus::NoTarget)continue;
+            if(Q.status!=T::LedgeStatus::Ready)return;
+            for(const auto& X:Q.targets){
+                if(!O::successTarget(*Field.field,*Source.targets[0],X.descriptor,Cap,*Candidate)||
+                   !F::hostFieldSupport(*Field.field,X.descriptor,*Joint)||
+                   Inventory->sweepFrozenCapsulePair(Cap,X.hangCenter,X.hangCenter)!=T::Availability::Valid)continue;
+                if(!Target||X.distanceSquared<Target->distanceSquared||
+                   (X.distanceSquared==Target->distanceSquared&&T::featureKey(X.ref)<T::featureKey(Target->ref))){
+                    Target=X;Def=Candidate;
+                }
+            }
+        }
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_CHECK player=%d tick=%llu type=%llu attach_z=%.3f target=%d"),
+            V.PlayerId,(unsigned long long)Tick,(unsigned long long)Source.asset,AttachZ,int32(bool(Target)));
+        auto* Pawn=V.Pawn.Get();if(!Target||!Def||!Pawn)return;
+        T::FNativeAstAirSelection Selection;
+        const auto Status=T::CaptureNativeAstVerticalSuccessSelection(*Pawn,FVector(Target->anchor.x,0,Target->anchor.z),
+            FVector(Side,0,0),Def->Candidate.ClimbStyle,Selection);
+        const auto& Success=*Def->VerticalSuccess;
+        if(Status!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
+           Selection.ParkourType!=Def->Definition.asset||Selection.StartTime<Success.BranchStart||
+           Selection.StartTime>Success.BranchEnd||Selection.StartTime>=Def->Warp.WindowEnd)return;
+        O::Offer Offer;Offer.scope=Source.scope;Offer.sequence=V.CatchSequence+1;Offer.predecessor=Source.sequence;
+        Offer.start=Start;Offer.expires=Start+300;Offer.definition=Def->Definition.id;
+        Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+        Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
+        Offer.targets[0]=Target->descriptor;Offer.targets[unsigned(T::Role::Support)]=Source.targets[0];
+        Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+        T::FNativeAstAirSelection Checked;
+        if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(Offer,*Def,Checked)||
+           !J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+        V.CatchSequence=Offer.sequence;V.HangUpOffer=FPawn32::FCatchOffer{Offer,Selection};
+        UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_SUCCESS_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%llu"),
+            V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Source.sequence,
+            (unsigned long long)Tick,(unsigned long long)Start,(unsigned long long)Offer.asset);
+    }
+    // First live request/ACK pilot. Use only actual fixed NP input and the
+    // existing authority/native pose. No RPC from a client supplies a target,
+    // revision, clip or physical force. The next step will consume the
+    // accepted offer in Session, not in this diagnostic ingress.
+    void CaptureNativeFrontIngress32(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,const d32::ContactView& Ground){
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace C=d32::terrain::j3;namespace W=C::traversalwire;
+        if(V.CatchOffer){
+            if(T::NativeAstDeferredGroundAsset(V.CatchOffer->Dependency.asset))In.jump=0;
+            return;
+        }
+        if(!NativeObjectContract||Params.TimeStep.bIsResimulating||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+           !Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Params.ProposedMove.DirectionIntent.X)||
+           FMath::Abs(Params.ProposedMove.DirectionIntent.X)<.01||V.CatchSequence==MAX_uint64)return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        if(!B||!Tick)return;
+        const bool Grounded=bool(Ground.support.id);
+        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        if(Grounded){
+            if(!NativeAstGroundEdge32(Params)||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return;
+        }else if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck))return;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        const int Side=Params.ProposedMove.DirectionIntent.X>0?-1:1;
+        // A 6-tick throttle is 16.5 cm at the accepted 165 cm/s gait.
+        // The 10 cm walking lead window can fall entirely between probes.
+        // Only genuine ground-check commands reach this branch; preserve
+        // the throttle for body/POI ingress, not the narrow static Vault.
+        if(Grounded&&CaptureVaultIngress(V,Params,In,Ground,Side))return;
+        if(V.CatchLastRequest&&Tick-V.CatchLastRequest<6)return;
+        V.CatchLastRequest=Tick;
+        auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        const auto Closure=VaultGeometry(B->bound);
+        if(!Receipt||!Closure||!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId)))return;
+        const auto Roster=J3Roster();
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        const bool Metrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CapabilityMetrics"));
+        auto TraceGraph=[&](const std::optional<W::NativeCatchGraph>& Graph,const T::ActionDefinition& Def,double Start){
+            if(!Metrics)return;
+            uint64 Nodes=0,Edges=0,Deps=0,VisibleBytes=0;
+            if(Graph){
+                Nodes=Graph->nodes().size();Edges=Graph->edges().size();
+                VisibleBytes=Graph->nodes().capacity()*sizeof(W::NativeCatchGraph::Node)+Graph->edges().capacity()*sizeof(W::NativeCatchGraph::Edge);
+                for(const auto& Edge:Graph->edges()){Deps+=Edge.dependencies.size();VisibleBytes+=Edge.dependencies.capacity()*sizeof(pwg::j1::OwnerManifest);}
+            }
+            UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRAPH_COST player=%d tick=%llu profile=%llu asset=%llu segments=%u bodies=%u nodes=%llu edges=%llu deps=%llu graph_visible_bytes=%llu query_ms=%.6f valid=%d"),
+                V.PlayerId,Tick,Def.profile,Def.asset,unsigned(Receipt->seed.segments.size()),unsigned(Receipt->seed.bodies.size()),
+                Nodes,Edges,Deps,VisibleBytes,(FPlatformTime::Seconds()-Start)*1000.,int32(bool(Graph)));
+        };
+        if(Grounded){
+            for(const auto& Row:V.CatchCatalogue){
+                if(Row.OutwardSide!=Side||(Row.Definition.asset!=1&&Row.Definition.asset!=2)||
+                   Row.Candidate.ClimbStyle!=0||!FMath::IsNearlyEqual(Row.HalfHeightCm,V.HZ,.01)||
+                   !FMath::IsNearlyEqual(Row.RadiusCm,V.HX,.01))continue;
+                const T::CapsuleProfile Cap{Row.Definition.profile,V.HX,V.HZ,.01};
+                const auto Coverage=CatchCoverage32(Row,Center);
+                const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
+                    [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                const double Start=Metrics?FPlatformTime::Seconds():0.;
+                const auto Graph=W::NativeCatchGraph::build({Row.Definition,Row.Required,Row.Grips},*Closure,
+                    *NativeObjectContract,*Receipt,Roster,uint64(V.PlayerId),Field,Coverage,Binding,Ground.support);
+                TraceGraph(Graph,Row.Definition,Start);
+                if(!Graph)continue;
+                for(size_t I=0;I<Graph->edges().size();++I){
+                    const auto& Node=Graph->nodes()[Graph->edges()[I].to];
+                    if(!Node.target||!Node.mantle)continue;
+                    const auto& Target=*Node.target;
+                    const auto& Measure=Node.mantle;
+                    const auto& A=Measure->front;
+                    T::FNativeAstGroundChooserInput G;
+                    G.WallHeight=Measure->heightCm;G.WallDepth=Measure->depthCm;G.LedgeType=2;
+                    G.CharacterMovementSpeed=FMath::Abs(double(Pose.v.x));G.NextClimbStyle=0;
+                    T::FNativeAstAirSelection Selection;
+                    const auto Selected=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(A.x,0,A.z),
+                        FVector(Side,0,0),Selection,true);
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_MANTLE_SELECT player=%d body=%llu status=%d type=%u height=%.3f depth=%.3f"),
+                        V.PlayerId,(unsigned long long)Target.body.id,int32(Selected),unsigned(Selection.ParkourType),G.WallHeight,G.WallDepth);
+                    if(Selected!=T::EAstAirCapture::Captured||Selection.Montage!=Row.Candidate.Montage||
+                       Selection.ParkourType!=Row.Candidate.ParkourType||Selection.StartTime>=Row.Warp.WindowEnd)continue;
+                    C::TerrainActionDependency Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
+                    Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+                    Offer.definition=Row.Definition.id;Offer.definitionRevision=Row.Definition.revision;
+                    Offer.asset=Row.Definition.asset;Offer.assetRevision=Row.Definition.assetRevision;Offer.profile=Row.Definition.profile;
+                    Offer.nativeFront=Target;Offer.initial=C::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+                    T::FNativeAstAirSelection Checked;
+                    if(!CatchStartSelection32(Offer,Row,Checked))continue;
+                    const auto Witness=Graph->witness(I,Offer,*Closure,*NativeObjectContract,*Receipt,Roster,
+                        uint64(V.PlayerId),Field,Coverage,Binding,Ground.support);
+                    if(!Witness||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick,&*Witness))continue;
+                    V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection,In.jump};In.jump=0;
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_MANTLE_OFFER player=%d sequence=%llu body=%llu start=%llu"),
+                        V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Target.body.id,(unsigned long long)Offer.start);return;
+                }
+            }
+            return;
+        }
+        // Candidate graph is built only for the existing live AST profile,
+        // never from a guessed style/width or the terrain cell resolution.
+        // Each candidate is directed Air -> Hang; no reverse edge exists.
+        for(const auto& Row:V.CatchCatalogue){
+            if(Row.OutwardSide!=Side||(Row.Definition.asset!=94&&Row.Definition.asset!=95)||
+               !FMath::IsNearlyEqual(Row.HalfHeightCm,V.HZ,.01)||!FMath::IsNearlyEqual(Row.RadiusCm,V.HX,.01))continue;
+            const auto* Def=&Row;
+            const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};
+            const auto Coverage=CatchCoverage32(*Def,Center);
+            const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            const double Start=Metrics?FPlatformTime::Seconds():0.;
+            const auto Graph=W::NativeCatchGraph::build({Def->Definition,Def->Required,Def->Grips},*Closure,
+                *NativeObjectContract,*Receipt,Roster,uint64(V.PlayerId),Field,Coverage,Binding);
+            TraceGraph(Graph,Def->Definition,Start);
+            if(!Graph)continue;
+            for(size_t I=0;I<Graph->edges().size();++I){
+                const auto& Edge=Graph->edges()[I];
+                const auto& Node=Graph->nodes()[Edge.to];
+                if(!Node.target)continue;
+                C::TerrainActionDependency Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
+                Offer.start=Tick+12;Offer.expires=Offer.start+300;
+                Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
+                Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
+                Offer.nativeFront=*Node.target;
+                T::FNativeAstAirSelection Selection;
+                if(T::CaptureNativeAstCatchSelection(*Pawn,FVector(Edge.anchor.x,0,Edge.anchor.z),FVector(Side,0,0),
+                   Def->Candidate.ClimbStyle,Selection)!=T::EAstAirCapture::Captured||
+                   Selection.Montage!=Def->Candidate.Montage||Selection.ParkourType!=Def->Candidate.ParkourType)continue;
+                Offer.initial=C::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+                T::FNativeAstAirSelection Checked;
+                if(!CatchStartSelection32(Offer,*Def,Checked))continue;
+                const auto Witness=Graph->witness(I,Offer,*Closure,*NativeObjectContract,*Receipt,Roster,
+                    uint64(V.PlayerId),Field,Coverage,Binding);
+                if(!Witness||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick,&*Witness))continue;
+                V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_CATCH_OFFER player=%d sequence=%llu body=%llu start=%llu"),V.PlayerId,
+                    (unsigned long long)Offer.sequence,(unsigned long long)Node.target->body.id,(unsigned long long)Offer.start);return;
+            }
+        }
+    }
+    void CaptureCatchIngress(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,
+                            const d32::ContactView& Ground){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        using D=d32::terrain::j3::TerrainActionDependency;
+        if(!bJ3||bAttached||F5||!APWGv3DynamicPlayground::TraversalNPRequested()||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
+           !JointInteractive()||!Joint||Joint->busy()||!J3Peer||!Solver||!Clock||
+           Pawns.Num()!=2||!T::NativeAstCatchCatalogueValid(V.CatchCatalogue)||!J3NativeMatches(V))return;
+        if(SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners){CaptureNativeFrontIngress32(V,Params,In,Ground);return;}
+        if(Objects.Num()!=0)return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        if(!B||!Tick)return;
+        if(!V.CatchOffer&&!Params.TimeStep.bIsResimulating)ClearReachOffer(V);
+        if(V.CatchOffer){
+            if(T::NativeAstDeferredGroundAsset(V.CatchOffer->Dependency.asset))In.jump=0;
+            if(T::nativeVerticalStartAsset(V.CatchOffer->Dependency.asset)){CaptureVerticalSuccessIngress(V,Params,Ground);return;}
+            if(T::NativeAstVault5Asset(V.CatchOffer->Dependency.asset)&&Tick<V.CatchOffer->Dependency.start){In.targetX=0;In.active=false;return;}
+            if(T::NativeAstVaultAsset(V.CatchOffer->Dependency.asset)){
+                if(T::NativeAstStationaryVaultAsset(V.CatchOffer->Dependency.asset)){In.targetX=0;In.active=false;}
+                return; // moving Vault retains genuine ground input during the lead
+            }
+            // Motor mode retains immutable accepted dependencies and original
+            // selection until the existing world action ends.
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))){
+                if(CaptureFarHopConfirmation(V,Params,Ground))return;
+                CaptureHopIngress(V,Params,Ground);
+                CaptureHangUpIngress(V,Params,Ground);return;
+            }
+            const auto& Offer=V.CatchOffer->Dependency;
+            if(Tick>=Offer.start||B->bound->id!=Offer.targets[0]->activation){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS_END player=%d sequence=%llu ack=%d tick=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,int32(J3Peer->TraversalReady(Offer,B->bound,Tick)),(unsigned long long)Tick);
+                V.CatchOffer.reset();
+            }
+            return;
+        }
+        // Observe an authentic CheckParkour through the existing NP ingress.
+        // No offer or motor is emitted while grounded selection is incomplete.
+        const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        const auto* AirCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        if(Ground.support.id&&NativeAstLowerDropEdge32(Params)&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))&&
+           !Params.TimeStep.bIsResimulating){
+            // Deliberately stationary first pilot. Do not invent a
+            // facing when Mover's admitted orientation is not planar.
+            const auto Pose=Solver->pose(V.Key);
+            const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            auto Deny=[&](const TCHAR* Gate){UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_INGRESS_DENY player=%d tick=%llu reason=%s x=%.3f z=%.3f vx=%.3f vz=%.3f"),V.PlayerId,(unsigned long long)Tick,Gate,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z);};
+            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_REQUEST player=%d tick=%llu support=%llu x=%.3f z=%.3f vx=%.3f vz=%.3f"),V.PlayerId,(unsigned long long)Tick,(unsigned long long)Ground.support.id,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z);
+            if(!Sync||In.active||In.jump>0||std::hypot(Pose.v.x,Pose.v.z)>20.||V.CatchSequence==MAX_uint64){Deny(TEXT("stationary_contract"));return;}
+            const auto Facing=Sync->GetOrientation_WorldSpace().Vector();
+            if(!FMath::IsFinite(Facing.X)||FMath::Abs(Facing.X)<.99){Deny(TEXT("facing"));return;}
+            const int Side=Facing.X>0?1:-1;
+            const T::Vec2 Center{Pose.p.x,Pose.p.z};
+            const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+            const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+            const auto Materials=[](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;};
+            std::optional<T::LedgeTarget> Choice;
+            uint8 Style=0;
+            // Each authored Lower Drop profile has its own terminal grip offset.
+            // Classify before clearance; never discard Free using Braced clearance.
+            for(uint8 CandidateStyle:{uint8(0),uint8(1)}){
+                const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Definition.asset==78+CandidateStyle&&X.Candidate.ClimbStyle==CandidateStyle;
+                });
+                if(!Profile){Deny(TEXT("style_profile"));return;}
+                const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+                const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,Materials);
+                if(!Field.field)return;
+                const auto Row=T::ledgeCapabilityForShape(Profile->Definition,Capsule,Profile->Required,Profile->Grips,Side,CandidateStyle,Profile->RadiusCm,Profile->HalfHeightCm);
+                if(!Row){Deny(TEXT("style_capability"));return;}
+                const auto Q=Field.field->lowerDropLedges(Row->queryProfile(),Center,75.,512,32,65536,Row->style);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_QUERY player=%d side=%d style=%u status=%d count=%d visited=%d edges=%d"),V.PlayerId,Side,unsigned(CandidateStyle),int32(Q.status),int32(Q.targets.size()),int32(Q.visited),int32(Q.edgeVisits));
+                if(Q.status==T::LedgeStatus::NoTarget)continue;
+                if(Q.status!=T::LedgeStatus::Ready||Q.targets.empty()){Deny(TEXT("target_query"));return;}
+                const auto& Candidate=Q.targets.front();
+                if(!Choice||Candidate.distanceSquared<Choice->distanceSquared||
+                   (Candidate.distanceSquared==Choice->distanceSquared&&
+                    (T::featureKey(Candidate.ref)<T::featureKey(Choice->ref)||
+                     (T::featureKey(Candidate.ref)==T::featureKey(Choice->ref)&&Candidate.descriptor.parameter<Choice->descriptor.parameter)))){
+                    Choice=Candidate;Style=CandidateStyle;
+                }
+            }
+            if(!Choice){Deny(TEXT("target_query"));return;}
+            const auto& Target=*Choice;
+            auto* Pawn=V.Pawn.Get();
+            if(!Pawn)return;
+            T::FNativeAstAirSelection Selection;
+            const auto Status=T::CaptureNativeAstLowerDropSelection(*Pawn,FVector(Target.anchor.x,0,Target.anchor.z),FVector(Side,0,0),Style,Selection);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_SELECT player=%d tick=%llu status=%d type=%u start=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(Selection.ParkourType),Selection.StartTime);
+            if(Status!=T::EAstAirCapture::Captured)return;
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                return X.OutwardSide==Side&&X.Candidate.ParkourType==78+Style&&X.Candidate.Montage==Selection.Montage;
+            });
+            if(!Def||Def->Candidate.InState!=Selection.InState||Def->Candidate.OutState!=Selection.OutState)return;
+            const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
+            const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,SelectedCapsule,Coverage,Materials);
+            const auto Support=Selected.field?F::hostFieldSupport(*Selected.field,Target.descriptor,*Joint):std::nullopt;
+            const auto Route=Support?LowerDropTarget32(*Selected.field,Target.descriptor,SelectedCapsule,*Def,Pose,Ground,*Support):std::nullopt;
+            if(!Route){Deny(TEXT("ground_graph_target"));return;}
+            const auto Ref=Selected.field->localRef(Target.descriptor);
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+            const auto Obstacles=Receipt?AuthorityCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
+                [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+            auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+            auto* Scratch=Mover?Mover->GetSimBlackboard_Mutable():nullptr;
+            if(!Ref||!Obstacles||!Scratch)return;
+            D Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
+            Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+            Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+            Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=Target.descriptor;
+            Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+            T::FNativeAstAirSelection Checked;
+            if(!CatchStartSelection32(Offer,*Def,Checked)){Deny(TEXT("selected_range"));return;}
+            // Prove the current exact pose, NOT a fabricated future view;
+            // scheduled start repeats the witness against actual restored geometry.
+            const auto& View=Selected.field->view();
+            auto Clear=[&](T::Vec2 From,T::Vec2 To){
+                return Obstacles->sweepFrozenCapsulePair(SelectedCapsule,From,To)==T::Availability::Valid;
+            };
+            T::IndexedProvider Provider(Selected.field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+                    const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+                return T::Clearance{Clear(Center,Center)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+            });
+            T::Plan Plan;Plan.scope=Scope;Plan.sequence=Offer.sequence;Plan.startTick=Tick;Plan.expiresTick=Offer.expires;
+            Plan.profile=Offer.profile;Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
+            T::ClipSample Clip;auto* Asset=Def->Candidate.Montage.Get();
+            if(!T::MakeAcceptedAstAirClip(Checked,Def->Definition,Asset,Plan,View,Clip))return;
+            const auto Start=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+            if(Route->revalidate(*Selected.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal& Frame){
+                return d32::catchmotor::LowerDropRootWitness32(Start,*Def,Pose,View,Params,Asset,*Scratch,
+                    {Edge.anchor.x,Edge.anchor.z},Frame.geometry(),Clear)?T::Availability::Valid:T::Availability::Removed;
+            })!=T::Availability::Valid){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_INGRESS_DENY player=%d tick=%llu reason=full_root"),V.PlayerId,(unsigned long long)Tick);return;
+            }
+            if(Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+            V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};V.CatchLastRequest=Tick;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_INGRESS player=%d sequence=%llu tick=%llu start=%llu type=%u"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Offer.asset));
+            return;
+        }
+        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&NativeAstGroundEdge32(Params)&&
+           !Params.TimeStep.bIsResimulating&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
+            const auto Pose=Solver->pose(V.Key);
+            const T::Vec2 Center{Pose.p.x,Pose.p.z};
+            const double Direction=Params.ProposedMove.DirectionIntent.X;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REQUEST player=%d tick=%llu x=%.3f z=%.3f dir=%.3f"),
+                V.PlayerId,(unsigned long long)Tick,Center.x,Center.z,Direction);
+            if(!Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Direction)||FMath::Abs(Direction)<.01)return;
+            const int Side=Direction>0?-1:1;
+            if(CaptureVaultIngress(V,Params,In,Ground,Side))return;
+            const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ParkourType==2;});
+            if(!Profile)return;
+            const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+            // Conservative witness envelope for original capsule trace (+50 Z,
+            // half 120, radius 35). Not a replacement for authored eligibility.
+            const double Reach=75.+225.*FMath::Clamp(FMath::Abs(double(Pose.v.x))/375.,0.,1.);
+            const T::Vec2 Probe{Center.x-Side*Reach*.5,Center.z+50};
+            const double R=FMath::Sqrt(FMath::Square(Reach*.5+35.)+FMath::Square(120.));
+            const T::FeatureCoverage Coverage{{Probe.x-R,Probe.z-R},{Probe.x+R,Probe.z+R}};
+            const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+            const T::LedgeProfile Ledge{{Capsule.revision,1,R,0,.99,{0,1}},Capsule,
+                std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+            auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,
+                [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
+            if(!Field.field){UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=field"),V.PlayerId);return;}
+            const auto Targets=Field.field->ledges(Ledge,Probe,Center);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_QUERY player=%d status=%d count=%d visited=%d edges=%d"),
+                V.PlayerId,int32(Targets.status),int32(Targets.targets.size()),int32(Targets.visited),int32(Targets.edgeVisits));
+            if(Joint->bundle()!=B||Clock->tick()!=Tick)return;
+            if(Targets.status==T::LedgeStatus::NoTarget){CaptureVerticalStartIngress(V,Params,In,Ground,Side);return;}
+            if(Targets.status!=T::LedgeStatus::Ready)return;
+            const bool Motor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
+                FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"));
+            auto* Pawn=V.Pawn.Get();
+            if(!Pawn)return;
+            // One closest actual canonical candidate (same distance metric
+            // as Find Parkour Location). Query remains bounded.
+            // The complete enclosing-circle query is a broad phase only.
+            // A corner outside the original capsule trace must not suppress
+            // the actual Check Vertical Wall fallback. Any invalid or unknown
+            // proof remains fail-closed; an in-trace target still follows all
+            // existing measurement, chooser, root, and ACK gates.
+            if(Targets.targets.empty())return;
+            std::vector<T::LedgeTarget> Ordered;
+            for(const auto& Target:Targets.targets){
+                const auto Hit=T::originalGroundLedgeTrace(Center.x,Center.z,Target.anchor.x,Target.anchor.z,Side,Reach);
+                if(!Hit)return;
+                if(*Hit)Ordered.push_back(Target);
+            }
+            if(Ordered.empty()){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_EXACT_TRACE_MISS player=%d tick=%llu broad=%d"),V.PlayerId,(unsigned long long)Tick,int32(Targets.targets.size()));
+                CaptureVerticalStartIngress(V,Params,In,Ground,Side);return;
+            }
+            std::sort(Ordered.begin(),Ordered.end(),[&](const auto& A,const auto& B){
+                return std::hypot(A.anchor.x-Center.x,A.anchor.z-Center.z)<std::hypot(B.anchor.x-Center.x,B.anchor.z-Center.z);
+            });
+            T::GroundLedgeFallbackEvidence Eligibility;
+            for(const auto& Target:Ordered){
+                if((Target.anchor.x-Center.x)*(-Side)<0||FMath::Abs(Target.anchor.x-Center.x)>Reach+35.||
+                   FMath::Abs(Target.anchor.z-Probe.z)>120.){Eligibility.observe({});continue;}
+                const auto Measure=T::measureGroundObstacle(*Field.field,Target.descriptor,Center,Capsule);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_MEASURE player=%d tick=%llu status=%d height=%.3f depth=%.3f front=(%.3f,%.3f) back=(%.3f,%.3f) edges=%d"),
+                    V.PlayerId,(unsigned long long)Tick,int32(Measure.status),Measure.heightCm,Measure.depthCm,
+                    Measure.front.x,Measure.front.z,Measure.back.x,Measure.back.z,int32(Measure.visited));
+                if(!Motor||Measure.status!=T::Availability::Valid||Measure.depthCm<=0||
+                   Measure.front.z<=Center.z-V.HZ){Eligibility.observe({});continue;}
+                // Exact capsule trace candidate envelope: radius35, stem85,
+                // +50Z and velocity-dependent forward distance.
+                const auto Hit=T::originalGroundLedgeTrace(Center.x,Center.z,Measure.front.x,Measure.front.z,Side,Reach);
+                if(!Hit||!*Hit){Eligibility.observe({});continue;}
+                // Check Ground Jump Surface Exist and Check Block Path on
+                // the admitted contour. Use physical capsule foot as the
+                // native root reference; do not query legacy Chaos geometry.
+                const T::Vec2 GroundStart{Measure.front.x+Side*60.,Measure.front.z};
+                const T::Vec2 GroundEnd{GroundStart.x,Center.z-V.HZ-20.};
+                const T::Vec2 PathStart{Center.x+Side*60.,Center.z+50.};
+                const auto GroundHit=T::sweepGroundSphere(*Field.field,GroundStart,GroundEnd,25.);
+                const auto PathHit=T::sweepGroundSphere(*Field.field,PathStart,Measure.front,15.);
+                const auto Eligible=T::originalGroundLedgeEligibility(
+                    GroundHit.status==T::Availability::Valid,GroundHit.hit,
+                    PathHit.status==T::Availability::Valid,PathHit.hit,
+                    std::hypot(PathHit.impact.x-Measure.front.x,PathHit.impact.z-Measure.front.z));
+                Eligibility.observe(Eligible);
+                if(!Eligible||!*Eligible){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=authored_traces ground=%d/%d path=%d/%d"),V.PlayerId,
+                        int32(GroundHit.status),int32(GroundHit.hit),int32(PathHit.status),int32(PathHit.hit));continue;
+                }
+                // Width/chooser/root/ACK are later admission gates, not
+                // grounds for treating an eligible ordinary ledge as absent.
+                if(Measure.depthCm>150)continue;
+                const auto Interior=Field.field->geometry().interior({Measure.front.x-Side,Measure.front.z-V.HZ},Field.field->view());
+                if(Interior==T::Interior::Unknown)continue;
+                const uint8 Style=Interior==T::Interior::Solid?0:1;
+                T::FNativeAstGroundChooserInput G;
+                G.WallHeight=Measure.heightCm;G.WallDepth=Measure.depthCm;G.LedgeType=Measure.depthCm>60?2:1;
+                // Terrain-only equivalent of authored finite ledge/vault
+                // classification: CP48 proved both exact convex corners of
+                // one continuous top. The graph changes Vault (1) to
+                // LedgeType 2 above 60 cm and bypasses back-floor then.
+                const T::Vec2 BackFloorStart{Measure.back.x-Side*55.,Measure.back.z};
+                const T::Vec2 BackFloorEnd{BackFloorStart.x,BackFloorStart.z-250.};
+                if(G.LedgeType==1){
+                    const auto Floor=T::sweepGroundSphere(*Field.field,BackFloorStart,BackFloorEnd,35.);
+                    if(Floor.status!=T::Availability::Valid||(Floor.hit&&Floor.time<=0.)){
+                        UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=back_floor_unknown status=%d"),V.PlayerId,int32(Floor.status));continue;
+                    }
+                    // 300 is the literal original graph's verified NO-HIT
+                    // branch only; incomplete coverage is not a no-hit.
+                    G.VaultHeight=Floor.hit?std::abs(Floor.impact.z-Measure.back.z):300.;
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_BACK_FLOOR player=%d tick=%llu ledge=1 hit=%d height=%.3f impact=(%.3f,%.3f)"),
+                        V.PlayerId,(unsigned long long)Tick,int32(Floor.hit),G.VaultHeight,Floor.impact.x,Floor.impact.z);
+                }
+                G.CharacterMovementSpeed=FMath::Abs(double(Pose.v.x));G.NextClimbStyle=Style;
+                T::FNativeAstAirSelection Selection;
+                const double SelectionStart=FPlatformTime::Seconds();
+                const auto Selected=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(Measure.front.x,0,Measure.front.z),FVector(Side,0,0),Selection);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_SELECT player=%d status=%d type=%u style=%u in=%u out=%u state=%u vault=%.3f speed=%.3f pose_start=%.6f ms=%.3f"),
+                    V.PlayerId,int32(Selected),unsigned(Selection.ParkourType),unsigned(Style),unsigned(Selection.InState),unsigned(Selection.OutState),
+                    unsigned(G.CurrentState),G.VaultHeight,G.CharacterMovementSpeed,Selection.StartTime,(FPlatformTime::Seconds()-SelectionStart)*1000.);
+                if(Selected!=T::EAstAirCapture::Captured)continue;
+                const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Candidate.ParkourType==Selection.ParkourType&&X.Candidate.Montage==Selection.Montage&&
+                        X.Candidate.ClimbStyle==Style&&X.Candidate.InState==Selection.InState&&X.Candidate.OutState==Selection.OutState;
+                });
+                auto DenyGround=[&](const TCHAR* Why){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=%s type=%u"),V.PlayerId,Why,unsigned(Selection.ParkourType));
+                };
+                if(!Def||!T::NativeAstGroundCatchAsset(Def->Candidate.ParkourType)){DenyGround(TEXT("selected_definition"));continue;}
+                if(Selection.StartTime>=Def->Warp.WindowEnd){DenyGround(TEXT("selected_clip_window"));continue;}
+                const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
+                const auto SelectedField=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,SelectedCapsule,Coverage,
+                    [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
+                if(!SelectedField.field||!F::hostFieldSupport(*SelectedField.field,Target.descriptor,*Joint)){DenyGround(TEXT("selected_field_support"));continue;}
+                const T::Vec2 Hang{Measure.front.x+Def->Definition.gripOffsets[1].x,Measure.front.z+Def->Definition.gripOffsets[1].z};
+                if(T::sweepCapsulePath(SelectedField.field->view(),SelectedCapsule,{{Center,0},{Hang,0}},SelectedField.field->geometry(),1).evidence.status!=T::Availability::Valid){DenyGround(TEXT("selected_clearance"));continue;}
+                auto Registry=AuthorityRegistry();
+                const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+                const auto Obstacles=Receipt?AuthorityCatchObstacles32(SelectedField,Receipt->seed,V.Key,Coverage,
+                    [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+                if(!Obstacles||Obstacles->sweep(SelectedCapsule,Hang,Hang,{},0.,true)!=T::Availability::Valid||Joint->bundle()!=B||Clock->tick()!=Tick){DenyGround(TEXT("selected_inventory"));continue;}
+                bool Blocked=false;
+                for(const auto& O:Pawns)if(O.Key!=V.Key){
+                    if(!Solver->bindingValid(O.Key)){Blocked=true;break;}
+                    const auto P=Solver->pose(O.Key).p;
+                    const double Stem=V.HZ-V.HX+O.HZ-O.HX,OtherStem=O.HZ-O.HX;
+                    if(T::detail::segmentDistance(Center,Hang,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.HX+O.HX||
+                       T::detail::segmentDistance(GroundStart,GroundEnd,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<25.+O.HX||
+                       T::detail::segmentDistance(PathStart,Measure.front,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<15.+O.HX||
+                       (G.LedgeType==1&&T::detail::segmentDistance(BackFloorStart,BackFloorEnd,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<35.+O.HX)){
+                        Blocked=true;break;
+                    }
+                }
+                if(Blocked||V.CatchSequence==MAX_uint64){DenyGround(TEXT("selected_other_or_sequence"));continue;}
+                D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;
+                Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
+                Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+                Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=Target.descriptor;
+                Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+                T::FNativeAstAirSelection Checked;
+                if(!CatchStartSelection32(Offer,*Def,Checked)||!J3Peer->QueueTraversal(Offer,B->bound,Tick)){DenyGround(TEXT("selected_offer"));continue;}
+                V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection,In.jump};V.CatchLastRequest=Tick;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_DEFER_JUMP player=%d sequence=%llu tick=%llu jump=%.3f"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,In.jump);
+                In.jump=0;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_INGRESS player=%d sequence=%llu tick=%llu start=%llu type=%u pose_start=%.6f"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Selection.ParkourType),Selection.StartTime);
+                return;
+            }
+            // Original Find Parkour Location checks the authored support
+            // and block-path predicates before returning LedgeValid.
+            // No fallback after incomplete evidence or an eligible ledge
+            // rejected by any later selector/owner/ACK gate.
+            if(Eligibility.completeMiss()&&Joint->bundle()==B&&Clock->tick()==Tick){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_AUTHORED_TRACE_MISS player=%d tick=%llu candidates=%d"),
+                    V.PlayerId,(unsigned long long)Tick,int32(Ordered.size()));
+                CaptureVerticalStartIngress(V,Params,In,Ground,Side);
+            }
+            return;
+        }
+        // Original AST attempts air catches during airborne movement, not
+        // only on a second jump edge (which Mover may suppress in air).
+        // Bounded authority queries, real direction intent even at a wall.
+        const auto Direction=Params.ProposedMove.DirectionIntent.X;
+        if(!Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Direction)||
+           FMath::Abs(Direction)<.01||Ground.support.id||Params.TimeStep.bIsResimulating||
+           (V.CatchLastRequest&&Tick-V.CatchLastRequest<6))return;
+        if(PWGv3PhysicsRuntime::NativeAstInputRequested()){
+            const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+            if(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck)return;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AUTH_INPUT player=%d generation=%d native=%d tick=%llu air=1 local=%d"),
+                V.PlayerId,V.PawnEpoch,Params.TimeStep.ServerFrame,(unsigned long long)Tick,int32(V.bLocal));
+        }
+        V.CatchLastRequest=Tick;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        const auto Actual=Solver->pose(V.Key);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REQUEST player=%d tick=%llu direction=%.3f target=%.3f x=%.3f z=%.3f"),
+            V.PlayerId,(unsigned long long)Tick,Direction,In.targetX,Actual.p.x,Actual.p.z);
+        const int Side=Direction>0?-1:1;
+        const auto Pose=Solver->pose(V.Key);
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        // Actual AirPredictPath pins: +20 forward/up, 50cm forward, sphere
+        // radius50. Static convex terrain only in this first request pilot.
+        const T::Vec2 Probe{Center.x-70*Side,Center.z+20};
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const T::FeatureCoverage Coverage{{Probe.x-50,Probe.z-50},{Probe.x+50,Probe.z+50}};
+        const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==0&&X.Candidate.ParkourType>=94;});
+        if(!Profile)return;
+        const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+        const T::LedgeProfile Ledge{{Capsule.revision,1,50,0,.99,{0,1}},Capsule,
+            std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+        auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,
+            [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
+        if(!Field.field){UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=field"),V.PlayerId);return;}
+        const auto Targets=Field.field->ledges(Ledge,Probe,Center);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_QUERY player=%d status=%d count=%d visited=%d edges=%d"),
+            V.PlayerId,int32(Targets.status),int32(Targets.targets.size()),int32(Targets.visited),int32(Targets.edgeVisits));
+        if(Targets.status!=T::LedgeStatus::Ready||Targets.targets.empty())return;
+        // CP43: admission uses the actual complete native inventory at this
+        // tick. This is instantaneous evidence only; it is not a certificate
+        // of a moving body's future trajectory.
+        const double InventoryStart=FPlatformTime::Seconds();
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
+            SelectedTraversalReceipt32()):std::nullopt;
+        auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
+            [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_OBSTACLE_FRAME player=%d tick=%llu role=authority valid=%d bodies=%d ms=%.3f"),
+            V.PlayerId,(unsigned long long)Tick,int32(bool(Obstacles)),Obstacles?int32(Obstacles->obstacles.size()):0,
+            (FPlatformTime::Seconds()-InventoryStart)*1000.);
+        if(!Obstacles||Joint->bundle()!=B||Clock->tick()!=Tick)return;
+        for(const auto& Target:Targets.targets){
+            if(Obstacles->sweep(Capsule,Target.hangCenter,Target.hangCenter,{},0.,true)!=T::Availability::Valid)continue;
+            // Exact known two-capsule inventory. Check the other actual
+            // capsule along the conservative linear approach envelope;
+            // original nonlinear root trajectory still needs per-step proof.
+            bool Blocked=false;
+            for(const auto& O:Pawns)if(O.Key!=V.Key){
+                if(!Solver->bindingValid(O.Key)){Blocked=true;break;}
+                const auto P=Solver->pose(O.Key).p;
+                const double Stem=V.HZ-V.HX+O.HZ-O.HX;
+                if(T::detail::segmentDistance(Center,Target.hangCenter,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.HX+O.HX){
+                    Blocked=true;break;
+                }
+            }
+            if(Blocked||!F::hostFieldSupport(*Field.field,Target.descriptor,*Joint)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=other_or_support"),V.PlayerId);continue;
+            }
+            const auto& LedgeAnchor=Target.anchor;
+            const auto Interior=Field.field->geometry().interior({LedgeAnchor.x-Side,LedgeAnchor.z-Profile->HalfHeightCm},Field.field->view());
+            if(Interior==T::Interior::Unknown)continue;
+            const uint8 Style=Interior==T::Interior::Solid?0:1;
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==Style&&X.Candidate.ParkourType>=94;});
+            if(!Def||!d32::sameVec(Def->Definition.gripOffsets[1],Profile->Definition.gripOffsets[1]))continue;
+            T::FNativeAstAirSelection Selection;
+            const auto Capture=T::CaptureNativeAstCatchSelection(*Pawn,FVector(LedgeAnchor.x,0,LedgeAnchor.z),FVector(Side,0,0),Style,Selection);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_SELECT player=%d status=%d style=%u x=%.3f z=%.3f"),
+                V.PlayerId,int32(Capture),unsigned(Style),LedgeAnchor.x,LedgeAnchor.z);
+            if(Capture!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
+               Selection.ParkourType!=Def->Candidate.ParkourType)continue;
+            if(V.CatchSequence==MAX_uint64)return;
+            D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;
+            // Pilot start lead; fail closed if ACK/clearance misses it.
+            Offer.start=Tick+(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))?12:60);
+            Offer.expires=Offer.start+300;
+            Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
+            Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
+            Offer.targets[0]=Target.descriptor;
+            Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+            T::FNativeAstAirSelection Checked;
+            if(!CatchStartSelection32(Offer,*Def,Checked))continue;
+            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=queue"),V.PlayerId);return;
+            }
+            V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS player=%d sequence=%llu tick=%llu start=%llu style=%u x=%.3f z=%.3f pose_start=%.6f"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Style),LedgeAnchor.x,LedgeAnchor.z,Selection.StartTime);
+            return;
+        }
+    }
+    // Existing Resolve submits the next NP output frame, after this frame's
+    // authoritative solver step. No separate clock, transform write, or
+    // animation-driven physics. Active state is owned by World/Session.
+    static bool ExactHeldOffer32(const pwg::traversal::ActionState& State,
+            const d32::terrain::j3::TerrainActionDependency& Offer){
+        const auto& P=State.ticket.plan;const auto& D=State.definition;
+        if(!Offer.targets[0]||P.scope!=Offer.scope||P.sequence!=Offer.sequence||
+           P.startTick!=Offer.start||P.expiresTick!=Offer.expires||P.profile!=Offer.profile||
+           D.id!=Offer.definition||D.revision!=Offer.definitionRevision||
+           D.asset!=Offer.asset||D.assetRevision!=Offer.assetRevision||D.profile!=Offer.profile)return false;
+        for(unsigned I=1;I<pwg::traversal::RoleCount;++I)if(Offer.targets[I])return false;
+        return true;
+    }
+    // PREPARE is not a geometry transition. Existing, independently admitted
+    // native Front grips may continue on the exact still-visible old lease.
+    // No new action, approach, successor, stale activation or hidden field.
+    static bool ExactHeldNativeOffer32(const pwg::traversal::ActionState& State,
+            const d32::terrain::j3::TerrainActionDependency& Offer,const pwg::j1::BoundLease& B,
+            d32::Key Pawn,uint64_t Tick){
+        namespace T=pwg::traversal;
+        const auto& P=State.ticket.plan;const auto& D=State.definition;
+        return B&&Offer.nativeFront&&Offer.nativeFront->valid()&&Offer.nativeFront->activation==B->id&&
+            !Offer.predecessor&&!P.predecessor&&
+            std::none_of(Offer.targets.begin(),Offer.targets.end(),[](const auto& X){return bool(X);})&&
+            d32::validActionState(State,Pawn,Tick)&&State.ticket.active&&!State.suspended&&
+            State.ticket.phase==T::Phase::Attached&&State.ticket.held==T::bit(T::Role::Front)&&
+            D.modes[unsigned(T::Phase::Attached)]==T::DriveMode::Grip&&
+            D.supportRoles[unsigned(T::Phase::Attached)]==T::Role::Front&&
+            P.scope==Offer.scope&&P.sequence==Offer.sequence&&P.startTick==Offer.start&&P.expiresTick==Offer.expires&&
+            P.profile==Offer.profile&&D.id==Offer.definition&&D.revision==Offer.definitionRevision&&
+            D.asset==Offer.asset&&D.assetRevision==Offer.assetRevision&&D.profile==Offer.profile&&
+            d32::sameRef(P.targets[0],Offer.nativeFront->ref)&&Tick+1<Offer.expires;
+    }
+    void PrepareCatchMotor(FPawn32& V,UMoverComponent& M,const FSimulationTickParams& Params,d32::Input& In,
+                            const d32::ContactView& Ground){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||!Solver||!Clock)return;
+        const auto Prior=Solver->traversalAction(V.Key);
+        const bool Active=Prior&&Prior->ticket.active;
+        const uint64 Tick=Clock->tick(),Next=Tick+1;
+        if(V.ReachOffer&&!Params.TimeStep.bIsResimulating&&(!Active||Prior->suspended||
+           Prior->ticket.phase!=T::Phase::Attached||Prior->ticket.plan.sequence!=V.ReachOffer->Dependency.predecessor||
+           !JointInteractive()||(Joint&&Joint->busy())||Tick>=V.ReachOffer->Dependency.expires))ClearReachOffer(V);
+        if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start||!JointInteractive()||(Joint&&Joint->busy())))V.HangUpOffer.reset();
+        const bool SuccessorDue=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start;
+        // Match AP's pending release-before-successor order. The away
+        // direction belongs to the currently held grip, never the future
+        // successor (whose side can be reversed by BackHop).
+        const auto* SourceDef=SuccessorDue?V.CatchCatalogue.FindByPredicate([&](const auto& Row){
+            const auto& A=Row.Definition;const auto& P=Prior->definition;
+            return A.id==P.id&&A.revision==P.revision&&A.asset==P.asset&&A.assetRevision==P.assetRevision&&A.profile==P.profile;
+        }):nullptr;
+        const bool Successor=T::NativeAstSuccessorAllowed(SuccessorDue,SourceDef!=nullptr,
+            SuccessorDue&&CatchReleaseDrop32(*Prior,Params),
+            SourceDef&&CatchReleaseDirection32(*Prior,*SourceDef,Params));
+        const bool Starting=!Active||Successor;
+        auto Refuse=[&](const TCHAR* Why){
+            if(Successor){
+                if(T::nativeVerticalSuccessAsset(V.HangUpOffer->Dependency.asset)){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_SUCCESS_DENY player=%d tick=%llu reason=%s retain_start=1"),V.PlayerId,(unsigned long long)Next,Why);
+                }else if(T::NativeAstLedgeHopAsset(V.HangUpOffer->Dependency.asset)){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_START_DENY player=%d tick=%llu reason=%s retain_grip=1"),V.PlayerId,(unsigned long long)Next,Why);
+                }else{
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_START_DENY player=%d tick=%llu reason=%s retain_grip=1"),V.PlayerId,(unsigned long long)Next,Why);
+                }
+                V.HangUpOffer.reset();
+                // Retry the unchanged old action in this same interval.
+                PrepareCatchMotor(V,M,Params,In,Ground);return;
+            }
+            V.HangUpOffer.reset();
+            if(Active){
+                In={V.Key,0,0,false,d32::abortTraversal(*Prior,Next)};
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_ABORT player=%d sequence=%llu tick=%llu reason=%s"),
+                    V.PlayerId,(unsigned long long)Prior->ticket.plan.sequence,(unsigned long long)Next,Why);
+            }else if(V.CatchOffer){
+                const auto& O=V.CatchOffer->Dependency;
+                const float Jump=V.CatchOffer->DeferredJump;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_START_DENY player=%d tick=%llu reason=%s"),
+                    V.PlayerId,(unsigned long long)Next,Why);
+                // Only return a real deferred original jump on the same
+                // exact still-admitted ground owner and fixed input frame.
+                // No restoration after an action acquired its motor.
+                if(T::NativeAstDeferredGroundAsset(O.asset)&&Jump>50.f&&Jump<=700.f&&FMath::IsFinite(Jump)&&
+                   Next>=O.start&&Next-O.start<=1&&O.scope.domainEpoch==Epoch&&O.scope.pawn==uint64(V.PlayerId)&&
+                   O.scope.pawnEpoch==uint64(V.PawnEpoch)&&Ground.support.id&&Solver->bindingValid(Ground.support)&&
+                   Joint&&JointInteractive()&&!Joint->busy()&&J3NativeMatches(V)&&
+                   !Params.TimeStep.bIsResimulating&&int64(Params.TimeStep.ServerFrame)+1==Clock->nextNative()){
+                    In.jump=Jump;
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_FALLBACK player=%d sequence=%llu tick=%llu jump=%.3f"),
+                        V.PlayerId,(unsigned long long)O.sequence,(unsigned long long)Next,Jump);
+                }
+            }
+            V.CatchOffer.reset();
+        };
+        if(!V.CatchOffer){if(Active)Refuse(TEXT("missing_offer"));return;}
+        const auto& Chosen=Successor?*V.HangUpOffer:*V.CatchOffer;
+        const auto& Offer=Chosen.Dependency;
+        if(!Active&&Next<Offer.start)return;
+        if(!Active&&Next!=Offer.start){
+            if(Prior&&Prior->ticket.plan.sequence==Offer.sequence&&!Prior->ticket.active){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_TERMINAL player=%d sequence=%llu tick=%llu grip_lost=%d"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,int32(Solver->traversalGripLost(V.Key)));
+                V.CatchOffer.reset();V.CatchLastRequest=Tick;return;
+            }
+            Refuse(TEXT("missed_start"));return;
+        }
+        if(Offer.nativeFront){
+            const auto B=Joint?Joint->bundle():nullptr;
+            // The immutable action lifetime is not extended by a field cutover.
+            // Report the actual expiry separately from lost admission/support.
+            if(Active&&Next>=Offer.expires){Refuse(TEXT("native_expired"));return;}
+            const bool PrepareHeld=!Starting&&Active&&B&&ExactHeldNativeOffer32(*Prior,Offer,B->bound,V.Key,Tick);
+            const bool Migrated=PrepareHeld&&Joint&&J3Peer&&J3Peer->AllowsMigratedGrip(B->bound)&&Joint->retainedNativeGrip(V.Key,*Prior);
+            if(Successor||!NativeObjectContract||!B||(!JointInteractive()&&!Migrated)||(Joint->busy()&&!PrepareHeld)||!J3Peer||!J3NativeMatches(V)||
+               Params.TimeStep.bIsResimulating||int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
+               Offer.nativeFront->activation!=B->bound->id||
+               (Starting&&(bool(Ground.support.id)!=T::NativeAstGroundStartAsset(Offer.asset)||
+                   !J3Peer->TraversalReady(Offer,B->bound,Tick)))){
+                if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"))){
+                    // Evidence only on the already rejected gate. Do not
+                    // change its conditions, timing, input or ownership.
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GATE_DETAIL player=%d sequence=%llu tick=%llu start=%llu successor=%d contract=%d bundle=%d interactive=%d migrated=%d busy=%d prepare_held=%d peer=%d owner=%d replay=%d server_frame=%lld next_native=%llu activation=%d starting=%d ground=%d ground_expected=%d ready=%d"),
+                        V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,
+                        int32(Successor),int32(bool(NativeObjectContract)),int32(bool(B)),int32(JointInteractive()),int32(Migrated),
+                        int32(Joint&&Joint->busy()),int32(PrepareHeld),int32(bool(J3Peer)),int32(J3NativeMatches(V)),
+                        int32(Params.TimeStep.bIsResimulating),(long long)Params.TimeStep.ServerFrame,(unsigned long long)Clock->nextNative(),
+                        int32(B&&Offer.nativeFront->activation==B->bound->id),int32(Starting),int32(bool(Ground.support.id)),
+                        int32(T::NativeAstGroundStartAsset(Offer.asset)),int32(B&&J3Peer&&J3Peer->TraversalReady(Offer,B->bound,Tick)));
+                }
+                Refuse(TEXT("native_gate"));return;
+            }
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
+            auto* Scratch=M.GetSimBlackboard_Mutable();
+            if(!Def||!Scratch||(Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params)))){Refuse(TEXT("native_release_or_definition"));return;}
+            const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+            const double ReceiptBegin=WorldMetrics?FPlatformTime::Seconds():0.;
+            auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+            const auto Closure=VaultGeometry(B->bound);
+            const double ReceiptEnd=WorldMetrics?FPlatformTime::Seconds():0.;
+            if(!Receipt||!Closure){Refuse(TEXT("native_receipt"));return;}
+            const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+            const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Def,Center);
+            const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+            const double WorldBegin=WorldMetrics?FPlatformTime::Seconds():0.;
+            const auto Field=Migrated&&!JointInteractive()?F::seedField({B->bound,Closure->stamp(),Tick},B->bound,Receipt->seed,
+                V.Key,Offer.scope,Cap,Coverage,Materials,[&](d32::Key K){return Solver->bindingValid(K);}):
+                F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Offer.scope,Cap,Coverage,Materials);
+            const double MotorBegin=WorldMetrics?FPlatformTime::Seconds():0.;
+            const auto Frame=PrepareNativeFront32(Offer,*Def,*Closure,*NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),V.Key,Field,Coverage,
+                Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);},Ground);
+            if(WorldMetrics){
+                const double End=FPlatformTime::Seconds();
+                UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
+                    int32(bool(Frame)),(End-WorldBegin)*1000.);
+                // Distinct actual scopes: authority receipt/closure vs AP
+                // batch/restore. Do not compare their total as equal work.
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_OWNER_COST role=authority player=%d tick=%llu tx=%llu sequence=%llu profile=%llu body=%llu asset=%u side=%u resim=0 runs=%llu ready=%d phase=%d held=%u receipt_ms=%.6f field_ms=%.6f prepare_ms=%.6f field_prepare_ms=%.6f"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Offer.sequence,
+                    (unsigned long long)Def->Definition.profile,(unsigned long long)Offer.nativeFront->body.id,unsigned(Offer.asset),
+                    unsigned(B->bound->finalRoot->config().side),(unsigned long long)B->bound->source->totalRuns,int32(bool(Frame)),
+                    Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
+                    (ReceiptEnd-ReceiptBegin)*1000.,(MotorBegin-WorldBegin)*1000.,(End-MotorBegin)*1000.,(End-WorldBegin)*1000.);
+            }
+            if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
+            In={V.Key,0,0,false,*Frame};
+            if(Joint->busy()&&PrepareHeld)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_PREPARE_HOLD player=%d tick=%llu tx=%llu body=%llu"),V.PlayerId,
+                (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Offer.nativeFront->body.id);
+            if(Starting||Next%15==0)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_CATCH_MOTOR role=authority player=%d tick=%llu body=%llu"),V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.nativeFront->body.id);
+            return;
+        }
+        const bool Interactive=JointInteractive();
+        const auto HeldBundle=Joint?Joint->bundle():nullptr;
+        // Only a migrated Front grip can survive the closed viewport/ACK
+        // gate, from this actual NP input. No new action or missing input.
+        const auto MigratedSupport=!Interactive&&!Starting&&Active&&Joint&&HeldBundle&&
+            bJ3&&!bAttached&&!F5&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
+            J3Peer&&J3Peer->AllowsMigratedGrip(HeldBundle->bound)&&Pawns.Num()==2&&Objects.Num()==0&&
+            J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])&&Offer.targets[0]&&ExactHeldOffer32(*Prior,Offer)?
+            Joint->retainedGripSupport(V.Key,*Prior,*Offer.targets[0]):std::nullopt;
+        if(!Joint||(!Interactive&&!MigratedSupport)||!J3Peer||!J3NativeMatches(V)||
+           (Joint->busy()&&(Starting||!Active||!ExactHeldOffer32(*Prior,Offer)))||
+           !Offer.targets[0]||Params.TimeStep.bIsResimulating||
+           int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
+           (Active&&(Prior->suspended||(!Successor&&Prior->ticket.plan.sequence!=Offer.sequence)))||
+           Next>=Offer.expires){Refuse(TEXT("owner_or_expired"));return;}
+        const auto B=Joint->bundle();
+        if(!B||Offer.targets[0]->activation!=B->bound->id||
+           (Starting&&(!J3Peer->TraversalReady(Offer,B->bound,Tick)||
+               (bool(Ground.support.id)!=T::NativeAstGroundStartAsset(Offer.asset))))){
+            Refuse(TEXT("ack_or_ground_or_geometry"));return;
+        }
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+            const auto& D=X.Definition;return D.id==Offer.definition&&D.revision==Offer.definitionRevision&&
+                D.asset==Offer.asset&&D.assetRevision==Offer.assetRevision&&D.profile==Offer.profile;
+        });
+        const bool StaticVault=Def&&Def->VaultRun&&d32::terrain::j3::vaultRunAsset(Offer.asset)&&SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners;
+        if(!Def||(!StaticVault&&Objects.Num()!=0)||Pawns.Num()!=2){Refuse(TEXT("catalogue_or_inventory"));return;}
+        auto* Asset=Def->Candidate.Montage.Get();
+        auto* Blackboard=M.GetSimBlackboard_Mutable();
+        if(!Asset||!Blackboard){Refuse(TEXT("asset_or_blackboard"));return;}
+        const auto Pose=Solver->pose(V.Key);
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        // Actual current immutable geometry remains valid for the one
+        // upcoming command interval. A cutover clears queued inputs in
+        // JointBoundary before advance; no stale support motor survives.
+        const T::CapsuleProfile Capsule{Def->Definition.profile,V.HX,V.HZ,.01};
+        const T::FeatureCoverage Coverage=CatchCoverage32(*Def,Center);
+        const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+        const bool FieldPerf=WorldMetrics||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(!Active||Next%15==0));
+        const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
+        const auto Current=MigratedSupport?
+            F::FieldFrame{T::BoundFieldTraversal::build({Offer.scope,Tick,Capsule.revision,B->bound->id.content.job,true},
+                B->bound,B->bound,Tick,Coverage,Materials),Center}:
+            F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
+        if(Def->VerticalStart||Def->VerticalSuccess){
+            if(!Interactive||Joint->busy()||(Def->VerticalStart&&Successor)||!Current.field){Refuse(TEXT("vertical_owner"));return;}
+            if(Def->VerticalSuccess&&!Successor&&Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params))){Refuse(TEXT("vertical_release"));return;}
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+            auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+            const auto Inventory=Receipt?AuthorityCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,Binding):std::nullopt;
+            if(!Inventory){Refuse(TEXT("vertical_inventory"));return;}
+            const auto* Previous=Successor?V.CatchCatalogue.FindByPredicate([&](const auto& X){return Prior&&X.VerticalStart&&X.Definition.revision==Prior->definition.revision;}):nullptr;
+            if(Def->VerticalSuccess&&!Active){Refuse(TEXT("vertical_requires_predecessor"));return;}
+            const auto Prepared=Def->VerticalSuccess?d32::verticalowner::prepareSuccess(*Def,Offer,Current,*Inventory,Receipt->seed,V.Key,Ground,Capsule,
+                *Prior,Previous,Params,*Blackboard,Binding):d32::verticalowner::prepare(*Def,Offer,Current,*Inventory,Receipt->seed,V.Key,Ground,Capsule,
+                Active?&*Prior:nullptr,Params,*Blackboard,Binding);
+            if(!Prepared||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("vertical_step"));return;}
+            d32::AcceptedTraversalFrame Frame{Prepared->step.next,{}};
+            if(Prepared->step.status==T::ActionStatus::Ready){
+                const auto Body=Solver->nativeBody(Prepared->wall);
+                if(!b2Body_IsValid(Body)||b2Body_GetType(Body)!=b2_staticBody){Refuse(TEXT("vertical_wall"));return;}
+                const auto Local=d32::cm(b2Body_GetLocalPoint(Body,d32::meters({float(Prepared->anchor.x),float(Prepared->anchor.z)})));
+                Frame.drive=d32::NativeTraversalDrive{Prepared->step.drive.command,Prepared->wall,Local};
+            }
+            if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("vertical_frame"));return;}
+            In={V.Key,0,0,false,Frame};
+            if(Starting)V.CatchOffer->DeferredJump=0;
+            if(Starting||!Frame.state.ticket.active||Next%15==0)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_MOTOR role=authority player=%d tick=%llu active=%d clip=%.6f x=%.3f z=%.3f grounded=%d"),
+                    V.PlayerId,(unsigned long long)Next,int32(Frame.state.ticket.active),Frame.state.clip.position,Center.x,Center.z,int32(bool(Ground.support.id)));
+            if(Successor){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VERTICAL_SUCCESS_START player=%d sequence=%llu tick=%llu previous=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,(unsigned long long)Prior->ticket.plan.sequence);
+                V.CatchOffer=std::move(V.HangUpOffer);V.HangUpOffer.reset();
+            }
+            return;
+        }
+        if(Def->Vault11||Def->VaultRun||Def->Vault5){
+            if(!Interactive||Joint->busy()||Successor||!Current.field){Refuse(TEXT("vault_owner"));return;}
+            if(Def->Vault5&&Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params))){Refuse(CatchReleaseDrop32(*Prior,Params)?TEXT("release_original_drop"):TEXT("release_direction"));return;}
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+            const auto Closure=VaultGeometry(B->bound);
+            if(!Receipt||!Closure||!Closure->matches(*Receipt)||(StaticVault&&!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId)))){Refuse(TEXT("vault_receipt"));return;}
+            auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+            const auto VaultRoster=J3Roster();
+            const d32::vaultowner::VaultInventoryAdmission VaultAdmission=StaticVault?
+                d32::vaultowner::VaultInventoryAdmission{NativeObjectContract.get(),&VaultRoster}:d32::vaultowner::VaultInventoryAdmission{};
+            const auto P=Def->Vault5?RegisteredVault5Step32(*Def->Vault5,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,Active?&*Prior:nullptr,Binding):
+                Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
+                Active?&*Prior:nullptr,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
+                Active?&*Prior:nullptr,Binding);
+            if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
+                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),(unsigned long long)B->bound->source->totalRuns,
+                int32(bool(P)),(FPlatformTime::Seconds()-FieldStart)*1000.);
+            if(!P||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("vault_step"));return;}
+            d32::AcceptedTraversalFrame Frame{P->step.next,{}};
+            if(P->step.status==T::ActionStatus::Ready){
+                const auto Body=Solver->nativeBody(P->floor);
+                if(!b2Body_IsValid(Body)||b2Body_GetType(Body)!=b2_staticBody){Refuse(TEXT("vault_floor"));return;}
+                const auto Local=d32::cm(b2Body_GetLocalPoint(Body,d32::meters({float(P->floorPoint.x),float(P->floorPoint.z)})));
+                Frame.drive=d32::NativeTraversalDrive{P->step.drive.command,P->floor,Local};
+            }
+            if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("vault_frame"));return;}
+            In={V.Key,0,0,false,Frame};
+            if(Starting)V.CatchOffer->DeferredJump=0;
+            if(Starting||!Frame.state.ticket.active||Next%15==0)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_MOTOR role=authority player=%d sequence=%llu tick=%llu active=%d clip=%.6f x=%.3f z=%.3f support=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,int32(Frame.state.ticket.active),Frame.state.clip.position,Center.x,Center.z,(unsigned long long)Ground.support.id);
+            return;
+        }
+        const auto Support=MigratedSupport?MigratedSupport:
+            (Current.field?F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint):std::nullopt);
+        if(!Current.field||!Support){Refuse(TEXT("support"));return;}
+        if((Joint->busy()||MigratedSupport)&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0]))){
+            Refuse(TEXT("prepare_not_exact_grip"));return;
+        }
+        const T::View View{Offer.scope,Next,Def->Definition.profile,B->bound->id.content.job,true};
+        const double FieldCurrent=FieldPerf?FPlatformTime::Seconds():0.;
+        auto Field=Current.field->nextSameLease(B->bound,B->bound,Next);
+        if(!Field||Joint->bundle()!=B||Clock->tick()!=Tick||
+           ((Joint->busy()||MigratedSupport)&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0])))){
+            Refuse(TEXT("next_view"));return;
+        }
+        if(FieldPerf)UE_LOG(LogGP020C,Display,TEXT("GP040_MOTOR_FIELD_PERF role=authority player=%d tick=%llu resim=0 runs=%llu current_ms=%.6f next_ms=%.6f"),
+            V.PlayerId,(unsigned long long)Next,(unsigned long long)B->bound->source->totalRuns,
+            (FieldCurrent-FieldStart)*1000.,(FPlatformTime::Seconds()-FieldCurrent)*1000.);
+        const auto Ref=Field->localRef(*Offer.targets[0]);
+        const auto Evidence=Field->resolve(*Offer.targets[0]);
+        if(!Ref||Evidence.status!=T::Availability::Valid){Refuse(TEXT("target"));return;}
+        const auto& A=Evidence.anchor;
+        const bool HangUp=T::NativeAstHangUpAsset(Offer.asset);
+        const bool Hop=T::NativeAstLedgeHopAsset(Offer.asset);
+        const bool Drop=T::NativeAstLowerDropAsset(Offer.asset);
+        const auto DropRoute=Drop&&Starting?LowerDropTarget32(*Current.field,*Offer.targets[0],Capsule,*Def,Pose,Ground,*Support):std::nullopt;
+        if(Drop&&Starting&&!DropRoute){Refuse(TEXT("lower_drop_ground_or_graph_target"));return;}
+        const auto SourceRole=unsigned(T::Role::Support);
+        const auto SourceRef=Hop&&Offer.targets[SourceRole]?Field->localRef(*Offer.targets[SourceRole]):std::nullopt;
+        if(Hop&&(!SourceRef||!Offer.targets[SourceRole]||Offer.targets[SourceRole]->activation!=B->bound->id||
+            (Starting&&(!Successor||!d32::sameRef(*SourceRef,Prior->ticket.plan.targets[0])))||
+            ((Starting||Prior->ticket.phase==T::Phase::Approach)&&!F::hostFieldSupport(*Current.field,*Offer.targets[SourceRole],*Joint)))){
+            Refuse(TEXT("hop_source"));return;
+        }
+        const bool BackHop=T::NativeAstBackHopAsset(Offer.asset);
+        if(Hop&&Starting&&!(BackHop?BackHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,*Def,Center):
+            (VerticalHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,Def->OutwardSide,Center,Def->Candidate.ClimbStyle,T::nativeDownHopAsset(Offer.asset))||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))&&VerticalHopTarget32(*Current.field,*Offer.targets[SourceRole],*Offer.targets[0],Capsule,Def->OutwardSide,Center,Def->Candidate.ClimbStyle,T::nativeDownHopAsset(Offer.asset),true))))){
+            Refuse(TEXT("hop_geometry"));return;
+        }
+        const T::Vec2 Hang{A.x+Def->Definition.gripOffsets[1].x,A.z+Def->Definition.gripOffsets[1].z};
+        const auto Landing=HangUp?HangUpLanding32(*Field,*Offer.targets[0],Capsule,*Def,Center):std::optional<T::Vec2>{};
+        if(HangUp&&!Landing){Refuse(TEXT("hang_landing"));return;}
+        if(Starting){
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
+                SelectedTraversalReceipt32()):std::nullopt;
+            const auto Obstacles=Receipt?AuthorityCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,
+                [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+            const auto Destination=HangUp?*Landing:Hang;
+            if(!Obstacles||Obstacles->sweep(Capsule,Destination,Destination,{},0.,true)!=T::Availability::Valid){
+                Refuse(TEXT("obstacle_inventory"));return;
+            }
+        }
+        auto ClearBetween=[&](T::Vec2 From,T::Vec2 Destination){
+            const auto Result=T::sweepCapsulePath(View,Capsule,{{From,0},{Destination,0}},Field->geometry(),1);
+            if(Result.evidence.status!=T::Availability::Valid)return false;
+            for(const auto& O:Pawns)if(O.Key!=V.Key){
+                if(!Solver->bindingValid(O.Key))return false;
+                const auto P=Solver->pose(O.Key).p;
+                const double Stem=V.HZ-V.HX+O.HZ-O.HX;
+if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.HX+O.HX)return false;
+            }
+            return true;
+        };
+        auto Clear=[&](T::Vec2 Destination){return ClearBetween(Center,Destination);};
+        // Same exact canonical target and capsule inventory at admission and
+        // every accepted interval. Intended physical path is linear per fixed
+        // motor step, not a continuous root-transform teleport.
+        T::IndexedProvider Provider(Field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+                const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+            return T::Clearance{Clear((HangUp||Hop||Drop)?Center:Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+        });
+        T::ActionStep Step;
+        if(Starting){
+            if(!HangUp&&!Drop&&!BackHop&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120){Refuse(TEXT("start_range"));return;}
+            T::Plan Plan;Plan.scope=Offer.scope;Plan.sequence=Offer.sequence;Plan.startTick=Offer.start;
+            Plan.expiresTick=Offer.expires;Plan.profile=Offer.profile;
+            Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
+            if(Hop){Plan.targets[SourceRole]=*SourceRef;Plan.predecessor=Offer.predecessor;}
+            T::ClipSample Clip;
+            if((Successor&&!(Hop?d32::permitsBracedHopSuccessor(*Prior,Plan,Def->Definition,Next):d32::permitsHangUpSuccessor(*Prior,Plan,Def->Definition,Next)))||
+               !T::MakeAcceptedAstAirClip(Chosen.Selection,Def->Definition,Asset,Plan,View,Clip)){
+                Refuse(TEXT("clip"));return;
+            }
+            Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+            if(WorldMetrics&&HangUp&&Successor&&Prior&&Landing){
+                // A requested graph query only: the full frozen root
+                // walk must not add cost or a gate to default gameplay.
+                const double GraphStart=FPlatformTime::Seconds();
+                const auto Route=T::witnessLocalClimb(*Current.field,Capsule,*Offer.targets[0],Center,*Landing,
+                    {Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Prior->ticket.plan.sequence,[&](){
+                        return HangUpRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{A.x,A.z},*Landing,Field->geometry(),ClearBetween);
+                    });
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u query_ms=%.6f"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),
+                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u,(FPlatformTime::Seconds()-GraphStart)*1000.);
+            }
+            if(Hop){
+                const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer.targets[SourceRole],*Offer.targets[0],
+                    Center,Hang,{Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Offer.predecessor,[&](){
+                        return HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween);
+                    });
+                if(!Route.ownerAccepted){Refuse(TEXT("hop_full_root_clearance"));return;}
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u"),
+                    V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),
+                    int32(bool(Route.graph)),Route.graph?unsigned(Route.graph->edge.dependencies.size()):0u);
+            }
+            if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
+                return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
+            })!=T::Availability::Valid)){
+                Refuse(TEXT("lower_drop_full_root_clearance"));return;
+            }
+        }else{
+            // Move away to release; normal jump/drop routing will be
+            // integrated through the original AST input hook.
+            if(CatchReleaseDrop32(*Prior,Params)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AUTH_DROP player=%d generation=%d native=%d tick=%llu local=%d"),
+                    V.PlayerId,V.PawnEpoch,Params.TimeStep.ServerFrame,(unsigned long long)Tick,int32(V.bLocal));
+                Refuse(TEXT("release_original_drop"));return;
+            }
+            if(CatchReleaseDirection32(*Prior,*Def,Params)){
+                Refuse(TEXT("release_direction"));return;
+            }
+            Step=HangUp?ContinueHangUp32(*Prior,*Def,Pose,View,Provider,Params,Asset,*Blackboard,{A.x,A.z},*Landing,Ground,*Support):
+                Drop?d32::catchmotor::ContinueLowerDrop32(*Prior,*Def,Pose,{A.x,A.z},View,Provider,Field->geometry(),Params,Asset,*Blackboard):
+                ContinueCatch32(*Prior,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
+        }
+        if(HangUp&&Step.status==T::ActionStatus::Ended&&Step.decision.outcome==T::Outcome::Complete){
+            d32::AcceptedTraversalFrame Frame{Step.next,{}};
+            if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("hang_terminal_frame"));return;}
+            In={V.Key,0,0,false,Frame};
+            UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_COMPLETE player=%d sequence=%llu tick=%llu x=%.3f z=%.3f support=%llu"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,Center.x,Center.z,(unsigned long long)Ground.support.id);
+            return;
+        }
+        if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready){
+            Refuse(TEXT("step_or_clearance"));return;
+        }
+        auto& Drive=Step.drive.command;
+        // Only grounded supported approach can project against an exact
+        // wall/floor contact. The full ordinary terrain AND other-body
+        // clearance still must pass for the command submitted to Box2D.
+        if(!ConstrainGroundCatchStep32(Drive,*Def,View,Capsule,*Field,Center,Hang,{A.x,A.z},true)||
+           !Clear(CatchStepDestination32(Drive,Hang,Center))){
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_ROOT_REFUSE player=%d tick=%llu x=%.5f z=%.5f vx=%.3f vz=%.3f clip=%.6f"),
+                V.PlayerId,(unsigned long long)Next,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,Step.next.clip.position);
+            Refuse(TEXT("root_step_clearance"));return;
+        }
+        const auto NativeBody=Solver->nativeBody(*Support);
+        if(!b2Body_IsValid(NativeBody)||b2Body_GetType(NativeBody)!=b2_staticBody){Refuse(TEXT("native_support"));return;}
+        const auto Local=d32::cm(b2Body_GetLocalPoint(NativeBody,d32::meters({float(A.x),float(A.z)})));
+        d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Drive,*Support,Local}};
+        if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("accepted_frame"));return;}
+        if(WorldMetrics&&Starting&&!Successor&&(T::NativeAstGroundCatchAsset(Offer.asset)||Offer.asset==94||Offer.asset==95)){
+            const double GraphStart=FPlatformTime::Seconds();
+            std::optional<T::StandSample> Stand;
+            if(T::NativeAstGroundCatchAsset(Offer.asset)){
+                const auto ExactGround=F::hostCurrent({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,{Capsule.radiusCm,Capsule.halfHeightCm});
+                if(ExactGround.localSupport==Ground.support)Stand=ApproachStandSample32(*Current.field,ExactGround,Center);
+            }
+            const auto Route=T::witnessLocalApproach(*Current.field,Capsule,Stand,*Offer.targets[0],Center,Hang,
+                {Coverage.min,Coverage.max},Def->Definition,Offer.sequence,[&](){
+                    return d32::catchmotor::CatchRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{A.x,A.z},Hang,Field->geometry(),ClearBetween);
+                });
+            UE_LOG(LogGP020C,Display,TEXT("GP040_APPROACH_GRAPH role=authority player=%d tick=%llu sequence=%llu asset=%u valid=%d deps=%u query_ms=%.6f"),
+                V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.sequence,unsigned(Offer.asset),int32(bool(Route)),
+                Route?unsigned(Route->edge.dependencies.size()):0u,(FPlatformTime::Seconds()-GraphStart)*1000.);
+        }
+        In={V.Key,0,0,false,Frame};
+        if(Starting)V.CatchOffer->DeferredJump=0;
+        if(Successor){
+            if(Hop){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_START player=%d sequence=%llu tick=%llu previous=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,(unsigned long long)Prior->ticket.plan.sequence);
+            }else{
+                UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_START player=%d sequence=%llu tick=%llu previous=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,(unsigned long long)Prior->ticket.plan.sequence);
+            }
+        }
+        if(Starting||Prior->ticket.phase!=Frame.state.ticket.phase||Next%15==0)
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MOTOR player=%d sequence=%llu tick=%llu phase=%u clip=%.6f warp_end=%.6f x=%.3f z=%.3f vx=%.3f vz=%.3f actual_vx=%.3f actual_vz=%.3f error=%.3f"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,unsigned(Frame.state.ticket.phase),
+                Frame.state.clip.position,Def->Warp.WindowEnd,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,Pose.v.x,Pose.v.z,
+                std::hypot(Center.x-Hang.x,Center.z-Hang.z));
+        if(Successor){V.CatchOffer=std::move(V.HangUpOffer);V.HangUpOffer.reset();}
+    }
+    bool CanPresentRetainedNativeGrip(const FPawn32& V,const pwg::traversal::ActionState& State,
+        const pwg::j1::BoundLease& Bound)const{
+        return Solver&&Clock&&Joint&&Bound&&bJ3&&!bAttached&&NativeObjectContract&&J3Peer&&
+            J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&Pawns.Num()==2&&
+            J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])&&V.CatchOffer&&
+            V.CatchOffer->Dependency.nativeFront&&V.CatchVisual&&V.CatchVisual->bVisible&&
+            V.CatchVisual->LastSequence==State.ticket.plan.sequence&&
+            ExactHeldNativeOffer32(State,V.CatchOffer->Dependency,Bound,V.Key,Clock->tick())&&
+            J3Peer->AllowsMigratedGrip(Bound)&&Joint->retainedNativeGrip(V.Key,State);
+    }
+    // Read-only animation hook, not the input/ingress readiness predicate.
+    bool RetainedNativeGripVisual(const FPawn32& V)const{
+        if(!Solver||!Joint||!V.CatchVisual||!V.Pawn.IsValid())return false;
+        const auto B=Joint->bundle();
+        const auto State=Solver->traversalAction(V.Key);
+        if(!B||!State||!CanPresentRetainedNativeGrip(V,*State,B->bound))return false;
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+            const auto& D=X.Definition;return D.id==State->definition.id&&D.revision==State->definition.revision&&
+                D.asset==State->clip.asset&&D.assetRevision==State->clip.assetRevision&&D.profile==State->definition.profile;
+        });
+        auto* Pawn=V.Pawn.Get();
+        auto* M=Pawn->FindComponentByClass<UMoverComponent>();
+        auto* Warp=Pawn->FindComponentByClass<UMotionWarpingComponent>();
+        auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+        auto* Mesh=Adapter?Adapter->GetMesh():(M?M->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr);
+        return Def&&Mesh&&Mesh->GetOwner()==Pawn&&V.CatchVisual->OrderedMesh.Get()==Mesh&&
+            V.CatchVisual->VisualPawn.Get()==Pawn&&V.CatchVisual->MatchesPublishedNativeGrip(
+                B->bound->id,State->clip,Mesh->GetAnimInstance(),Def->Candidate.Montage.Get());
+    }
+    void PresentCatchMontages(AActor* Presenter){
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        const bool HasWorld=Solver&&Clock&&Joint;
+        const bool Ready=HasWorld&&JointInteractive();
+        for(auto& V:Pawns){
+            auto* Pawn=V.Pawn.Get();
+            if(!HasWorld||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
+            const auto State=Solver->traversalAction(V.Key);
+            const auto B=Joint->bundle();
+            // The exact *already visible* native Front grip may remain on
+            // the authoritative new geometry while ACK/presentation is closed.
+            // Same retained proof as the motor; no fresh montage or stale anchor.
+            const bool Migrated=!Ready&&State&&B&&CanPresentRetainedNativeGrip(V,*State,B->bound);
+            if(!Ready&&!Migrated){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
+            if(Joint->busy()){
+                // No montage start or successor admission during PREPARE.
+                // Keep presentation only for the already visible exact old
+                // action and its still admitted native static support.
+                if(!State||!V.CatchOffer||!B||!V.CatchVisual||!V.CatchVisual->bVisible||
+                   V.CatchVisual->LastSequence!=State->ticket.plan.sequence||
+                   !(V.CatchOffer->Dependency.nativeFront?
+                     ExactHeldNativeOffer32(*State,V.CatchOffer->Dependency,B->bound,V.Key,Clock->tick()):
+                     ExactHeldOffer32(*State,V.CatchOffer->Dependency))){
+                    if(V.CatchVisual)V.CatchVisual->Clear();continue;
+                }
+                const auto& Offer=V.CatchOffer->Dependency;
+                // Native Front uses the exact per-frame nativeFrontVisualAnchor
+                // proof below; it must not dereference a nonexistent terrain target.
+                if(!Offer.nativeFront){
+                const auto Pose=Solver->pose(V.Key).p;
+                const T::CapsuleProfile Capsule{Offer.profile,V.HX,V.HZ,.01};
+                const T::FeatureCoverage Coverage{{Pose.x-300,Pose.z-300},{Pose.x+300,Pose.z+300}};
+                const auto Current=F::hostField({B->bound,F::stampOf(B->bound),Clock->tick()},*Joint,V.Key,
+                    Offer.scope,Capsule,Coverage,[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                if(!Current.field||!Current.field->retainsStaticGrip(*State,*Offer.targets[0])||
+                   !F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint)){
+                    V.CatchVisual->Clear();continue;
+                }
+                }
+            }
+            if(!State&&!V.CatchVisual)continue;
+            std::optional<T::Anchor> NativeAnchor;
+            std::optional<PWGv3AstBodyQuery32::FSample> BodyQuery;
+            if(State&&State->ticket.active&&V.CatchOffer&&V.CatchOffer->Dependency.nativeFront&&NativeObjectContract&&B){
+                const auto& Offer=V.CatchOffer->Dependency;
+                const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
+                auto Registry=AuthorityRegistry();const auto Packet=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+                const auto Closure=VaultGeometry(B->bound);
+                if(Def&&Packet&&Closure)NativeAnchor=d32::terrain::j3::traversalwire::nativeFrontVisualAnchor(Offer,
+                    {Def->Definition,Def->Required,Def->Grips},*State,*Closure,*NativeObjectContract,*Packet,J3Roster(),uint64(V.PlayerId),
+                    [&](d32::Key K){return Solver->bindingValid(K);});
+                if(NativeAnchor&&Packet)BodyQuery=PWGv3AstBodyQuery32::FromAccepted(Offer,*NativeAnchor,*Packet);
+            }
+            if(Migrated&&!NativeAnchor){V.CatchVisual->Clear();continue;}
+            if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
+            V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter,
+                V.CatchOffer?&V.CatchOffer->Dependency:nullptr,B?B->bound:pwg::j1::BoundLease{},Solver->pose(V.Key).p,NativeAnchor,BodyQuery);
+            if(Migrated&&V.CatchVisual->bVisible&&Clock->tick()%30==0)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_VISUAL_MIGRATED player=%d sequence=%llu tick=%llu tx=%llu ik=%d"),
+                    V.PlayerId,(unsigned long long)State->ticket.plan.sequence,(unsigned long long)Clock->tick(),
+                    (unsigned long long)B->bound->id.content.nextTx,int32(V.CatchVisual->NativeVisual.bValid));
+            V.CatchVisual->RefreshNativeReach(V.ReachOffer?&V.ReachOffer->Dependency:nullptr,
+                B?B->bound:pwg::j1::BoundLease{},Clock->tick());
+        }
+    }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
         if(!bJ3)return true;
         // Never reconstruct/pump a peer in the cleanup interval. Actor Tick
@@ -881,10 +3602,16 @@ struct FPWGv3DynamicWorld {
                 auto G=d32::terrain::j3::attachedAgreement(Channel,*Expected,J3Roster(),Active->bound->source);
                 if(!G)return false;
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Attached,PWGv3J3UE::MakeAttachedOffer(A,*G));
-            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active);
+            }else{
+                const auto Mode=SelectedTraversalReceipt32();
+                if(bool(NativeObjectContract)!=(Mode==d32::wire::TraversalReceipt::Version2Owners))return false;
+                J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active,
+                    Mode,NativeObjectContract);
+            }
         }
         if(!J3Peer->Matches(*Remote,A))return false;
-        if(!bAttached&&!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
+        if(!bAttached&&JointInteractive())for(auto& V:Pawns)CaptureCatchCatalogue(V);
+        if(!bAttached&&!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf,NativeObjectContract);
         if(bAttached&&Clock->attachedPending()&&J3Peer->AttachedReady()&&Joint->attachedDisplayReady()){
             auto R=AuthorityRegistry();std::vector<d32::Event> Events;
             if(!R||!Joint->finalizeAttached(std::move(*R),uint64_t(A.Recipient),J3Roster(),Events))return false;
@@ -895,7 +3622,7 @@ struct FPWGv3DynamicWorld {
         const auto Durable=F5?F5->ReceiptForPublished(Active->bound):std::nullopt;
         if(F5&&!Durable){Joint->stop();return false;}
         if(!J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
-            auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient)):std::nullopt;
+            auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient,SelectedTraversalReceipt32())):std::nullopt;
         },!bAttached||!Clock->attachedPending(),bResetProof))return false;
         if(Durable&&Durable->tx!=F5AckTx&&JointInteractive()){
             if(Durable->tx<=F5AckTx){Joint->stop();return false;}
@@ -993,9 +3720,40 @@ struct FPWGv3DynamicWorld {
         bJ2RejectNext=!bJ2RejectionUsed&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J2RejectFirstRemoval"));
         return true;
     }
-    bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,bool Lock=true){
+    bool RegisterObject32(d32::Key K,float HX,float HZ,d32::topology::Shape Shape,
+                          uint64_t ShapeRevision,uint64_t LedgeCapabilities){
+        using ShapeType=d32::topology::Shape;
+        if(!Solver||!K.id||K.epoch!=Epoch||!Solver->bindingValid(K)||!ShapeRevision||
+           !FMath::IsFinite(HX)||!FMath::IsFinite(HZ)||HX<=0||HZ<=0||
+           (Shape!=ShapeType::Box&&Shape!=ShapeType::StaticBox&&Shape!=ShapeType::Circle&&Shape!=ShapeType::RidePlatform)||
+           (Shape==ShapeType::Circle&&(HX!=HZ||LedgeCapabilities))||
+           Objects.ContainsByPredicate([&](const FObject32& O){return O.Key==K;}))return false;
+        const auto Half=d32::cm(d32::meters({HX,HZ}));
+        FObject32 O{K,HX,HZ,Shape==ShapeType::Circle};
+        O.Owner=pwg::field::traversal32::NativeObjectOwnerRecord{K,Shape,Half,ShapeRevision,LedgeCapabilities};
+        Objects.Add(std::move(O));return true;
+    }
+    // Authority uses the actual spawn ledger, never a capability inferred
+    // from a receipt's shape or an incomplete catalogue.
+    template<class Binding>
+    std::optional<pwg::field::traversal32::NativeMovingFrame> AuthorityCatchObstacles32(
+        const pwg::field::traversal32::FieldFrame& Field,const d32::topology::Seed& Seed,
+        d32::Key Pawn,pwg::traversal::FeatureCoverage Coverage,Binding&& IsBound)const{
+        namespace F=pwg::field::traversal32;
+        if(Seed.members.size()!=2||Seed.epoch!=Epoch||Objects.Num()>64)return {};
+        std::vector<F::NativeObjectOwnerRecord> Records;Records.reserve(Objects.Num());
+        for(const auto& O:Objects){
+            if(!O.Owner||O.Owner->key!=O.Key)return {};
+            Records.push_back(*O.Owner);
+        }
+        std::sort(Records.begin(),Records.end(),[](const auto& A,const auto& B){return A.key.id<B.key.id;});
+        return NativeCatchObstacles32(Field,Seed,Pawn,Coverage,Records,std::forward<Binding>(IsBound));
+    }
+    bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,uint64_t LedgeCapabilities,bool Lock=true){
         auto K=NewKey();if(!Solver->box(K,{X,Z},{HX,HZ},Mass,Lock,.25f))return false;
-        Objects.Add({K,HX,HZ,false});return true;
+        // NewKey is non-reused within the domain epoch. This immutable
+        // creation descriptor has revision 1; shape changes require a new key.
+        return RegisterObject32(K,HX,HZ,Mass==0?d32::topology::Shape::StaticBox:d32::topology::Shape::Box,1,LedgeCapabilities);
     }
     bool DescribePawn(APlayerState* PS,FPawn32& V,d32::PawnAdmission& Admission){
         auto* Pn=PS?PS->GetPawn():nullptr;auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
@@ -1030,9 +3788,10 @@ struct FPWGv3DynamicWorld {
             PrimitiveGeometry=*G;
             for(const auto& S:G->segments){auto K=NewKey();if(K.id!=S.id||!Solver->segment(K,S.a,S.b))return false;Terrain.push_back(K);}
             for(const auto& B:G->boxes){auto K=NewKey();if(K.id!=B.id||!Solver->box(K,B.center,B.half,0,true,.7f))return false;Terrain.push_back(K);}
-            if(!SpawnBox(-680,100,45,100,35)||!SpawnBox(-430,100,45,100,100)||!SpawnBox(-1555,100,45,100,100))return false;
+            // Legacy sandbox props are obstacles, not implicitly authored grips.
+            if(!SpawnBox(-680,100,45,100,35,0)||!SpawnBox(-430,100,45,100,100,0)||!SpawnBox(-1555,100,45,100,100,0))return false;
             auto K=NewKey();if(!Solver->circle(K,{-1450,45},45,120)||!Solver->initialMotion(K,{500,0}))return false;
-            Objects.Add({K,45,45,true});
+            if(!RegisterObject32(K,45,45,d32::topology::Shape::Circle,1,0))return false;
         }
         TArray<APlayerState*> Players;for(const auto& PS:GS.PlayerArray)if(PS)Players.Add(PS.Get());
         Players.Sort([](const APlayerState& L,const APlayerState& R){return L.GetPlayerId()<R.GetPlayerId();});
@@ -1054,6 +3813,71 @@ struct FPWGv3DynamicWorld {
                 F5ColdSpawnPositions.Add(Vector32(Admission.position));
             }
             Pawns.Add(V);Keys.push_back(V.Key);
+        }
+        // The narrow authored NP10 body scope uses the real existing spawn
+        // owner. Derive the client contract independently from the same
+        // authored scope, never from a received body/owner list.
+        if(SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners){
+            namespace C=d32::terrain::j3;
+            const auto Content=Joint?Joint->initialContent():nullptr;
+            if(!Content||!bJ3||bAttached||F5||J1Active.isLegacy()||!PWGv3Visual::ShowcaseScope()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               J1FloorBottom!=2*J1Scale||J1FloorThickness!=J1Scale||J1RemovalHalf!=12*J1Scale||
+               !Objects.IsEmpty())return false;
+            const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
+            const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
+            const bool AuthoredPlatform=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"));
+            const bool VaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault12NP10Fixture"));
+            const bool ExtendedRunFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRunNP10Fixture"));
+            if((AuthoredPlatform&&(AuthoredPOI||AuthoredBeam||VaultFixture||ExtendedRunFixture))||(AuthoredPOI&&AuthoredBeam)||(VaultFixture&&ExtendedRunFixture)||((VaultFixture||ExtendedRunFixture)&&(AuthoredPOI||AuthoredBeam||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))return false;
+            auto Contract=AuthoredPlatform?C::authoredMovingPlatformAdmission32(Content->id.request.world,Epoch,J3Roster()):AuthoredBeam?
+                pwg::field::traversal32::authored::AuthoredBeamContract(Content->id.request.world,Epoch,J3Roster(),&BeamLane,FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))):
+                AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Content->id.request.world,Epoch,J3Roster()):
+                C::authoredNativeBodyAdmission32(Content->id.request.world,Epoch,J3Roster(),VaultFixture,ExtendedRunFixture);
+            if(!Contract){UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY contract"));return false;}
+            // Validate every independent descriptor before allocating any
+            // native object. Keep the existing sole spawn/registry owner.
+            for(const auto& Entry:Contract->objects){
+                const auto& Body=Entry.body;
+                const bool ExactShape=AuthoredPlatform?(Body.shape==d32::topology::Shape::RidePlatform&&Body.lock&&Body.mass==0&&Entry.owner.ledgeCapabilities==0):AuthoredBeam?
+                    (Body.shape==d32::topology::Shape::StaticBox&&Body.lock&&Body.mass==0&&Entry.owner.ledgeCapabilities==0):
+                    (Body.shape==d32::topology::Shape::Box&&!Body.lock&&Body.mass>0);
+                if(!ExactShape||Body.friction!=.25f){
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY descriptor key=%llu"),(unsigned long long)Body.key.id);return false;
+                }
+                for(const auto& V:Pawns){const auto Pos=Solver->pose(V.Key).p;
+                    if(std::abs(Pos.x-Body.pose.p.x)<V.HX+Body.half.x&&
+                       std::abs(Pos.z-Body.pose.p.z)<V.HZ+Body.half.z){
+                        UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY overlap key=%llu pawn=%llu pos=(%.6f,%.6f)"),
+                            (unsigned long long)Body.key.id,(unsigned long long)V.Key.id,Pos.x,Pos.z);return false;
+                    }
+                }
+            }
+            for(const auto& Entry:Contract->objects){
+                const auto& Body=Entry.body;
+                const auto Next=NewKey();
+                if(Next!=Entry.owner.key){
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY key expected=%llu actual=%llu"),(unsigned long long)Entry.owner.key.id,(unsigned long long)Next.id);return false;
+                }
+                if(!(AuthoredPlatform?(Solver->movingPlatform(Next,Body.pose.p,Body.pose.v)&&RegisterObject32(Next,Body.half.x,Body.half.z,Body.shape,1,0)):SpawnBox(Body.pose.p.x,Body.pose.p.z,Body.half.x,Body.half.z,Body.mass,Entry.owner.ledgeCapabilities,Body.lock))){
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY spawn key=%llu"),(unsigned long long)Next.id);return false;
+                }
+                if(!Objects.Last().Owner||!(*Objects.Last().Owner==Entry.owner)){
+                    const auto Actual=Objects.Last().Owner;
+                    UE_LOG(LogGP020C,Error,TEXT("GP040_POI_INIT_DENY binding key=%llu expected=(%.9f,%.9f) actual=(%.9f,%.9f)"),
+                        (unsigned long long)Next.id,Entry.owner.half.x,Entry.owner.half.z,Actual?Actual->half.x:0.,Actual?Actual->half.z:0.);return false;
+                }
+                if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_POI_INIT_BODY key=%llu half=(%.9f,%.9f) mass=%.6f"),
+                    (unsigned long long)Next.id,Body.half.x,Body.half.z,Body.mass);
+            }
+            if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_AUTHORED_POI role=authority body=5 points=%d"),
+                int32(Contract->poiFeatures.size()));
+            NativeObjectContract=std::make_shared<const C::ObjectAdmission>(std::move(*Contract));
+            UE_LOG(LogGP020C,Display,TEXT("GP040_NP10_NATIVE_OBJECTS role=authority epoch=%llu objects=%d"),
+                (unsigned long long)Epoch,Objects.Num());
         }
         // Gate real native asset until approved bridge is present; never silently
         // substitute a derivative in a native acceptance run.
@@ -2350,7 +5174,15 @@ struct FPWGv3DynamicWorld {
             R.terrain.assign(Terrain.begin(),Terrain.begin()+PrimitiveGeometry.segments.size());
             R.bodies.insert(R.bodies.end(),Terrain.begin()+PrimitiveGeometry.segments.size(),Terrain.end());
         }
-        for(const auto& O:Objects)R.bodies.push_back(O.Key);
+        for(const auto& O:Objects){
+            R.bodies.push_back(O.Key);
+            // Only the traversal domain has the complete owner contract.
+            // Legacy primitives and attached assemblies keep their original protocol.
+            if(Joint&&!bAttached&&APWGv3DynamicPlayground::TraversalNPRequested()){
+                if(!O.Owner||O.Owner->key!=O.Key)return {};
+                R.objectOwners.push_back(*O.Owner);
+            }
+        }
         for(const auto& V:Pawns){
             if(V.PlayerId<=0||V.PawnEpoch<=0||(bJ3&&!J3NativeMatches(V)))return {};
             R.bodies.push_back(V.Key);
@@ -2362,10 +5194,16 @@ struct FPWGv3DynamicWorld {
         }
         return R;
     }
+    bool NativeObjectReceiptMatches32(const d32::wire::Packet& Packet,uint64_t Recipient)const{
+        const auto Mode=SelectedTraversalReceipt32();
+        return Mode==d32::wire::TraversalReceipt::Version2Owners?
+            NativeObjectContract&&NativeObjectContract->descriptor(Packet,J3Roster(),Recipient):
+            !NativeObjectContract;
+    }
     std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
         auto R=AuthorityRegistry();if(!Clock||Own.PlayerId<=0||!R)return {};
         if(Joint){auto Packet=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
-            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));if(!Packet)return {};return std::move(Packet->seed);}
+            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()));if(!Packet||!NativeObjectReceiptMatches32(*Packet,uint64_t(Own.PlayerId)))return {};return std::move(Packet->seed);}
         return d32::topology::AuthorityReceipt::capture(*Clock,*R,uint64_t(Own.PlayerId));
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
@@ -2401,14 +5239,20 @@ struct FPWGv3DynamicWorld {
             const auto Profile=Joint->selectedProfile();
             if(Profile!=(bAttached?d32::wire::Profile::Attached:d32::wire::Profile::Legacy)||(bAttached&&(!J3Peer||!J3Peer->AttachedReady()||Clock->attachedPending())))return false;
             auto R=AuthorityRegistry();if(!R)return false;
+            const auto Traversal=SelectedTraversalReceipt32();
             auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
-                (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));
-            auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile()):std::nullopt;
+                (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),Traversal):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),Traversal));
+            auto bytes=p&&NativeObjectReceiptMatches32(*p,uint64_t(Own.PlayerId))?d32::wire::encode(*p,Profile,Joint->transportProfile(),Traversal):std::nullopt;
             if(!bytes||p->seed.frame>uint64_t(MAX_int32)||p->seed.revision>uint64_t(MAX_int32)||
                p->seed.geometryRevision>uint64_t(MAX_int32)||Own.Key.id>uint64_t(MAX_int32))return false;
-            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile());Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
+            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile(),Traversal);Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
             Seed.Revision=int32(p->seed.revision);Seed.GeometryRevision=int32(p->seed.geometryRevision);Seed.OwnId=int32(Own.Key.id);
             Seed.bAuthorityBundle=true;Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
+            if(d32::wire::hasActions(Traversal)&&Own.Input.traversal){
+                const auto& A=Own.Input.traversal->state;
+                Seed.PendingAstTransition=!A.ticket.active?FPWGv3D32SyncState::AstRelease:
+                    A.ticket.lastTick==A.ticket.plan.startTick?FPWGv3D32SyncState::AstStart:FPWGv3D32SyncState::AstContinue;
+            }
             Seed.J3Topology.Append(bytes->data(),int32(bytes->size()));return Seed.Valid();
         }
         if(Joint||bNativeRequested||Objects.Num()!=4||Pawns.Num()<1)return false; // primitive closure only; never cut native joints
@@ -2696,6 +5540,13 @@ struct FPWGv3DynamicWorld {
         float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
         if(Joint&&!JointInteractive()&&!(bJoining&&Slot->bLocal)){Target=0;Jump=0;bActive=false;}
         d32::Input In{Slot->Key,Target,Jump,bActive};
+        CaptureCatchIngress(*Slot,Params,In,G);
+        // Snapshot the exact current dependency before preparing NEXT tick.
+        // On release the existing owner retires CatchOffer immediately, while
+        // the committed current action (and its last orientation) is still live.
+        const auto Vault5OrientationOffer=Slot->CatchOffer&&Slot->CatchOffer->Dependency.asset==5?
+            std::optional(Slot->CatchOffer->Dependency):std::nullopt;
+        PrepareCatchMotor(*Slot,M,Params,In,G);
         // Mover sees the already committed current domain tick. Its AST
         // intent is for the next NP output frame, regardless of pawn order.
         // A dormant remote is NOT a command producer. Do not call submit
@@ -2725,6 +5576,15 @@ struct FPWGv3DynamicWorld {
         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
+        // Vault5 owns rotation only while its exact committed action is live.
+        // Translation/contact, command ownership and the ordinary Mover commit stay unchanged.
+        if(const auto Action=Solver->traversalAction(Slot->Key);Action&&Action->ticket.active&&Action->definition.asset==5){
+            const auto* Def=Slot->CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Action->definition.id&&X.Definition.revision==Action->definition.revision&&X.Vault5;});
+            const auto Facing=Def&&Vault5OrientationOffer?d32::vaultbraced::Facing5(*Def->Vault5,*Action,*Vault5OrientationOffer):std::nullopt;
+            if(!Facing)return Reject(TEXT("vault5_orientation_contract"));
+            R.TargetRotation=*Facing;
+            R.AngularVelocity=FVector(0,0,FMath::FindDeltaAngleDegrees(S->GetOrientation_WorldSpace().Yaw,Facing->Rotator().Yaw)/(Params.TimeStep.StepMs*.001));
+        }
         R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
         if(bHostOnly){
             // Use the ordinary committed pose and submitted next-frame input;
@@ -3635,11 +6495,132 @@ struct FPWGv3DynamicWorld {
         for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
         std::vector<d32::Event> MembershipEvents;
         bool bJointChanged=false;
+        namespace GC=d32::terrain::j3::gripcutover;
+        namespace TW=d32::terrain::j3::traversalwire;
+        std::vector<GC::Witness> GripWitnesses;
+        std::optional<d32::wire::Packet> NativeGripCompleted;
+        bool NativeGripCarried=false;
         if(Joint){
             const bool Inject=bJ2RejectNext&&Joint->readyForCommit();
             const bool F6=PWGv3F6UE::Enabled();
             const double Start=F6?FPlatformTime::Seconds():0.;
-            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject);
+            // The existing owner supplies the exact old immutable offer and
+            // real old capsule witnesses from inside native pre-CAS proof.
+            struct FGripBefore {
+                d32::Key Pawn;
+                d32::terrain::j3::TerrainActionDependency Offer;
+                d32::wire::ActionStamp Stamp;
+                d32::XZ Center,OtherCenter;
+            };
+            std::array<std::optional<FGripBefore>,2> Before{};
+            d32::terrain::StaticGripProfile Policy;
+            d32::terrain::NativeGripPolicy NativePolicy;
+            if(Joint->readyForCommit()&&JointInteractive()&&bJ3&&!bAttached&&!F5&&NativeObjectContract&&
+               SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners&&J3Peer&&Pawns.Num()==2&&
+               J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
+               J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])){
+                const auto Old=Joint->bundle();const auto Closure=Old?VaultGeometry(Old->bound):nullptr;
+                const auto* Remote=Pawns.FindByPredicate([](const FPawn32& V){return !V.bLocal;});
+                if(Closure&&Remote&&J3Peer->Installed(Old->bound->id.content.nextTx)){
+                    auto Registry=AuthorityRegistry();
+                    if(Registry)NativeGripCompleted=Joint->capture(std::move(*Registry),uint64(Remote->PlayerId),SelectedTraversalReceipt32());
+                    if(NativeGripCompleted){
+                        // No oversized attachment can authorize an untransmittable hold.
+                        const auto OldBytes=d32::wire::encode(*NativeGripCompleted,d32::wire::Profile::Legacy,Joint->transportProfile(),SelectedTraversalReceipt32());
+                        if(OldBytes&&OldBytes->size()+d32::wire::HeaderBytes<d32::wire::transport::cutover(Joint->transportProfile())){
+                            NativePolicy=[&,Closure](d32::Key Key,const pwg::traversal::ActionState& Action,const pwg::j1::BoundLease& NextBound)->std::optional<d32::terrain::NativeGripProof>{
+                                const auto* V=Pawns.FindByPredicate([&](const FPawn32& P){return P.Key==Key;});
+                                if(!V||!V->CatchOffer||!ExactHeldNativeOffer32(Action,V->CatchOffer->Dependency,Closure->bound(),Key,Clock->tick()))return {};
+                                const auto& O=V->CatchOffer->Dependency;
+                                const auto* Def=V->CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==O.definition&&X.Definition.revision==O.definitionRevision&&X.Definition.assetRevision==O.assetRevision;});
+                                const auto Candidate=d32::terrain::j3::GeometryClosure::deriveVerified(NextBound,J1Active);
+                                if(!Def||!Candidate)return {};
+                                const auto OldSize=d32::wire::encode(*NativeGripCompleted,d32::wire::Profile::Legacy,Joint->transportProfile(),SelectedTraversalReceipt32());
+                                // Upper bound actual new topology with two action stamps; no transfer past cap.
+                                const size_t NewSize=d32::wire::bytesFor(NextBound->source->totalRuns,NativeGripCompleted->seed.bodies.size(),0,0,2)+2*(1+d32::wire::ActionStampBytes)+1+NativeGripCompleted->seed.objectOwners.size()*d32::wire::ObjectOwnerBytes;
+                                if(!OldSize||GC::NativeHeader+OldSize->size()+NewSize>d32::wire::transport::cutover(Joint->transportProfile()))return {};
+                                return TW::NativeGripCutoverProof::prove(O,{Def->Definition,Def->Required,Def->Grips},*Closure,*Candidate,*NativeObjectContract,
+                                    *NativeGripCompleted,J3Roster(),NativeGripCompleted->seed.ownPlayer,Key,[&](d32::Key K){return Solver->bindingValid(K);});
+                            };
+                        }
+                    }
+                }
+            }
+            if(Joint->readyForCommit()&&JointInteractive()&&bJ3&&!bAttached&&!F5&&
+               J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
+               J3Peer&&Pawns.Num()==2&&Objects.Num()==0&&APWGv3DynamicPlayground::TraversalNPRequested()&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))){
+                namespace T=pwg::traversal;
+                const auto Old=Joint->bundle();
+                if(Old&&J3Peer->Installed(Old->bound->id.content.nextTx)){
+                    GripWitnesses.reserve(2);
+                    Policy=[&,Old](d32::Key Key,const T::ActionState& Action)->std::optional<T::LedgeProfile>{
+                        if(!J3NativeMatches(Pawns[0])||!J3NativeMatches(Pawns[1]))return {};
+                        const int32 I=Pawns.IndexOfByPredicate([&](const FPawn32& V){return V.Key==Key;});
+                        if(I<0||I>=2||Before[size_t(I)])return {};
+                        const auto& V=Pawns[I];
+                        if(!V.CatchOffer||!ExactHeldOffer32(Action,V.CatchOffer->Dependency))return {};
+                        const auto& O=V.CatchOffer->Dependency;
+                        if(O.targets[0]->activation!=Old->bound->id||O.scope.pawn!=uint64(V.PlayerId)||
+                           O.scope.pawnEpoch!=uint64(V.PawnEpoch)||T::NativeAstHangUpAsset(O.asset))return {};
+                        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                            const auto& D=X.Definition;return D.id==O.definition&&D.revision==O.definitionRevision&&
+                                D.asset==O.asset&&D.assetRevision==O.assetRevision&&D.profile==O.profile;});
+                        T::FNativeAstAirSelection Checked;
+                        if(!Def||!CatchStartSelection32(O,*Def,Checked))return {};
+                        const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};
+                        const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
+                        T::LedgeProfile Profile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
+                        if(!Profile.valid())return {};
+                        Before[size_t(I)]=FGripBefore{Key,O,d32::wire::actionStamp(Action),
+                            Solver->pose(Key).p,Solver->pose(Pawns[1-I].Key).p};
+                        return Profile;
+                    };
+                }
+            }
+            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject,Policy,NativePolicy);
+            if(!Step.nativeGrips.empty()){
+                if(!Step.committed||Step.nativeGrips.size()>2||!NativeGripCompleted||!Step.grips.empty()){Joint->stop();return false;}
+                for(const auto& G:Step.nativeGrips){
+                    auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key==G.pawn();});
+                    const auto State=Solver->traversalAction(G.pawn());const auto B=Joint->bundle();
+                    if(!V||!V->CatchOffer||!State||!B||G.next().nativeFront->activation!=B->bound->id||
+                       !d32::continuesTraversal(G.held(),*State)||State->ticket.plan.sequence!=G.next().sequence){
+                        Joint->stop();return false;
+                    }
+                    V->CatchOffer->Dependency=G.next();V->HangUpOffer.reset();
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_CUTOVER player=%d sequence=%llu tick=%llu tx=%llu active=%d"),
+                        V->PlayerId,(unsigned long long)G.next().sequence,(unsigned long long)Next,
+                        (unsigned long long)B->bound->id.content.nextTx,int32(State->ticket.active));
+                }
+                NativeGripCarried=true;
+            }
+            if(!Step.grips.empty()){
+                if(!Step.committed||Step.grips.size()>2){Joint->stop();return false;}
+                for(const auto& G:Step.grips){
+                    const auto Old=std::find_if(Before.begin(),Before.end(),[&](const auto& W){return W&&W->Pawn==G.pawn;});
+                    auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key==G.pawn;});
+                    const auto State=Solver->traversalAction(G.pawn);
+                    const auto& Proof=G.proof;
+                    if(Old==Before.end()||!V||!V->CatchOffer||!State||
+                       !ExactHeldOffer32(*State,(*Old)->Offer)||
+                       !d32::sameRef(State->ticket.plan.targets[0],Proof.next)||
+                       (*Old)->Offer.targets[0]->activation!=Proof.before.activation||
+                       (*Old)->Offer.targets[0]->feature!=Proof.before.feature||
+                       !pwg::traversal::equalRun((*Old)->Offer.targets[0]->run,Proof.before.run)||
+                       (*Old)->Offer.targets[0]->parameter!=Proof.before.parameter){
+                        Joint->stop();return false;
+                    }
+                    auto Rebound=(*Old)->Offer;Rebound.targets[0]=Proof.after;
+                    TW::StaticGripTransfer Transfer{(*Old)->Offer,Rebound};
+                    if(!TW::transferSyntax(Transfer)){Joint->stop();return false;}
+                    V->CatchOffer->Dependency=Rebound;V->HangUpOffer.reset();
+                    GripWitnesses.push_back({std::move(Transfer),(*Old)->Stamp,(*Old)->Center,(*Old)->OtherCenter});
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GRIP_CUTOVER player=%d sequence=%llu tick=%llu tx=%llu active=%d"),
+                        V->PlayerId,(unsigned long long)Rebound.sequence,(unsigned long long)Next,
+                        (unsigned long long)Proof.after.activation.content.nextTx,int32(State->ticket.active));
+                }
+            }
             if(F6&&(Step.committed||Next%30==0)){
                 PWGv3F6UE::Timing(TEXT("host"),TEXT("step"),Next,(FPlatformTime::Seconds()-Start)*1000.,Step.committed);
                 if(auto B=Joint->bundle();B&&Solver)PWGv3F6UE::Accounting(TEXT("host"),B->bound,Joint->accounting(),Solver->historyBytes(),0,Next);
@@ -3735,10 +6716,27 @@ struct FPWGv3DynamicWorld {
             if(Pawns.Num()!=Expected)return false;
             for(const auto& V:Pawns){
                 auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
+                const auto Traversal=SelectedTraversalReceipt32();
                 auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):
-                    (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId)):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId)));
-                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile()):std::nullopt;
+                    (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId),Traversal):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),Traversal));
+                auto Bytes=Receipt&&NativeObjectReceiptMatches32(*Receipt,uint64_t(V.PlayerId))?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile(),Traversal):std::nullopt;
                 if(!Bytes)return false;
+                if(NativeGripCarried&&!V.bLocal){
+                    const auto B=Joint->bundle();
+                    if(!B||!J3Peer||!J3Peer->PinNativeGripCutover(B->bound,*NativeGripCompleted,*Receipt,J3Roster())){
+                        Joint->stop();return false;
+                    }
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_CUTOVER_PIN frame=%llu tx=%llu"),
+                        (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx);
+                }
+                if(!GripWitnesses.empty()&&!V.bLocal){
+                    const auto B=Joint->bundle();
+                    if(!B||!J3Peer||!J3Peer->PinGripCutover(B->bound,*Receipt,GripWitnesses,J3Roster())){
+                        Joint->stop();return false;
+                    }
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GRIP_CUTOVER_PIN frame=%llu tx=%llu grips=%d"),
+                        (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,int32(GripWitnesses.size()));
+                }
                 if(bAttached&&V.bLocal){
                     const auto& S=Receipt->seed;const auto* C=Joint->selectedAttached();
                     if(!C||!HPresentation||!HPresentation->Publish(S,{S.epoch,S.frame,S.revision,S.geometryRevision,S.originId,C->group.id,C->binding.generation,C->semanticFeature,S.ownPlayer,S.nativeOrigin},d32::topology::Assembly::HybridPendulum))return false;
@@ -3785,6 +6783,7 @@ struct FPWGv3DynamicWorld {
                 S.CommittedPosition=H->CommittedPosition;Samples.Add(S);}
         }
         for(auto& V:Pawns){if(ActiveRig&&V.Key==DesignedLease58->Key)continue;FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.LastApplied.active;S.TargetX=V.LastApplied.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"))&&Seq%15==0){for(const auto& V:Pawns){const auto P=Solver->pose(V.Key);const auto G=Solver->ground(V.Key);const auto B=Solver->pose({Epoch,3});UE_LOG(LogGP020C,Display,TEXT("GP040_PLATFORM_RIDE tick=%d player=%d support=%llu pawn_x=%.4f pawn_z=%.4f vx=%.4f platform_x=%.4f platform_vx=%.4f intent=%d target=%.4f"),Seq,V.PlayerId,(unsigned long long)G.support.id,P.p.x,P.p.z,P.v.x,B.p.x,B.v.x,int32(V.LastApplied.active),V.LastApplied.targetX);}}
         Bodies=Samples.Num()+int32(Terrain.size())+(bNativeRequested?1:0)+(ActiveRig&&DesignedLease58->bMixed77?23:0);for(auto& P:PairSamples)Contacts+=P.contact.points;
     }
     // Conditional factory. The parent asset hook is NOT currently available/proven.
@@ -3954,6 +6953,119 @@ struct FPWGv3J3Client {
     using NativeRoster=d32::terrain::j3::ClientRosterObservation<PWGv3J3UE::FWeakNativeObject>;
     struct FObservedRoster { Roster Members{};NativeRoster Native{}; };
     const FPWGv3J3Admission Admission;
+    const uint8 TraversalProtocol;
+    TOptional<pwg::field::traversal32::authored::FBeamLane> BeamLane;
+    std::shared_ptr<d32::terrain::j3::gripcutover::IndexOwner> TraversalDependencies=std::make_shared<d32::terrain::j3::gripcutover::IndexOwner>();
+    // Only the actual local AST catalogue builder may populate these trusted
+    // definitions. No network payload provides a physical profile or masks.
+    struct FCatchCatalogueMember {
+        uint64 Player=0,Generation=0;
+        TArray<pwg::traversal::FNativeAstCatchDefinition> Entries;
+        bool Attempted=false;
+        TSharedPtr<FCatchMontageConsumer> CatchVisual;
+        std::optional<d32::terrain::j3::TerrainActionDependency> ReachPreview;
+        uint64 ReachPreviewHigh=0;
+        int32 LastVisualGate=INDEX_NONE,LastVisualLogFrame=INDEX_NONE;
+        int32 LastVisualBytes=INDEX_NONE;
+    };
+    std::array<FCatchCatalogueMember,2> TraversalCatalogue;
+    void CaptureCatchCatalogue(const Roster& R){
+        if((TraversalProtocol!=9&&TraversalProtocol!=10)||!Interactive())return;
+        auto* PC=Owner.Get();const auto* GS=PC?PC->GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+        if(!GS)return;
+        for(size_t I=0;I<R.size();++I){
+            const auto& M=R[I];auto& Out=TraversalCatalogue[I];
+            if(Out.Attempted)continue;
+            APawn* Pawn=nullptr;
+            for(const auto& PS:GS->PlayerArray)if(PS&&uint64(PS->GetPlayerId())==M.player){Pawn=PS->GetPawn();break;}
+            if(!Pawn)continue;
+            const auto Status=pwg::traversal::CaptureNativeAstCatchCatalogue(*Pawn,M.radius,M.half,M.mass,Out.Entries);
+            if(Status==pwg::traversal::EAstAirCapture::Busy)continue;
+            Out.Attempted=true;Out.Player=M.player;Out.Generation=M.generation;
+            TraceGP040Capability32(*Pawn,M.player,M.generation,Out.Entries);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CATALOGUE role=client player=%llu generation=%llu status=%d count=%d"),
+                (unsigned long long)M.player,(unsigned long long)M.generation,int32(Status),Out.Entries.Num());
+            for(const auto& X:Out.Entries)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_DEFINITION role=client player=%llu id=%llu revision=%llu asset=%llu assetrev=%llu side=%d offset_x=%.4f offset_z=%.4f"),
+                (unsigned long long)M.player,(unsigned long long)X.Definition.id,(unsigned long long)X.Definition.revision,
+                (unsigned long long)X.Definition.asset,(unsigned long long)X.Definition.assetRevision,
+                X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
+        }
+    }
+    void PresentCatchMontages(AActor* Presenter){
+        if((TraversalProtocol!=9&&TraversalProtocol!=10)||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
+        const auto Mode=d32::terrain::j3::npTraversal(TraversalProtocol);
+        const auto R=CurrentRoster();
+        auto* PC=Owner.Get();const auto* GS=PC?PC->GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+        const auto Closure=R&&GS&&Replica&&Interactive()?Replica->TraversalClosure():nullptr;
+        for(auto& Entry:TraversalCatalogue){
+            if(!Entry.Attempted)continue;
+            APawn* Pawn=nullptr;
+            if(Closure)for(const auto& PS:GS->PlayerArray)
+                if(PS&&uint64(PS->GetPlayerId())==Entry.Player){Pawn=PS->GetPawn();break;}
+            auto* L=Pawn?Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+            FMoverSyncState Presentation;
+            const bool HasPresentation=L&&L->ReadPresentationSyncState(Presentation);
+            const auto* NP=HasPresentation?Presentation.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+            std::optional<pwg::traversal::ActionState> Action;
+            std::optional<d32::terrain::j3::TerrainActionDependency> VisualOffer;
+            d32::XZ VisualCenter{};std::optional<pwg::traversal::Anchor> NativeAnchor;
+            std::optional<PWGv3AstBodyQuery32::FSample> BodyQuery;
+            // Each gate remains fail-closed. Bounded receipts distinguish missing
+            // source, hydration, geometry, roster, syntax and member rejection.
+            int32 Gate=!Closure?1:!Pawn?2:!L?3:!HasPresentation?4:!NP?5:
+                NP->ProtocolVersion!=TraversalProtocol||NP->Epoch!=Admission.Epoch?6:!NP->Valid()?7:8;
+            int32 ResolveCalls=0,ResolveOK=0;
+            uint64 PacketOwner=0;
+            if(Gate==8){
+                auto Packet=d32::wire::decode(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
+                    d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode,
+                    [this,&ResolveCalls,&ResolveOK](const d32::wire::GeometryStamp& G,const d32::topology::Member& Member,uint64_t Tick,const d32::wire::ActionStamp& A){
+                        ++ResolveCalls;auto D=TraversalDependencies->current->resolve(G,Member,Tick,A);if(D)++ResolveOK;return D;
+                    });
+                if(Packet)PacketOwner=Packet->seed.ownPlayer;
+                const auto& Objects=Replica->ProfileContract().objects();
+                Gate=!Packet?9:!Closure->matches(*Packet)?10:
+                    !(TraversalProtocol==10?(Objects&&Objects->descriptor(*Packet,*R,Entry.Player)):d32::terrain::j3::matchesRoster(Packet->seed,*R,Entry.Player))?11:
+                    !d32::terrain::j3::npSyntax(*Packet,{NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,NP->bAuthorityBundle},
+                    d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode)?12:PacketOwner!=Entry.Player?13:14;
+                if(Gate==14){
+                    const auto Member=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& X){
+                        return X.player==Entry.Player&&X.generation==Entry.Generation;});
+                    if(Member==Packet->seed.members.end())Gate=15;
+                    else {
+                        Action=Member->action;Gate=Action?16:17;
+                        if(Action&&(TraversalProtocol==10||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))){
+                            VisualOffer=TraversalDependencies->current->canonicalTerrain(Packet->geometry,*Member,Packet->seed.frame,d32::wire::actionStamp(*Action));
+                            const auto Body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& X){return X.key==Member->capsule;});
+                            if(Body==Packet->seed.bodies.end())VisualOffer.reset();else VisualCenter=Body->pose.p;
+                            if(VisualOffer&&VisualOffer->nativeFront&&Objects){
+                                const auto* Def=Entry.Entries.FindByPredicate([&](const auto& X){return X.Definition.id==VisualOffer->definition&&X.Definition.revision==VisualOffer->definitionRevision&&X.Definition.assetRevision==VisualOffer->assetRevision;});
+                                if(Def)NativeAnchor=d32::terrain::j3::traversalwire::nativeFrontVisualAnchor(*VisualOffer,
+                                    {Def->Definition,Def->Required,Def->Grips},*Action,*Closure,*Objects,*Packet,*R,Entry.Player,
+                                    [&](d32::Key K){return Replica->SupportBinding(K,*R);});
+                                if(NativeAnchor)BodyQuery=PWGv3AstBodyQuery32::FromAccepted(*VisualOffer,*NativeAnchor,*Packet);
+                            }
+                        }
+                    }
+                }
+            }
+            const int32 Frame=NP?NP->Frame:INDEX_NONE,Bytes=NP?NP->J3Topology.Num():INDEX_NONE;
+            if(Gate!=Entry.LastVisualGate||Bytes!=Entry.LastVisualBytes||
+               (Frame>=0&&(Entry.LastVisualLogFrame<0||Frame>=Entry.LastVisualLogFrame+60))){
+                Entry.LastVisualGate=Gate;Entry.LastVisualLogFrame=Frame;Entry.LastVisualBytes=Bytes;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CLIENT_GATE player=%llu role=%d frame=%d gate=%d bytes=%d packet_owner=%llu resolve_calls=%d resolve_ok=%d deps=%d"),
+                    (unsigned long long)Entry.Player,Pawn?int32(Pawn->GetLocalRole()):INDEX_NONE,Frame,Gate,Bytes,
+                    (unsigned long long)PacketOwner,ResolveCalls,ResolveOK,int32(TraversalDependencies->current->size()));
+            }
+            if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
+            if(!Action&&!Entry.CatchVisual)continue;
+            if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
+            Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries,Presenter,
+                VisualOffer?&*VisualOffer:nullptr,Closure?Closure->bound():pwg::j1::BoundLease{},VisualCenter,NativeAnchor,BodyQuery);
+            Entry.CatchVisual->RefreshNativeReach(Entry.ReachPreview?&*Entry.ReachPreview:nullptr,
+                Closure?Closure->bound():pwg::j1::BoundLease{},Replica?Replica->ConfirmedFrame():0);
+        }
+    }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
     TWeakObjectPtr<UNetConnection> PreparedServer;
     std::chrono::steady_clock::time_point PreparedDeadline{};
@@ -4060,8 +7172,8 @@ struct FPWGv3J3Client {
                   std::optional<FPWGv3J3AttachedOffer> Offer={},
                   std::optional<PWGv3J3UE::FPreparedClientContract> Prepared={},
                   UNetConnection* VerifiedServer=nullptr,
-                  std::chrono::steady_clock::time_point Limit={}):
-        Admission(std::move(A)),PreparedContract(std::move(Prepared)),PreparedServer(VerifiedServer),PreparedDeadline(Limit),
+                  std::chrono::steady_clock::time_point Limit={},uint8 InTraversalProtocol=0):
+        Admission(std::move(A)),TraversalProtocol(InTraversalProtocol),PreparedContract(std::move(Prepared)),PreparedServer(VerifiedServer),PreparedDeadline(Limit),
         Owner(&PC),LocalPawn(PC.GetPawn()){
         const auto Observed=Describe(PC,Admission);
         if(!Observed)throw std::invalid_argument("J3 actual client roster");
@@ -4072,7 +7184,10 @@ struct FPWGv3J3Client {
         F::Config Config;Config.world=uint64_t(Admission.World);Config.generatorVersion=1;Config.generatorHash=0x4a314632;
         Config.seed=uint64_t(uint32(Admission.Seed));
         auto Side=PWGv3J3UE::LocalScaledSide();
-        if(!Side||(*Side&&(PreparedContract||Offer||Attached)))throw std::invalid_argument("J3 local scaled admission");
+        if(!Side||(*Side&&(PreparedContract||Offer||Attached))||
+           (TraversalProtocol&&(!*Side||(TraversalProtocol!=9&&TraversalProtocol!=10)||
+                TraversalProtocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested())))
+            throw std::invalid_argument("J3 local scaled admission");
         auto Active=PWGv3J3UE::SelectFixture(Config,*Side);if(!Active)throw std::invalid_argument("J3 active profile");
         if(PWGv3Visual::ShowcaseRequested()){
             if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active)||
@@ -4125,12 +7240,56 @@ struct FPWGv3J3Client {
             if(!Spec)throw std::invalid_argument("J3 recovered startup receipt");
             RecoveredPin=C::RecoveredInitialPin{Spec->first,Spec->budget,Spec->head.root};
         }
+        const auto ReceiptMode=d32::terrain::j3::npTraversal(TraversalProtocol);
+        TraversalDependencies=std::make_shared<C::gripcutover::IndexOwner>(ReceiptMode);
+        std::shared_ptr<const C::ObjectAdmission> ObjectContract;
+        if(ReceiptMode==d32::wire::TraversalReceipt::Version2Owners){
+            if(RecoveredPin||PreparedContract||Offer||Attached||!*Side||!PWGv3Visual::ShowcaseScope()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
+                throw std::invalid_argument("J3 NP10 authored native object scope");
+            const bool AuthoredPOI=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredPOI"));
+            const bool AuthoredBeam=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"));
+            const bool AuthoredPlatform=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"));
+            const bool VaultFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault12NP10Fixture"));
+            const bool ExtendedRunFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRunNP10Fixture"));
+            if((AuthoredPlatform&&(AuthoredPOI||AuthoredBeam||VaultFixture||ExtendedRunFixture))||(AuthoredPOI&&AuthoredBeam)||(VaultFixture&&ExtendedRunFixture)||((VaultFixture||ExtendedRunFixture)&&(AuthoredPOI||AuthoredBeam||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))))
+                throw std::invalid_argument("J3 mutually exclusive authored source");
+            auto Contract=AuthoredPlatform?C::authoredMovingPlatformAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members):AuthoredBeam?
+                pwg::field::traversal32::authored::AuthoredBeamContract(Config.world,uint64_t(Admission.Epoch),Observed->Members,&BeamLane,FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BeamWalkOn"))):
+                AuthoredPOI?pwg::field::traversal32::authored::AuthoredCrateContract(Config.world,uint64_t(Admission.Epoch),Observed->Members):
+                C::authoredNativeBodyAdmission32(Config.world,uint64_t(Admission.Epoch),Observed->Members,VaultFixture,ExtendedRunFixture);
+            if(!Contract)throw std::invalid_argument("J3 NP10 authored native object roster");
+            if(AuthoredPOI)UE_LOG(LogGP020C,Display,TEXT("GP040_AUTHORED_POI role=autonomous body=5 points=%d"),
+                int32(Contract->poiFeatures.size()));
+            ObjectContract=std::make_shared<const C::ObjectAdmission>(std::move(*Contract));
+        }
         Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
-            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin);
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin,
+            ReceiptMode,
+            [this](const d32::wire::GeometryStamp& G,const d32::topology::Member& M,uint64_t Tick,const d32::wire::ActionStamp& A){
+                return TraversalDependencies->current->resolve(G,M,Tick,A);
+            },TraversalDependencies,[this](const C::TerrainActionDependency& D,const C::Participant& M)->std::optional<pwg::traversal::LedgeProfile>{
+                namespace T=pwg::traversal;
+                const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
+                    return X.Attempted&&X.Player==M.player&&X.Generation==M.generation;});
+                if(Member==TraversalCatalogue.end())return {};
+                const auto* Def=Member->Entries.FindByPredicate([&](const auto& X){
+                    const auto& A=X.Definition;return A.id==D.definition&&A.revision==D.definitionRevision&&
+                        A.asset==D.asset&&A.assetRevision==D.assetRevision&&A.profile==D.profile;});
+                T::FNativeAstAirSelection Checked;
+                if(!Def||!CatchStartSelection32(D,*Def,Checked))return {};
+                const T::CapsuleProfile Cap{Def->Definition.profile,M.radius,M.half,.01};
+                const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
+                return T::LedgeProfile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
+            },ObjectContract,std::optional<d32::wire::TraversalReceipt>{ReceiptMode});
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
-        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled);
+        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,ReceiptMode,Replica->ProfileContract().objects());
         PresentationOwner=&World;
     }
     std::optional<Roster> CurrentRoster()const{
@@ -4156,6 +7315,156 @@ struct FPWGv3J3Client {
     bool PreparedFieldPresented(APWGv3SandboxController& PC,uint64_t Serial)const{
         return PreparedContract&&Owner.Get()==&PC&&Serial==PreparedContract->Field.id.serial&&
             bool(CurrentRoster())&&Replica&&Replica->PreparedFieldPresented(PreparedContract->Field);
+    }
+    bool TraversalDependency(APWGv3SandboxController& PC,const FPWGv3J3TraversalDependencyOffer& Offer){
+        namespace W=d32::terrain::j3::traversalwire;
+        const auto R=CurrentRoster();
+        if(!IsInGameThread()||(TraversalProtocol!=9&&TraversalProtocol!=10)||Owner.Get()!=&PC||!R||!Replica||!Offer.Valid())return false;
+        const auto Mode=TraversalDependencies->current->receiptMode();
+        if(Mode!=d32::terrain::j3::npTraversal(TraversalProtocol))return false;
+        const auto Bytes=std::span<const uint8_t>(Offer.Payload.GetData(),size_t(Offer.Payload.Num()));
+        if(const auto Cancel=W::decodeReachCancel(Bytes)){
+            if(TraversalProtocol!=9)return false;
+            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||
+               Cancel->scope.world!=uint64_t(Admission.World)||Cancel->scope.domainEpoch!=uint64_t(Admission.Epoch))return false;
+            const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
+                return X.Attempted&&X.Player==Cancel->scope.pawn&&X.Generation==Cancel->scope.pawnEpoch;
+            });
+            if(Member==TraversalCatalogue.end())return false;
+            if(Member->ReachPreview&&Member->ReachPreview->scope==Cancel->scope&&Member->ReachPreview->sequence==Cancel->sequence){
+                Member->ReachPreview.reset();return true;
+            }
+            return false;
+        }
+        auto Closure=Replica->TraversalClosure();
+        if(!Closure)return false;
+        const auto Preview=W::decodeReachPreview(Bytes);
+        if(Preview&&TraversalProtocol!=9)return false;
+        const auto D=Preview?Preview:W::decode(Bytes,Mode);
+        const bool StaticVault=D&&TraversalProtocol==10&&!D->nativeFront&&d32::terrain::j3::vaultRunAsset(D->asset);
+        if(D&&!StaticVault&&bool(D->nativeFront)!=(TraversalProtocol==10))return false;
+        if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
+           D->expires<=Replica->ConfirmedFrame())return false;
+        const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
+            return X.Attempted&&X.Player==D->scope.pawn&&X.Generation==D->scope.pawnEpoch;
+        });
+        if(Member==TraversalCatalogue.end())return false;
+        const auto* Def=Member->Entries.FindByPredicate([&](const auto& X){
+            const auto& A=X.Definition;return A.id==D->definition&&A.revision==D->definitionRevision&&
+                A.asset==D->asset&&A.assetRevision==D->assetRevision&&A.profile==D->profile;
+        });
+        pwg::traversal::FNativeAstAirSelection Checked;
+        if(!Def||!CatchStartSelection32(*D,*Def,Checked))return false;
+        if(Preview){
+            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||
+               !TraversalDependencies->current->validateReachPreview(*D,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips})||
+               Member->ReachPreviewHigh>=D->sequence)return false;
+            Member->ReachPreview=*D;Member->ReachPreviewHigh=D->sequence;
+            return true; // never admitted or ACKed as an action
+        }
+        std::optional<W::NativeFrontWitness> NativeWitness;
+        std::optional<W::StaticVaultWitness> VaultWitness;
+        if(D->nativeFront){
+            namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+            const auto* Seed=Replica->Gameplay(*R);
+            const auto Bound=Replica->Bound();
+            const auto& Contract=Replica->ProfileContract().objects();
+            if(!Contract||!Seed||!Bound||Closure->bound()!=Bound||Seed->frame>=D->start)return false;
+            const auto Pawn=std::find_if(Seed->members.begin(),Seed->members.end(),[&](const auto& X){
+                return X.player==D->scope.pawn&&X.generation==D->scope.pawnEpoch&&!X.rig;});
+            if(Pawn==Seed->members.end())return false;
+            const auto Body=std::find_if(Seed->bodies.begin(),Seed->bodies.end(),[&](const auto& X){return X.key==Pawn->capsule;});
+            if(Body==Seed->bodies.end())return false;
+            const T::Vec2 Center{Body->pose.p.x,Body->pose.p.z};
+            const T::CapsuleProfile Cap{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
+            const auto Coverage=CatchCoverage32(*Def,Center);
+            auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,*R);};
+            const auto Field=F::seedField({Bound,Closure->stamp(),Seed->frame},Bound,*Seed,Pawn->capsule,D->scope,Cap,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},Binding);
+            // Local completed solver seed and installed lease, never target identities from RPC.
+            const d32::wire::Packet Historical{Closure->stamp(),*Seed,{}};
+            NativeWitness=W::NativeFrontWitness::prove(*D,{Def->Definition,Def->Required,Def->Grips},
+                *Closure,*Contract,Historical,*R,uint64(Admission.Recipient),Field,Coverage,Binding);
+            if(!NativeWitness)return false;
+        }else if(Def->Vault11||Def->VaultRun||Def->Vault5){
+            namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+            const bool RemoteRun=Def->VaultRun&&D->scope.pawn!=uint64(Admission.Recipient);
+            const auto Remote=RemoteRun?Replica->RemoteGroundFrame(D->scope.pawn,D->scope.pawnEpoch,D->start,*R):std::nullopt;
+            if(RemoteRun&&!Remote)return false;
+            const auto* Seed=Remote?Remote->seed:Replica->Gameplay(*R);
+            const auto Bound=Replica->Bound();
+            if(!Seed||!Bound||Closure->bound()!=Bound)return false;
+            const auto MemberSeed=std::find_if(Seed->members.begin(),Seed->members.end(),[&](const auto& X){
+                return X.player==D->scope.pawn&&X.generation==D->scope.pawnEpoch&&!X.rig;});
+            if(MemberSeed==Seed->members.end())return false;
+            const auto Body=std::find_if(Seed->bodies.begin(),Seed->bodies.end(),[&](const auto& X){return X.key==MemberSeed->capsule;});
+            if(Body==Seed->bodies.end())return false;
+            const T::Vec2 Center{Body->pose.p.x,Body->pose.p.z};
+            const T::CapsuleProfile Cap{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
+            const T::FeatureCoverage Coverage=CatchCoverage32(*Def,Center);
+            auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,*R);};
+            const auto Field=F::seedField({Bound,F::stampOf(Bound),Seed->frame},Bound,*Seed,MemberSeed->capsule,D->scope,Cap,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},Binding);
+            const auto Ground=Remote?Remote->ground:Replica->Ground(MemberSeed->capsule,*R);
+            const TCHAR* Why=TEXT("stationary");
+            if(StaticVault){
+                const auto& Contract=Replica->ProfileContract().objects();
+                if(!Contract||!Def->VaultRun)return false;
+                const d32::wire::Packet Historical{Closure->stamp(),*Seed,{}};
+                VaultWitness=W::StaticVaultWitness::prove(*D,*Def->VaultRun,*Closure,*Contract,Historical,*R,
+                    uint64(Admission.Recipient),Field,Coverage,Ground,Binding,true);
+                Why=VaultWitness?TEXT("pass"):TEXT("static_vault_witness");
+            }
+            const bool Proven=StaticVault?bool(VaultWitness):Def->Vault5?RegisteredVault5Proof32(*Def->Vault5,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding):Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding,&Why,true)):
+                bool(d32::vaultowner::ProveVault(*Def->Vault11,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding));
+            if(Proven&&Remote)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_REMOTE_ACK_PROOF player=%llu confirmed=%llu frame=%llu start=%llu vx=%.6f support=%llu"),
+                (unsigned long long)D->scope.pawn,(unsigned long long)Replica->ConfirmedFrame(),(unsigned long long)Seed->frame,(unsigned long long)D->start,Body->pose.v.x,(unsigned long long)Ground.support.id);
+            if(!Proven){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_ACK_DENY player=%llu frame=%llu start=%llu reason=%s x=%.6f z=%.6f vx=%.6f vz=%.6f"),
+                    (unsigned long long)D->scope.pawn,(unsigned long long)Seed->frame,(unsigned long long)D->start,Why,Center.x,Center.z,Body->pose.v.x,Body->pose.v.z);
+                return false;
+            }
+        }
+        // Native history keeps at most 121 frames. A confirmed floor can
+        // retire old expired values, never a speculative future frame.
+        const auto Frame=Replica->ConfirmedFrame();
+        if(Frame>121&&!TraversalDependencies->current->retireBefore(Frame-121))return false;
+        const auto Accepted=TraversalDependencies->current->admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips},
+            NativeWitness?&*NativeWitness:nullptr,VaultWitness?&*VaultWitness:nullptr);
+        if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
+        const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
+        // Fault injection is fenced to an explicitly opted-in test-only
+        // standalone harness fixture. The real dependency is admitted
+        // and validated as usual; only its acknowledgement is withheld.
+        const bool WithholdGroundAck=pwg::traversal::NativeAstGroundCatchAsset(D->asset)&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundTestWithholdAck"));
+        const bool WithholdHangAck=pwg::traversal::NativeAstHangUpAsset(D->asset)&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangTestWithholdAck"));
+        const bool WithholdHopAck=pwg::traversal::NativeAstLedgeHopAsset(D->asset)&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopTestWithholdAck"));
+        if(WithholdHopAck){UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_TEST_ACK_WITHHELD player=%llu sequence=%llu start=%llu"),
+            (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start);}
+        else if(!WithholdGroundAck&&!WithholdHangAck)PC.ServerJ3TraversalDependencyAck(Ack);
+        else if(WithholdHangAck){UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_TEST_ACK_WITHHELD player=%llu sequence=%llu start=%llu"),
+            (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start);}
+        else UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_TEST_ACK_WITHHELD player=%llu sequence=%llu start=%llu"),
+            (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_AST_DEPENDENCY_AP player=%llu sequence=%llu start=%llu confirmed=%llu asset=%llu admission=%d"),
+            (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start,
+            (unsigned long long)Frame,(unsigned long long)D->asset,int32(Accepted));
+        return true;
     }
     bool RequestResync(){
         if(ResetId.IsValid())return false; // one frozen initial transfer, no recovery/delta
@@ -4394,6 +7703,7 @@ struct FPWGv3J3Client {
                     int32(ReceiptSeed.groups.front().kind==d32::topology::Assembly::DetachedHybridPendulum));
             }
         }
+        if(TraversalProtocol==9||TraversalProtocol==10)CaptureCatchCatalogue(*R);
         if(bPreparedPairCommitted&&!bPreparedPairActivated)PumpPreparedAligned(*PC);
         return true;
     }
@@ -4446,6 +7756,343 @@ struct FPWGv3J3Client {
            !Vector32(B->pose.p).Equals(Pos,.1)||!Vector32(B->pose.v).Equals(Vel,.1)||!Replica->Authority(Bytes,*R))return false;
         ResetContinuation=Point;ResetId.Invalidate();return true;
     }
+    const pwg::traversal::FNativeAstCatchDefinition* CatchDefinition(const d32::topology::Member& Member,
+        const d32::terrain::j3::TerrainActionDependency* Offer=nullptr)const{
+        if(!Member.action&&!Offer)return nullptr;
+        for(const auto& E:TraversalCatalogue)if(E.Attempted&&E.Player==Member.player&&E.Generation==Member.generation)
+            return E.Entries.FindByPredicate([&](const auto& X){
+                const auto& Y=X.Definition;
+                if(Offer)return Y.id==Offer->definition&&Y.revision==Offer->definitionRevision&&
+                    Y.asset==Offer->asset&&Y.assetRevision==Offer->assetRevision&&Y.profile==Offer->profile;
+                const auto& D=Member.action->definition;
+                return Y.id==D.id&&Y.revision==D.revision&&Y.asset==D.asset&&Y.assetRevision==D.assetRevision&&Y.profile==D.profile;
+            });
+        return nullptr;
+    }
+    bool PrepareLocalCatch(UMoverComponent& M,const FSimulationTickParams& Params,
+        const FPWGv3D32SyncState& Prior,const d32::wire::Packet& Packet,const Roster& Roster,
+        d32::Input& In){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        using S=FPWGv3D32SyncState;
+        const auto* Restored=Replica->Gameplay(Roster);
+        if(!Restored||Restored->frame!=Packet.seed.frame||Restored->frame!=uint64(Prior.Frame))return false;
+        // NP10 must not bypass action preparation and fall through to ordinary
+        // input when a native action is active. Validate the pinned object
+        // inventory against the actual restored seed, not the incoming receipt.
+        if(TraversalProtocol==10){
+            const auto& Contract=Replica->ProfileContract().objects();
+            if(!Contract)return false;
+            auto Historical=Packet;Historical.seed=*Restored;
+            if(!Contract->descriptor(Historical,Roster,uint64(Admission.Recipient)))return false;
+        }
+        const auto Member=std::find_if(Restored->members.begin(),Restored->members.end(),[&](const auto& X){
+            return X.capsule==In.pawn&&X.player==uint64(Admission.Recipient)&&!X.rig;
+        });
+        if(Member==Restored->members.end())return false;
+        const bool Active=Member->action&&Member->action->ticket.active;
+        const auto Successor=Active&&Prior.PendingAstTransition!=S::AstRelease?
+            TraversalDependencies->current->canonicalSuccessorStart(Packet.geometry,*Member,uint64(Prior.Frame)+1):std::nullopt;
+        const bool Start=bool(Successor)||(!Active&&Prior.PendingAstTransition==S::AstStart);
+        if(!Active&&!Start){
+            if(Prior.PendingAstTransition!=S::AstNone)return false;
+            // Authority has already suppressed the original ground jump
+            // while this exact authenticated offer is pending. Replayed
+            // speculative input must not reintroduce it. Never suppress
+            // an unoffered jump, start/deny frame, or an airborne command.
+            if(Replica->Ground(In.pawn,Roster).support.id){
+                const auto Pending=TraversalDependencies->current->canonicalPending(Packet.geometry,*Member,uint64(Prior.Frame)+1,
+                    T::NativeAstGroundOfferLeadTicks,T::NativeAstDeferredGroundAsset);
+                if(Pending&&CatchDefinition(*Member,&*Pending)&&(In.jump>0||T::NativeAstVaultAsset(Pending->asset)||T::NativeAstVault5Asset(Pending->asset))){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%llu frame=%d sequence=%llu jump=%.3f resim=%d"),
+                        (unsigned long long)Member->player,Prior.Frame+1,(unsigned long long)Pending->sequence,In.jump,int32(Params.TimeStep.bIsResimulating));
+                    In.jump=0;
+                    if(T::NativeAstStationaryVaultAsset(Pending->asset)||T::NativeAstVault5Asset(Pending->asset)){In.targetX=0;In.active=false;}
+                }
+            }
+            return true;
+        }
+        if((TraversalProtocol!=9&&TraversalProtocol!=10)||(Active&&((!Successor&&Prior.PendingAstTransition<S::AstContinue)||Member->action->suspended))||
+           Restored->members.size()!=2||(TraversalProtocol==9&&Restored->bodies.size()!=2)||!Restored->groups.empty()||
+           !Restored->joints.empty())return false;
+        const auto* Old=Active?&*Member->action:nullptr;
+        const uint64 Tick=Restored->frame,Next=Tick+1;
+        const auto Closure=Replica->TraversalClosure();
+        const auto Bound=Replica->Bound();
+        if(!Closure||!Bound||Closure->bound()!=Bound||Closure->stamp()!=Packet.geometry||!Closure->matches(Packet))return false;
+        const auto Offer=Successor?Successor:Start?TraversalDependencies->current->canonicalStart(Packet.geometry,*Member,Next):
+            TraversalDependencies->current->canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(*Old));
+        const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
+        const bool StaticVault=Offer&&Def&&TraversalProtocol==10&&!Offer->nativeFront&&d32::terrain::j3::vaultRunAsset(Offer->asset)&&Def->VaultRun;
+        if(!Offer||!Def||(!StaticVault&&bool(Offer->nativeFront)!=(TraversalProtocol==10))||
+           (Offer->nativeFront?Offer->nativeFront->activation!=Bound->id:(!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id))||
+           (Old&&(Offer->scope!=Old->ticket.plan.scope||(!Successor&&Offer->sequence!=Old->ticket.plan.sequence))))return false;
+        if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=T::NativeAstGroundStartAsset(Offer->asset)))return false;
+        // A terminal command is explicit, never inferred from ordinary
+        // motion fields or a future Blueprint state. Local release is
+        // speculative only; authoritative state still owns acceptance.
+        if(Prior.PendingAstTransition==S::AstRelease){
+            auto Frame=d32::abortTraversal(*Old,Next);
+            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+            In={In.pawn,0,0,false,Frame};
+            return true;
+        }
+        if(Next>=Offer->expires)return false;
+        const auto Body=std::find_if(Restored->bodies.begin(),Restored->bodies.end(),[&](const auto& X){return X.key==In.pawn;});
+        const auto Peer=std::find_if(Restored->members.begin(),Restored->members.end(),[&](const auto& X){return X.capsule!=In.pawn&&!X.rig;});
+        if(Peer==Restored->members.end())return false;
+        const auto Other=std::find_if(Restored->bodies.begin(),Restored->bodies.end(),[&](const auto& X){return X.key==Peer->capsule;});
+        if(Body==Restored->bodies.end()||Other==Restored->bodies.end()||Body->shape!=d32::topology::Shape::Capsule||
+           Other->shape!=d32::topology::Shape::Capsule||!Replica->SupportBinding(Other->key,Roster))return false;
+        const auto Pose=Body->pose;
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const T::CapsuleProfile Capsule{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
+        const T::FeatureCoverage Coverage=CatchCoverage32(*Def,Center);
+        const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
+        const bool FieldPerf=WorldMetrics||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0));
+        static const bool VaultDetailEnabled=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics")))&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+        const bool VaultDetail=(Def->Vault11||Def->VaultRun||Def->Vault5)&&VaultDetailEnabled&&(WorldMetrics||Start||Next%15==0||(Old&&Old->clip.position>=1.55));
+        // CP158: the admitted restored seed is immutable during this synchronous
+        // preparation. Validate native identity for each key once, never across ticks.
+        const double VaultBatchBegin=VaultDetail?FPlatformTime::Seconds():0.;
+        const bool NativeDetail=Offer->nativeFront&&FieldPerf;
+        const double NativeBegin=NativeDetail?FPlatformTime::Seconds():0.;
+        const auto VaultKeys=(Offer->nativeFront||StaticVault)?Replica->NativeObjectBindings(*Restored,Packet.geometry,Roster):
+            (Def->Vault11||Def->VaultRun||Def->Vault5)?Replica->TerrainPairBindings(*Restored,Packet.geometry,Roster):std::nullopt;
+        const double NativeBatchMs=NativeDetail?(FPlatformTime::Seconds()-NativeBegin)*1000.:0.;
+        const double VaultBatchMs=VaultDetail?(FPlatformTime::Seconds()-VaultBatchBegin)*1000.:0.;
+        if((Offer->nativeFront||Def->Vault11||Def->VaultRun||Def->Vault5)&&!VaultKeys)return false;
+        uint32 VaultBindings=0;double VaultBindingMs=0.;
+        auto Binding=[&](d32::Key K){
+            const double Begin=VaultDetail?FPlatformTime::Seconds():0.;
+            const bool Valid=VaultKeys?std::find(VaultKeys->begin(),VaultKeys->end(),K)!=VaultKeys->end():Replica->SupportBinding(K,Roster);
+            if(VaultDetail){++VaultBindings;VaultBindingMs+=(FPlatformTime::Seconds()-Begin)*1000.;}
+            return Valid;
+        };
+        const double FieldStart=(FieldPerf||VaultDetail)?FPlatformTime::Seconds():0.;
+        const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
+        const double NativeFieldEnd=WorldMetrics&&Offer->nativeFront?FPlatformTime::Seconds():0.;
+        // The restored seed is local solver history after the existing NP align.
+        // Never reconstruct the admitted contract from the seed's own suffix.
+        std::vector<d32::topology::NativeObjectOwnerRecord> Records;
+        if(const auto& Admitted=Replica->ProfileContract().objects()){
+            Records.reserve(Admitted->objects.size());
+            for(const auto& Entry:Admitted->objects)Records.push_back(Entry.owner);
+        }
+        if(Records!=Restored->objectOwners)return false;
+        if(Offer->nativeFront){
+            const auto& Contract=Replica->ProfileContract().objects();auto* Scratch=M.GetSimBlackboard_Mutable();
+            if(!Contract||!Scratch||Successor)return false;
+            const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
+            const double NativePrepareBegin=WorldMetrics?FPlatformTime::Seconds():0.;
+            const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding,Replica->Ground(In.pawn,Roster));
+            const double NativeEnd=NativeDetail?FPlatformTime::Seconds():0.;
+            const double NativeTotalMs=NativeDetail?(NativeEnd-NativeBegin)*1000.:0.;
+            if(NativeDetail){
+                // Diagnostic only: a prepared terminal release is NOT an
+                // active grip. Bind the witness to the exact admitted owner,
+                // action and new revision; actual commit is observed separately.
+                const bool Grip=Frame&&Frame->drive&&Frame->drive->command.mode==T::DriveMode::Grip;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_AP_PREPARE player=%llu tick=%llu keys=%u batch_ms=%.3f total_ms=%.3f accepted=%d replay=%d sequence=%llu generation=%llu tx=%llu body=%llu active=%d phase=%d held=%u grip=%d expires=%llu"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,unsigned(VaultKeys->size()),NativeBatchMs,
+                    NativeTotalMs,int32(bool(Frame)),int32(Params.TimeStep.bIsResimulating),
+                    (unsigned long long)Offer->sequence,(unsigned long long)Member->generation,
+                    (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Offer->nativeFront->body.id,
+                    int32(Frame&&Frame->state.ticket.active&&!Frame->state.suspended),
+                    Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
+                    int32(Grip),(unsigned long long)Offer->expires);
+            }
+            if(WorldMetrics){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=autonomous player=%llu tick=%llu sequence=%llu asset=%u resim=%d runs=%llu ready=%d ms=%.6f"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(Params.TimeStep.bIsResimulating),
+                    (unsigned long long)Bound->source->totalRuns,int32(bool(Frame)),NativeTotalMs);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_OWNER_COST role=autonomous player=%llu tick=%llu tx=%llu sequence=%llu profile=%llu body=%llu asset=%u side=%u resim=%d runs=%llu ready=%d phase=%d held=%u batch_ms=%.6f field_ms=%.6f prepare_ms=%.6f field_prepare_ms=%.6f"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Bound->id.content.nextTx,
+                    (unsigned long long)Offer->sequence,(unsigned long long)Def->Definition.profile,(unsigned long long)Offer->nativeFront->body.id,unsigned(Offer->asset),
+                    unsigned(Bound->finalRoot->config().side),int32(Params.TimeStep.bIsResimulating),(unsigned long long)Bound->source->totalRuns,
+                    int32(bool(Frame)),Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
+                    NativeBatchMs,(NativeFieldEnd-FieldStart)*1000.,(NativeEnd-NativePrepareBegin)*1000.,(NativeFieldEnd-FieldStart+NativeEnd-NativePrepareBegin)*1000.);
+            }
+            if(!Frame)return false;
+            In={In.pawn,0,0,false,*Frame};return true;
+        }
+        if(Def->VerticalStart||Def->VerticalSuccess){
+            if((Def->VerticalStart&&Successor)||!Current.field||(Def->VerticalSuccess&&!Old))return false;
+            const auto Ground=Replica->Ground(In.pawn,Roster);
+            const auto Inventory=NativeCatchObstacles32(Current,*Restored,In.pawn,Coverage,Records,Binding);
+            auto* Scratch=M.GetSimBlackboard_Mutable();
+            if(!Inventory||!Scratch)return false;
+            const auto P=Def->VerticalSuccess?d32::verticalowner::prepareSuccess(*Def,*Offer,Current,*Inventory,*Restored,In.pawn,Ground,Capsule,
+                *Old,Successor?CatchDefinition(*Member):nullptr,Params,*Scratch,Binding):d32::verticalowner::prepare(*Def,*Offer,Current,*Inventory,*Restored,In.pawn,Ground,Capsule,
+                Old,Params,*Scratch,Binding);
+            if(!P||Replica->Bound()!=Bound)return false;
+            d32::AcceptedTraversalFrame Frame{P->step.next,{}};
+            if(P->step.status==T::ActionStatus::Ready){
+                const auto Local=Replica->TerrainLocalAnchor(P->wall,{float(P->anchor.x),float(P->anchor.z)},Tick,Packet.geometry,Roster);
+                if(!Local)return false;
+                Frame.drive=d32::NativeTraversalDrive{P->step.drive.command,P->wall,*Local};
+            }
+            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+            In={In.pawn,0,0,false,Frame};return true;
+        }
+        if(Def->Vault11||Def->VaultRun||Def->Vault5){
+            const double FieldEnd=VaultDetail?FPlatformTime::Seconds():0.;
+            double GroundMs=0.,StepMs=0.,AnchorMs=0.;
+            auto Detail=[&](const TCHAR* Stage,bool Ok){
+                if(VaultDetail)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_DETAIL player=%llu tick=%llu sequence=%llu resim=%d start=%d stage=%s ok=%d field_ms=%.6f ground_ms=%.6f step_ms=%.6f anchor_ms=%.6f binding_count=%u binding_ms=%.6f runs=%llu batch_ms=%.6f batch_keys=%llu"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,
+                    int32(Params.TimeStep.bIsResimulating),int32(Start),Stage,int32(Ok),
+                    (FieldEnd-FieldStart)*1000.,GroundMs,StepMs,AnchorMs,VaultBindings,VaultBindingMs,
+                    (unsigned long long)Bound->source->totalRuns,VaultBatchMs,(unsigned long long)VaultKeys->size());
+            };
+            if(Successor||!Current.field){Detail(TEXT("field"),false);return false;}
+            const auto Ground=Replica->Ground(In.pawn,Roster);
+            const double GroundEnd=VaultDetail?FPlatformTime::Seconds():0.;
+            if(VaultDetail)GroundMs=(GroundEnd-FieldEnd)*1000.;
+            const d32::vaultowner::VaultInventoryAdmission VaultAdmission=StaticVault?
+                d32::vaultowner::VaultInventoryAdmission{Replica->ProfileContract().objects().get(),&Roster}:d32::vaultowner::VaultInventoryAdmission{};
+            const auto P=Def->Vault5?RegisteredVault5Step32(*Def->Vault5,*Offer,*Closure,Current,*Restored,In.pawn,Ground,Capsule,Coverage,Old,Binding):
+                Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,*Offer,*Closure,Current,*Restored,In.pawn,
+                Ground,Capsule,Coverage,Old,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,*Offer,*Closure,Current,*Restored,In.pawn,
+                Ground,Capsule,Coverage,Old,Binding);
+            if(VaultDetail)StepMs=(FPlatformTime::Seconds()-GroundEnd)*1000.;
+            if(!P||Replica->Bound()!=Bound){Detail(TEXT("step"),false);return false;}
+            d32::AcceptedTraversalFrame Frame{P->step.next,{}};
+            if(P->step.status==T::ActionStatus::Ready){
+                const double AnchorBegin=VaultDetail?FPlatformTime::Seconds():0.;
+                const auto Local=Replica->TerrainLocalAnchor(P->floor,{float(P->floorPoint.x),float(P->floorPoint.z)},Tick,Packet.geometry,Roster);
+                if(VaultDetail)AnchorMs=(FPlatformTime::Seconds()-AnchorBegin)*1000.;
+                if(!Local){Detail(TEXT("anchor"),false);return false;}
+                Frame.drive=d32::NativeTraversalDrive{P->step.drive.command,P->floor,*Local};
+            }
+            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next)){Detail(TEXT("frame"),false);return false;}
+            Detail(TEXT("prepared"),true);
+            In={In.pawn,0,0,false,Frame};return true;
+        }
+        const auto Support=Current.field?F::seedFieldSupport(*Current.field,*Offer->targets[0],*Restored,Binding):std::nullopt;
+        if(!Current.field||!Support)return false;
+        const T::View View{Offer->scope,Next,Def->Definition.profile,Bound->id.content.job,true};
+        const double FieldCurrent=FieldPerf?FPlatformTime::Seconds():0.;
+        auto Field=Current.field->nextSameLease(Bound,Bound,Next);
+        if(!Field||Replica->Bound()!=Bound)return false;
+        if(FieldPerf)UE_LOG(LogGP020C,Display,TEXT("GP040_MOTOR_FIELD_PERF role=autonomous player=%llu tick=%llu resim=%d runs=%llu current_ms=%.6f next_ms=%.6f"),
+            (unsigned long long)Member->player,(unsigned long long)Next,int32(Params.TimeStep.bIsResimulating),
+            (unsigned long long)Bound->source->totalRuns,(FieldCurrent-FieldStart)*1000.,(FPlatformTime::Seconds()-FieldCurrent)*1000.);
+        const auto Ref=Field->localRef(*Offer->targets[0]);
+        const auto Evidence=Field->resolve(*Offer->targets[0]);
+        if(!Ref||Evidence.status!=T::Availability::Valid||(Old&&!(Successor&&T::NativeAstLedgeHopAsset(Offer->asset))&&!d32::sameRef(*Ref,Old->ticket.plan.targets[0])))return false;
+        const auto& Anchor=Evidence.anchor;
+        const bool HangUp=T::NativeAstHangUpAsset(Offer->asset);
+        const bool Hop=T::NativeAstLedgeHopAsset(Offer->asset);
+        const bool Drop=T::NativeAstLowerDropAsset(Offer->asset);
+        const auto DropRoute=Drop&&Start?LowerDropTarget32(*Current.field,*Offer->targets[0],Capsule,*Def,Pose,Replica->Ground(In.pawn,Roster),*Support):std::nullopt;
+        if(Drop&&Start&&!DropRoute)return false;
+        const auto SourceRole=unsigned(T::Role::Support);
+        const auto SourceRef=Hop&&Offer->targets[SourceRole]?Field->localRef(*Offer->targets[SourceRole]):std::nullopt;
+        if(Hop&&(!SourceRef||!Offer->targets[SourceRole]||Offer->targets[SourceRole]->activation!=Bound->id||
+            (Start&&(!Successor||!Old||!d32::sameRef(*SourceRef,Old->ticket.plan.targets[0])))||
+            ((Start||Old->ticket.phase==T::Phase::Approach)&&!F::seedFieldSupport(*Current.field,*Offer->targets[SourceRole],*Restored,Binding))))return false;
+        const bool BackHop=T::NativeAstBackHopAsset(Offer->asset);
+        if(Hop&&Start&&!(BackHop?BackHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,*Def,Center):
+            (VerticalHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,Def->OutwardSide,Center,Def->Candidate.ClimbStyle,T::nativeDownHopAsset(Offer->asset))||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))&&VerticalHopTarget32(*Current.field,*Offer->targets[SourceRole],*Offer->targets[0],Capsule,Def->OutwardSide,Center,Def->Candidate.ClimbStyle,T::nativeDownHopAsset(Offer->asset),true)))))return false;
+        const T::Vec2 Hang{Anchor.x+Def->Definition.gripOffsets[1].x,Anchor.z+Def->Definition.gripOffsets[1].z};
+        const auto Landing=HangUp?HangUpLanding32(*Field,*Offer->targets[0],Capsule,*Def,Center):std::optional<T::Vec2>{};
+        if(HangUp&&!Landing)return false;
+        if(Start){
+            const double InventoryStart=FPlatformTime::Seconds();
+            const auto Obstacles=NativeCatchObstacles32(Current,*Restored,In.pawn,Coverage,Records,Binding);
+            if(!Params.TimeStep.bIsResimulating)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_OBSTACLE_FRAME player=%llu tick=%llu role=autonomous valid=%d bodies=%d ms=%.3f"),
+                    (unsigned long long)Member->player,(unsigned long long)Tick,int32(bool(Obstacles)),
+                    Obstacles?int32(Obstacles->obstacles.size()):0,(FPlatformTime::Seconds()-InventoryStart)*1000.);
+            const auto Destination=HangUp?*Landing:Hang;
+            if(!Obstacles||Obstacles->sweep(Capsule,Destination,Destination,{},0.,true)!=T::Availability::Valid)return false;
+        }
+        auto ClearBetween=[&](T::Vec2 From,T::Vec2 Destination){
+            const auto Result=T::sweepCapsulePath(View,Capsule,{{From,0},{Destination,0}},Field->geometry(),1);
+            if(Result.evidence.status!=T::Availability::Valid)return false;
+            const auto P=Other->pose.p;
+            const double Stem=Body->half.z-Body->half.x+Other->half.z-Other->half.x;
+return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})>=Body->half.x+Other->half.x;
+        };
+        auto Clear=[&](T::Vec2 Destination){return ClearBetween(Center,Destination);};
+        T::IndexedProvider Provider(Field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+                const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+            return T::Clearance{Clear((HangUp||Hop||Drop)?Center:Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+        });
+        auto* Asset=Def->Candidate.Montage.Get();auto* Blackboard=M.GetSimBlackboard_Mutable();
+        if(!Asset||!Blackboard)return false;
+        T::ActionStep Step;
+        if(Start){
+            if(!HangUp&&!Drop&&!BackHop&&std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120)return false;
+            T::Plan Plan;Plan.scope=Offer->scope;Plan.sequence=Offer->sequence;Plan.startTick=Offer->start;
+            Plan.expiresTick=Offer->expires;Plan.profile=Offer->profile;
+            Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
+            if(Hop){Plan.targets[SourceRole]=*SourceRef;Plan.predecessor=Offer->predecessor;}
+            T::FNativeAstAirSelection Selection;T::ClipSample Clip;
+            if((Successor&&!(Hop?d32::permitsBracedHopSuccessor(*Old,Plan,Def->Definition,Next):d32::permitsHangUpSuccessor(*Old,Plan,Def->Definition,Next)))||
+               !CatchStartSelection32(*Offer,*Def,Selection)||
+               !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
+            Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+            if(WorldMetrics&&HangUp&&Successor&&Old&&Landing){
+                const double GraphStart=FPlatformTime::Seconds();
+                const auto Route=T::witnessLocalClimb(*Current.field,Capsule,*Offer->targets[0],Center,*Landing,
+                    {Coverage.min,Coverage.max},Offer->asset,Offer->sequence,Old->ticket.plan.sequence,[&](){
+                        return HangUpRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},*Landing,Field->geometry(),ClearBetween);
+                    });
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CLIMB_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d query_ms=%.6f"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),
+                    int32(bool(Route)),Route?unsigned(Route->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating),(FPlatformTime::Seconds()-GraphStart)*1000.);
+            }
+            if(Hop){
+                const auto Route=T::witnessLocalHop(*Current.field,Capsule,*Offer->targets[SourceRole],*Offer->targets[0],
+                    Center,Hang,{Coverage.min,Coverage.max},Offer->asset,Offer->sequence,Offer->predecessor,[&](){
+                        return HopRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,Hang,ClearBetween);
+                    });
+                if(!Route.ownerAccepted)return false;
+                if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d"),
+                    (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),
+                    int32(bool(Route.graph)),Route.graph?unsigned(Route.graph->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating));
+            }
+            if(Drop&&(!DropRoute||DropRoute->revalidate(*Current.field,[&](const T::LedgeCapability&,const T::StandSample&,const T::LedgeTarget& Edge,const T::BoundFieldTraversal&){
+                return d32::catchmotor::LowerDropRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Edge.anchor.x,Edge.anchor.z},Field->geometry(),ClearBetween)?T::Availability::Valid:T::Availability::Removed;
+            })!=T::Availability::Valid))return false;
+        }else Step=HangUp?ContinueHangUp32(*Old,*Def,Pose,View,Provider,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},*Landing,
+            Replica->Ground(In.pawn,Roster),*Support):Drop?d32::catchmotor::ContinueLowerDrop32(*Old,*Def,Pose,{Anchor.x,Anchor.z},View,Provider,Field->geometry(),Params,Asset,*Blackboard):ContinueCatch32(*Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
+        if(HangUp&&Step.status==T::ActionStatus::Ended&&Step.decision.outcome==T::Outcome::Complete){
+            d32::AcceptedTraversalFrame Frame{Step.next,{}};
+            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+            In={In.pawn,0,0,false,Frame};return true;
+        }
+        if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready||
+           !ConstrainGroundCatchStep32(Step.drive.command,*Def,View,Capsule,*Field,Center,Hang,{Anchor.x,Anchor.z},false)||
+           !Clear(CatchStepDestination32(Step.drive.command,Hang,Center)))return false;
+        const auto Local=Replica->TerrainLocalAnchor(*Support,{float(Anchor.x),float(Anchor.z)},Tick,Packet.geometry,Roster);
+        if(!Local)return false;
+        d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Step.drive.command,*Support,*Local}};
+        if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+        if(WorldMetrics&&Start&&!Successor&&(T::NativeAstGroundCatchAsset(Offer->asset)||Offer->asset==94||Offer->asset==95)){
+            const double GraphStart=FPlatformTime::Seconds();
+            std::optional<T::StandSample> Stand;
+            if(T::NativeAstGroundCatchAsset(Offer->asset)){
+                const auto Ground=Replica->Ground(In.pawn,Roster);
+                const auto ExactGround=F::clientView({Bound,F::stampOf(Bound),Tick},Bound,*Restored,Ground,In.pawn,
+                    {Capsule.radiusCm,Capsule.halfHeightCm},Binding);
+                if(ExactGround.localSupport==Ground.support)Stand=ApproachStandSample32(*Current.field,ExactGround,Center);
+            }
+            const auto Route=T::witnessLocalApproach(*Current.field,Capsule,Stand,*Offer->targets[0],Center,Hang,
+                {Coverage.min,Coverage.max},Def->Definition,Offer->sequence,[&](){
+                    return d32::catchmotor::CatchRootWitness32(Step,*Def,Pose,View,Params,Asset,*Blackboard,{Anchor.x,Anchor.z},Hang,Field->geometry(),ClearBetween);
+                });
+            UE_LOG(LogGP020C,Display,TEXT("GP040_APPROACH_GRAPH role=autonomous player=%llu tick=%llu sequence=%llu asset=%u valid=%d deps=%u resim=%d query_ms=%.6f"),
+                (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,unsigned(Offer->asset),int32(bool(Route)),
+                Route?unsigned(Route->edge.dependencies.size()):0u,int32(Params.TimeStep.bIsResimulating),(FPlatformTime::Seconds()-GraphStart)*1000.);
+        }
+        In={In.pawn,0,0,false,Frame};
+        return true;
+    }
     Result Predict(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
         if(ResetId.IsValid())return Result::AwaitAuthority;
         if(ResetContinuation.IsSet()){
@@ -4461,15 +8108,37 @@ struct FPWGv3J3Client {
         const auto bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
         // Feed authentic NP receipts while waiting for the field, before any
         // frame/pose checks for speculative motion. Never trust local history.
-        const auto Packet=Replica->ProfileContract().decodeNP(bytes,Prior.ProtocolVersion,
-            {Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle},*roster);
-        if(!Packet)return Result::Rejected;
+        const d32::terrain::j3::NPStamp Stamp{Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle};
+        const auto Packet=Replica->ProfileContract().decodeNP(bytes,Prior.ProtocolVersion,Stamp,*roster);
+        if(!Packet)return !PreparedContract&&Replica->AwaitGripDependency(bytes,Prior.ProtocolVersion,Stamp,*roster)?
+            Result::AwaitAuthority:Result::Rejected;
+        // CP150: opt-in observation of exact restored Vault11 input.
+        // No changes to the prediction gate, authority, motor or time.
+        static const bool VaultAuditEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultTimeline"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+        const pwg::traversal::ActionState* VaultAudit=nullptr;
+        if(VaultAuditEnabled&&TraversalProtocol==9){
+            const auto I=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& X){
+                return X.player==uint64(Admission.Recipient)&&X.capsule.id==uint64(Prior.OwnId);});
+            if(I!=Packet->seed.members.end()&&I->action&&I->action->ticket.active&&pwg::traversal::NativeAstVaultAsset(I->action->definition.asset))
+                VaultAudit=&*I->action;
+        }
+        const double AuditBegin=VaultAudit?FPlatformTime::Seconds():0.;
+        auto VaultTrace=[&](const TCHAR* Stage,bool Ok,double PrepareMs=0.,double AdvanceMs=0.){
+            if(VaultAudit&&(!Ok||VaultAudit->clip.position>=1.55||
+                           (!Params.TimeStep.bIsResimulating&&Prior.Frame%15==0)))
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_AUDIT player=%d prior=%d sequence=%llu clip=%.6f phase=%u stage=%s ok=%d authority_seed=%d resim=%d held=%d server_frame=%d prepare_ms=%.3f advance_ms=%.3f total_ms=%.3f confirmed=%llu"),
+                    Admission.Recipient,Prior.Frame,(unsigned long long)VaultAudit->ticket.plan.sequence,
+                    VaultAudit->clip.position,unsigned(VaultAudit->ticket.phase),Stage,int32(Ok),
+                    int32(Prior.bAuthorityBundle),int32(Params.TimeStep.bIsResimulating),int32(Prior.LocalResyncTicks),
+                    Params.TimeStep.ServerFrame,PrepareMs,AdvanceMs,(FPlatformTime::Seconds()-AuditBegin)*1000.,(unsigned long long)Replica->ConfirmedFrame());
+        };
         // A prepared replica may observe a real authority packet ONLY
         // through its separate exact commit path below. Ordinary Authority
         // remains closed until the atomic pointer transition succeeds.
-        if(!PreparedContract&&Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster))return Result::AwaitAuthority;
+        if(!PreparedContract&&Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster)){VaultTrace(TEXT("authority"),false);return Result::AwaitAuthority;}
         if((!PreparedContract&&!Replica->PresentationReady())||(!ResetContinuation.IsSet()&&int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)||
-           Prior.LocalResyncTicks>0)return Result::AwaitAuthority;
+           Prior.LocalResyncTicks>0){VaultTrace(TEXT("readiness"),false);return Result::AwaitAuthority;}
         if(PreparedContract&&(!Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||
            !PreparedMinLiveFrame||Prior.Frame<PreparedMinLiveFrame||
            Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0))return Result::AwaitAuthority;
@@ -4480,16 +8149,16 @@ struct FPWGv3J3Client {
         if(Own.id!=uint64_t(ownMember.Capsule))return Result::Rejected;
         const auto Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
         if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||
-           !Pos.Equals(C->GetComponentLocation(),.1))return Result::Rejected;
+           !Pos.Equals(C->GetComponentLocation(),.1)){VaultTrace(TEXT("native_pose"),false);return Result::Rejected;}
         const auto body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
-        if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1))return Result::AwaitAuthority;
+        if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1)){VaultTrace(TEXT("packet_pose"),false);return Result::AwaitAuthority;}
         if(PreparedContract){
             // All existing actual NP/native pose and frame checks above
             // succeeded. RPC alone never reaches here or steps physics.
             if(!Replica->CommitPreparedPair(PreparedContract->Field,bytes,*roster))return Result::AwaitAuthority;
             bPreparedPairCommitted=true;PreparedContract.reset(); // keep exact tag, channel and original deadline
         }
-        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle))return Result::AwaitAuthority;
+        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle)){VaultTrace(TEXT("align"),false);return Result::AwaitAuthority;}
         // Never advance the watermark during resimulation: a later observed
         // match must not invalidate earlier history the NP rollback is using.
         if(!Params.TimeStep.bIsResimulating&&!Prior.bAuthorityBundle){
@@ -4504,7 +8173,27 @@ struct FPWGv3J3Client {
         }
         const bool F6=PWGv3F6UE::Enabled()&&!Params.TimeStep.bIsResimulating;
         const double F6Start=F6?FPlatformTime::Seconds():0.;
-        if(!Replica->Advance({Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive},*roster))return Result::AwaitAuthority;
+        d32::Input Input{Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive};
+        const double PrepareBegin=VaultAudit?FPlatformTime::Seconds():0.;
+        if((TraversalProtocol==9||TraversalProtocol==10)&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input)){VaultTrace(TEXT("prepare"),false);return Result::AwaitAuthority;}
+        const double AdvanceBegin=VaultAudit?FPlatformTime::Seconds():0.;
+        const double PrepareMs=(AdvanceBegin-PrepareBegin)*1000.;
+        if(!Replica->Advance(Input,*roster)){VaultTrace(TEXT("advance"),false,PrepareMs);return Result::AwaitAuthority;}
+        if(VaultAudit)VaultTrace(TEXT("advanced"),true,PrepareMs,(FPlatformTime::Seconds()-AdvanceBegin)*1000.);
+        // A terminal can occur on a forward tick outside the sampling
+        // cadence. Always record it; never count a presentation clear as
+        // proof of a predicted native command.
+        if(Input.traversal&&Input.traversal->state.ticket.plan.startTick==uint64(Prior.Frame)+1)
+            UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_START player=%d frame=%d sequence=%llu authority_seed=%d resim=%d clip=%.6f section=%llu"),
+                Admission.Recipient,Prior.Frame+1,(unsigned long long)Input.traversal->state.ticket.plan.sequence,
+                int32(Prior.bAuthorityBundle),int32(Params.TimeStep.bIsResimulating),
+                Input.traversal->state.clip.position,(unsigned long long)Input.traversal->state.clip.section);
+        if(Input.traversal&&(!Input.traversal->state.ticket.active||Prior.bAuthorityBundle||
+                            Params.TimeStep.bIsResimulating||Prior.Frame%15==0))
+            UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_STEP player=%d frame=%d sequence=%llu phase=%u active=%d authority_seed=%d resim=%d"),
+                Admission.Recipient,Prior.Frame+1,(unsigned long long)Input.traversal->state.ticket.plan.sequence,
+                unsigned(Input.traversal->state.ticket.phase),int32(Input.traversal->state.ticket.active),
+                int32(Prior.bAuthorityBundle),int32(Params.TimeStep.bIsResimulating));
         const auto* Next=Replica->Gameplay(*roster);
         if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;
         if(F6&&Next->frame>F6LastPredFrame){
@@ -4553,6 +8242,50 @@ struct FPWGv3J3Client {
         Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));
         Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+        Seed.PendingAstTransition=FPWGv3D32SyncState::AstNone;
+        if(TraversalProtocol==9||TraversalProtocol==10){
+            const auto Member=std::find_if(Next->members.begin(),Next->members.end(),[&](const auto& X){return X.capsule==Own;});
+            if(Member==Next->members.end())return Result::Rejected;
+            if(Member->action&&Member->action->ticket.active){
+                const auto* Def=CatchDefinition(*Member);if(!Def)return Result::AwaitAuthority;
+                if(Member->action->definition.asset==5){
+                    const auto Offer=TraversalDependencies->current->canonicalTerrain(Packet->geometry,*Member,Next->frame,d32::wire::actionStamp(*Member->action));
+                    const auto Facing=Def->Vault5&&Offer?d32::vaultbraced::Facing5(*Def->Vault5,*Member->action,*Offer):std::nullopt;
+                    if(!Facing)return Result::AwaitAuthority;
+                    R.TargetRotation=*Facing;
+                    R.AngularVelocity=FVector(0,0,FMath::FindDeltaAngleDegrees(Sync->GetOrientation_WorldSpace().Yaw,Facing->Rotator().Yaw)/(Params.TimeStep.StepMs*.001));
+                }
+                const bool Drop=CatchReleaseDrop32(*Member->action,Params);
+                if(Drop)UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DROP player=%d frame=%d resim=%d"),Admission.Recipient,int32(Next->frame),int32(Params.TimeStep.bIsResimulating));
+                Seed.PendingAstTransition=Drop||CatchReleaseDirection32(*Member->action,*Def,Params)||
+                    Next->frame+1>=Member->action->ticket.plan.expiresTick?
+                    FPWGv3D32SyncState::AstRelease:FPWGv3D32SyncState::AstContinue;
+                if(Seed.PendingAstTransition==FPWGv3D32SyncState::AstContinue&&
+                   TraversalDependencies->current->canonicalSuccessorStart(Packet->geometry,*Member,Next->frame+1))
+                    Seed.PendingAstTransition=FPWGv3D32SyncState::AstStart;
+                if(Seed.PendingAstTransition==FPWGv3D32SyncState::AstRelease)
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_RELEASE_INTENT player=%d frame=%d dir=%.4f resim=%d"),
+                        Admission.Recipient,int32(Next->frame),Params.ProposedMove.DirectionIntent.X,int32(Params.TimeStep.bIsResimulating));
+                Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
+            }else if(const auto StartOffer=TraversalDependencies->current->canonicalStart(Packet->geometry,*Member,Next->frame+1);
+                     StartOffer&&bool(G.support.id)==pwg::traversal::NativeAstGroundStartAsset(StartOffer->asset)){
+                // Local speculation only from an already authenticated
+                // scheduled selection. Authority can still deny clearance,
+                // ACK or ground at its actual start. Its next correction
+                // supersedes this pending marker and all predicted state.
+                Seed.PendingAstTransition=FPWGv3D32SyncState::AstStart;
+                Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
+            }else if(G.support.id){
+                const auto Pending=TraversalDependencies->current->canonicalPending(Packet->geometry,*Member,Next->frame+1,
+                    pwg::traversal::NativeAstGroundOfferLeadTicks,pwg::traversal::NativeAstDeferredGroundAsset);
+                if(Pending&&CatchDefinition(*Member,&*Pending)&&(Seed.PendingJump>0||pwg::traversal::NativeAstVaultAsset(Pending->asset)||pwg::traversal::NativeAstVault5Asset(Pending->asset))){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%d frame=%d sequence=%llu jump=%.3f resim=%d"),
+                        Admission.Recipient,int32(Next->frame+1),(unsigned long long)Pending->sequence,Seed.PendingJump,int32(Params.TimeStep.bIsResimulating));
+                    Seed.PendingJump=0;
+                    if(pwg::traversal::NativeAstStationaryVaultAsset(Pending->asset)||pwg::traversal::NativeAstVault5Asset(Pending->asset)){Seed.PendingTarget=0;Seed.bPendingActive=false;}
+                }
+            }
+        }
         // No remote input just because the local staged replica aligned.
         // Do not reopen until the server's distinct final activation gate.
         if(bPreparedPairCommitted&&!bPreparedPairActivated){

@@ -19,11 +19,14 @@ class APlayerState;
 class APWGv3SandboxController;
 class FPWGv3SandboxPanelService;
 struct FPWGv3D32SyncState;
+struct FPWGv3AstVisual;
+struct FPWGv3AstBeamRead;
 struct FPWGv3DynamicWorld;
 struct FPWGv3D32Clock;
 struct FPWGv3D32Prediction;
 struct FPWGv3J3Client;
 struct FPWGv3D32ClockState;
+class FGP040RideViewport;
 // Waiting does not own a physics step; NP must supply an authoritative correction.
 enum class EPWGv3D32PredictResult : uint8 {Solved, AwaitAuthority, Rejected};
 
@@ -103,13 +106,18 @@ public:
     static bool J1Requested();
     static bool J3Requested();
     static bool J3AttachedRequested();
+    static uint8 TraversalNPProtocolRequested();
+    static bool TraversalNPRequested();
     bool J1Interactive() const;
+    bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
+    bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly=false)const;
+    bool NativeAstBeam(const APawn& Pawn,double Right,double Forward,FPWGv3AstBeamRead& Out,bool bPresentationOnly=false)const;
     bool J3ResetBlocked() const{return J3ResetPhase!=EJ3ResetPhase::Idle;}
     bool ObserveJ3ResetHeldAP(UMoverComponent& M,const FSimulationTickParams& Params);
     void PublishJ3ResetHeldAuthority(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,
                                      double MinGroundNormal,bool bWalking,FName WalkMode,FName AirMode);
     bool RequestJ1Removal(AController* Controller);
-    bool AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission);
+    bool AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol=0);
     bool AcceptJ3AttachedAdmission(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer);
     bool J3AttachedReady(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer);
     bool ReceiveJ3Part(APWGv3SandboxController& Controller,const FPWGv3J3Part& Part);
@@ -122,7 +130,9 @@ public:
     bool DescribeJ3PreparedClient(APWGv3SandboxController& Controller,int64 Serial,PWGv3J3UE::FPreparedClientContract& Out)const;
     bool J3PreparedFieldPresented(APWGv3SandboxController& Controller,int64 Serial)const;
     bool J3PreparedResourcesReady(APWGv3SandboxController& Controller,int64 Serial)const;
-    bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch);
+    bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol=0);
+    bool ReceiveJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyOffer& Offer);
+    bool AckJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyAck& Ack);
     bool J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index);
     bool J3Installed(APWGv3SandboxController& Controller,int64 Serial,int64 Transaction);
     bool J3Resync(APWGv3SandboxController& Controller,int64 Serial);
@@ -249,5 +259,12 @@ private:
     UPROPERTY(Replicated) int32 BodyCount=0;
     UPROPERTY(Replicated) int32 ContactCount=0;
     UPROPERTY(Replicated) int32 ReadyEpoch=0;
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> BeamMeshView=nullptr;
+    void PresentBeamMesh();
+    UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> RidePlatformView=nullptr;
+    TSharedPtr<FGP040RideViewport> RideViewport;
+    int32 RideVisualEpoch=0,RideVisualFrame=0;
+    void PresentRidePlatform();
+    void ClearRidePlatform();
     void Draw() const;
 };

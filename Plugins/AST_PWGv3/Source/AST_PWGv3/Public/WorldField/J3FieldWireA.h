@@ -228,10 +228,35 @@ public:
             return std::move(w.bytes);
         }catch(...){return {};}
     }
+    // NP10 successor-only transport projection. The unchanged canonical
+    // delta contains a deterministic metadata suffix which decode already
+    // independently re-derives with the authority worker. Keep the exact
+    // request/header/removal prefix and SHA256 of the entire canonical
+    // message. The receiver MUST reproduce and hash that whole message.
+    // No alternative authoritative content or relaxed material/revision
+    // check; snapshots and ordinary canonical decode remain unchanged.
+    static std::optional<std::vector<uint8_t>> projectDelta(std::span<const uint8_t> bytes,const ActiveSet& active){
+        try{
+            if(active.isLegacy()||bytes.size()<228||bytes.size()>j3wire::messageLimit(active))return {};
+            Reader r{bytes};
+            if(r.u(4)!=0x33465750u||r.u(2)!=j3wire::version(active)||
+               r.u(1)!=uint8_t(Kind::Delta)||r.u(1))return {};
+            const auto id=j3wire::activation(r);
+            if(!id.content.baseTx||id.content.nextTx!=id.content.baseTx+1)return {};
+            (void)r.digest();(void)r.u(8);(void)r.digest();
+            const auto n=r.u(4);
+            if(!r.ok||!n||n>j3wire::MaxRemovals||n>(bytes.size()-r.pos)/5)return {};
+            const size_t end=r.pos+size_t(n)*5;
+            if(bytes.size()-end<=j1::Digest{}.size())return {};
+            std::vector<uint8_t> out(bytes.begin(),bytes.begin()+end);
+            const auto hash=j3wire::hash(bytes);out.insert(out.end(),hash.begin(),hash.end());
+            return out;
+        }catch(...){return {};}
+    }
     // Worker-safe: no mutable store or UObject. Only authenticated server
     // messages; trusted identity supplied independently by D5 handshake.
     // allowSnapshot is an explicit admission/resync decision, not a packet bit.
-    static Decoded decode(std::span<const uint8_t> bytes,const Identity& i,j1::Root local,bool allowSnapshot){
+    static Decoded decode(std::span<const uint8_t> bytes,const Identity& i,j1::Root local,bool allowSnapshot,bool projectedDelta=false){
         const auto& active=i.active;const auto side=active.side();
         try{
             if(bytes.size()>j3wire::messageLimit(active))return {Status::Backpressure,{}};
@@ -240,7 +265,8 @@ public:
             if(r.u(4)!=0x33465750u)return {};
             if(r.u(2)!=j3wire::version(active))return {Status::Version,{}};
             auto kind=Kind(uint8_t(r.u(1)));
-            if((kind!=Kind::Snapshot&&kind!=Kind::Delta)||r.u(1))return {};
+            if((kind!=Kind::Snapshot&&kind!=Kind::Delta)||r.u(1)||
+               (projectedDelta&&(kind!=Kind::Delta||active.isLegacy()||allowSnapshot)))return {};
             auto id=j3wire::activation(r);
             auto config=r.digest();auto tick=r.u(8);auto baseHash=r.digest();
             if(!r.ok||config!=j3wire::identityHash(i.config,*i.registry)||!j3wire::validId(id,i,tick))return {};
@@ -274,6 +300,10 @@ public:
                 auto key=active.owners()[size_t(owner)];
                 req.cells.push_back({{key,uint16_t(index%side),uint16_t(index/side)},base->chunks().at(key)->stamp(),material});
             }
+            // Projection has exactly one fixed-size digest after the
+            // complete removal list. Reject truncation/extra bytes before work.
+            const auto prefix=r.pos;
+            if(projectedDelta&&(!r.ok||bytes.size()-prefix!=j1::Digest{}.size()))return {};
             // Detached capture uses opaque identity only; Prepared is never
             // committed into a temporary store. Reuse actual authority worker.
             FieldStore::Capture cap(base,limits(active),base.get());
@@ -287,8 +317,14 @@ public:
             // manifest/halo, sink, invalidation, order/count and trailing byte.
             // No metadata arrays allocated from untrusted count fields.
             auto canonical=encode(bound,kind,active);
-            if(!canonical||canonical->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),canonical->begin()))return {};
-            return {Status::Ok,Lease(new Verified(j3wire::version(active),kind,std::move(bound),std::move(local),j3wire::hash(bytes)))};
+            if(!canonical)return {};
+            const auto canonicalHash=j3wire::hash(*canonical);
+            if(projectedDelta){
+                if(canonical->size()<=bytes.size()||prefix>canonical->size()||
+                   !std::equal(bytes.begin(),bytes.begin()+prefix,canonical->begin())||
+                   !std::equal(bytes.begin()+prefix,bytes.end(),canonicalHash.begin()))return {};
+            }else if(canonical->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),canonical->begin()))return {};
+            return {Status::Ok,Lease(new Verified(j3wire::version(active),kind,std::move(bound),std::move(local),canonicalHash))};
         }catch(const std::bad_alloc&){return {Status::Backpressure,{}};}
         catch(...){return {};}
     }

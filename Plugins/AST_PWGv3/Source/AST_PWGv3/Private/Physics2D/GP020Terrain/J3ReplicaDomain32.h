@@ -30,10 +30,14 @@ class ReplicaDomain final {
     // PREPARED. The field-only world and display remain untouched.
     std::unique_ptr<ClientDomain> preparedPair_;
     NPResumeBarrier resume_;
+    const std::shared_ptr<gripcutover::IndexOwner> gripIndex_;
+    const gripcutover::ProfileLookup gripProfile_;
+    std::shared_ptr<traversalwire::Dependencies> stagedGripIndex_;
+
     void discard()noexcept{
         if(token_)renderer_->discard(*token_);
         token_.reset();if(field_)field_->discard();
-        prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
+        prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();stagedGripIndex_.reset();
         fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
         fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();
     }
@@ -55,8 +59,12 @@ class ReplicaDomain final {
     }
 public:
     ReplicaDomain(uint64_t recipient,std::unique_ptr<ReplicaRenderer> renderer,bool portableMock=false,bool requireNP=false,
-                  std::shared_ptr<const AttachedAdmission> attached={},wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,f::a2::ActiveSet active=f::a2::ActiveSet::legacy()):
-        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile())),allowMock_(portableMock),requireNP_(requireNP){
+                  std::shared_ptr<const AttachedAdmission> attached={},wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,f::a2::ActiveSet active=f::a2::ActiveSet::legacy(),
+                  wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
+                  wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={},
+                  std::shared_ptr<gripcutover::IndexOwner> gripIndex={},gripcutover::ProfileLookup gripProfile={},
+                   std::shared_ptr<const ObjectAdmission> objects={}):
+        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve),std::move(objects))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
         if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
     }
     ~ReplicaDomain(){discard();}
@@ -69,6 +77,9 @@ public:
     std::optional<j::FieldAccounting> accounting()const noexcept{return field_?field_->accounting():std::nullopt;}
     size_t historyBytes()const noexcept{return active_?active_->historyBytes():0;}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
+    std::shared_ptr<const GeometryClosure> traversalClosure()const noexcept{
+        return interactive()?closure_:nullptr;
+    }
     // Existing verified geometry closure; do not rebuild or trust packet
     // geometry solely from its transaction number.
     bool matchesCommittedAuthority(const wire::Packet& packet)const{return healthy()&&closure_&&closure_->matches(packet);}
@@ -133,9 +144,9 @@ public:
     // checks. No active pointer move, no openCutover, no NP watermark.
     bool stagePreparedPair(VerifiedLease v,std::span<const uint8_t> bytes,const Roster& roster){
         if(preparedPair_||!v||!v->bound()||!closure_||v->bound()!=closure_->bound()||
-           !preparedFieldPresented(v->bound()->id)||bytes.empty()||bytes.size()>wire::FixedAttachedMax)return false;
+           !preparedFieldPresented(v->bound()->id)||bytes.empty()||bytes.size()>active_->receiptCap())return false;
         try{
-            auto p=wire::decode(bytes,wire::Profile::Attached,transportProfile());
+            auto p=active_->decodeReceipt(bytes);
             if(!p||!active_->admits(*p,roster,*closure_))return false;
             auto next=active_->prepareDetachedInitial(bytes,roster,closure_);
             if(!next||next->ready()||!next->authority()||active_->authority()||npAuthorized())return false;
@@ -148,7 +159,7 @@ public:
     bool commitPreparedPair(std::span<const uint8_t> actual,const Roster& roster){
         if(!preparedPair_||!closure_||!preparedFieldPresented(closure_->bound()->id))return false;
         try{
-            const auto* staged=preparedPair_->authority();auto p=wire::decode(actual,wire::Profile::Attached,transportProfile());
+            const auto* staged=preparedPair_->authority();auto p=preparedPair_->decodeReceipt(actual);
             if(!staged||!p||!preparedPair_->admits(*p,roster,*closure_)||
                p->geometry!=staged->geometry||p->assembly!=staged->assembly||
                p->seed.epoch!=staged->seed.epoch||p->seed.revision!=staged->seed.revision||
@@ -178,8 +189,8 @@ public:
         if(busy())return j::Code::Busy;
         if(active_->profile()==wire::Profile::Attached){
             try{
-                if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>wire::FixedAttachedMax)return j::Code::Invalid;
-                auto p=wire::decode(topologyBytes,wire::Profile::Attached,transportProfile());
+                if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
+                auto p=active_->decodeReceipt(topologyBytes);
                 auto candidate=GeometryClosure::deriveVerified(v->bound(),activeSet_);
                 if(!p||!candidate||!active_->admits(*p,roster,*candidate))return j::Code::Stale;
                 // Only the independently validated mount loss may advance
@@ -192,11 +203,35 @@ public:
         }
         suspend();
         try{
-            if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>wire::profileCap(active_->profile(),transportProfile()))return j::Code::Invalid;
+            if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>transport::cutover(transportProfile()))return j::Code::Invalid;
             const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
             auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
             if(!next)return j::Code::Invalid;
-            auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind);
+            std::optional<gripcutover::Envelope> envelope;
+            std::optional<gripcutover::NativeEnvelope> nativeEnvelope;
+            std::shared_ptr<traversalwire::Dependencies> gripCandidate;
+            wire::ActionResolver candidateResolve;
+            if(gripcutover::isEnvelope(topologyBytes)){
+                if(!gripIndex_||!gripIndex_->current||!gripProfile_||!closure_||!active_->authority()||
+                   active_->traversalReceipt()!=wire::TraversalReceipt::Version1)return j::Code::Stale;
+                envelope=gripcutover::decode(topologyBytes,active_->profile(),transportProfile(),active_->traversalReceipt());
+                if(!envelope)return j::Code::Invalid;
+                gripCandidate=gripcutover::stage(*envelope,*gripIndex_->current,*closure_,*next,*active_->authority(),roster,recipient_,gripProfile_);
+                if(!gripCandidate)return j::Code::Stale;
+                candidateResolve=[candidate=gripCandidate](const auto& g,const auto& m,uint64_t tick,const auto& a){return candidate->resolve(g,m,tick,a);};
+                topologyBytes=envelope->topology;
+            }else if(gripcutover::isNativeEnvelope(topologyBytes)){
+                if(!gripIndex_||!gripIndex_->current||!closure_||!active_->authority()||!active_->objectContract()||
+                   active_->traversalReceipt()!=wire::TraversalReceipt::Version2Owners)return j::Code::Stale;
+                nativeEnvelope=gripcutover::decodeNative(topologyBytes,active_->profile(),transportProfile(),active_->traversalReceipt());
+                if(!nativeEnvelope)return j::Code::Invalid;
+                gripCandidate=gripcutover::stageNative(*nativeEnvelope,*gripIndex_->current,*closure_,*next,*active_->authority(),*active_->objectContract(),roster,recipient_);
+                if(!gripCandidate)return j::Code::Stale;
+                candidateResolve=[candidate=gripCandidate](const auto& g,const auto& m,uint64_t tick,const auto& a){return candidate->resolve(g,m,tick,a);};
+                topologyBytes=nativeEnvelope->topology;
+            }
+            if(topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
+            auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind,std::move(candidateResolve));
             if(!replacement)return j::Code::Stale;
             if(!field_){
                 if(kind!=FieldInstall::Snapshot)return j::Code::Stale;
@@ -212,6 +247,7 @@ public:
                 return render.code==j::Code::Ok?j::Code::Invalid:render.code;
             }
             token_=std::move(render.token);prepared_=std::move(replacement);stagedClosure_=std::move(next);
+            stagedGripIndex_=std::move(gripCandidate);
             verified_=std::move(v);receipt_.assign(topologyBytes.begin(),topologyBytes.end());
             deadline_=Clock::now()+std::chrono::seconds(10);
             return j::Code::Pending;
@@ -295,6 +331,8 @@ public:
             if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);if(!field_->healthy()){close();return j::Code::Poisoned;}return reject(c);}
             // CAS succeeded. Only no-fail pointer moves and sealed renderer
             // publication remain. Never rollback canonical field after CAS.
+            if(stagedGripIndex_)gripIndex_->current.swap(stagedGripIndex_);
+            stagedGripIndex_.reset();
             active_.swap(prepared_);closure_.swap(stagedClosure_);display_.reset();
             const bool published=renderer_->publishCommitted(*token_,b);
             j::CoordinatorAccess::close(permit);
@@ -334,7 +372,7 @@ public:
     // native frame, actual Mover start pose/velocity and local identity.
     bool alignAuthority(std::span<const uint8_t> bytes,const Roster& roster){
         if(!presentationReady())return false;
-        auto p=wire::decode(bytes,active_->profile(),transportProfile());
+        auto p=active_->decodeReceipt(bytes);
         if(!p||p->geometry.transaction!=closure_->bound()->id.content.nextTx)return false;
         const auto result=receive(bytes,roster);
         if(result==Receive::Rejected||result==Receive::WaitingGeometry||result==Receive::NeedSnapshot||
@@ -345,6 +383,9 @@ public:
         if(!healthy()||busy()||!npAuthorized())return nullptr;
         return active_->gameplay(roster,installed());
     }
+    std::optional<ClientDomain::RemoteGroundFrame> remoteGroundFrame(uint64_t player,uint64_t generation,uint64_t start,const Roster& roster){
+        return interactive()&&!busy()&&healthy()?active_->remoteGroundFrame(player,generation,start,roster,installed()):std::nullopt;
+    }
     bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->advance(input,roster,installed());}
     uint64_t confirmedFrame()const noexcept{const auto* p=active_->authority();return p?p->seed.frame:0;}
     bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->confirmExact(bytes,roster,installed());}
@@ -353,8 +394,23 @@ public:
         return !busy()&&healthy()&&npAuthorized()&&active_->restoreLocal(frame,stamp,roster,installed());
     }
     ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()&&npAuthorized()?active_->ground(key,roster,installed()):ContactView{};}
+    bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster){
+        return interactive()&&!busy()&&healthy()&&npAuthorized()&&active_->beamEntryRay(pawn,beam,start,delta,roster,installed());
+    }
+    std::optional<std::vector<Key>> terrainPairBindings(const topology::Seed& seed,const wire::GeometryStamp& stamp,const Roster& roster){
+        if(!interactive()||busy()||!healthy())return {};
+        return active_->terrainPairBindings(seed,stamp,roster,installed());
+    }
+    std::optional<std::vector<Key>> nativeObjectBindings(const topology::Seed& seed,const wire::GeometryStamp& stamp,const Roster& roster){
+        if(!interactive()||busy()||!healthy())return {};
+        return active_->nativeObjectBindings(seed,stamp,roster,installed());
+    }
     bool supportBinding(Key key,const Roster& roster){
         return interactive()&&!busy()&&healthy()&&active_->supportBinding(key,roster,installed());
+    }
+    std::optional<XZ> terrainLocalAnchor(Key key,XZ point,uint64_t frame,const wire::GeometryStamp& stamp,const Roster& roster){
+        if(!interactive()||busy()||!healthy())return {};
+        return active_->terrainLocalAnchor(key,point,frame,stamp,roster,installed());
     }
 };
 using ClientReplica=ReplicaDomain<f::a2::J3ReplicaOwner,f::a2::J1RenderOwner,f::a2::J3FieldCodec::Lease>;

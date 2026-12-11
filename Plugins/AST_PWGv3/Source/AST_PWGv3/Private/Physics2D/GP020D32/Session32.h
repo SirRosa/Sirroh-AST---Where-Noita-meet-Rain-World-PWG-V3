@@ -4,7 +4,22 @@
 #include <map>
 #include <optional>
 namespace d32 {
-struct Input{Key pawn{};float targetX=0,jump=0;bool active=false;bool operator==(const Input&)const=default;};
+struct Input{Key pawn{};float targetX=0,jump=0;bool active=false;std::optional<AcceptedTraversalFrame> traversal;bool operator==(const Input&)const=default;};
+inline bool validTraversalInput(const Input& in,uint64_t domainTick){
+    return !in.traversal||validAcceptedTraversal(*in.traversal,in.pawn,domainTick);
+}
+// Local native tick is not the global domain tick after authority reseed.
+inline bool appendInputCommands(const Input& in,uint64_t domainTick,uint64_t localTick,std::vector<Command>& out){
+    if(!validTraversalInput(in,domainTick))return false;
+    out.push_back({Command::Drive,in.pawn,in.targetX,{},{},in.active});
+    out.push_back({Command::Jump,in.pawn,in.jump});
+    if(in.traversal){
+        Command c{};c.type=Command::Traversal;c.key=in.pawn;c.action=in.traversal->state;c.domainTick=domainTick;
+        if(in.traversal->drive){c.traversal=*in.traversal->drive;c.traversal.command.tick=localTick;}
+        out.push_back(std::move(c));
+    }
+    return true;
+}
 struct Frame{uint64_t epoch=0,tick=0,revision=0;std::vector<Input> inputs;std::vector<Command> mutations;};
 namespace p3 { class RigBoundary; class DesignedRigBoundary; }
 namespace terrain { class Boundary; class JointBoundary; class JointRuntime; }
@@ -51,14 +66,16 @@ class Session{
     }
     bool valid(const Frame& f)const{
         if(f.epoch!=epoch||f.inputs.size()!=players.size()||f.mutations.size()>48)return false;
-        for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return false;}
+        const auto actions=std::count_if(f.inputs.begin(),f.inputs.end(),[](const auto& i){return i.traversal.has_value();});
+        if(f.mutations.size()+2*f.inputs.size()+size_t(actions)>64)return false;
+        for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700||!validTraversalInput(in,f.tick))return false;}
         for(const auto& in:f.inputs)if(dormantAt(in.pawn,f.tick)&&in!=Input{in.pawn,0,0,false})return false;
         return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox||c.type==Command::DynamicCircle||c.type==Command::ResizePawnCapsule;});
     }
     bool apply(const Frame& f,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
         if(f.revision!=world.rev())return false;
         std::vector<Command> c=f.mutations;
-        for(auto& in:f.inputs){c.push_back({Command::Drive,in.pawn,in.targetX,{},{},in.active});c.push_back({Command::Jump,in.pawn,in.jump});}
+        for(const auto& in:f.inputs)if(!appendInputCommands(in,f.tick,world.tick()+1,c))return false;
         if(!world.step(f.tick,c,samples,probes)||!world.capture()){failed=true;return false;}return true;
     }
 public:
@@ -83,7 +100,7 @@ private:
                       const p3::RigBoundary* owner){
         if(!healthy()||!permitsFrame(owner)||(rigOccupation_&&!f.mutations.empty())||
            (attachedPending()&&std::any_of(f.inputs.begin(),f.inputs.end(),[](const auto& i){
-                return i.targetX!=0||i.jump!=0||i.active;}))||
+                return i.targetX!=0||i.jump!=0||i.active||i.traversal.has_value();}))||
            f.tick!=world.tick()+1)return false;
         std::sort(f.inputs.begin(),f.inputs.end(),[](auto a,auto b){return a.pawn.id<b.pawn.id;});
         if(!valid(f)||!apply(f,samples,probes))return false;

@@ -55,6 +55,43 @@ inline Chunks chunks(const Config& cfg,const Registry& reg,uint64_t epoch,
     }
     return result;
 }
+// Explicit C19 paired-density harness variant of the *same* Showcase
+// physical layout. It adds 36 isolated 20cm squares in pre-existing air,
+// outside the native POI/player action corridor. Nothing changes in the
+// default field, admission, transport, generator or gameplay policy.
+inline std::optional<Chunks> denseWorldFixture(const Config& cfg,const Registry& reg,
+        uint64_t epoch,const a2::ActiveSet& active,const Chunks& sparse){
+    if(!epoch||!admitted(cfg,active)||sparse.size()!=active.resident().size()||
+       !reg.find(7)||!reg.find(7)->solid)return {};
+    const int n=cfg.side,cm=cfg.cellCmNumerator;
+    Chunks result=sparse;
+    // The grass sampling columns are x=5 mod 30. All islands start
+    // at x=10 mod 30 and have width20, so no change to sampled top.
+    for(const Key k:std::array<Key,2>{{{-1,0},{0,0}}}){
+        const auto it=sparse.find(k);
+        if(it==sparse.end()||!it->second||it->second->side()!=cfg.side||
+           it->second->stamp()!=Stamp{k,epoch,1})return {};
+        const auto& old=*it->second;
+        std::vector<MaterialId> cells(size_t(n)*n);
+        for(int z=0;z<n;++z)for(int x=0;x<n;++x)cells[size_t(z)*n+x]=old.at(x,z);
+        const int base=k.x<0?-1010:430;
+        for(int i=0;i<6;++i)for(int j=0;j<3;++j){
+            const int wx=base+i*90,wz=440+j*60;
+            const int x=(wx-int(k.x)*1280)/cm,z=wz/cm,w=20/cm;
+            // Prove the island and a full surrounding cell margin are
+            // empty in the actual supplied fixture; never erase terrain.
+            if(x<1||z<1||x+w>=n||z+w>=n)return {};
+            for(int dz=-1;dz<=w;++dz)for(int dx=-1;dx<=w;++dx)
+                if(cells[size_t(z+dz)*n+x+dx]!=0)return {};
+            for(int dz=0;dz<w;++dz)for(int dx=0;dx<w;++dx)
+                cells[size_t(z+dz)*n+x+dx]=7;
+        }
+        auto ch=Chunk::create(old.stamp(),cfg.side,std::move(cells),reg);
+        if(!ch)return {};
+        result[k]=std::move(ch);
+    }
+    return result;
+}
 enum class Kind:uint8_t{Grass,Root,Stone,Fungi,Fire};
 struct Anchor {
     Kind kind;Address cell;double x,z,width,height;uint32_t salt;

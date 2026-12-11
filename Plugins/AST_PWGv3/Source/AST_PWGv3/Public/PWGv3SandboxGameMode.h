@@ -86,6 +86,10 @@ public:
     // Owner-only reliable J3 sandbox channel. No raw cells or player ID
     // are accepted in server RPCs; the server uses this actual controller.
     UFUNCTION(Client, Reliable) void ClientJ3Admission(const FPWGv3J3Admission& Admission);
+    UFUNCTION(Client, Reliable) void ClientJ3TraversalAdmission(const FPWGv3J3Admission& Admission,uint8 Protocol);
+    UFUNCTION(Server, Reliable) void ServerJ3TraversalReady(int32 Epoch,uint8 Protocol);
+    UFUNCTION(Client, Reliable) void ClientJ3TraversalDependency(const FPWGv3J3TraversalDependencyOffer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3TraversalDependencyAck(const FPWGv3J3TraversalDependencyAck& Ack);
     UFUNCTION(Client, Reliable) void ClientJ3AttachedAdmission(const FPWGv3J3AttachedOffer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3AttachedReady(const FPWGv3J3AttachedOffer& Offer);
     // Reset control stays on the same owning reliable channel, separate from gameplay.
@@ -117,6 +121,8 @@ public:
     UFUNCTION(Server, Reliable) void ServerJ3Resync(int64 Serial);
     UFUNCTION(Server, Reliable) void ServerJ3Removal(int64 Transaction,int64 Tick,int64 Nonce);
     bool J3LocalWriterReady()const{return bWriterObservationValid&&!bLegacyWritersActive;}
+    // Native local controller operation; no new RPC or Blueprint exposure.
+    bool RequestLocalJ3Removal();
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
@@ -124,6 +130,7 @@ private:
     // No geometry/time payload is accepted from a remote player.
     UFUNCTION(Server, Reliable) void ServerGP020MutationProbe();
     TOptional<FPWGv3J3Admission> J3PendingAdmission;
+    uint8 J3PendingTraversalProtocol=0;
     TOptional<FPWGv3J3AttachedOffer> J3PendingAttached;
     bool bJ3AdmissionAccepted=false;
     int64 J3Nonce=0;

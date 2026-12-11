@@ -190,6 +190,15 @@ public:
     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
         return healthy()&&boundary_?boundary_->support(feature,lease):std::nullopt;
     }
+    // Exact already migrated support only; the general support and
+    // interactive gates remain unchanged.
+    std::optional<Key> retainedGripSupport(Key pawn,const tr::ActionState& action,
+                    const tr::TerrainTargetDescriptor& descriptor)const{
+        return healthy()&&boundary_&&!durability_?boundary_->retainedGripSupport(pawn,action,descriptor):std::nullopt;
+    }
+    bool retainedNativeGrip(Key pawn,const tr::ActionState& state)const{
+        return healthy()&&boundary_&&!durability_&&boundary_->retainedNativeGrip(pawn,state);
+    }
     // J3 authority gate reads the actual already-owned native world; never
     // accepts a second world supplied by a network caller.
     bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}
@@ -281,7 +290,8 @@ public:
     }
     bool detached()const noexcept{return detached_;}
     JointStep step(int64_t native,std::vector<Event>& events,
-                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false){
+                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,
+                   const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={}){
         if(!healthy()||!boundary_)return {j::Code::Poisoned};
         if(attachedProfile_&&(!clock_->session.attachedOccupied()||
            clock_->session.rigOccupation_->attachedOwner!=this||
@@ -321,7 +331,7 @@ public:
         if(anchorLossPending_&&candidate&&attachedProfile_&&!detached_)
             loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
                 attachedProfile_->surface,attachedProfile_->group};
-        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr);
+        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr,policy,nativePolicy);
         if((replay||boundary_->hasReservation())&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
         if(result.committed){
             replayExpected_.reset();
@@ -376,10 +386,11 @@ private:
         return p;
     }
 public:
-    std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player)const{
+    std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player,
+             wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         if(pendingAttached_||attachedProfile_)return {};
         auto p=captureRaw(std::move(registry),player);
-        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile())?p:std::nullopt;
+        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal)?p:std::nullopt;
     }
     // Current native simulation output only. An async F5 commit has already
     // passed the durable WAL + canonical CAS before this read is possible.
@@ -387,14 +398,14 @@ public:
     // closed until the worker has independently observed publication.
     // No cold replay, pending reservation, attached, or foreign clock/frame.
     std::optional<wire::Packet> captureForNativeFrame(const Coordinator& owner,int64_t native,
-                         topology::Registry registry,uint64_t player)const{
+                         topology::Registry registry,uint64_t player,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         if(!healthy()||!boundary_||clock_!=&owner||!clock_->tick()||
            native!=clock_->nextNative()-1||pendingAttached_||attachedProfile_)return {};
-        if(!durability_||durability_->readyForAdmission())return capture(std::move(registry),player);
+        if(!durability_||durability_->readyForAdmission())return capture(std::move(registry),player,traversal);
         if(!durability_->deferred()||durability_->replaying()||
            !durability_->publicationPending()||!boundary_->committed())return {};
         auto p=captureRaw(std::move(registry),player,true);
-        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile())?p:std::nullopt;
+        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal)?p:std::nullopt;
     }
 private:
     // BoundView, source, root, chunks and contours are immutable leases.

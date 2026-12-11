@@ -568,13 +568,36 @@ void APWGv3SandboxController::ServerJ3AttachedReady_Implementation(const FPWGv3J
 void APWGv3SandboxController::ClientJ3Admission_Implementation(const FPWGv3J3Admission& Admission)
 {
     if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
-    if(APWGv3DynamicPlayground::J3AttachedRequested())return; // never downgrade
+    if(APWGv3DynamicPlayground::J3AttachedRequested()||APWGv3DynamicPlayground::TraversalNPRequested())return; // never downgrade
     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
        !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld())||!Admission.Valid())return;
     if(J3PendingAdmission.IsSet()&&!(J3PendingAdmission.GetValue()==Admission)){
         FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;
     }
     J3PendingAdmission=Admission;
+}
+void APWGv3SandboxController::ClientJ3TraversalAdmission_Implementation(const FPWGv3J3Admission& Admission,uint8 Protocol){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld())||!Admission.Valid())return;
+    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
+    if(J3PendingAdmission.IsSet()&&(!(J3PendingAdmission.GetValue()==Admission)||J3PendingTraversalProtocol!=Protocol))return;
+    J3PendingTraversalProtocol=Protocol;J3PendingAdmission=Admission;
+}
+void APWGv3SandboxController::ServerJ3TraversalReady_Implementation(int32 Epoch,uint8 Protocol){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch,Protocol);
+}
+void APWGv3SandboxController::ClientJ3TraversalDependency_Implementation(const FPWGv3J3TraversalDependencyOffer& Offer){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||!CanRunController(GetWorld())||
+       !bJ3AdmissionAccepted||J3PendingTraversalProtocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!Offer.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->ReceiveJ3TraversalDependency(*this,Offer);
+}
+void APWGv3SandboxController::ServerJ3TraversalDependencyAck_Implementation(const FPWGv3J3TraversalDependencyAck& Ack){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||!CanRunController(GetWorld())||!Ack.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->AckJ3TraversalDependency(*this,Ack);
 }
 void APWGv3SandboxController::ClientJ3ResetClose_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
 {
@@ -803,6 +826,22 @@ bool APWGv3SandboxController::PermitInitialRoleBootstrapHit(FName Box)
     }
     return false;
 }
+bool APWGv3SandboxController::RequestLocalJ3Removal()
+{
+    // One ordinary owner operation, shared by F10 and the opt-in native test.
+    // The existing controller owns nonce and stamp; callers supply neither.
+    if(!IsInGameThread()||!IsLocalController()||IsLegacyDiagnostic()||!CanRunController(GetWorld())||
+       bPanelOpen||!APWGv3DynamicPlayground::J3Requested())return false;
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    int64 Tx=0,Tick=0;
+    if(!J3LocalWriterReady()||!P||P->J3ResetBlocked()||J3Nonce==MAX_int64||!P->J3RemovalStamp(Tx,Tick)){
+        UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOVAL_NOT_READY"));return false;
+    }
+    ++J3Nonce;
+    if(HasAuthority())return P->J3Removal(*this,Tx,Tick,J3Nonce);
+    if(GetNetMode()!=NM_Client)return false;
+    ServerJ3Removal(Tx,Tick,J3Nonce);return true;
+}
 bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     const bool bH03Trace=IsLocalController()&&GetNetMode()==NM_Client&&APWGv3DynamicPlayground::J3Requested()&&
@@ -860,13 +899,7 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
                 if(APWGv3DynamicPlayground::J3Requested()){
-                    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
-                    int64 Tx=0,Tick=0;
-                    if(J3LocalWriterReady()&&P&&J3Nonce<MAX_int64&&P->J3RemovalStamp(Tx,Tick)){
-                        ++J3Nonce;
-                        if(HasAuthority())P->J3Removal(*this,Tx,Tick,J3Nonce);
-                        else if(GetNetMode()==NM_Client)ServerJ3Removal(Tx,Tick,J3Nonce);
-                    }else UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOVAL_NOT_READY"));
+                    RequestLocalJ3Removal();
                     return true;
                 }
                 if(APWGv3DynamicPlayground::J1Requested()){
@@ -1168,8 +1201,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
     if(APWGv3DynamicPlayground::J3Requested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
        CanRunController(GetWorld())&&J3PendingAdmission.IsSet()&&!bJ3AdmissionAccepted){
-        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue())){
-            bJ3AdmissionAccepted=true;ServerJ3Ready(J3PendingAdmission.GetValue().Epoch);
+        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue(),J3PendingTraversalProtocol)){
+            bJ3AdmissionAccepted=true;
+            if(J3PendingTraversalProtocol)ServerJ3TraversalReady(J3PendingAdmission.GetValue().Epoch,J3PendingTraversalProtocol);
+            else ServerJ3Ready(J3PendingAdmission.GetValue().Epoch);
         }
     }
     if(APWGv3DynamicPlayground::J3AttachedRequested()&&!HasAuthority()&&GetNetMode()==NM_Client&&

@@ -1,7 +1,12 @@
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
+#include "Traversal/NativeAstBackHopInput.h"
+#include "UObject/Stack.h"
 #if PWGV3_WITH_BOX2D
 #include "Physics2D/PWGv3Box2D.h"
 #endif
@@ -33,6 +38,7 @@
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "WorldField/J3InitialPacing32.h"
 #include "Physics2D/GP020Terrain/J3NPCompact32.h"
+#include "Physics2D/GP020Terrain/J3CutoverCompressionUE.h"
 #endif
 
 namespace P=PWGv3Physics2D;
@@ -46,6 +52,14 @@ bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));
 bool Dynamic(){return APWGv3DynamicPlayground::Requested()&&!APWGv3DynamicPlayground::NativeOnly();}
 bool OptIn(){return WantsK()||WantsS()||Dynamic();}
 bool Probe(){return !Dynamic()&&OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
+bool RidePlatformCarryRequested(){
+#if PWGV3_WITH_BOX2D32
+    return Dynamic()&&APWGv3DynamicPlayground::TraversalNPProtocolRequested()==10&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"));
+#else
+    return false;
+#endif
+}
 void Deny(const TCHAR* Reason);
 const P::IBackend* SelectBackend(){
     if(Dynamic()){
@@ -99,6 +113,170 @@ UPWGv3PlanarMode* LookupWrapper(const UMoverComponent& Mover,FName Name){
     return FindObjectFast<UPWGv3PlanarMode>(const_cast<UMoverComponent*>(&Mover),Name);
 }
 FName Key(FName Mode){return FName(*FString::Printf(TEXT("PWGv3Physics2D_%s"),*Mode.ToString()));}
+thread_local bool GAstReplay=false;
+UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
+    if(!IsInGameThread()||!PWGv3PhysicsRuntime::NativeAstInputRequested()||
+       !Pawn.IsLocallyControlled())return nullptr;
+    auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    auto* D=M?LookupWrapper(*M,WrapperName):nullptr;
+    const bool Registered=D&&M->InputProducers.Contains(D);
+    int32 Reason=100;
+    const bool Admitted=W&&W->NativeAstInputAdmitted(Pawn,&Reason);
+    const int32 Gate=Reason+(Registered?0:1000);
+    // Per actual wrapper/incarnation, not a process-wide startup counter.
+    if(D&&D->AstLastGate!=Gate){
+        D->AstLastGate=Gate;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_OWNER_GATE pawn=%s role=%d mover=%d wrapper=%d registered=%d world=%d admitted=%d reason=%d replay=%d"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),int32(M!=nullptr),int32(D!=nullptr),int32(Registered),
+            int32(W!=nullptr),int32(Admitted),Reason,int32(GAstReplay));
+    }
+    return Registered&&Admitted?D:nullptr;
+}
+bool AstHangVisual(const APawn& Pawn,FPWGv3AstVisual& V){
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+    auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    return W&&W->NativeAstVisual(Pawn,V)&&V.bValid;
+}
+bool AstHopVisual(const APawn& Pawn,FPWGv3AstVisual& V){
+    const bool Back=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"));
+    if((!Back&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop")))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+    auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    return W&&W->NativeAstVisual(Pawn,V)&&V.bValid&&V.ClimbStyle<=1&&
+        (V.ApproachState==4||V.ApproachState==7)&&
+        (V.ParkourState==3||V.ParkourState==V.ApproachState);
+}
+bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
+    if(!AstProducer(Pawn))return false;
+    if(Intent==EPWGv3AstInput::AirParkourCheck)return true;
+    if(Intent==EPWGv3AstInput::LedgeMovement){FPWGv3AstVisual V;return AstHopVisual(Pawn,V);}
+    if(Intent==EPWGv3AstInput::CheckParkour){
+        FPWGv3AstVisual V;if(AstHangVisual(Pawn,V))return true;
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))&&Pawn.FindComponentByClass<UMoverComponent>()->GetMovementModeName()==Walk;
+    }
+    if(Intent!=EPWGv3AstInput::CheckParkourDrop||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
+    // Preserve the already presented attached release. A separate opt-in
+    // Ground Lower Drop owns only the original X/CheckParkourDrop event in
+    // this same native input producer; authority proves target and contact.
+    auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    FPWGv3AstVisual V;
+    if(!W)return false;
+    if(W->NativeAstVisual(Pawn,V)&&V.bValid)return V.ParkourState!=V.ApproachState;
+    const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    return M&&M->GetMovementModeName()==Walk&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"));
+}
+void AstLedgeIntent(APawn& Pawn,int8 Direction,double Horizontal){
+    if(GAstReplay)return;
+    auto* D=AstProducer(Pawn);
+    FPWGv3AstVisual V;
+    if(!D||!AstHopVisual(Pawn,V))return;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* GS=GameState(*Pawn.FindComponentByClass<UMoverComponent>());
+    if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return;
+    if(D->AstHopController.Get()!=Pawn.GetController()||D->AstHopPawnEpoch!=PS->PawnEpoch||
+       D->AstHopReadyEpoch!=GS->ReadyEpoch){
+        D->AstHopHeld=D->AstHopCheck=0;D->bAstBackHopHeld=D->bAstBackHopCheck=false;
+        D->AstLastBackHopSampleFrame=MAX_uint64;
+        D->AstHopController=Pawn.GetController();D->AstHopPawnEpoch=PS->PawnEpoch;D->AstHopReadyEpoch=GS->ReadyEpoch;
+    }
+    // Original Try Back Hop = signed controller-to-inward-ledge yaw and
+    // original horizontal input (3F482FCC/7A8BBF40). Never infer a new
+    // input from the replicated target or an automated key press.
+    const auto Control=Pawn.GetControlRotation();
+    const auto Delta=(Control-V.ClimbPoint.Rotator()).GetNormalized();
+    const FVector Into=V.ClimbPoint.GetRotation().RotateVector(FVector::ForwardVector);
+    const bool FixedPlanarSide=Cast<APWGv3SandboxController>(Pawn.GetController())&&
+        !Control.ContainsNaN()&&Control.Equals(FRotator(0,-90,0),.001)&&
+        FMath::IsNearlyEqual(FMath::Abs(Into.X),1.,.001)&&
+        FMath::IsNearlyZero(Into.Y,.001)&&FMath::IsNearlyZero(Into.Z,.001);
+    const bool Back=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"))&&V.ParkourState==3&&
+        !Delta.ContainsNaN()&&pwg::traversal::NativeAstBackHopIntent(Horizontal,Delta.Yaw,FixedPlanarSide);
+    D->AstLastBackHopSampleFrame=GFrameCounter;
+    if(Back&&!D->bAstBackHopHeld){D->bAstBackHopCheck=true;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_BACKHOP pawn=%s role=%d yaw=%.3f horizontal=%.3f"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),Delta.Yaw,Horizontal);}
+    D->bAstBackHopHeld=Back;
+    if(Back||(Direction!=1&&Direction!=-1)||V.ClimbStyle>1||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))){D->AstHopHeld=0;return;}
+    if(D->AstHopHeld==Direction||V.ParkourState!=3)return;
+    D->AstHopHeld=Direction;D->AstHopCheck=Direction;
+    if(Direction>0){UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_UP pawn=%s role=%d stack=%s"),
+        *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());}
+    else {UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_DOWN pawn=%s role=%d stack=%s"),
+        *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());}
+}
+pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
+    using R=pwg::traversal::EAstInputRoute;
+    const bool Ground=Intent==EPWGv3AstInput::CheckParkour;
+    if(Ground&&!AstPartialOwns(Pawn,Intent))return R::Legacy;
+    if(!Ground&&Intent!=EPWGv3AstInput::AirParkourCheck&&Intent!=EPWGv3AstInput::CheckParkourDrop)return R::Legacy;
+    auto* D=AstProducer(Pawn);
+    if(!D)return R::Legacy;
+    // Never latch from a replay of an original mode.
+    if(GAstReplay){FPWGv3AstVisual V;return Ground&&!AstHangVisual(Pawn,V)?R::Legacy:R::Suppressed;}
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* GS=GameState(*Pawn.FindComponentByClass<UMoverComponent>());
+    if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return Ground?R::Legacy:R::Suppressed;
+    bool AttachedRelease=false;
+    if(Intent==EPWGv3AstInput::CheckParkourDrop){
+        if(!AstPartialOwns(Pawn,Intent))return R::Legacy;
+        // The original pawn event and producer recovery may observe the
+        // same real edge. Consume once for this engine frame.
+        if(D->AstLastDropFrame==GFrameCounter)return R::Consumed;
+        D->AstLastDropFrame=GFrameCounter;D->bAstDropCheck=true;
+        // Same attached-release discriminator as AstPartialOwns. A ground
+        // LowerDrop request must not disable the original air-climb switch.
+        FPWGv3AstVisual V;
+        auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+        AttachedRelease=W&&W->NativeAstVisual(Pawn,V)&&V.bValid&&V.ParkourState!=V.ApproachState;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_DROP pawn=%s role=%d stack=%s"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+    }else if(Ground){
+        FPWGv3AstVisual V;
+        if(AstHangVisual(Pawn,V)){
+            // Preserve the actual admitted catch's local presentation
+            // gate; authority separately checks the active physical grip.
+            if((V.ApproachState!=4&&V.ApproachState!=7)||V.ParkourState!=3)return R::Suppressed;
+            if(D->bAstGroundCheck||D->AstReachConfirm)return R::Consumed;
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))&&V.ReachSequence&&
+               D->AstHopHeld==V.ReachDirection&&D->AstLastBackHopSampleFrame<=GFrameCounter&&
+               GFrameCounter-D->AstLastBackHopSampleFrame<=1&&pwg::traversal::OriginalAstReachReady(Pawn,V.ReachDegree)){
+                D->AstReachConfirm=V.ReachSequence;
+            }else D->bAstGroundCheck=true;
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HANG pawn=%s role=%d stack=%s"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+        }else D->bAstGroundCheck=true;
+    }else D->bAstAirCheck=true;
+    D->AstInputController=Pawn.GetController();
+    D->AstInputPawnEpoch=PS->PawnEpoch;D->AstInputReadyEpoch=GS->ReadyEpoch;
+    if(Intent==EPWGv3AstInput::AirParkourCheck&&!D->bAstRouteReported){
+        D->bAstRouteReported=true;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_INPUT pawn=%s role=%d intent=air stack=%s"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+    }
+    // Ground witness deliberately does not own original success/fallback.
+    // Scoped terrain-only pilot: keep the original caller's normal jump
+    // fallback, but do not execute the old Chaos parkour action. Authority
+    // cancels the proposed jump only when a valid native offer is queued.
+    if(Ground){FPWGv3AstVisual V;if(AstHangVisual(Pawn,V))return R::Consumed;}
+    if(Ground&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return R::NoAction;
+    return Ground?R::Legacy:(AttachedRelease?R::AttachedRelease:R::Consumed);
+}
+void RegisterAstProducer(APawn& Pawn,UMoverComponent& Mover){
+    if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&Pawn.IsLocallyControlled())
+        if(auto* D=LookupWrapper(Mover,WrapperName)){
+            const bool Existing=Mover.InputProducers.Contains(D);
+            Mover.InputProducers.AddUnique(D);
+            if(!Existing)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_REGISTER_PRODUCER pawn=%s role=%d count=%d"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),Mover.InputProducers.Num());
+        }
+}
 #if PWGV3_WITH_BOX2D32
 // Witness only. Call the actual active modifier's read-only CanExpand and
 // enumerate the same native query's blockers. Never substitute its decision.
@@ -259,14 +437,18 @@ void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const F
     EndWorldMs=FMath::Lerp(A.EndWorldMs,B.EndWorldMs,Pct);
 }
 bool FPWGv3D32SyncState::Valid() const {
+    if(PendingAstTransition>AstRelease||
+       (PendingAstTransition!=AstNone&&((ProtocolVersion!=9&&ProtocolVersion!=10)||PendingTarget!=0||PendingJump!=0||bPendingActive)))return false;
 #if PWGV3_WITH_BOX2D32
+    if(ProtocolVersion==7||ProtocolVersion==8||
+       ((ProtocolVersion==9||ProtocolVersion==10)&&ProtocolVersion!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()))return false;
     if(const auto Profile=d32::terrain::j3::npProfile(ProtocolVersion)){
         const auto Side=PWGv3J3UE::LocalScaledSide();
         const auto Transport=d32::terrain::j3::npTransport(ProtocolVersion);
         if(!Side||!Transport||bool(*Side)!=(*Transport==pwg::j3transport::Profile::Scaled)||
            !APWGv3DynamicPlayground::J3Requested()||Epoch<=0||Frame<=0||Revision<=0||GeometryRevision<=0||
            NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||OwnId<=0||!Bodies.IsEmpty()||
-           J3Topology.IsEmpty()||size_t(J3Topology.Num())>d32::wire::profileCap(*Profile,*Transport)||
+           J3Topology.IsEmpty()||size_t(J3Topology.Num())>d32::wire::profileCap(*Profile,*Transport,d32::terrain::j3::npTraversal(ProtocolVersion))||
            !FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||
            !FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
         return d32::terrain::j3::npSyntax(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())),ProtocolVersion,
@@ -313,15 +495,24 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
     Ar<<ProtocolVersion;
     Trace.Mark(TEXT("protocol"),false);
-    if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5&&ProtocolVersion!=6){bOutSuccess=false;return false;}
+    if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5&&ProtocolVersion!=6&&ProtocolVersion!=9&&ProtocolVersion!=10){bOutSuccess=false;return false;}
     Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
+    // Marker rejects pre-CP30 development traversal archives. Other
+    // protocols remain byte-for-byte unchanged. Both NP9 peers use this build.
+    if(ProtocolVersion==9||ProtocolVersion==10){
+        if(ProtocolVersion!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()){bOutSuccess=false;return false;}
+        uint8 Tagged=uint8(0xa0|PendingAstTransition);
+        Ar<<Tagged;
+        if(Ar.IsError()||(Tagged&0xfc)!=0xa0){bOutSuccess=false;return false;}
+        if(Ar.IsLoading())PendingAstTransition=Tagged&3;
+    }else if(Ar.IsLoading())PendingAstTransition=AstNone;
     Trace.Mark(TEXT("header"),false);
     if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;J3LastAuthorityFrame=0;J3ExactInbox.Reset();}
     // R03: NP5 archive framing only. J3Topology always contains the same
     // canonical full packet; validation, cutover, authority and correction
     // continue to consume exact uncompressed bytes. Legacy NP3 below is
     // byte-identical and does not execute this branch.
-    if(ProtocolVersion==5||ProtocolVersion==6){
+    if(ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10){
 #if PWGV3_WITH_BOX2D32
         namespace Compact=d32::terrain::j3::npcompact;
         auto Refuse=[&](const TCHAR* Stage){
@@ -331,27 +522,43 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
             return false;
         };
         const auto Side=PWGv3J3UE::LocalScaledSide();
-        const bool Scaled=ProtocolVersion==6;
+        const bool Scaled=ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10;
         if(!Side||(Scaled?!*Side:(*Side||!APWGv3DynamicPlayground::J3AttachedRequested()))||
            Ar.IsLoading()==Ar.IsSaving())return Refuse(TEXT("mode"));
-        const auto Mode=Scaled?Compact::Mode::Scaled:Compact::Mode::Attached;
+        const auto Mode=ProtocolVersion==10?Compact::Mode::TraversalOwnersScaled:ProtocolVersion==9?Compact::Mode::TraversalScaled:Scaled?Compact::Mode::Scaled:Compact::Mode::Attached;
         uint8 Codec=Compact::Version;uint16 RawBytes=0,PackedBytes=0;
         d32::wire::Bytes Encoded;
         if(Ar.IsSaving()){
             if(!Valid())return Refuse(TEXT("save_valid"));
-            auto P=Compact::pack(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())),Mode);
+            const auto Raw=std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num()));
+            auto P=Compact::pack(Raw,Mode);
+            if(Mode==Compact::Mode::TraversalOwnersScaled){
+                auto Local=Compact::packOwners(Raw);
+                if(Local&&P&&Local->size()<P->size()){Codec=Compact::OwnersVersion;P=std::move(Local);}
+                // Same NP10 packet, complete stateless fast Zlib archive.
+                // Keep both existing fallbacks; no clock/rate/gate changes.
+                auto Z=PWGv3J3UE::cutcompact::PackArchive(Raw);
+                if(Z&&P&&Z->size()<P->size()){Codec=PWGv3J3UE::cutcompact::ArchiveCodec;P=std::move(Z);}
+                auto S=PWGv3J3UE::cutcompact::PackShuffledArchive(Raw);
+                if(S&&P&&S->size()<P->size()){Codec=PWGv3J3UE::cutcompact::ShuffledArchiveCodec;P=std::move(S);}
+                auto Palette=PWGv3J3UE::cutcompact::PackPaletteArchive(Raw);
+                if(Palette&&P&&Palette->size()<P->size()){Codec=PWGv3J3UE::cutcompact::PaletteArchiveCodec;P=std::move(Palette);}
+            }
             if(!P||P->size()>65535||J3Topology.Num()>65535)return Refuse(TEXT("pack"));
             RawBytes=uint16(J3Topology.Num());PackedBytes=uint16(P->size());Encoded=std::move(*P);
         }
         Ar<<Codec<<RawBytes<<PackedBytes;
-        if(Ar.IsError()||Codec!=Compact::Version||RawBytes<d32::wire::HeaderBytes||
+        if(Ar.IsError()||!PWGv3J3UE::cutcompact::ArchiveAllowed(Codec,Mode)||RawBytes<d32::wire::HeaderBytes||
            RawBytes>Compact::rawCap(Mode)||!PackedBytes||PackedBytes>Compact::encodedCap(Mode)||
            size_t(PackedBytes)>size_t(RawBytes)+(size_t(RawBytes)+127)/128)return Refuse(TEXT("header"));
         if(Ar.IsLoading())Encoded.resize(PackedBytes);
         Ar.Serialize(Encoded.data(),PackedBytes);
         if(Ar.IsError())return Refuse(TEXT("archive_payload"));
         if(Ar.IsLoading()){
-            auto Raw=Compact::unpack(Encoded,RawBytes,Mode);
+            auto Raw=Codec==PWGv3J3UE::cutcompact::PaletteArchiveCodec?PWGv3J3UE::cutcompact::UnpackPaletteArchive(Encoded,RawBytes,Mode):
+                Codec==PWGv3J3UE::cutcompact::ShuffledArchiveCodec?PWGv3J3UE::cutcompact::UnpackShuffledArchive(Encoded,RawBytes,Mode):
+                Codec==PWGv3J3UE::cutcompact::ArchiveCodec?PWGv3J3UE::cutcompact::UnpackArchive(Encoded,RawBytes,Mode):
+                Codec==Compact::OwnersVersion?Compact::unpackOwners(Encoded,RawBytes):Compact::unpack(Encoded,RawBytes,Mode);
             if(!Raw||!d32::terrain::j3::npSyntax(*Raw,ProtocolVersion,
                {Epoch,Frame,Revision,GeometryRevision,NativeOrigin,OwnId,bAuthorityBundle}))return Refuse(TEXT("unpack_or_stamp"));
             Bodies.Reset();J3Topology.Reset();J3Topology.Append(Raw->data(),int32(Raw->size()));
@@ -398,7 +605,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
 }
 bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
-    if(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6){
+    if(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10||A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9||A.ProtocolVersion==10){
         // Exact matching predictions can otherwise suppress all NP corrections,
         // starving the persistent domain of confirmed authority until its
         // 30-tick speculative lead expires. Refresh at 12 ticks, well
@@ -407,15 +614,15 @@ bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const
             GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||
             NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||
             PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
-            J3Topology!=A.J3Topology;
+            PendingAstTransition!=A.PendingAstTransition||J3Topology!=A.J3Topology;
         if(bMismatch){
-            if((A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
+            if((A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9||A.ProtocolVersion==10)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
                 (LocalResyncTicks>0||GeometryRevision!=A.GeometryRevision||Frame!=A.Frame))
                 UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_RECONCILE_MISMATCH own=%d predicted=%d received=%d predicted_geometry=%d received_geometry=%d held=%d"),
                     OwnId,Frame,A.Frame,GeometryRevision,A.GeometryRevision,LocalResyncTicks);
             return true;
         }
-        const bool bEligible=(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6)&&ProtocolVersion==A.ProtocolVersion&&!bAuthorityBundle&&A.bAuthorityBundle;
+        const bool bEligible=(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10)&&ProtocolVersion==A.ProtocolVersion&&!bAuthorityBundle&&A.bAuthorityBundle;
         const bool bRefresh=bEligible&&(J3LastAuthorityFrame<=0||int64(A.Frame)-int64(J3LastAuthorityFrame)>=12);
 #if PWGV3_WITH_BOX2D32
         // Mover's NP liaison compares predicted and received authority sync
@@ -495,10 +702,262 @@ void UPWGv3PlanarMode::Activate_External(const FMoverEventContext& Context){if(O
 void UPWGv3PlanarMode::Deactivate_External(const FMoverEventContext& Context){if(Original)Original->Deactivate_External(Context);}
 bool UPWGv3PlanarMode::HasGameplayTag(FGameplayTag Tag,bool bExact)const{return Original&&Original->HasGameplayTag(Tag,bExact);}
 void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Original)Original->GetGameplayTags(Tags);}
+bool FPWGv3AstInputCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    // New pilot build on both peers. Tag the original air and new drop
+    // raw bits; neither can carry a target or state claim.
+    if(Ar.IsSaving()&&(AirCheck>1||DropCheck>1)){bOutSuccess=false;return false;}
+    uint8 Bits=uint8(AirCheck|(DropCheck<<1));
+    Ar.SerializeBits(&Bits,2);
+    if(Ar.IsLoading()){AirCheck=Bits&1;DropCheck=(Bits>>1)&1;}
+    bOutSuccess=!Ar.IsError()&&AirCheck<=1&&DropCheck<=1;return bOutSuccess;
+}
+bool FPWGv3AstGroundCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&GroundCheck>1){bOutSuccess=false;return false;}
+    uint8 Bit=GroundCheck;
+    Ar.SerializeBits(&Bit,1);
+    if(Ar.IsLoading())GroundCheck=Bit&1;
+    bOutSuccess=!Ar.IsError()&&GroundCheck<=1;return bOutSuccess;
+}
+bool FPWGv3AstReachCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&(Direction>2||(Confirm&&!Direction))){bOutSuccess=false;return false;}
+    uint8 Bits=uint8(Direction|(Confirm?4:0));Ar.SerializeBits(&Bits,3);
+    if(Ar.IsLoading()){Direction=Bits&3;Confirm=0;}
+    if(Bits&4)Ar.SerializeBits(&Confirm,64);
+    bOutSuccess=!Ar.IsError()&&Direction<=2&&(!(Bits&4)||(Direction&&Confirm));
+    return bOutSuccess;
+}
+bool FPWGv3AstHopCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&HopUp>1){bOutSuccess=false;return false;}
+    uint8 Bit=HopUp;
+    Ar.SerializeBits(&Bit,1);
+    if(Ar.IsLoading())HopUp=Bit&1;
+    bOutSuccess=!Ar.IsError()&&HopUp<=1;return bOutSuccess;
+}
+bool FPWGv3AstHopDownCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&HopDown>1){bOutSuccess=false;return false;}
+    uint8 Bit=HopDown;
+    Ar.SerializeBits(&Bit,1);
+    if(Ar.IsLoading())HopDown=Bit&1;
+    bOutSuccess=!Ar.IsError()&&HopDown<=1;return bOutSuccess;
+}
+bool FPWGv3AstBackHopCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&Intent>2){bOutSuccess=false;return false;}
+    uint8 Bits=Intent;Ar.SerializeBits(&Bits,2);
+    if(Ar.IsLoading())Intent=Bits&3;
+    bOutSuccess=!Ar.IsError()&&Intent<=2;return bOutSuccess;
+}
+bool PWGv3PhysicsRuntime::NativeAstInputRequested(){
+    return Dynamic()&&APWGv3DynamicPlayground::TraversalNPRequested()&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"));
+}
+bool PWGv3PhysicsRuntime::InstallAstInputHooks(const void* Module){
+    // Leave general ownership and visual guards inactive until their native
+    // semantics are implemented. The BPC input hook is explicitly scoped.
+    return pwg::traversal::InstallAstBlueprintHooks(Module,{
+        [](const APawn&){return false;},&AstRoute,
+        [](const APawn& P,FPWGv3AstVisual& V){
+            auto* W=APWGv3DynamicPlayground::Find(P.GetWorld());
+            if(GAstReplay||!W||!W->NativeAstVisual(P,V,true))return false;
+            if(V.ReachSequence&&P.IsLocallyControlled()){
+                const auto* D=AstProducer(P);
+                if(!D||D->AstHopHeld!=V.ReachDirection||D->AstLastBackHopSampleFrame>GFrameCounter||
+                   GFrameCounter-D->AstLastBackHopSampleFrame>1)V.ReachSequence=0;
+            }
+            return true;
+        },&AstPartialOwns,&AstLedgeIntent,
+        [](const APawn& P,double Right,double Forward,FPWGv3AstBeamRead& Out){
+            Out={};
+            if(!IsInGameThread()||!P.IsLocallyControlled()||!PWGv3PhysicsRuntime::NativeAstInputRequested()||
+               APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=10||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam")))return false;
+            const auto* M=P.FindComponentByClass<UMoverComponent>();
+            auto* W=APWGv3DynamicPlayground::Find(P.GetWorld());
+            if(!M||!W||!PWGv3PhysicsRuntime::IsInstalled(*M))return false;
+            if(!GAstReplay&&AstProducer(P))W->NativeAstBeam(P,Right,Forward,Out);
+            return true;
+        },[](const APawn& P,FPWGv3AstBeamRead& Out){
+            auto* W=APWGv3DynamicPlayground::Find(P.GetWorld());
+            return !GAstReplay&&W&&W->NativeAstBeam(P,0.,0.,Out,true);
+        }});
+}
+void PWGv3PhysicsRuntime::RemoveAstInputHooks(const void* Module){
+    pwg::traversal::RemoveAstBlueprintHooks(Module);
+}
 void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult){
-    // This producer never changes the AST input command. NP's local input
-    // service invokes it BEFORE advancing PendingFrame and selecting InputFrameData.
-    (void)SimTimeMs;(void)InputCmdResult;
+    (void)SimTimeMs;
+    if(PWGv3PhysicsRuntime::NativeAstInputRequested()){
+        auto* M=GetMoverComponent();
+        auto* Pn=M?Cast<APawn>(M->GetOwner()):nullptr;
+        if(Pn&&Pn->IsLocallyControlled()&&LookupWrapper(*M,WrapperName)==this){
+            auto& Cmd=InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstInputCmd>();
+            Cmd.AirCheck=Cmd.DropCheck=0;
+            // The attached original CheckParkour uses the same fixed
+            // input command even when ordinary ground witness is off.
+            auto* GroundCmd=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+                (FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))&&
+                 FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))))?
+                &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstGroundCheckCmd>():nullptr;
+            if(GroundCmd)GroundCmd->GroundCheck=0;
+            auto* HopCmd=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))?
+                &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstHopCheckCmd>():nullptr;
+            if(HopCmd)HopCmd->HopUp=0;
+            auto* HopDownCmd=HopCmd?&InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstHopDownCheckCmd>():nullptr;
+            if(HopDownCmd)HopDownCmd->HopDown=0;
+            auto* ReachCmd=HopCmd&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))?
+                &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstReachCmd>():nullptr;
+            if(ReachCmd){ReachCmd->Direction=0;ReachCmd->Confirm=0;}
+            auto* BackCmd=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"))?
+                &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstBackHopCheckCmd>():nullptr;
+            if(BackCmd)BackCmd->Intent=0;
+            static uint32 Seen=0;
+            if(Seen<4){
+                ++Seen;
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_PRODUCE_TICK pawn=%s role=%d latch=%d registered=%d"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),int32(bAstAirCheck),int32(M->InputProducers.Contains(this)));
+            }
+            const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+            const auto* GS=GameState(*M);
+            // Original automatic Beam check. In native PWG the old
+            // Get_MoveInput branch is not guaranteed to execute. Reuse its
+            // exact BPC function, only for the admitted local producer.
+            if(!GAstReplay&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))&&AstProducer(*Pn)==this){
+                const int32 Result=pwg::traversal::InvokeOriginalAstBeamCheck(*Pn);
+                if(GFrameCounter%60==0)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_BEAM_SCHEDULE pawn=%s role=%d result=%d"),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result);
+            }
+            // The authored X caller's old E_MovementMode switch may not
+            // run in this 2D pilot. Recover ONLY an actual controller
+            // key edge; call the original BPC, never synthesize its bit.
+            if(!GAstReplay&&AstPartialOwns(*Pn,EPWGv3AstInput::CheckParkourDrop)){
+                auto* PC=Cast<APlayerController>(Pn->GetController());
+                if(PC&&PC->WasInputKeyJustPressed(EKeys::X)&&AstLastDropFrame!=GFrameCounter){
+                    const int32 Result=pwg::traversal::InvokeOriginalAstDropCheck(*Pn);
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_DROP_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstDropCheck));
+                }
+            }
+            // CP810: the ordinary producer supplied real input, but the
+            // legacy Parkour Movement Input dispatch never reached the ledge
+            // bridge. Sample the original BPC pins before the existing Hop
+            // serializer (and before Space/FarHop confirmation). Do not
+            // derive an action from generic Mover intent or a key code.
+            FPWGv3AstVisual AttachedLedge;
+            const auto* NormalInput=InputCmdResult.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+            const bool SameLedgeOwner=PS&&GS&&AstHopController.Get()==Pn->GetController()&&
+                AstHopPawnEpoch==PS->PawnEpoch&&AstHopReadyEpoch==GS->ReadyEpoch;
+            if((HopCmd||BackCmd)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&Pn->GetController()&&
+               NormalInput&&!NormalInput->GetMoveInput_WorldSpace().ContainsNaN()&&
+               AstLastLedgeScheduleFrame!=GFrameCounter&&
+               (!SameLedgeOwner||AstLastBackHopSampleFrame!=GFrameCounter)&&
+               AstProducer(*Pn)==this&&AstHopVisual(*Pn,AttachedLedge)&&AttachedLedge.bAttached&&AttachedLedge.ParkourState==3){
+                AstLastLedgeScheduleFrame=GFrameCounter;
+                const int32 Result=pwg::traversal::ScheduleOriginalAstLedgeInput(*Pn);
+                const bool Sampled=Result==0&&AstLastBackHopSampleFrame==GFrameCounter&&
+                    AstHopController.Get()==Pn->GetController()&&AstHopPawnEpoch==PS->PawnEpoch&&AstHopReadyEpoch==GS->ReadyEpoch;
+                // Failed read/owner change never preserves a stale BackHop
+                // hold to mask the existing outward-direction release.
+                if(!Sampled){AstHopHeld=AstHopCheck=0;bAstBackHopHeld=bAstBackHopCheck=false;AstLastBackHopSampleFrame=MAX_uint64;}
+                if(AstHopCheck||bAstBackHopCheck||(!Sampled&&GFrameCounter%60==0))
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_LEDGE_SCHEDULE pawn=%s role=%d engine=%llu result=%d sampled=%d hop=%d back=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter,Result,int32(Sampled),int32(AstHopCheck),int32(bAstBackHopCheck));
+            }
+            // As with the original X action, recover only a real local
+            // input edge if the old mode switch skipped Check Parkour.
+            FPWGv3AstVisual Hang;
+            if(!GAstReplay&&!bAstGroundCheck&&!AstReachConfirm&&AstHangVisual(*Pn,Hang)&&(Hang.ApproachState==4||Hang.ApproachState==7)&&Hang.ParkourState==3){
+                auto* PC=Cast<APlayerController>(Pn->GetController());
+                if(PC&&PC->WasInputKeyJustPressed(EKeys::SpaceBar)){
+                    const auto Result=pwg::traversal::InvokeOriginalAstHangCheck(*Pn);
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_HANG_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstGroundCheck));
+                }
+            }
+            // The authored BPC air check is automatic and parameterless.
+            // Schedule that exact Blueprint call in the existing input
+            // producer when falling; do not manufacture its raw intent.
+            // This also survives an ordinary fixture pawn replacement.
+            if(!GAstReplay&&M->GetMovementModeName()==Fall){
+                const bool Admitted=AstProducer(*Pn)==this;
+                const int32 Result=!Admitted?1:bAstAirCheck?2:
+                    pwg::traversal::InvokeOriginalAstAirCheck(*Pn);
+                const int32 Diagnostic=Result==2?0:Result;
+                if(AstLastSchedule!=Diagnostic){
+                    AstLastSchedule=Diagnostic;
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstAirCheck));
+                }
+            }
+            FPWGv3AstVisual HopVisual;
+            const bool HopOwned=(HopCmd||BackCmd)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
+                AstHopController.Get()==Pn->GetController()&&AstHopPawnEpoch==PS->PawnEpoch&&
+                AstHopReadyEpoch==GS->ReadyEpoch&&AstProducer(*Pn)==this&&AstHopVisual(*Pn,HopVisual);
+            if(!HopOwned){AstHopHeld=AstHopCheck=0;bAstBackHopHeld=bAstBackHopCheck=false;AstLastBackHopSampleFrame=MAX_uint64;AstHopController.Reset();AstHopPawnEpoch=AstHopReadyEpoch=INDEX_NONE;}
+            if(HopOwned&&BackCmd&&AstLastBackHopSampleFrame<=GFrameCounter&&GFrameCounter-AstLastBackHopSampleFrame<=1&&
+               bAstBackHopHeld&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
+                BackCmd->Intent=bAstBackHopCheck?1:2;
+                if(BackCmd->Intent==1)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_BACKHOP pawn=%s role=%d engine=%llu"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+            }else if(AstLastBackHopSampleFrame>GFrameCounter||GFrameCounter-AstLastBackHopSampleFrame>1)bAstBackHopHeld=false;
+            if(BackCmd&&!GAstReplay&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopWitness"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))){
+                FPWGv3AstVisual V;
+                auto* W=APWGv3DynamicPlayground::Find(Pn->GetWorld());
+                auto* PC=Cast<APlayerController>(Pn->GetController());
+                if(W&&PC&&W->NativeAstVisual(*Pn,V)&&V.bValid&&V.bAttached){
+                    const auto Control=Pn->GetControlRotation();
+                    const auto Delta=(Control-V.ClimbPoint.Rotator()).GetNormalized();
+                    const auto* Current=InputCmdResult.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+                    const auto* Last=M->GetLastInputCmd().InputCollection.FindDataByType<FCharacterDefaultInputs>();
+                    const FVector Cur=Current?Current->GetMoveInput_WorldSpace():FVector::ZeroVector;
+                    const FVector Prev=Last?Last->GetMoveInput_WorldSpace():FVector::ZeroVector;
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_BACKHOP_PRODUCER pawn=%s role=%d engine=%llu player=%llu epoch=%llu sequence=%llu tick=%llu state=%u approach=%u style=%u mode=%s control_yaw=%.6f ledge_yaw=%.6f delta_yaw=%.6f key_a=%d key_d=%d has_current=%d current_x=%.6f current_y=%.6f current_z=%.6f has_last=%d last_x=%.6f last_y=%.6f last_z=%.6f hop_owned=%d last_ledge_frame=%llu held=%d edge=%d intent=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter,
+                        (unsigned long long)V.WitnessPlayer,(unsigned long long)V.WitnessPawnEpoch,(unsigned long long)V.WitnessSequence,(unsigned long long)V.WitnessTick,
+                        unsigned(V.ParkourState),unsigned(V.ApproachState),unsigned(V.ClimbStyle),*M->GetMovementModeName().ToString(),
+                        Control.Yaw,V.ClimbPoint.Rotator().Yaw,Delta.Yaw,int32(PC->IsInputKeyDown(EKeys::A)),int32(PC->IsInputKeyDown(EKeys::D)),
+                        int32(Current!=nullptr),Cur.X,Cur.Y,Cur.Z,int32(Last!=nullptr),Prev.X,Prev.Y,Prev.Z,
+                        int32(HopOwned),(unsigned long long)AstLastBackHopSampleFrame,int32(bAstBackHopHeld),int32(bAstBackHopCheck),int32(BackCmd->Intent));
+                }
+            }
+            if(ReachCmd&&HopOwned&&AstLastBackHopSampleFrame<=GFrameCounter&&GFrameCounter-AstLastBackHopSampleFrame<=1&&
+               !bAstDropCheck&&HopVisual.ParkourState==3){
+                ReachCmd->Direction=AstHopHeld==1?1:AstHopHeld==-1?2:0;
+                if(ReachCmd->Direction&&AstReachConfirm&&AstReachConfirm==HopVisual.ReachSequence&&
+                   !bAstGroundCheck&&!(BackCmd&&BackCmd->Intent)&&
+                   PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&AstInputController.Get()==Pn->GetController())
+                    ReachCmd->Confirm=AstReachConfirm;
+            }
+            // Confirmation consumes the original CheckParkour branch,
+            // not a second new directional Hop or an automatic air check.
+            const bool ReachConfirmed=ReachCmd&&ReachCmd->Confirm;
+            if(HopOwned&&HopCmd&&HopDownCmd&&AstHopCheck&&!(BackCmd&&BackCmd->Intent)&&!ReachConfirmed&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
+                HopCmd->HopUp=AstHopCheck==1?1:0;HopDownCmd->HopDown=AstHopCheck==-1?1:0;
+                if(AstHopCheck>0){UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_UP pawn=%s role=%d engine=%llu"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);}
+                else {UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_DOWN pawn=%s role=%d engine=%llu"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);}
+            }
+            if((bAstAirCheck||bAstDropCheck||bAstGroundCheck)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
+               PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&
+               AstInputController.Get()==Pn->GetController()&&AstProducer(*Pn)==this){
+                Cmd.DropCheck=bAstDropCheck?1:0;
+                if(GroundCmd)GroundCmd->GroundCheck=bAstGroundCheck&&!bAstDropCheck?1:0;
+                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck&&!ReachConfirmed&&!(GroundCmd&&GroundCmd->GroundCheck)&&!(HopCmd&&HopCmd->HopUp)&&!(HopDownCmd&&HopDownCmd->HopDown)&&!(BackCmd&&BackCmd->Intent)?1:0;
+                if(GroundCmd&&GroundCmd->GroundCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_GROUND pawn=%s role=%d engine=%llu"),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+                if(Cmd.DropCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_DROP pawn=%s role=%d engine=%llu"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+                if(Cmd.AirCheck&&!bAstProduceReported){
+                    bAstProduceReported=true;
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_INPUT pawn=%s role=%d air=1 engine=%llu"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+                }
+            }
+        }
+        // No carry of events across input frames or possession boundaries.
+        bAstAirCheck=bAstDropCheck=bAstGroundCheck=bAstBackHopCheck=false;AstHopCheck=0;AstReachConfirm=0;AstInputController.Reset();AstInputPawnEpoch=AstInputReadyEpoch=INDEX_NONE;
+    }
+    // Preserve the existing native pre-input bootstrap below.
 #if PWGV3_WITH_BOX2D32
     if(!WantsD32PreInputBootstrap()||!bD32PreInputArmed||bD32PreInputAttempted||
        bD32NativeTickSeen||!D32NativeInitialState.IsSet())return;
@@ -566,6 +1025,7 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
 #endif
 }
 void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
+    TGuardValue<bool> AstReplay(GAstReplay,GAstReplay||bool(Time.bIsResimulating));
     if(!Original)return;
 #if PWGV3_WITH_BOX2D32
     if(auto* M=GetMoverComponent();M&&Dynamic()){
@@ -579,7 +1039,17 @@ void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Conte
     // USimpleWalkingMode generates spring velocity from the starting world
     // velocity. Present only support-relative velocity for this native call,
     // preserving its actual spring-state edits; restore physical state before solve.
-    if(Probe()&&bWalking&&Support&&!Support->Carry.IsNearlyZero()){
+    bool RideCarry=false;
+#if PWGV3_WITH_BOX2D32
+    if(RidePlatformCarryRequested()&&Support&&Support->SupportId==3&&Support->SupportRevision>0){
+        const auto* Seed=Start.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        // Same completed native sync state, not a live GT query or future transform.
+        RideCarry=Seed&&Seed->ProtocolVersion==10&&Seed->Epoch>0&&Seed->Frame>0&&
+            Seed->Revision==Support->SupportRevision&&!Support->Carry.ContainsNaN()&&
+            FMath::Abs(Support->Carry.X)<=40.01&&FMath::Abs(Support->Carry.Y)<.01&&FMath::Abs(Support->Carry.Z)<.01;
+    }
+#endif
+    if((Probe()||RideCarry)&&bWalking&&Support&&!Support->Carry.IsNearlyZero()){
         auto* Sync=const_cast<FMoverTickStartData&>(Start).SyncState.SyncStateCollection.FindMutableDataByType<FMoverDefaultSyncState>();
         if(Sync){
             const auto Saved=*Sync;
@@ -587,12 +1057,18 @@ void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Conte
                 Saved.GetVelocity_WorldSpace()-Support->Carry,Saved.GetAngularVelocityDegrees_WorldSpace(),nullptr);
             Original->GenerateMove(Context,Start,Time,Out);
             *Sync=Saved;
+            if(RideCarry&&!Time.bIsResimulating&&Time.ServerFrame%15==0)
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_PLATFORM_GENERATE pawn=%s role=%d native=%d dir=%.6f world_vx=%.6f carry_x=%.6f relative_vx=%.6f proposed_x=%.6f"),
+                    *GetNameSafe(GetMoverComponent()?GetMoverComponent()->GetOwner():nullptr),GetMoverComponent()?int32(GetMoverComponent()->GetOwner()->GetLocalRole()):0,
+                    Time.ServerFrame,Out.DirectionIntent.X,Saved.GetVelocity_WorldSpace().X,Support->Carry.X,
+                    Saved.GetVelocity_WorldSpace().X-Support->Carry.X,Out.LinearVelocity.X);
             return;
         }
     }
     Original->GenerateMove(Context,Start,Time,Out);
 }
 void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams& Params,FMoverTickEndData& Out){
+    TGuardValue<bool> AstReplay(GAstReplay,GAstReplay||bool(Params.TimeStep.bIsResimulating));
     auto* M=GetMoverComponent();
     if(!M||!Original||!OptIn()){Deny(TEXT("adapter_context"));return;}
 #if PWGV3_WITH_BOX2D32
@@ -681,7 +1157,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(bJ3){
         const auto Net=M->GetWorld()->GetNetMode();
         if(!Dynamic()||(Net!=NM_ListenServer&&Net!=NM_Client)||
-           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6)||
+           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10)||
            (M->GetOwner()->HasAuthority()&&Params.TimeStep.bIsResimulating)){
             Deny(TEXT("j3_protocol_or_role"));return;
         }
@@ -738,7 +1214,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
             const double Now=FPlatformTime::Seconds();
             if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
             const bool Limit=D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.);
-            if(Limit&&(!bJ3||D32Prior->ProtocolVersion!=6||
+            if(Limit&&(!bJ3||(D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10)||
                 Now-Diag->D32AwaitSince>=double(pwg::j3pace::ProgressWindow::HardSeconds)||
                 D32Prior->LocalResyncTicks>=pwg::j3pace::ProgressWindow::HardSeconds*60||
                 !APWGv3DynamicPlayground::AllowsScaledTransferWait(*M,*D32Prior))){
@@ -866,6 +1342,22 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         Clock.Anchor=A::FromPlane(R.Move.ground.localAnchor);
         Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3PlanarSyncState>()=Clock;
     }
+#if PWGV3_WITH_BOX2D32
+    else if(RidePlatformCarryRequested()&&(bAuthorityWorld||bD32Prediction)){
+        // Only this independent NP10 platform owner. Preserve the existing
+        // serializable carry record with the completed seed revision. Clear
+        // immediately on detachment; no geometry clock or fake moving base.
+        FPWGv3PlanarSyncState Ride;
+        if(D32Seed.ProtocolVersion==10&&D32Seed.Epoch>0&&D32Seed.Frame>0&&
+            R.Move.ground.hit&&R.Move.ground.key.id==3&&R.Move.ground.key.revision==uint32(D32Seed.Revision)){
+            const auto Carry=A::FromPlane(R.Move.ground.bodyVelocity);
+            if(!Carry.ContainsNaN()&&FMath::Abs(Carry.X)<=40.01&&FMath::Abs(Carry.Y)<.01&&FMath::Abs(Carry.Z)<.01){
+                Ride.Carry=Carry;Ride.SupportId=3;Ride.SupportRevision=D32Seed.Revision;
+            }
+        }
+        Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3PlanarSyncState>()=Ride;
+    }
+#endif
     // Preserve native SmoothWalking spring state without importing private
     // engine headers or cloning its behavior. Native GenerateWalkMove produced it.
     if(bWalking){
@@ -935,7 +1427,7 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
     if(!OptIn())return true;
     if(!SelectBackend())return false;
     if(!Pawn||!IsInGameThread()||Mover.GetOwner()!=Pawn||Mover.IsBackendAsync())return false;
-    if(IsInstalled(Mover))return true;
+    if(IsInstalled(Mover)){RegisterAstProducer(*Pawn,Mover);return true;}
     // UE 5.8.1 exposes RegisterMovementMode on UMoverSimulation but not a
     // getter. Read the reflected owned Simulation pointer (exact type checked).
     // We never alter class metadata, engine binaries, Blueprint assets or
@@ -953,8 +1445,8 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
         const UFunction* Fn=Original->FindFunction(TEXT("SimulationTick"));
         if(!Fn||!Fn->HasAnyFunctionFlags(FUNC_Native))return false;
     }
-    if(Probe()){
-        if(!GeometryAt(0,0).backend)return false;
+    if(Probe()||RidePlatformCarryRequested()){
+        if(Probe()&&!GeometryAt(0,0).backend)return false;
         Mover.PersistentSyncStateDataTypes.Add(FMoverDataPersistence(FPWGv3PlanarSyncState::StaticStruct(),true));
     }
     for(int32 I=0;I<3;++I){
@@ -1001,6 +1493,7 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
     D32ResetProbe(TEXT("install"),Mover,nullptr,INDEX_NONE,false);
     D32Bootstrap(TEXT("install"),Mover,nullptr,INDEX_NONE);
 #endif
+    RegisterAstProducer(*Pawn,Mover);
     return IsInstalled(Mover);
 }
 
@@ -1058,3 +1551,327 @@ void PWGv3PhysicsRuntime::Observe(APawn* Pawn,UMoverComponent& Mover,FJsonObject
     J->SetNumberField(TEXT("query_us"),Us);
     State.SetObjectField(TEXT("physics2d"),J);
 }
+
+#if PWGV3_WITH_BOX2D32 && WITH_DEV_AUTOMATION_TESTS
+#include "Physics2D/GP020Terrain/J3GripCutover32.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/AutomationTest.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/MemoryReader.h"
+// C20: regression of the original pawn, AST ownership gates and native
+// Mover based-space contract when PWG is not opted in. Isolated editor
+// world only; no BeginPlay, input generation, network command or save.
+#include "Misc/ScopeExit.h"
+#include "Engine/World.h"
+#include "Engine/Engine.h"
+#include "Components/PrimitiveComponent.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LegacyOptOff,"PWGv3.GP040.C20.LegacyOptOff",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LegacyOptOff::RunTest(const FString&){
+    if(!TestTrue(TEXT("explicit non-opted-in process"),
+        !PWGv3PhysicsRuntime::IsRequested()&&!PWGv3PhysicsRuntime::NativeAstInputRequested()&&
+        !APWGv3DynamicPlayground::Requested()&&!APWGv3DynamicPlayground::TraversalNPRequested()))return false;
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    auto* PoiClass=LoadObject<UClass>(nullptr,TEXT("/Game/POIKit/BP_ClimbPlatform.BP_ClimbPlatform_C"));
+    auto* PlatformClass=LoadObject<UClass>(nullptr,TEXT("/Game/Levels/LevelPrototyping/Obstacles/BP_PhysicsObstacle_MovingPlatform.BP_PhysicsObstacle_MovingPlatform_C"));
+    if(!TestTrue(TEXT("actual authored pawn and both legacy platform classes"),PawnClass&&PoiClass&&PlatformClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    if(!GEngine){World->DestroyWorld(false);return false;}
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT {World->DestroyWorld(false);GEngine->DestroyWorldContext(World);};
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=World->SpawnActor<APawn>(PawnClass,FVector(0,0,500),FRotator::ZeroRotator,Spawn);
+    if(!TestTrue(TEXT("isolated original pawn before BeginPlay"),Pawn&&!Pawn->HasActorBegunPlay()))return false;
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    if(!TestNotNull(TEXT("original Mover"),Mover))return false;
+    TArray<UActorComponent*> Components;Pawn->GetComponents(Components);
+    UActorComponent* Parkour=nullptr;
+    for(auto* Component:Components)for(const auto* Class=Component->GetClass();Class;Class=Class->GetSuperClass()){
+        if(Class->GetPathName()!=TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))continue;
+        if(!TestNull(TEXT("one original BPC"),Parkour))return false;
+        Parkour=Component;break;
+    }
+    if(!TestNotNull(TEXT("original BPC"),Parkour))return false;
+    const auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb"));
+    const auto* Doing=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("DoingTraversalAction"));
+    if(!Can||!Doing)return false;
+    const bool BeforeCan=Can->GetPropertyValue_InContainer(Parkour),BeforeDoing=Doing->GetPropertyValue_InContainer(Parkour);
+    const auto BeforePose=Pawn->GetActorTransform();
+    const auto BeforeProducers=Mover->InputProducers;
+    const int32 BeforePersistent=Mover->PersistentSyncStateDataTypes.Num();
+    TArray<UBaseMovementMode*> Original;
+    for(FName Name:{Walk,Fall,Slide}){
+        auto* Mode=Mover->FindMovementModeByName(Name);
+        if(!TestTrue(TEXT("original mode exists"),Mode&&!Mode->IsA<UPWGv3PlanarMode>()))return false;
+        Original.Add(Mode);
+        AddInfo(FString::Printf(TEXT("GP040_LEGACY_MODE name=%s class=%s"),*Name.ToString(),*Mode->GetClass()->GetPathName()));
+    }
+    // Exercise actual opt-out install and decision guards, not the BPC
+    // action itself. None of these branches may produce a gameplay event.
+    if(!TestTrue(TEXT("opt-out installation is a no-op"),PWGv3PhysicsRuntime::Install(Pawn,*Mover)&&!PWGv3PhysicsRuntime::IsInstalled(*Mover)))return false;
+    if(!TestFalse(TEXT("legacy BPC not owned"),UPWGv3AstBlueprintBridge::IsNativeAstOwned(Parkour)))return false;
+    for(auto Intent:{EPWGv3AstInput::CheckParkour,EPWGv3AstInput::CheckParkourDrop,EPWGv3AstInput::AirParkourCheck}){
+        bool Success=false;
+        if(!TestFalse(TEXT("actual BPC guard returns to original caller"),UPWGv3AstBlueprintBridge::RouteNativeAstInput(Parkour,Intent,Success)))return false;
+    }
+    if(!TestFalse(TEXT("legacy ledge guard returns to original caller"),UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(Parkour,0.,0.,false,true)))return false;
+    if(!TestTrue(TEXT("no legacy BPC state, pawn transform or producer mutation"),
+        BeforeCan==Can->GetPropertyValue_InContainer(Parkour)&&BeforeDoing==Doing->GetPropertyValue_InContainer(Parkour)&&
+        Pawn->GetActorTransform().Equals(BeforePose)&&BeforeProducers==Mover->InputProducers&&BeforePersistent==Mover->PersistentSyncStateDataTypes.Num()))return false;
+    int32 I=0;for(FName Name:{Walk,Fall,Slide})if(!TestTrue(TEXT("exact original mode pointer retained"),Original[I++]==Mover->FindMovementModeByName(Name)))return false;
+    // Load both original actors and exercise the engine's own based sync
+    // state, preserving an immutable captured base pose until refresh.
+    for(auto* Class:{PoiClass,PlatformClass}){
+        auto* Actor=World->SpawnActor<AActor>(Class,FVector(0,0,100),FRotator::ZeroRotator,Spawn);
+        if(!TestTrue(TEXT("actual original platform spawned"),Actor&&!Actor->HasActorBegunPlay()))return false;
+        TInlineComponentArray<UPrimitiveComponent*> Primitives(Actor);
+        int32 Checked=0,DynamicChecked=0,PhysicsChecked=0;
+        const FName Expected(Class==PoiClass?TEXT("PhysicalBody"):TEXT("Platform"));
+        for(auto* Base:Primitives){
+            if(!IsValid(Base)||Base->GetFName()!=Expected||!Base->IsRegistered()||Base->GetCollisionEnabled()==ECollisionEnabled::NoCollision||
+               Base->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)continue;
+            FVector Pos;FQuat Rot;
+            if(!TestTrue(TEXT("native base transform available"),UBasedMovementUtils::GetMovementBaseTransform(Base,NAME_None,Pos,Rot)))return false;
+            const FVector Local(23,0,86),WorldPos=Pos+Rot.RotateVector(Local),WorldVel(41,0,0);
+            FMoverDefaultSyncState State;
+            State.SetTransforms_WorldSpace(WorldPos,FRotator::ZeroRotator,WorldVel,FVector::ZeroVector,Base);
+            if(!TestTrue(TEXT("native based sync captures exact source component and roundtrips"),
+                State.GetMovementBase()==Base&&State.GetLocation_BaseSpace().Equals(Local,.001)&&
+                State.GetLocation_WorldSpace().Equals(WorldPos,.001)&&State.GetVelocity_WorldSpace().Equals(WorldVel,.001)))return false;
+            ++Checked;
+            const bool DynamicBase=UBasedMovementUtils::IsADynamicBase(Base);
+            AddInfo(FString::Printf(TEXT("GP040_LEGACY_BASE class=%s component=%s dynamic=%d local=%s world=%s"),
+                *Class->GetPathName(),*Base->GetName(),int32(DynamicBase),*Local.ToString(),*WorldPos.ToString()));
+            if(DynamicBase&&!Base->IsSimulatingPhysics()){
+                // Move only the disposable isolated platform, never the
+                // actual game pawn. Verify the native historical snapshot,
+                // refresh and detach with no second displacement.
+                const FTransform Old=Base->GetComponentTransform();
+                const FVector Shift(17,0,13);
+                Base->SetWorldLocation(Old.GetLocation()+Shift,false,nullptr,ETeleportType::None);
+                if(!TestTrue(TEXT("captured base remains historical until refresh"),State.GetLocation_WorldSpace().Equals(WorldPos,.001)))return false;
+                if(!TestTrue(TEXT("native refresh follows isolated base translation once"),State.UpdateCurrentMovementBase()&&
+                    State.GetLocation_WorldSpace().Equals(WorldPos+Shift,.001)&&State.GetLocation_BaseSpace().Equals(Local,.001)))return false;
+                const auto Current=State.GetLocation_WorldSpace(),Velocity=State.GetVelocity_WorldSpace();
+                State.SetTransforms_WorldSpace(Current,State.GetOrientation_WorldSpace(),Velocity,State.GetAngularVelocityDegrees_WorldSpace(),nullptr);
+                Base->SetWorldTransform(Old,false,nullptr,ETeleportType::None);
+                if(!TestTrue(TEXT("detached sync retains world pose and velocity without following old base"),!State.GetMovementBase()&&
+                    State.GetLocation_WorldSpace().Equals(Current,.001)&&State.GetVelocity_WorldSpace().Equals(Velocity,.001)))return false;
+                ++DynamicChecked;
+            }else if(DynamicBase&&Base->IsSimulatingPhysics()){
+                // Real isolated legacy physics body; test the native engine
+                // point-velocity reader against independent rigid-body math.
+                // No player input, no support movement or gameplay carry.
+                const auto OldV=Base->GetPhysicsLinearVelocity();
+                const auto OldW=Base->GetPhysicsAngularVelocityInRadians();
+                ON_SCOPE_EXIT {Base->SetPhysicsLinearVelocity(OldV);Base->SetPhysicsAngularVelocityInRadians(OldW);};
+                const FVector V(41,0,13),W(0,.5,0);
+                Base->SetPhysicsLinearVelocity(V);
+                Base->SetPhysicsAngularVelocityInRadians(W);
+                const FVector ActualV=Base->GetPhysicsLinearVelocity(),ActualW=Base->GetPhysicsAngularVelocityInRadians();
+                if(!TestTrue(TEXT("actual native test body velocity established"),ActualV.Equals(V,.1)&&ActualW.Equals(W,.01)))return false;
+                const auto COM=Base->GetCenterOfMass();
+                for(const FVector& Offset:{FVector(30,0,0),FVector(-30,0,0),FVector(0,0,20)}){
+                    FVector Got;
+                    const auto ExpectedVelocity=ActualV+FVector::CrossProduct(ActualW,Offset);
+                    if(!TestTrue(TEXT("actual legacy point velocity includes angular contribution exactly once"),
+                        UBasedMovementUtils::GetMovementBaseVelocityAtPoint(Base,COM+Offset,Got)&&Got.Equals(ExpectedVelocity,.1)))return false;
+                    AddInfo(FString::Printf(TEXT("GP040_LEGACY_POINT_VELOCITY component=%s offset=%s got=%s expected=%s"),
+                        *Base->GetName(),*Offset.ToString(),*Got.ToString(),*ExpectedVelocity.ToString()));
+                }
+                ++PhysicsChecked;
+            }
+        }
+        AddInfo(FString::Printf(TEXT("GP040_LEGACY_PLATFORM class=%s exact_support=%d translated=%d physics=%d"),*Class->GetPathName(),Checked,DynamicChecked,PhysicsChecked));
+        if(!TestTrue(TEXT("one exact authored physical support, no debug component"),Checked==1&&
+            (Class==PoiClass?DynamicChecked==1:PhysicsChecked==1)))return false;
+    }
+    return true;
+}
+// C20: actual original Mover based sweep in an isolated initialized world.
+// No real-player input, BeginPlay, gameplay trigger, save or native PWG writer.
+#include "Components/BoxComponent.h"
+#include "Engine/EngineBaseTypes.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LegacyBasedSweep,"PWGv3.GP040.C20.LegacyBasedSweep",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LegacyBasedSweep::RunTest(const FString&){
+    if(!TestTrue(TEXT("explicit legacy runtime"),!PWGv3PhysicsRuntime::IsRequested()&&
+        !PWGv3PhysicsRuntime::NativeAstInputRequested()&&!APWGv3DynamicPlayground::Requested()))return false;
+    auto* PawnClass=LoadObject<UClass>(nullptr,TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C"));
+    auto* PoiClass=LoadObject<UClass>(nullptr,TEXT("/Game/POIKit/BP_ClimbPlatform.BP_ClimbPlatform_C"));
+    if(!PawnClass||!PoiClass||!GEngine)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT {World->DestroyWorld(false);GEngine->DestroyWorldContext(World);};
+    World->InitializeActorsForPlay(FURL());
+    if(!TestTrue(TEXT("isolated actor initialization only"),World->AreActorsInitialized()&&!World->HasBegunPlay()))return false;
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Poi=World->SpawnActor<AActor>(PoiClass,FVector(0,0,100),FRotator::ZeroRotator,Spawn);
+    if(!Poi)return false;
+    UPrimitiveComponent* Base=nullptr;
+    TInlineComponentArray<UPrimitiveComponent*> Primitives(Poi);
+    for(auto* C:Primitives)if(C->GetFName()==TEXT("PhysicalBody")){
+        if(Base)return false;Base=C;
+    }
+    if(!TestTrue(TEXT("exact actual POI physical support"),Base&&Base->IsRegistered()&&
+        UBasedMovementUtils::IsADynamicBase(Base)&&!Base->IsSimulatingPhysics()))return false;
+    const auto Bounds=Base->Bounds;
+    // Do not assume center of irregular authored collision is walkable.
+    // Use real world queries of the observed native capsule shape, bounded
+    // support-local sample grid, exact actual component and normal.
+    const auto TrialShape=FCollisionShape::MakeCapsule(30.,86.);
+    FHitResult Top;bool Found=false;
+    FCollisionQueryParams Trace(SCENE_QUERY_STAT(GP040LegacyTop),false);
+    for(double X:{0.,-.25,.25,-.5,.5})for(double Y:{0.,-.25,.25,-.5,.5}){
+        if(Found)break;
+        const FVector Above(Bounds.Origin.X+X*Bounds.BoxExtent.X,Bounds.Origin.Y+Y*Bounds.BoxExtent.Y,Bounds.Origin.Z+Bounds.BoxExtent.Z+200.);
+        const FVector Below(Above.X,Above.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z-100.);
+        FHitResult Candidate;
+        const bool Hit=World->SweepSingleByChannel(Candidate,Above,Below,FQuat::Identity,ECC_Pawn,TrialShape,Trace);
+        AddInfo(FString::Printf(TEXT("GP040_LEGACY_SUPPORT_QUERY x=%.3f y=%.3f hit=%d component=%s normal=%s"),X,Y,int32(Hit),*GetNameSafe(Candidate.GetComponent()),*Candidate.ImpactNormal.ToString()));
+        if(Hit&&Candidate.bBlockingHit&&!Candidate.bStartPenetrating&&Candidate.GetComponent()==Base&&Candidate.ImpactNormal.Z>.9){
+            Top=Candidate;Found=true;
+        }
+    }
+    if(!TestTrue(TEXT("real authored physical support admits native capsule"),Found))return false;
+    auto* Pawn=World->SpawnActor<APawn>(PawnClass,Top.Location+FVector(0,0,2),FRotator::ZeroRotator,Spawn);
+    if(!Pawn)return false;
+    auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
+    auto* Capsule=Pawn->FindComponentByClass<UCapsuleComponent>();
+    if(!TestTrue(TEXT("native mover and actual initialized capsule"),
+        Mover&&Capsule&&Mover->HasBeenInitialized()&&Mover->GetUpdatedComponent()==Capsule&&
+        Mover->GetSimBlackboard_Mutable()&&FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),86.,.01)&&FMath::IsNearlyEqual(Capsule->GetScaledCapsuleRadius(),30.,.01)&&
+        !Pawn->HasActorBegunPlay()&&!Pawn->GetController()&&!PWGv3PhysicsRuntime::IsInstalled(*Mover)))return false;
+    const FVector Start=Capsule->GetComponentLocation();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(GP040LegacyFloor),false,Pawn);
+    FHitResult Hit;
+    const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
+    if(!TestTrue(TEXT("native actual capsule sweep finds authored floor"),
+        World->SweepSingleByChannel(Hit,Start,Start-FVector(0,0,8),Capsule->GetComponentQuat(),ECC_Pawn,Shape,Query)&&
+        Hit.GetComponent()==Base&&!Hit.bStartPenetrating&&Hit.ImpactNormal.Z>.9))return false;
+    FFloorCheckResult Floor;Floor.SetFromSweep(Hit,Hit.Distance,true);
+    FRelativeBaseInfo Info;Info.SetFromFloorResult(Floor,Start,Mover->GetUpDirection());
+    if(!TestTrue(TEXT("actual floor contact establishes original relative base"),Info.UsesSameBase(Base)))return false;
+    const auto* Settings=Mover->FindSharedSettings<UCommonLegacyMovementSettings>();
+    if(!Settings)return false;
+    const auto OriginalLocation=Base->GetComponentLocation();
+    const FVector Shift(17,0,0);
+    Base->SetWorldLocation(OriginalLocation+Shift,false,nullptr,ETeleportType::None);
+    const auto Moved=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Info,Settings->bIgnoreBaseRotation);
+    const auto After=Capsule->GetComponentLocation();
+    if(!TestTrue(TEXT("actual native capsule carried exactly once"),
+        Moved.UsesSameBase(Base)&&After.Equals(Start+Shift,.1)))return false;
+    const auto Duplicate=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Moved,Settings->bIgnoreBaseRotation);
+    if(!TestTrue(TEXT("unchanged base pose does not carry again"),
+        Duplicate.UsesSameBase(Base)&&Capsule->GetComponentLocation().Equals(After,.01)))return false;
+    AddInfo(FString::Printf(TEXT("GP040_LEGACY_CARRY start=%s after=%s expected=%s contact=%s"),
+        *Start.ToString(),*After.ToString(),*(Start+Shift).ToString(),*Info.ContactLocalPosition.ToString()));
+    // Disposable wall fixture, not a gameplay entity or a replacement for
+    // original authored support collision. The actual engine sweep must
+    // stop the real capsule and adjust contact rather than move through it.
+    auto* Wall=World->SpawnActor<AActor>(AActor::StaticClass(),FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    if(!Wall)return false;
+    auto* Box=NewObject<UBoxComponent>(Wall,TEXT("GP040LegacySweepWall"),RF_Transient);
+    Wall->AddInstanceComponent(Box);Wall->SetRootComponent(Box);
+    Box->SetBoxExtent(FVector(10,100,100));Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    Box->SetCollisionObjectType(ECC_WorldStatic);Box->SetCollisionResponseToAllChannels(ECR_Block);
+    Box->SetWorldLocation(After+FVector(80,0,0));Box->RegisterComponent();
+    Base->SetWorldLocation(OriginalLocation+Shift+FVector(100,0,0),false,nullptr,ETeleportType::None);
+    const auto Blocked=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Duplicate,Settings->bIgnoreBaseRotation);
+    const auto Final=Capsule->GetComponentLocation();const double Travel=Final.X-After.X;
+    if(!TestTrue(TEXT("native based sweep blocks instead of passing wall"),
+        Blocked.UsesSameBase(Base)&&Travel>1&&Travel<60&&FMath::IsNearlyEqual(Final.Z,After.Z,.1)&&
+        Blocked.ContactLocalPosition.X<Duplicate.ContactLocalPosition.X-20.))return false;
+    const auto Stable=UBasedMovementUtils::ApplyMovementBaseChange(Mover,Blocked,Settings->bIgnoreBaseRotation);
+    if(!TestTrue(TEXT("blocked contact adjustment is not applied twice"),
+        Stable.UsesSameBase(Base)&&Capsule->GetComponentLocation().Equals(Final,.1)))return false;
+    AddInfo(FString::Printf(TEXT("GP040_LEGACY_SWEEP travel=%.6f blocked_remaining=%.6f contact_before=%s contact_after=%s"),
+        Travel,100.-Travel,*Duplicate.ContactLocalPosition.ToString(),*Blocked.ContactLocalPosition.ToString()));
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NP10FastArchive,"PWGv3.GP040.C13.NP10PaletteArchive",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NP10FastArchive::RunTest(const FString&){
+    namespace C=d32::terrain::j3;namespace W=d32::wire;namespace Z=PWGv3J3UE::cutcompact;
+    namespace K=C::npcompact;
+    constexpr auto Mode=K::Mode::TraversalOwnersScaled;
+    constexpr auto Trv=W::TraversalReceipt::Version2Owners;
+    constexpr auto Transport=W::transport::Profile::Scaled;
+    constexpr auto Profile=W::Profile::Legacy;
+#define NPCHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    FString Dir;
+    NPCHECK(FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP040CutoverFixtureDir="),Dir)&&!Dir.IsEmpty());
+    NPCHECK(Z::ArchiveAllowed(Z::ArchiveCodec,Mode)&&!Z::ArchiveAllowed(Z::ArchiveCodec,K::Mode::TraversalScaled)&&
+        !Z::ArchiveAllowed(Z::ArchiveCodec,K::Mode::Scaled)&&!Z::ArchiveAllowed(Z::ArchiveCodec,K::Mode::Attached));
+    unsigned Passed=0;
+    for(int Side:{128,256}){
+        TArray<uint8> Data;
+        const FString Name=FPaths::Combine(Dir,FString::Printf(TEXT("%d-cutover.bin"),Side));
+        NPCHECK(FFileHelper::LoadFileToArray(Data,*Name));
+        const auto Native=C::gripcutover::decodeNative(std::span<const uint8_t>(Data.GetData(),size_t(Data.Num())),Profile,Transport,Trv);
+        NPCHECK(Native);
+        for(const auto* Raw:{&Native->completed,&Native->topology}){
+            const auto Parsed=W::detail::parseEnvelope(*Raw,Profile,Transport,Trv);NPCHECK(Parsed);
+            const auto& Seed=Parsed->topology.seed;
+            auto Me=std::find_if(Seed.members.begin(),Seed.members.end(),[&](const auto& m){return m.player==Seed.ownPlayer;});
+            NPCHECK(Me!=Seed.members.end());
+            FPWGv3D32SyncState State;State.ProtocolVersion=10;State.bAuthorityBundle=true;
+            State.Epoch=int32(Seed.epoch);State.Frame=int32(Seed.frame);State.Revision=int32(Seed.revision);
+            State.GeometryRevision=int32(Seed.geometryRevision);State.NativeOrigin=int32(Seed.nativeOrigin);State.OwnId=int32(Me->capsule.id);
+            State.J3Topology.Append(Raw->data(),int32(Raw->size()));NPCHECK(State.Valid());
+            const auto Old=K::packOwners(*Raw);const auto Fast=Z::PackArchive(*Raw);
+            NPCHECK(Old&&Fast&&Fast->size()<Old->size()&&Z::UnpackArchive(*Fast,Raw->size(),Mode)==std::optional<W::Bytes>(*Raw));
+            NPCHECK(!Z::UnpackArchive(*Fast,Raw->size()+1,Mode)&&!Z::UnpackArchive(*Fast,Raw->size(),K::Mode::TraversalScaled));
+            auto Bad=*Fast;Bad.push_back(0);NPCHECK(!Z::UnpackArchive(Bad,Raw->size(),Mode));
+            Bad=*Fast;Bad[0]='X';NPCHECK(!Z::UnpackArchive(Bad,Raw->size(),Mode));
+            const auto S=Z::PackShuffledArchive(*Raw);
+            NPCHECK(S&&S->size()<Fast->size()&&Z::UnpackShuffledArchive(*S,Raw->size(),Mode)==std::optional<W::Bytes>(*Raw));
+            NPCHECK(Z::ArchiveAllowed(Z::ShuffledArchiveCodec,Mode)&&!Z::ArchiveAllowed(Z::ShuffledArchiveCodec,K::Mode::TraversalScaled));
+            NPCHECK(!Z::UnpackShuffledArchive(*S,Raw->size()+1,Mode)&&!Z::UnpackShuffledArchive(*S,Raw->size(),K::Mode::TraversalScaled));
+            auto Extra=*S;Extra.push_back(0);NPCHECK(!Z::UnpackShuffledArchive(Extra,Raw->size(),Mode));
+            auto Invalid=*Raw;Invalid[160]=255;Invalid[161]=255;NPCHECK(!Z::ShuffleSegments(Invalid,false));
+            Invalid=*Raw;Invalid[0]=0;NPCHECK(!Z::ShuffleSegments(Invalid,false));
+            AddInfo(FString::Printf(TEXT("NP10_SHUFFLED_ARCHIVE profile=%d frame=%d fast=%d shuffled=%d"),Side,State.Frame,int32(Fast->size()),int32(S->size())));
+            const auto Q=Z::palette::Transform(*Raw),Pal=Z::PackPaletteArchive(*Raw);
+            NPCHECK(Q&&Pal&&Pal->size()<S->size()&&Z::palette::Expand(*Q,Raw->size())==std::optional<W::Bytes>(*Raw));
+            NPCHECK(Z::UnpackPaletteArchive(*Pal,Raw->size(),Mode)==std::optional<W::Bytes>(*Raw));
+            NPCHECK(Z::ArchiveAllowed(Z::PaletteArchiveCodec,Mode)&&!Z::ArchiveAllowed(Z::PaletteArchiveCodec,K::Mode::TraversalScaled)&&!Z::ArchiveAllowed(Z::PaletteArchiveCodec,K::Mode::Attached));
+            NPCHECK(!Z::UnpackPaletteArchive(*Pal,Raw->size()+1,Mode)&&!Z::UnpackPaletteArchive(*Pal,Raw->size(),K::Mode::TraversalScaled));
+            auto PalBad=*Pal;PalBad.push_back(0);NPCHECK(!Z::UnpackPaletteArchive(PalBad,Raw->size(),Mode));
+            auto QBad=*Q;QBad.push_back(0);NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            QBad=*Q;QBad[160]=255;QBad[161]=255;NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            const size_t Dict=W::HeaderBytes+17*Seed.segments.size();
+            NPCHECK(Dict+4<Q->size());
+            QBad=*Q;QBad[Dict]=0;QBad[Dict+1]=0;NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            QBad=*Q;QBad[Dict+2]=128;QBad[Dict+3]=0;NPCHECK(!Z::palette::Expand(QBad,Raw->size()));
+            auto Many=*Raw;uint32_t Val=1;
+            for(size_t I=0;I<Seed.segments.size();++I)for(size_t C:Z::palette::X){
+                for(unsigned J=0;J<4;++J)Many[W::HeaderBytes+I*W::SegmentBytes+C+J]=uint8_t(Val>>(8*J));
+                ++Val;
+            }
+            NPCHECK(Val>256&&!Z::palette::Transform(Many));
+            AddInfo(FString::Printf(TEXT("NP10_PALETTE_ARCHIVE profile=%d frame=%d shuffled=%d palette=%d"),Side,State.Frame,int32(S->size()),int32(Pal->size())));
+            TArray<uint8> Archive;FMemoryWriter Writer(Archive);bool OK=false;
+            NPCHECK(State.NetSerialize(Writer,nullptr,OK)&&OK&&!Writer.IsError());
+            FPWGv3D32SyncState Restored;FMemoryReader Reader(Archive);OK=false;
+            NPCHECK(Restored.NetSerialize(Reader,nullptr,OK)&&OK&&!Reader.IsError()&&Reader.AtEnd()&&
+                Restored.Valid()&&Restored.J3Topology==State.J3Topology&&Restored.Frame==State.Frame&&
+                Restored.GeometryRevision==State.GeometryRevision&&Restored.OwnId==State.OwnId);
+            double OldUs=0,FastUs=0,DecodeUs=0;
+            for(int I=0;I<128;++I){
+                double T=FPlatformTime::Seconds();auto A=K::packOwners(*Raw);OldUs+=(FPlatformTime::Seconds()-T)*1.e6;
+                T=FPlatformTime::Seconds();auto B=Z::PackArchive(*Raw);FastUs+=(FPlatformTime::Seconds()-T)*1.e6;
+                T=FPlatformTime::Seconds();auto D=Z::UnpackArchive(*B,Raw->size(),Mode);DecodeUs+=(FPlatformTime::Seconds()-T)*1.e6;
+                NPCHECK(A&&B&&D&&*D==*Raw);
+            }
+            AddInfo(FString::Printf(TEXT("NP10_FAST_ARCHIVE profile=%d frame=%d raw=%d old=%d fast=%d archive=%d mean_old_us=%.3f mean_fast_us=%.3f mean_decode_us=%.3f"),
+                Side,State.Frame,int32(Raw->size()),int32(Old->size()),int32(Fast->size()),Archive.Num(),OldUs/128.,FastUs/128.,DecodeUs/128.));
+            ++Passed;
+        }
+    }
+#undef NPCHECK
+    TestEqual(TEXT("four exact old/new native archive roundtrips"),Passed,4u);
+    return true;
+}
+#endif

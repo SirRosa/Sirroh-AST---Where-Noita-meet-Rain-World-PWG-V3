@@ -1,0 +1,21 @@
+{
+  "title": "PWG — próba C13 / IK",
+  "geometry": "400x380+8+600",
+  "initial_stage": "STARTUP",
+  "initial_message": "Rozruch. Nie steruj postacią.",
+  "ready_stage": "AWAIT_READY",
+  "labels": {
+    "held": "Widziałem rzeczywisty chwyt Body4",
+    "reaction": "Widziałem reakcję po zmianie terenu"
+  },
+  "stages": {
+    "AWAIT_READY": [],
+    "CLIENT": [
+      "held"
+    ],
+    "MUTATION": [
+      "held",
+      "reaction"
+    ]
+  }
+}

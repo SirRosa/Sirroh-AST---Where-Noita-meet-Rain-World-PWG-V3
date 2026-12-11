@@ -1,9 +1,11 @@
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
 #include "PWGv3SandboxGameMode.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "UObject/UnrealType.h"
 #include "DrawDebugHelpers.h"
@@ -31,6 +33,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #include "NetworkPredictionModelDefRegistry.h"
 #include "NetworkPredictionSimulation.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
+#include "Physics2D/GP020D32/GP040RideViewportUE.h"
 
 // One local authority-only NP model per domain. It is not a second solver
 // or a replicated pawn. Priority 1 precedes the actual Mover model (50).
@@ -352,6 +355,20 @@ bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Ge
 bool APWGv3DynamicPlayground::J1Requested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"));}
 bool APWGv3DynamicPlayground::J3Requested(){return J1Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));}
 bool APWGv3DynamicPlayground::J3AttachedRequested(){return J3Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"));}
+bool APWGv3DynamicPlayground::TraversalNPRequested(){return TraversalNPProtocolRequested()!=0;}
+uint8 APWGv3DynamicPlayground::TraversalNPProtocolRequested(){
+#if PWGV3_WITH_BOX2D32
+    const auto Side=PWGv3J3UE::LocalScaledSide();
+    const bool Requested=J3Requested()&&!J3AttachedRequested()&&Side&&*Side&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040TraversalNP"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
+    if(!Requested)return 0;
+    // Local request only, not a peer grant or an independently authored object admission.
+    return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040TraversalOwnersNP"))?10:9;
+#else
+    return 0;
+#endif
+}
 bool APWGv3DynamicPlayground::J1Interactive()const{
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
@@ -360,6 +377,163 @@ bool APWGv3DynamicPlayground::J1Interactive()const{
 #else
     return false;
 #endif
+}
+bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Reason)const{
+    auto Result=[&](int32 Gate){if(Reason)*Reason=Gate;return Gate==0;};
+#if PWGV3_WITH_BOX2D32
+    const uint8 Protocol=TraversalNPProtocolRequested();
+    if(!IsInGameThread()||!Protocol||!Pawn.IsLocallyControlled()||
+       Pawn.GetWorld()!=GetWorld())return Result(1);
+    if(!J1Interactive())return Result(2);
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return Result(3);
+    if(HasAuthority()){
+        if(!Physics||Physics->Pawns.Num()!=2||
+           Physics->SelectedTraversalReceipt32()!=d32::terrain::j3::npTraversal(Protocol))return Result(4);
+        // NP9 has no object owners; NP10 requires the exact pinned native owner ledger.
+        if(Protocol==10){
+            const auto& Contract=Physics->NativeObjectContract;
+            if(!Contract||Contract->objects.empty()||Contract->objects.size()!=size_t(Physics->Objects.Num()))return Result(4);
+            for(int32 I=0;I<Physics->Objects.Num();++I){
+                const auto& O=Physics->Objects[I];const auto& Expected=Contract->objects[size_t(I)].owner;
+                if(!O.Owner||O.Key!=Expected.key||!(*O.Owner==Expected))return Result(4);
+            }
+        }else if(Physics->NativeObjectContract||Physics->Objects.Num()!=0)return Result(4);
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn;});
+        if(!V||!V->bLocal)return Result(5);
+        if(!pwg::traversal::NativeAstCatchCatalogueValid(V->CatchCatalogue))return Result(6);
+        return Result(Physics->J3NativeMatches(*V)?0:7);
+    }
+    if(!J3Client||J3Client->TraversalProtocol!=Protocol||!J3Client->Replica||
+       bool(J3Client->Replica->ProfileContract().objects())!=(Protocol==10)||
+       J3Client->LocalPawn.Get()!=&Pawn)return Result(8);
+    for(const auto& Entry:J3Client->TraversalCatalogue)
+        if(Entry.Player==uint64(PS->GetPlayerId())&&Entry.Generation==uint64(PS->PawnEpoch))
+            return Result(Entry.Attempted&&pwg::traversal::NativeAstCatchCatalogueValid(Entry.Entries)?0:9);
+#endif
+    return Result(10);
+}
+bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,double Forward,FPWGv3AstBeamRead& Out,bool bPresentationOnly)const{
+    Out={};
+#if PWGV3_WITH_BOX2D32
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))||
+       TraversalNPProtocolRequested()!=10||!IsInGameThread()||
+       Pawn.GetWorld()!=GetWorld()||!J1Interactive()||
+       (!bPresentationOnly&&!NativeAstInputAdmitted(Pawn)))return false;
+    const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    const auto* Settings=M?M->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
+    const auto* Capsule=M?Cast<UCapsuleComponent>(M->GetUpdatedComponent()):nullptr;
+    if(!Settings||!Capsule||Capsule->IsSimulatingPhysics()||
+       !FMath::IsFinite(Settings->MaxWalkSlopeCosine))return false;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
+    using LaneType=pwg::field::traversal32::authored::FBeamLane;
+    const LaneType* Lane=nullptr;
+    d32::Key Own{},Beam{};
+    d32::Pose Pose{};
+    d32::ContactView Ground;
+    std::optional<FPWGv3J3Client::Roster> Roster;
+    bool bAction=false;
+    uint64 Frame=0,Revision=0,GeometryRevision=0;
+    int64 NativeOrigin=-1;
+    if(HasAuthority()){
+        if(!Physics||!Physics->BeamLane||!Physics->NativeObjectContract||!Physics->Solver||!Physics->Clock||
+           !Physics->Session||!Physics->Joint||!Physics->Clock->healthy()||!Physics->Solver->healthy()||
+           Physics->NativeObjectContract->objects.size()!=1)return false;
+        const auto Bundle=Physics->Joint->bundle();
+        if(!Bundle||!Bundle->bound)return false;
+        Frame=Physics->Session->tick();Revision=Physics->Session->rev();
+        GeometryRevision=Bundle->bound->id.content.geometryRevision;NativeOrigin=Physics->Clock->origin();
+        if(Frame!=Physics->Clock->tick())return false;
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
+        if(!V||!Physics->J3NativeMatches(*V)||V->CommittedFrame<=0||uint64(V->CommittedFrame)!=Frame||
+           (!bPresentationOnly&&!V->CommittedPosition.Equals(Capsule->GetComponentLocation(),.1))||
+           !FMath::IsNearlyEqual(V->HX,Capsule->GetScaledCapsuleRadius(),.01f)||
+           !FMath::IsNearlyEqual(V->HZ,Capsule->GetScaledCapsuleHalfHeight(),.01f))return false;
+        Lane=&*Physics->BeamLane;Own=V->Key;Beam=Physics->NativeObjectContract->objects.front().owner.key;
+        if(!Physics->Solver->bindingValid(Own)||!Physics->Solver->bindingValid(Beam))return false;
+        Pose=Physics->Solver->pose(Own);Ground=Physics->Solver->ground(Own);
+        const auto Action=Physics->Solver->traversalAction(Own);bAction=Action&&Action->ticket.active;
+    }else{
+        if(!J3Client||!J3Client->BeamLane||!J3Client->Replica)return false;
+        Roster=J3Client->CurrentRoster();if(!Roster)return false;
+        auto& Replica=*J3Client->Replica;
+        const auto& Contract=Replica.ProfileContract().objects();
+        const auto* Game=Replica.Gameplay(*Roster);
+        if(!Contract||Contract->objects.size()!=1||!Game||Game->epoch!=uint64(J3Client->Admission.Epoch))return false;
+        Frame=Game->frame;Revision=Game->revision;GeometryRevision=Game->geometryRevision;NativeOrigin=Game->nativeOrigin;
+        const auto Member=std::find_if(Game->members.begin(),Game->members.end(),[&](const auto& V){
+            return V.player==uint64(PS->GetPlayerId())&&V.generation==uint64(PS->PawnEpoch);});
+        if(Member==Game->members.end())return false;
+        Lane=&*J3Client->BeamLane;Own=Member->capsule;Beam=Contract->objects.front().owner.key;
+        const auto Body=std::find_if(Game->bodies.begin(),Game->bodies.end(),[&](const auto& B){return B.key==Own;});
+        if(Body==Game->bodies.end()||!Replica.SupportBinding(Own,*Roster)||!Replica.SupportBinding(Beam,*Roster))return false;
+        Pose=Body->pose;Ground=Replica.Ground(Own,*Roster);bAction=Member->action&&Member->action->ticket.active;
+    }
+    const FVector Center(Pose.p.x,0,Pose.p.z);
+    if(!Own.epoch||!Own.id||!Beam.id||Beam.epoch!=Own.epoch||!Frame||!Revision||!GeometryRevision||
+       NativeOrigin<0||Center.ContainsNaN()||(!bPresentationOnly&&!Center.Equals(Capsule->GetComponentLocation(),.1)))return false;
+    // The Mover presentation cache may lag behind the last completed fixed
+    // NP interval (several fixed ticks can run in one engine frame).
+    // Only the exact native committed sample is eligible. Try cached first;
+    // otherwise read the real pending sync state, never infer from a pose.
+    auto Matches=[&](const FMoverSyncState& Sync){
+        const auto* S=Sync.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        const auto* N=Sync.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        return S&&N&&N->ProtocolVersion==10&&!N->LocalResyncTicks&&
+            N->Epoch>0&&uint64(N->Epoch)==Own.epoch&&N->OwnId>0&&uint64(N->OwnId)==Own.id&&
+            N->Frame>0&&uint64(N->Frame)==Frame&&N->Revision>0&&uint64(N->Revision)==Revision&&
+            N->GeometryRevision>0&&uint64(N->GeometryRevision)==GeometryRevision&&N->NativeOrigin==NativeOrigin&&
+            (!HasAuthority()||N->bAuthorityBundle)&&
+            S->GetLocation_WorldSpace().Equals(Center,.1)&&
+            S->GetVelocity_WorldSpace().Equals(FVector(Pose.v.x,0,Pose.v.z),.1);
+    };
+    if(!bPresentationOnly&&!Matches(M->GetSyncState())){
+        auto* Liaison=Pawn.FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+        FMoverSyncState Pending;
+        if(!Liaison||!Liaison->ReadPendingSyncState(Pending)||!Matches(Pending))return false;
+    }
+    const auto Value=Lane->MovementValue(Right,Forward,Pawn.GetControlRotation().Yaw);
+    if(!Value)return false;
+    const bool bNativeSupport=!bAction&&Ground.support==Beam&&FMath::IsFinite(Ground.nz)&&Ground.nz>=Settings->MaxWalkSlopeCosine;
+    // Both original callers use the same actual contact/endpoint policy.
+    return pwg::field::traversal32::authored::ReadBeamContact(*Lane,Center,*Value,bNativeSupport,Out,
+        [&](d32::XZ Start,d32::XZ Delta){
+            return HasAuthority()?Physics->Solver->beamEntryRay(Own,Beam,Start,Delta):
+                J3Client->Replica->BeamEntryRay(Own,Beam,Start,Delta,*Roster);
+        });
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly)const{
+    Out={};
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!TraversalNPRequested()||Pawn.GetWorld()!=GetWorld()||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return false;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
+    const FCatchMontageConsumer* Consumer=nullptr;
+    const bool bInteractive=J1Interactive();
+    bool bRetainedPresentation=false;
+    if(HasAuthority()){
+        if(!Physics)return false;
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
+        if(!V||!Physics->J3NativeMatches(*V))return false;
+        Consumer=V->CatchVisual.Get();
+        bRetainedPresentation=bPresentationOnly&&!bInteractive&&bActive&&!J3ResetBlocked()&&
+            Physics->RetainedNativeGripVisual(*V);
+    }else if(J3Client&&J3Client->TraversalProtocol==TraversalNPProtocolRequested()&&J3Client->CurrentRoster()){
+        for(const auto& E:J3Client->TraversalCatalogue)
+            if(E.Player==uint64(PS->GetPlayerId())&&E.Generation==uint64(PS->PawnEpoch)){
+                Consumer=E.CatchVisual.Get();break;
+            }
+    }
+    if(!Consumer||Consumer->VisualPawn.Get()!=&Pawn)return false;
+    if(bInteractive||bRetainedPresentation)Out=Consumer->NativeVisual;
+    return true; // owned even after clear: no stale legacy IK/State
+#endif
+    return false;
 }
 bool APWGv3DynamicPlayground::RequestJ1Removal(AController* Controller){
 #if PWGV3_WITH_BOX2D32
@@ -392,15 +566,15 @@ bool APWGv3DynamicPlayground::J3AttachedReady(APWGv3SandboxController& Controlle
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission){
+bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol){
     if(J3ResetBlocked())return false;
-    if(J3AttachedRequested())return false;
+    if(J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested())return false;
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!J3Requested()||HasAuthority()||GetNetMode()!=NM_Client||
        Controller.GetWorld()!=GetWorld()||!Controller.J3LocalWriterReady())return false;
-    if(J3Client)return J3Client->Owner.Get()==&Controller&&J3Client->Admission==Admission&&J3Client->CurrentRoster().has_value();
+    if(J3Client)return J3Client->Owner.Get()==&Controller&&J3Client->Admission==Admission&&J3Client->TraversalProtocol==TraversalProtocol&&J3Client->CurrentRoster().has_value();
     if(!FPWGv3J3Client::Describe(Controller,Admission))return false;
-    try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Admission);return true;}
+    try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Admission,nullptr,d32::wire::Profile::Legacy,d32::wire::Profile::Legacy,std::nullopt,std::nullopt,nullptr,std::chrono::steady_clock::time_point{},TraversalProtocol);return true;}
     catch(const std::exception& E){UE_LOG(LogGP020C,Warning,TEXT("J3_CLIENT_ADMISSION_WAIT %s"),UTF8_TO_TCHAR(E.what()));return false;}
 #else
     return false;
@@ -414,10 +588,24 @@ bool APWGv3DynamicPlayground::ReceiveJ3Part(APWGv3SandboxController& Controller,
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch){
+bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol){
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
-    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Ready(Controller,Epoch);
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Ready(Controller,Epoch,TraversalProtocol);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::ReceiveJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyOffer& Offer){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&TraversalNPRequested()&&!J3ResetBlocked()&&!HasAuthority()&&J3Client&&J3Client->TraversalDependency(Controller,Offer);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::AckJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyAck& Ack){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&TraversalNPRequested()&&!J3ResetBlocked()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->AckTraversal(Controller,Ack);
 #else
     return false;
 #endif
@@ -1584,7 +1772,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     if(Owner->J3ResetBlocked())return Result::AwaitAuthority;
     try{
         if(J3Requested()){
-            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6)return Result::Rejected;
+            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10)return Result::Rejected;
             if(!Owner->J3Client)return Result::AwaitAuthority;
             return Owner->J3Client->Predict(M,Params,MinGroundNormal,Prior,R,Seed);
         }
@@ -1611,7 +1799,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
 }
 bool APWGv3DynamicPlayground::AllowsScaledTransferWait(UMoverComponent& M,const FPWGv3D32SyncState& Prior){
 #if PWGV3_WITH_BOX2D32
-    if(!IsInGameThread()||Prior.ProtocolVersion!=6||Prior.Epoch<=0||Prior.OwnId<=0)return false;
+    if(!IsInGameThread()||(Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10)||Prior.Epoch<=0||Prior.OwnId<=0)return false;
     auto* Pawn=Cast<APawn>(M.GetOwner());
     auto* Owner=Find(M.GetWorld());
     if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||
@@ -1765,7 +1953,7 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
 }
 void APWGv3DynamicPlayground::Tick(float Dt){
     Super::Tick(Dt);
-    if(J3ResetBlocked()){PumpJ3ResetBarrier();return;}
+    if(J3ResetBlocked()){ClearRidePlatform();PumpJ3ResetBarrier();return;}
 #if PWGV3_WITH_BOX2D32
     // Read-only independent GT observation, not an actual replication send
     // receipt. Only explicit attached trace; bounded 160 samples/world.
@@ -1838,6 +2026,7 @@ void APWGv3DynamicPlayground::Tick(float Dt){
     }
     if(!HasAuthority()&&J3Requested()&&J3Client){
         if(!J3Client->Pump()){UE_LOG(LogGP020C,Error,TEXT("J3_CLIENT_CLOSED replica_or_membership"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;}
+        J3Client->PresentCatchMontages(this);
     }
     if(HasAuthority()&&bActive&&Physics){
         if(Physics->Joint&&!Physics->AttachedLogout&&!Physics->JointInteractive())for(auto& V:Physics->Pawns){
@@ -1853,6 +2042,7 @@ void APWGv3DynamicPlayground::Tick(float Dt){
         bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame&&Physics->PumpJ3(*GS);
             if(Ok&&!Physics->AttachedLogout){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
                 const double StartPublish=FPlatformTime::Seconds();Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
+                Physics->PresentCatchMontages(this);
                 if(!Physics->PresentDesigned70(*this)){UE_LOG(LogGP020C,Error,TEXT("GP020_RIG_SP70_POSE_REFUSED"));Ok=false;}
                 if(Ok&&!Physics->PublishRigPose78(RigPose78)){UE_LOG(LogGP020C,Error,TEXT("GP020_RIG_MP78_POSE_REFUSED"));Ok=false;}
                 if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
@@ -1871,7 +2061,170 @@ void APWGv3DynamicPlayground::Tick(float Dt){
         Physics->Tick(Dt,Sequence,StepUs,BacklogMs,BodyCount,ContactCount,Samples);
     }
 #endif
+    PresentBeamMesh();
+    PresentRidePlatform();
     if(bActive){PresentRigReplica78();Draw();}else ReleaseRigReplica78();
+}
+void APWGv3DynamicPlayground::PresentBeamMesh(){
+#if PWGV3_WITH_BOX2D32
+    // Actual authored mesh, local render-only view of the existing
+    // independently admitted static owner. Never install UE collision.
+    auto Hide=[&](){if(BeamMeshView)BeamMeshView->SetVisibility(false);};
+    if(!bActive||!J1Interactive()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040AuthoredBeam"))){Hide();return;}
+    using namespace pwg::field::traversal32::authored;
+    const FBeamLane* Lane=nullptr;d32::Key Key{};
+    if(HasAuthority()){
+        if(!Physics||!Physics->BeamLane||!Physics->NativeObjectContract||Physics->NativeObjectContract->objects.size()!=1){Hide();return;}
+        Lane=&*Physics->BeamLane;Key=Physics->NativeObjectContract->objects.front().owner.key;
+    }else{
+        if(!J3Client||!J3Client->BeamLane||!J3Client->Replica){Hide();return;}
+        const auto& Contract=J3Client->Replica->ProfileContract().objects();
+        if(!Contract||Contract->objects.size()!=1){Hide();return;}
+        Lane=&*J3Client->BeamLane;Key=Contract->objects.front().owner.key;
+    }
+    const auto Section=Lane->ExactStaticSection();
+    const auto* Sample=Samples.FindByPredicate([&](const auto& S){return uint64(S.Id)==Key.id&&uint64(S.WorldEpoch)==Key.epoch&&!S.bPawn&&S.Mass==0;});
+    if(!Section||!Sample||!FMath::IsNearlyEqual(double(Sample->Position.X),(Section->MinX+Section->MaxX)/2.,.01)||
+       !FMath::IsNearlyEqual(double(Sample->Position.Z),(Section->TopZ+Section->BottomZ)/2.,.01)||
+       !FMath::IsNearlyEqual(double(Sample->HalfX),(Section->MaxX-Section->MinX)/2.,.01)||
+       !FMath::IsNearlyEqual(double(Sample->HalfZ),(Section->TopZ-Section->BottomZ)/2.,.01)){Hide();return;}
+    if(!BeamMeshView){
+        auto* Asset=LoadObject<UStaticMesh>(nullptr,TEXT("/AST_ParkourSystem/Meshes/BeamMesh.BeamMesh"));
+        if(!Asset)return;
+        const auto Bounds=Asset->GetBounds();
+        if(Bounds.BoxExtent.X<=0.||Bounds.BoxExtent.Y<=0.||Bounds.BoxExtent.Z<=0.)return;
+        auto* View=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        if(!View)return;
+        View->SetMobility(EComponentMobility::Movable);
+        View->SetStaticMesh(Asset);
+        View->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        View->SetGenerateOverlapEvents(false);
+        View->SetCanEverAffectNavigation(false);
+        View->SetIsReplicated(false);
+        // Original authored horizontal lane; exact projected X/Z bounds.
+        // Preserve the actual authored 32.5cm transverse collision extent.
+        const FVector Scale(double(Sample->HalfX)/Bounds.BoxExtent.X,16.25/Bounds.BoxExtent.Y,double(Sample->HalfZ)/Bounds.BoxExtent.Z);
+        const FVector Center(Sample->Position.X,0,Sample->Position.Z);
+        View->SetWorldTransform(FTransform(FQuat::Identity,Center-Bounds.Origin*Scale,Scale));
+        AddInstanceComponent(View);View->RegisterComponent();
+        BeamMeshView=View;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_BEAM_MESH role=%s key=%llu asset=%s visible=%d collision=%d center=%s extent=%s"),
+            HasAuthority()?TEXT("authority"):TEXT("client"),(unsigned long long)Key.id,*Asset->GetPathName(),
+            int32(View->IsRegistered()&&View->IsVisible()),int32(View->GetCollisionEnabled()),*View->Bounds.Origin.ToString(),*View->Bounds.BoxExtent.ToString());
+    }
+    if(BeamMeshView)BeamMeshView->SetVisibility(true);
+#endif
+}
+void APWGv3DynamicPlayground::ClearRidePlatform(){
+    if(RidePlatformView)RidePlatformView->SetVisibility(false);
+    RideViewport.Reset();RideVisualEpoch=0;RideVisualFrame=0;
+}
+void APWGv3DynamicPlayground::PresentRidePlatform(){
+#if PWGV3_WITH_BOX2D32
+    using Shape=d32::topology::Shape;
+    using Contract=d32::terrain::j3::ObjectAdmission;
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform")))return;
+    auto Hide=[&](){if(RidePlatformView)RidePlatformView->SetVisibility(false);if(RideViewport)RideViewport->Pump(nullptr,nullptr,RideVisualEpoch,0,FVector::ZeroVector,false,false,false);};
+    if(!bActive||!J1Interactive()||TraversalNPProtocolRequested()!=10){Hide();return;}
+    const Contract* AdmissionContract=nullptr;d32::Pose Pose{};uint64 Epoch=0,Frame=0;
+    APawn* Rider=nullptr;bool Riding=false,Neutral=false,Matched=false;
+    FVector RiderRoot=FVector::ZeroVector;
+    if(HasAuthority()){
+        if(!Physics||!Physics->NativeObjectContract||!Physics->Solver||!Physics->Session||!Physics->Clock||
+           !Physics->Clock->healthy()||!Physics->Solver->healthy()||Physics->Session->tick()!=Physics->Clock->tick()){Hide();return;}
+        AdmissionContract=&*Physics->NativeObjectContract;
+        Epoch=Physics->Epoch;Frame=Physics->Session->tick();
+        if(AdmissionContract->objects.size()!=1||AdmissionContract->objects.front().owner.shape!=Shape::RidePlatform||
+           !Physics->Solver->bindingValid(AdmissionContract->objects.front().owner.key)){Hide();return;}
+        const auto Key=AdmissionContract->objects.front().owner.key;
+        Pose=Physics->Solver->pose(Key);
+        // Actual remote rider for the AP-origin fixture. Capture only an
+        // independently committed authority pawn; mesh itself is not gated by rider.
+        for(const auto& V:Physics->Pawns)if(!V.bLocal&&V.Pawn.IsValid()&&Physics->J3NativeMatches(V)&&
+            V.CommittedFrame>0&&uint64(V.CommittedFrame)==Frame){
+            Rider=V.Pawn.Get();const auto R=Physics->Solver->pose(V.Key);
+            RiderRoot=FVector(R.p.x,0,R.p.z);
+            Riding=Physics->Solver->ground(V.Key).support==Key;Neutral=!V.LastApplied.active;
+            Matched=Rider->GetActorLocation().Equals(RiderRoot,.1);
+            break;
+        }
+    }else{
+        if(!J3Client||!J3Client->Replica||!J3Client->Interactive()){Hide();return;}
+        const auto R=J3Client->CurrentRoster();
+        auto& Replica=*J3Client->Replica;const auto Closure=Replica.TraversalClosure();
+        const auto& Objects=Replica.ProfileContract().objects();
+        auto* PC=J3Client->Owner.Get();Rider=PC?PC->GetPawn():nullptr;
+        auto* PS=Rider?Rider->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+        auto* L=Rider?Rider->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+        FMoverSyncState Presentation;
+        if(!R||!Closure||!Objects||!PC||!PS||!Rider->IsLocallyControlled()||Rider->GetLocalRole()!=ROLE_AutonomousProxy||
+           !L||!L->ReadPresentationSyncState(Presentation)){Hide();return;}
+        const auto* NP=Presentation.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        const auto* Root=Presentation.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        const auto* Carry=Presentation.SyncStateCollection.FindDataByType<FPWGv3PlanarSyncState>();
+        if(!NP||!Root||NP->ProtocolVersion!=10||NP->Epoch!=J3Client->Admission.Epoch||NP->LocalResyncTicks||
+           NP->Frame<=0||NP->OwnId<=0){Hide();return;}
+        // Decode the actual native presentation receipt, never the latest
+        // replicated sample or a guessed trajectory. Existing admission,
+        // closure, owner and NP syntax validation are reused in full.
+        const auto Mode=d32::terrain::j3::npTraversal(10);
+        auto Packet=d32::wire::decode(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
+            d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode,
+            [this](const d32::wire::GeometryStamp& G,const d32::topology::Member& M,uint64_t Tick,const d32::wire::ActionStamp& A){
+                return J3Client->TraversalDependencies->current->resolve(G,M,Tick,A);
+            });
+        if(!Packet||!Closure->matches(*Packet)||!Objects->descriptor(*Packet,*R,uint64(PS->GetPlayerId()))||
+           !d32::terrain::j3::npSyntax(*Packet,{NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,NP->bAuthorityBundle},
+                d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode)||
+           Packet->seed.ownPlayer!=uint64(PS->GetPlayerId())||Objects->objects.size()!=1){Hide();return;}
+        AdmissionContract=Objects.get();Epoch=Packet->seed.epoch;Frame=Packet->seed.frame;
+        const auto Key=AdmissionContract->objects.front().owner.key;
+        const auto Body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Key;});
+        const auto Member=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& M){
+            return M.player==uint64(PS->GetPlayerId())&&M.generation==uint64(PS->PawnEpoch)&&M.capsule.id==uint64(NP->OwnId);});
+        if(Body==Packet->seed.bodies.end()||Body->shape!=Shape::RidePlatform||Member==Packet->seed.members.end()){Hide();return;}
+        Pose=Body->pose;RiderRoot=Root->GetLocation_WorldSpace();
+        Riding=Carry&&Carry->SupportId==int64(Key.id)&&Carry->SupportRevision==NP->Revision;
+        Neutral=!Member->last.active;
+        Matched=Rider->GetActorLocation().Equals(RiderRoot,.1);
+    }
+    if(!AdmissionContract||!AdmissionContract->valid()||AdmissionContract->domainEpoch!=Epoch||!Frame||Frame>MAX_int32||
+       AdmissionContract->objects.size()!=1||AdmissionContract->objects.front().owner.key.id!=3||
+       AdmissionContract->objects.front().owner.shape!=Shape::RidePlatform||!d32::ride32::poseValid(Pose.p,Pose.v)||
+       Pose.angle!=0||Pose.omega!=0){Hide();return;}
+    const auto Half=AdmissionContract->objects.front().body.half;
+    const FVector Center(Pose.p.x,0,Pose.p.z);
+    const FVector Extent(Half.x,30.,Half.z); // independent 60cm visual depth, planar physics unchanged
+    if(!RidePlatformView){
+        auto* Asset=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+        if(!Asset){Hide();return;}
+        const auto B=Asset->GetBounds();
+        if(B.BoxExtent.X<=0||B.BoxExtent.Y<=0||B.BoxExtent.Z<=0){Hide();return;}
+        auto* V=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+        if(!V){Hide();return;}
+        V->SetMobility(EComponentMobility::Movable);V->SetStaticMesh(Asset);
+        V->SetCollisionEnabled(ECollisionEnabled::NoCollision);V->SetGenerateOverlapEvents(false);
+        V->SetCanEverAffectNavigation(false);V->SetIsReplicated(false);
+        AddInstanceComponent(V);V->RegisterComponent();RidePlatformView=V;
+    }
+    const auto B=RidePlatformView->GetStaticMesh()->GetBounds();
+    const FVector Scale=Extent/B.BoxExtent;
+    RidePlatformView->SetWorldTransform(FTransform(FQuat::Identity,Center-B.Origin*Scale,Scale));
+    RidePlatformView->SetVisibility(true);
+    if(!RidePlatformView->Bounds.Origin.Equals(Center,.01)||!RidePlatformView->Bounds.BoxExtent.Equals(Extent,.01)||
+       RidePlatformView->GetCollisionEnabled()!=ECollisionEnabled::NoCollision){Hide();return;}
+    const int32 F=int32(Frame),E=int32(Epoch);
+    if(E!=RideVisualEpoch||F<RideVisualFrame||F>=RideVisualFrame+15){
+        UE_LOG(LogGP020C,Display,TEXT("GP040_RIDE_VIEW role=%s epoch=%d frame=%d replicated_frame=%d key=3 center=%s extent=%s collision=%d riding=%d neutral=%d matched=%d root=%s"),
+            HasAuthority()?TEXT("host"):TEXT("AP"),E,F,Sequence,*Center.ToString(),*Extent.ToString(),
+            int32(RidePlatformView->GetCollisionEnabled()),int32(Riding),int32(Neutral),int32(Matched),*RiderRoot.ToString());
+        RideVisualEpoch=E;RideVisualFrame=F;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040PlatformCapture"))){
+        if(!RideViewport)RideViewport=MakeShared<FGP040RideViewport>();
+        RideViewport->Pump(RidePlatformView,Rider,E,F,Center,Riding,Neutral,Matched);
+    }
+#endif
 }
 void APWGv3DynamicPlayground::Draw() const{
 #if PWGV3_WITH_BOX2D32
@@ -1879,7 +2232,10 @@ void APWGv3DynamicPlayground::Draw() const{
 #endif
     // Rendering only, using authoritative samples. No UE collision components.
     for(const auto& S:Samples){
-        if(S.bPawn)continue;
+        if(S.bPawn||(S.Id==3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040MovingPlatform"))))continue;
+#if PWGV3_WITH_BOX2D32
+        if(S.Id==4&&PWGv3AstBodyQuery32::HasBody4Visual(*this,{uint64(S.WorldEpoch),uint64(S.Id)}))continue;
+#endif
         FVector P=S.Position;P.Y=-70;
         const float C=FMath::Cos(S.Angle),Q=FMath::Sin(S.Angle);
         auto At=[&](float X,float Z){return P+FVector(C*X-Q*Z,0,Q*X+C*Z);};
@@ -2015,6 +2371,7 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
     }
 }
 void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
+    ClearRidePlatform();
     ReleaseRigReplica78();
     UnbindDesignedSPFinalize64();
 #if PWGV3_WITH_BOX2D32
@@ -2031,3 +2388,175 @@ void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimePropert
     DOREPLIFETIME(APWGv3DynamicPlayground,BacklogMs);DOREPLIFETIME(APWGv3DynamicPlayground,BodyCount);
     DOREPLIFETIME(APWGv3DynamicPlayground,ContactCount);DOREPLIFETIME(APWGv3DynamicPlayground,ReadyEpoch);
 }
+
+#if PWGV3_WITH_BOX2D32 && WITH_DEV_AUTOMATION_TESTS
+#include "Animation/Skeleton.h"
+#include "Engine/SkeletalMesh.h"
+#include "ReferenceSkeleton.h"
+#include "Misc/AutomationTest.h"
+#include "UObject/StrongObjectPtr.h"
+#include "UObject/Package.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040RetainedGripVisualPublication,"PWGv3.GP040.C13.RetainedGripVisualPublication",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040RetainedGripVisualPublication::RunTest(const FString&){
+    namespace T=pwg::traversal;
+    TStrongObjectPtr<USkeleton> Skeleton(NewObject<USkeleton>());
+    TStrongObjectPtr<USkeletalMesh> MeshAsset(NewObject<USkeletalMesh>());
+    MeshAsset->SetSkeleton(Skeleton.Get());
+    {
+        FReferenceSkeletonModifier Bones(MeshAsset->GetRefSkeleton(),Skeleton.Get());
+        Bones.Add(FMeshBoneInfo(TEXT("root"),TEXT("root"),INDEX_NONE),FTransform::Identity);
+    }
+    if(!TestTrue(TEXT("Compatible transient skeleton"),Skeleton->MergeAllBonesToBoneTree(MeshAsset.Get(),false)))return false;
+    TStrongObjectPtr<USkeletalMeshComponent> Mesh(NewObject<USkeletalMeshComponent>());
+    Mesh->SetSkeletalMesh(MeshAsset.Get(),false);
+    TStrongObjectPtr<UAnimInstance> Anim(NewObject<UAnimInstance>(Mesh.Get()));
+    Anim->InitializeAnimation();
+    auto* Package=CreatePackage(TEXT("/Temp/GP040RetainedGripVisualPublication"));
+    Package->SetPackageFlags(PKG_Cooked);
+    TStrongObjectPtr<UAnimMontage> Asset(NewObject<UAnimMontage>(Package,NAME_None,RF_Transient));
+    Asset->SetSkeleton(Skeleton.Get());Asset->SetCompositeLength(2.f);
+    Asset->SlotAnimTracks.Reset();FSlotAnimationTrack Slot;Slot.SlotName=TEXT("DefaultSlot");Asset->SlotAnimTracks.Add(Slot);
+    T::ClipSample Clip;Clip.scope={17,9,1,1};Clip.action=7;Clip.asset=94;Clip.assetRevision=1;Clip.section=1;
+    Clip.simTick=100;Clip.length=2.;Clip.position=1.;
+    pwg::j1::ActivationId Old{},Current{};Old.content.nextTx=1;Current.content.nextTx=2;
+    Old.content.geometryRevision=1;Current.content.geometryRevision=2;Old.activationTick=1;Current.activationTick=100;
+    FCatchMontageConsumer Consumer;
+    T::ClipUpdate Update;
+    if(!TestTrue(TEXT("Actual native montage published"),Consumer.Montage.Publish(Anim.Get(),Asset.Get(),1,Clip,T::SampleKind::Correction,1.f,Update)==T::EClipPublish::Published))return false;
+    Consumer.bVisible=true;Consumer.NativeVisual.bValid=true;Consumer.NativeVisual.IKWeight=1.f;
+    Consumer.VisualAnchor=T::Anchor{80,250,0,1,0,0};
+    Consumer.VisualActivation=Old;Consumer.VisualSequence=Consumer.LastSequence=Clip.action;Consumer.LastFrame=Clip.simTick;
+    auto Matches=[&](const pwg::j1::ActivationId& B,const T::ClipSample& C){return Consumer.MatchesPublishedNativeGrip(B,C,Anim.Get(),Asset.Get());};
+    TestFalse(TEXT("Pre-CAS anchor cannot be read on new activation"),Matches(Current,Clip));
+    Consumer.VisualActivation=Current;
+    TestTrue(TEXT("Exact current publication and new activation"),Matches(Current,Clip));
+    auto Wrong=Clip;++Wrong.simTick;TestFalse(TEXT("New tick without publication"),Matches(Current,Wrong));
+    Wrong=Clip;Wrong.position=.75;TestFalse(TEXT("Same-frame corrected position not current"),Matches(Current,Wrong));
+    Wrong=Clip;++Wrong.action;TestFalse(TEXT("Different action cannot inherit IK"),Matches(Current,Wrong));
+    Wrong=Clip;++Wrong.scope.pawnEpoch;TestFalse(TEXT("Different pawn incarnation cannot inherit IK"),Matches(Current,Wrong));
+    Consumer.NativeVisual={};TestFalse(TEXT("Busy publication clears validity before return"),Matches(Current,Clip));
+    Consumer.NativeVisual.bValid=true;Consumer.VisualAnchor.reset();TestFalse(TEXT("Missing anchor cannot publish IK"),Matches(Current,Clip));
+    Consumer.VisualAnchor=T::Anchor{80,250,0,1,0,0};--Consumer.LastSequence;TestFalse(TEXT("Wrong visible sequence"),Matches(Current,Clip));++Consumer.LastSequence;
+    Clip.position=.75;
+    TestTrue(TEXT("Corrected same-tick native publication"),Consumer.Montage.Publish(Anim.Get(),Asset.Get(),2,Clip,T::SampleKind::Correction,1.f,Update)==T::EClipPublish::Published);
+    TestTrue(TEXT("Current correction exposed without new gameplay"),Matches(Current,Clip));
+    Anim->UninitializeAnimation();Anim->InitializeAnimation();
+    TestFalse(TEXT("Reinitialized actual AnimInstance no longer matches"),Matches(Current,Clip));
+    TestTrue(TEXT("Reinitialized owner corrected"),Consumer.Montage.Publish(Anim.Get(),Asset.Get(),3,Clip,T::SampleKind::Correction,1.f,Update)==T::EClipPublish::Published);
+    TestTrue(TEXT("Current reinit publication"),Matches(Current,Clip));
+    Consumer.Clear();
+    TestFalse(TEXT("Cleared publication unavailable"),Matches(Current,Clip));
+    TestEqual(TEXT("Owned montage removed"),Anim->MontageInstances.Num(),0);
+    return true;
+}
+#endif
+
+#if PWGV3_WITH_BOX2D32 && WITH_DEV_AUTOMATION_TESTS
+#include "GameFramework/DefaultPawn.h"
+// Local consumer regression only: no installed fake Visual hook and no
+// gameplay/AnimBP field writes. Native owner/linked pose acceptance is separate.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040FirstNativeVisualOwnership,"PWGv3.GP040.C03.FirstNativeVisualOwnership",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040FirstNativeVisualOwnership::RunTest(const FString&){
+    namespace T=pwg::traversal;
+    const bool bNativeVisual=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"));
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("Isolated world"),World))return false;
+    FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Pawn=World->SpawnActor<ADefaultPawn>(ADefaultPawn::StaticClass(),FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    auto* Other=World->SpawnActor<ADefaultPawn>(ADefaultPawn::StaticClass(),FVector(100,0,0),FRotator::ZeroRotator,Spawn);
+    if(!Pawn||!Other){AddError(TEXT("Transient pawn spawn failed"));World->DestroyWorld(false);return false;}
+    {
+        FCatchMontageConsumer Consumer;
+        TArray<T::FNativeAstCatchDefinition> EmptyCatalogue;
+        Consumer.Present(*Pawn,std::nullopt,EmptyCatalogue,nullptr);
+        TestNull(TEXT("Idle never claims native presentation"),Consumer.VisualPawn.Get());
+        std::optional<T::ActionState> Active{T::ActionState{}};
+        Active->ticket.active=true;Active->suspended=false;Active->clip.phase=T::ClipPhase::Playing;
+        Active->ticket.plan.targets[0].source=T::Source::Terrain;
+        // First presentation has no usable montage or mesh: actual refusal path.
+        Consumer.Present(*Pawn,Active,EmptyCatalogue,nullptr);
+        TestTrue(TEXT("First refusal binds owner only in native mode"),Consumer.VisualPawn.Get()==(bNativeVisual?Pawn:nullptr));
+        TestFalse(TEXT("Refused publication never fabricates IK"),Consumer.NativeVisual.bValid);
+        TestFalse(TEXT("Refused publication has no visible montage"),Consumer.bVisible);
+        Consumer.Present(*Pawn,std::nullopt,EmptyCatalogue,nullptr);
+        TestTrue(TEXT("Release retains explicit cleared native sample; opt-out stays unowned"),Consumer.VisualPawn.Get()==(bNativeVisual?Pawn:nullptr)&&!Consumer.NativeVisual.bValid);
+        Active->suspended=true;
+        Consumer.Present(*Other,Active,EmptyCatalogue,nullptr);
+        TestTrue(TEXT("Replacement cannot retain old pawn; opt-out stays unowned"),Consumer.VisualPawn.Get()==(bNativeVisual?Other:nullptr)&&!Consumer.NativeVisual.bValid);
+        TestFalse(TEXT("Replacement leaves no stale anchor"),Consumer.VisualAnchor.has_value());
+    }
+    World->DestroyWorld(false);
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040NativeVisualTerrainKey,"PWGv3.GP040.C03.NativeVisualTerrainKey",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040NativeVisualTerrainKey::RunTest(const FString&){
+    namespace T=pwg::traversal;
+    FCatchMontageConsumer Consumer;
+    T::Ref Ref{T::Source::Terrain,1,2,3,4,0.};
+    T::TerrainTargetDescriptor Desc{};
+    Desc.activation.activationTick=10;Desc.feature.fieldEpoch=1;
+    TestFalse(TEXT("Unresolved target has no cached identity"),Consumer.MatchesTerrainVisualKey(Ref,Desc));
+    // Exercise only the cache predicate, not fake terrain admission.
+    Consumer.VisualTerrainRef=Ref;Consumer.VisualTerrainDescriptor=Desc;
+    TestTrue(TEXT("Exact immutable descriptor and local ref"),Consumer.MatchesTerrainVisualKey(Ref,Desc));
+    auto OtherRef=Ref;OtherRef.parameter=.5;
+    TestFalse(TEXT("Same sequence corrected accepted local parameter"),Consumer.MatchesTerrainVisualKey(OtherRef,Desc));
+    auto Other=Desc;Other.parameter=T::ParameterOne;
+    TestFalse(TEXT("Same sequence corrected offer parameter"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Other=Desc;Other.feature.originRevision=2;
+    TestFalse(TEXT("Different canonical feature"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Other=Desc;Other.run.direction=1;
+    TestFalse(TEXT("Mismatched canonical run"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Other=Desc;++Other.activation.activationTick;
+    TestFalse(TEXT("Different exact activation"),Consumer.MatchesTerrainVisualKey(Ref,Other));
+    Consumer.ResetVisualAnchor();
+    TestFalse(TEXT("Clearing target clears exact key"),Consumer.MatchesTerrainVisualKey(Ref,Desc));
+    return true;
+}
+#include "Physics2D/GP020Terrain/J3CutoverCompressionUE.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040CutoverZlibFixture,"PWGv3.GP040.C13.CutoverZlibFixture",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040CutoverZlibFixture::RunTest(const FString&){
+    namespace C=d32::terrain::j3;namespace W=d32::wire;namespace Z=PWGv3J3UE::cutcompact;
+    constexpr auto Mode=W::TraversalReceipt::Version2Owners;
+    constexpr auto Transport=W::transport::Profile::Scaled;
+    constexpr auto Profile=W::Profile::Legacy;
+#define ZCHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    FString Dir;
+    ZCHECK(FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP040CutoverFixtureDir="),Dir)&&!Dir.IsEmpty());
+    unsigned Passed=0;
+    for(int Side:{128,256}){
+        TArray<uint8> Data;
+        const FString Name=FPaths::Combine(Dir,FString::Printf(TEXT("%d-cutover.bin"),Side));
+        ZCHECK(FFileHelper::LoadFileToArray(Data,*Name));
+        const auto Raw=std::span<const uint8_t>(Data.GetData(),size_t(Data.Num()));
+        const auto Hash=C::payloadHash(Raw);FString Hex;
+        for(auto Byte:Hash)Hex+=FString::Printf(TEXT("%02x"),uint32(Byte));
+        ZCHECK(Hex==(Side==128?TEXT("3050f4e52cc9aa76544b32a13c05687d59c78d82735b762a41981c81b517ec55"):
+            TEXT("8b3ea8d90f2ddd5553243245cf2ed075ef765f404b7fd8e64923728befbaded8")));
+        const auto Native=C::gripcutover::decodeNative(Raw,Profile,Transport,Mode);ZCHECK(Native);
+        const auto Cap=W::transport::cutover(Transport);
+        const auto V3=C::npcompact::packTransfer(Raw,C::npcompact::CutoverMagic,W::HeaderBytes,Cap);ZCHECK(V3);
+        const auto Packed=Z::Pack(Raw,Cap);ZCHECK(Packed&&Packed->size()<V3->size());
+        const auto Back=Z::Unpack(*Packed,Cap);ZCHECK(Back&&Back->size()==Raw.size()&&std::equal(Raw.begin(),Raw.end(),Back->begin()));
+        const auto Decoded=C::gripcutover::decodeNative(*Back,Profile,Transport,Mode);
+        ZCHECK(Decoded&&Decoded->completed==Native->completed&&Decoded->topology==Native->topology);
+        auto Bad=*Packed;Bad[7]=255;ZCHECK(!Z::Unpack(Bad,Cap));
+        Bad=*Packed;Bad[3]=3;ZCHECK(!Z::Unpack(Bad,Cap));
+        Bad=*Packed;Bad.push_back(0);ZCHECK(!Z::Unpack(Bad,Cap));
+        ZCHECK(!Z::Unpack(*Packed,Raw.size()-1));
+        ZCHECK(!Z::Pack(Raw,Raw.size()-1));
+        AddInfo(FString::Printf(TEXT("CUTOVER_ZLIB profile=%d raw=%d v3=%d v4=%d PASS"),
+            Side,int32(Raw.size()),int32(V3->size()),int32(Packed->size())));
+        ++Passed;
+    }
+#undef ZCHECK
+    TestEqual(TEXT("both exact archived native cutover receipts"),Passed,2u);
+    return true;
+}
+#endif

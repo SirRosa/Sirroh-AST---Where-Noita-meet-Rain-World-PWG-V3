@@ -3,6 +3,7 @@
 #pragma once
 #include <box2d/box2d.h>
 #include <box2d/math_functions.h>
+#include "BeamEntryRay32.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -12,6 +13,9 @@
 #include <tuple>
 #include <vector>
 #include <array>
+#include <optional>
+#include "Traversal/ActionRuntime.h"
+#include "Traversal/MovingFeatureView.h"
 
 namespace d32 {
 struct XZ {float x=0,z=0;};
@@ -20,6 +24,13 @@ inline XZ cm(b2Vec2 p){return {p.x*100.f,p.y*100.f};}
 inline bool finite(XZ p){return std::isfinite(p.x)&&std::isfinite(p.z);}
 inline float dot(b2Vec2 a,b2Vec2 b){return a.x*b.x+a.y*b.y;}
 inline float cross(b2Vec2 a,b2Vec2 b){return a.x*b.y-a.y*b.x;}
+// CP782: ordinary ride platform, not the legacy RagdollLevel trap.
+namespace ride32 {
+inline constexpr XZ half{150.f,5.f}, initial{-200.f,40.f};
+inline constexpr float speed=40.f, turn=450.f, acceleration=60.f;
+inline bool poseValid(XZ p,XZ v){return finite(p)&&finite(v)&&std::abs(p.x)<=470.f&&std::abs(p.z-initial.z)<.01f&&std::abs(v.x)<=speed+.01f&&std::abs(v.z)<.01f;}
+inline float nextV(XZ p,XZ v){const float target=p.x>=turn?-speed:p.x<=-turn?speed:v.x<0?-speed:speed;return std::clamp(target,v.x-acceleration/60.f,v.x+acceleration/60.f);}
+}
 struct Key{uint64_t epoch=0,id=0;bool operator==(const Key&)const=default;};
 struct Record{
     Key key{};b2BodyId body=b2_nullBodyId;b2ShapeId shape=b2_nullShapeId;b2JointId joint=b2_nullJointId;
@@ -30,13 +41,271 @@ struct Event{
     bool operator==(const Event&)const=default;
     bool operator<(const Event& x)const{return std::tie(frame,a,b)<std::tie(x.frame,x.a,x.b);}
 };
-struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;};
+namespace terrain::j3::traversalwire {class NativeFrontStep;class NativeGripCutoverProof;}
+// Local capability minted exclusively by the independently validated
+// native owner step. Not part of RPC, topology wire or POI generation.
+class NativePOIMotorBinding final {
+    friend class terrain::j3::traversalwire::NativeFrontStep;
+    friend class terrain::j3::traversalwire::NativeGripCutoverProof;
+    pwg::traversal::Scope scope_;
+    pwg::traversal::Ref ref_;
+    uint64_t action_,tick_,receipt_,profile_;
+    Key body_;
+    XZ point_,half_;
+    NativePOIMotorBinding(const pwg::traversal::DriveCommand& d,Key body,XZ point,XZ half):
+        scope_(d.scope),ref_(d.support),action_(d.action),tick_(d.tick),receipt_(d.receipt),
+        profile_(d.profile),body_(body),point_(point),half_(half){}
+public:
+    bool matches(const pwg::traversal::DriveCommand& d,Key body,XZ point,uint64_t domainTick)const{
+        return scope_==d.scope&&action_==d.action&&tick_==domainTick&&receipt_==d.receipt&&
+            profile_==d.profile&&body_==body&&point_.x==point.x&&point_.z==point.z&&
+            std::tie(ref_.source,ref_.owner,ref_.generation,ref_.feature,ref_.bundle,ref_.parameter)==
+            std::tie(d.support.source,d.support.owner,d.support.generation,d.support.feature,d.support.bundle,d.support.parameter);
+    }
+    bool shape(double hx,double hz)const{
+        return std::abs(half_.x-hx)<=.001&&std::abs(half_.z-hz)<=.001;
+    }
+    bool operator==(const NativePOIMotorBinding& b)const{
+        return scope_==b.scope_&&action_==b.action_&&tick_==b.tick_&&receipt_==b.receipt_&&
+            profile_==b.profile_&&body_==b.body_&&point_.x==b.point_.x&&point_.z==b.point_.z&&
+            half_.x==b.half_.x&&half_.z==b.half_.z&&
+            std::tie(ref_.source,ref_.owner,ref_.generation,ref_.feature,ref_.bundle,ref_.parameter)==
+            std::tie(b.ref_.source,b.ref_.owner,b.ref_.generation,b.ref_.feature,b.ref_.bundle,b.ref_.parameter);
+    }
+};
+struct NativeTraversalDrive {
+    pwg::traversal::DriveCommand command; Key support{}; XZ localAnchor{};
+    std::optional<NativePOIMotorBinding> poi{};
+};
+// Internal owner input, NOT a client-authored command or wire descriptor.
+// Every tick stores the accepted selection/phase and exact resolved drive.
+namespace tr=pwg::traversal;
+inline bool sameRef(const tr::Ref& a,const tr::Ref& b){
+    return std::tie(a.source,a.owner,a.generation,a.feature,a.bundle,a.parameter)==
+           std::tie(b.source,b.owner,b.generation,b.feature,b.bundle,b.parameter);
+}
+inline bool sameAnchor(const tr::Anchor& a,const tr::Anchor& b){
+    return std::tie(a.x,a.z,a.nx,a.nz,a.vx,a.vz)==std::tie(b.x,b.z,b.nx,b.nz,b.vx,b.vz);
+}
+inline bool sameLimits(const tr::DriveLimits& a,const tr::DriveLimits& b){
+    return std::tie(a.maxSpeedCmS,a.maxForceKgCmS2,a.maxGripErrorCm,a.gripGainPerS)==
+           std::tie(b.maxSpeedCmS,b.maxForceKgCmS2,b.maxGripErrorCm,b.gripGainPerS);
+}
+inline bool sameVec(tr::Vec2 a,tr::Vec2 b){return a.x==b.x&&a.z==b.z;}
+inline bool sameAction(const tr::ActionState& a,const tr::ActionState& b){
+    const auto& p=a.ticket.plan;const auto& q=b.ticket.plan;
+    if(!(p.scope==q.scope)||std::tie(p.sequence,p.startTick,p.expiresTick,p.profile,p.required,p.grips,p.predecessor)!=
+       std::tie(q.sequence,q.startTick,q.expiresTick,q.profile,q.required,q.grips,q.predecessor)||
+       std::tie(a.ticket.phase,a.ticket.lastTick,a.ticket.held,a.ticket.active,a.suspended)!=
+       std::tie(b.ticket.phase,b.ticket.lastTick,b.ticket.held,b.ticket.active,b.suspended))return false;
+    for(unsigned i=0;i<tr::RoleCount;++i)if(!sameRef(p.targets[i],q.targets[i]))return false;
+    const auto& d=a.definition;const auto& e=b.definition;
+    if(std::tie(d.id,d.revision,d.asset,d.assetRevision,d.profile,d.length,d.velocitySpace,d.modes,d.supportRoles)!=
+       std::tie(e.id,e.revision,e.asset,e.assetRevision,e.profile,e.length,e.velocitySpace,e.modes,e.supportRoles))return false;
+    for(unsigned i=0;i<tr::PhaseCount;++i)if(!sameLimits(d.limits[i],e.limits[i])||!sameVec(d.gripOffsets[i],e.gripOffsets[i]))return false;
+    const auto& x=a.clip;const auto& y=b.clip;
+    return tr::sameClip(x,y)&&std::tie(x.section,x.cycle,x.simTick,x.position,x.length,x.rate,x.blendSeconds,x.phase)==
+           std::tie(y.section,y.cycle,y.simTick,y.position,y.length,y.rate,y.blendSeconds,y.phase);
+}
+inline bool sameDrive(const NativeTraversalDrive& a,const NativeTraversalDrive& b){
+    const auto& x=a.command;const auto& y=b.command;
+    return a.poi==b.poi&&a.support==b.support&&a.localAnchor.x==b.localAnchor.x&&a.localAnchor.z==b.localAnchor.z&&x.scope==y.scope&&
+        std::tie(x.action,x.tick,x.receipt,x.profile,x.mode,x.supportRole)==std::tie(y.action,y.tick,y.receipt,y.profile,y.mode,y.supportRole)&&
+        sameRef(x.support,y.support)&&sameAnchor(x.anchor,y.anchor)&&sameVec(x.relativeVelocity,y.relativeVelocity)&&
+        sameVec(x.gripOffset,y.gripOffset)&&sameLimits(x.limits,y.limits);
+}
+struct AcceptedTraversalFrame {
+    tr::ActionState state;
+    std::optional<NativeTraversalDrive> drive;
+    bool operator==(const AcceptedTraversalFrame& o)const{
+        return sameAction(state,o.state)&&bool(drive)==bool(o.drive)&&(!drive||sameDrive(*drive,*o.drive));
+    }
+};
+inline bool validActionState(const tr::ActionState& a,Key pawn,uint64_t tick){
+    const auto& t=a.ticket;const auto& p=t.plan;
+    if(!tick||!p.valid()||bool(p.predecessor)!=tr::nativeExplicitSuccessorAsset(a.definition.asset)||p.scope.domainEpoch!=pawn.epoch||p.startTick>tick||t.lastTick!=tick||
+       unsigned(t.phase)>=tr::PhaseCount||!tr::matchingClip(a.definition,p,a.clip,{p.scope,tick,p.profile,1,true}))return false;
+    if(t.active){
+        if(tick>=p.expiresTick)return false;
+        return a.suspended?(!t.held&&a.clip.phase==tr::ClipPhase::Suspended):
+            (t.held==p.grips[unsigned(t.phase)]&&tr::visible(a.clip.phase));
+    }
+    return !t.held&&!a.suspended&&a.clip.phase==tr::ClipPhase::Finished;
+}
+inline bool validAcceptedTraversal(const AcceptedTraversalFrame& f,Key pawn,uint64_t tick){
+    const auto& a=f.state;const auto& t=a.ticket;const auto& p=t.plan;
+    if(!validActionState(a,pawn,tick))return false;
+    const unsigned phase=unsigned(t.phase);
+    if(!t.active||a.suspended||a.definition.modes[phase]==tr::DriveMode::None)return !f.drive;
+    if(!f.drive)return false;
+    const auto& n=*f.drive;const auto& d=n.command;
+    if(!(d.scope==p.scope)||d.tick!=tick||d.action!=p.sequence||d.profile!=p.profile||!d.receipt||
+       d.mode!=a.definition.modes[phase]||d.supportRole!=a.definition.supportRoles[phase]||
+       !sameLimits(d.limits,a.definition.limits[phase])||!sameVec(d.gripOffset,a.definition.gripOffsets[phase])||
+       !d.relativeVelocity.finite()||!finite(n.localAnchor))return false;
+    if(d.support.source==tr::Source::POI){
+        if(!n.poi||(a.definition.asset!=1&&a.definition.asset!=2)||
+           !n.poi->matches(d,n.support,n.localAnchor,tick))return false;
+    }else if(n.poi)return false;
+    if(d.mode==tr::DriveMode::Free)return n.support==Key{};
+    const unsigned role=unsigned(d.supportRole);
+    return role<tr::RoleCount&&(p.required[phase]&tr::bit(d.supportRole))&&
+        (d.mode!=tr::DriveMode::Grip||(t.held&tr::bit(d.supportRole)))&&
+        sameRef(d.support,p.targets[role])&&d.anchor.valid()&&n.support.epoch==pawn.epoch&&n.support.id&&n.support!=pawn;
+}
+// Only the authority owner may generate this deterministic recovery frame.
+inline AcceptedTraversalFrame abortTraversal(const tr::ActionState& prior,uint64_t tick){
+    AcceptedTraversalFrame out;out.state=prior;
+    out.state.ticket.active=false;out.state.ticket.held=0;out.state.ticket.lastTick=tick;
+    out.state.clip.simTick=tick;out.state.clip.phase=tr::ClipPhase::Finished;out.state.suspended=false;
+    return out;
+}
+// Scoped AST continuation: one atomic accepted command replaces the
+// existing held static Front ledge with its authored climb-up action.
+// No generic active sequence replacement, history rewrite, or teleport.
+// The existing authority/AP dependency admission independently validates
+// the entire new plan and immutable definition against the exact lease.
+// Type5 retains its immutable authored offset and rear anchor. This only
+// classifies the exact rear-held contract, never converts it to asset94.
+inline bool canonicalVault5Plan(const tr::Plan& p,const tr::ActionDefinition& d){
+    constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+    const auto& rear=p.targets[0];const auto& approach=p.targets[3];
+    return d.asset==5&&d.id/2==5&&d.valid()&&p.valid()&&p.profile==d.profile&&
+        d.profile==d.revision&&!p.predecessor&&
+        p.required==std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}&&
+        p.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
+        d.modes==std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}&&
+        d.supportRoles[0]==tr::Role::Support&&d.supportRoles[1]==tr::Role::Front&&
+        rear.valid()&&approach.valid()&&rear.source==tr::Source::Terrain&&approach.source==tr::Source::Terrain&&
+        rear.owner==approach.owner&&rear.generation==approach.generation&&rear.feature==approach.feature&&rear.bundle==approach.bundle&&
+        ((rear.parameter==0&&approach.parameter==1)||(rear.parameter==1&&approach.parameter==0))&&
+        !p.targets[1].valid()&&!p.targets[2].valid();
+}
+inline bool canonicalVault5Terminal(const tr::ActionState& s){
+    const auto& t=s.ticket;const auto& p=t.plan;
+    return canonicalVault5Plan(p,s.definition)&&t.active&&!s.suspended&&
+        t.phase==tr::Phase::Attached&&t.held==tr::bit(tr::Role::Front)&&
+        s.clip.position==s.definition.length&&s.clip.section==1&&s.clip.rate==1.&&
+        t.lastTick>=p.startTick&&t.lastTick<p.expiresTick&&tr::visible(s.clip.phase)&&
+        tr::matchingClip(s.definition,p,s.clip,{p.scope,t.lastTick,p.profile,1,true});
+}
+inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
+    const auto& t=old.ticket;const auto& a=t.plan;const auto& prior=old.definition;
+    const auto front=tr::bit(tr::Role::Front);
+    const auto asset=prior.asset;
+    const uint64_t expected=(canonicalVault5Terminal(old)||asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86)?25:
+        (asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87||tr::nativeVerticalHopDestinationStyle(asset)==1)?26:0;
+    if(!expected||def.asset!=expected||prior.id/2!=asset||def.id/2!=expected||
+       prior.id%2!=def.id%2||!t.active||old.suspended||t.phase!=tr::Phase::Attached||t.held!=front||
+       prior.modes[unsigned(t.phase)]!=tr::DriveMode::Grip||
+       prior.supportRoles[unsigned(t.phase)]!=tr::Role::Front||
+       t.lastTick==UINT64_MAX||tick!=t.lastTick+1||tick>=a.expiresTick||
+       !p.valid()||!def.valid()||p.predecessor||p.scope!=a.scope||p.sequence<=a.sequence||p.startTick!=tick||p.profile!=def.profile||
+       a.targets[0].source!=tr::Source::Terrain||!sameRef(p.targets[0],a.targets[0]))return false;
+    for(unsigned i=0;i<tr::PhaseCount;++i)
+        if(p.required[i]!=front||p.grips[i]!=0||def.modes[i]!=tr::DriveMode::Supported||
+           def.supportRoles[i]!=tr::Role::Front)return false;
+    for(unsigned i=1;i<tr::RoleCount;++i)if(p.targets[i].valid())return false;
+    return true;
+}
+// Distinct vertical braced Hop successor. Geometry and actual source/target
+// support/clearance are independently authenticated by the existing owner.
+// The exact predecessor is explicit, so a denied offer never forces sequence reuse.
+// Immutable compatibility can be checked before ACK without inventing a
+// future attached pose or action state. Start still needs the actual held
+// state and exact contiguous tick, plus the owner's geometry/clearance.
+inline bool compatibleBracedHopPlans(const tr::Plan& a,const tr::ActionDefinition& prior,
+                                    const tr::Plan& p,const tr::ActionDefinition& def){
+    constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+    constexpr auto attached=unsigned(tr::Phase::Attached);
+    const auto asset=prior.asset;
+    const auto& oldFront=a.targets[unsigned(tr::Role::Front)];
+    const auto& newFront=p.targets[unsigned(tr::Role::Front)];
+    const auto& newSource=p.targets[unsigned(tr::Role::Support)];
+    const bool back=tr::nativeBackHopAsset(def.asset);
+    const bool sourceBraced=canonicalVault5Plan(a,prior)||asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86;
+    const bool sourceFree=asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87||tr::nativeVerticalHopDestinationStyle(asset)==1;
+    // Opposite-side BackHop is a distinct authenticated successor; the
+    // original vertical Hop keeps its same-side, exact source-style contract.
+    if(!(back?(sourceBraced||sourceFree):(tr::nativeVerticalHopSourceStyle(def.asset)==0?sourceBraced:tr::nativeVerticalHopSourceStyle(def.asset)==1&&sourceFree))||
+       !tr::nativeLedgeHopAsset(def.asset)||!a.valid()||!prior.valid()||!p.valid()||!def.valid()||
+       prior.id/2!=asset||def.id/2!=def.asset||((prior.id%2==def.id%2)==back)||
+       a.profile!=prior.profile||bool(a.predecessor)!=tr::nativeExplicitSuccessorAsset(asset)||
+       a.required[attached]!=front||a.grips[attached]!=front||
+       prior.modes[attached]!=tr::DriveMode::Grip||prior.supportRoles[attached]!=tr::Role::Front||
+       p.scope!=a.scope||p.predecessor!=a.sequence||p.sequence<=a.sequence||
+       p.startTick<=a.startTick||p.startTick>=a.expiresTick||p.profile!=def.profile||
+       !oldFront.valid()||oldFront.source!=tr::Source::Terrain||newFront.source!=tr::Source::Terrain||
+       !sameRef(newSource,oldFront)||sameRef(newFront,oldFront)||newFront.bundle!=oldFront.bundle)return false;
+    if(p.targets[unsigned(tr::Role::Back)].valid()||p.targets[unsigned(tr::Role::Landing)].valid())return false;
+    return p.required==std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}&&
+        p.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
+        def.modes==std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}&&
+        def.supportRoles[0]==tr::Role::Front&&def.supportRoles[1]==tr::Role::Front;
+}
+inline bool permitsBracedHopSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
+    const auto& t=old.ticket;
+    return t.active&&!old.suspended&&t.phase==tr::Phase::Attached&&t.held==tr::bit(tr::Role::Front)&&
+        t.lastTick!=UINT64_MAX&&tick==t.lastTick+1&&p.startTick==tick&&
+        (old.definition.asset!=5||canonicalVault5Terminal(old))&&
+        compatibleBracedHopPlans(t.plan,old.definition,p,def);
+}
+// Vertical success may replace only the exact active supported wall run.
+// This does not certify target height, notify timing or physical clearance;
+// the shared native owner must prove those on the actual scheduled frame.
+inline bool compatibleVerticalSuccessPlans(const tr::Plan& a,const tr::ActionDefinition& prior,
+                                    const tr::Plan& p,const tr::ActionDefinition& def){
+    constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+    if(!tr::nativeVerticalStartAsset(prior.asset)||!tr::nativeVerticalSuccessAsset(def.asset)||
+       !a.valid()||!prior.valid()||!p.valid()||!def.valid()||a.predecessor||
+       prior.id/2!=prior.asset||def.id/2!=def.asset||prior.id%2!=def.id%2||
+       a.profile!=prior.profile||p.profile!=def.profile||p.scope!=a.scope||
+       p.predecessor!=a.sequence||p.sequence<=a.sequence||p.startTick<=a.startTick||p.startTick>=a.expiresTick||
+       a.targets[0].source!=tr::Source::Terrain||p.targets[0].source!=tr::Source::Terrain||
+       !sameRef(p.targets[unsigned(tr::Role::Support)],a.targets[0])||sameRef(p.targets[0],a.targets[0])||
+       p.targets[0].bundle!=a.targets[0].bundle)return false;
+    for(unsigned i=0;i<tr::PhaseCount;++i)
+        if(a.required[i]!=front||a.grips[i]||prior.modes[i]!=tr::DriveMode::Supported||prior.supportRoles[i]!=tr::Role::Front)return false;
+    if(p.targets[unsigned(tr::Role::Back)].valid()||p.targets[unsigned(tr::Role::Landing)].valid())return false;
+    return p.required==std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}&&
+        p.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
+        def.modes==std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}&&
+        def.supportRoles[0]==tr::Role::Front&&def.supportRoles[1]==tr::Role::Front;
+}
+inline bool permitsVerticalSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
+    const auto& t=old.ticket;
+    return t.active&&!old.suspended&&(t.phase==tr::Phase::Transfer||t.phase==tr::Phase::Recovery)&&!t.held&&
+        t.lastTick!=UINT64_MAX&&tick==t.lastTick+1&&p.startTick==tick&&
+        compatibleVerticalSuccessPlans(t.plan,old.definition,p,def);
+}
+inline bool continuesTraversal(const tr::ActionState& old,const tr::ActionState& next){
+    if(!old.ticket.active)return !next.ticket.active||
+        ((next.definition.asset!=25&&next.definition.asset!=26&&!tr::nativeExplicitSuccessorAsset(next.definition.asset))&&next.ticket.plan.sequence>old.ticket.plan.sequence);
+    if(next.ticket.plan.sequence!=old.ticket.plan.sequence)
+        return next.ticket.active&&!next.suspended&&next.ticket.phase==tr::Phase::Approach&&!next.ticket.held&&
+            next.clip.phase==tr::ClipPhase::Playing&&next.ticket.lastTick==next.ticket.plan.startTick&&
+            (permitsHangUpSuccessor(old,next.ticket.plan,next.definition,next.ticket.lastTick)||
+             permitsBracedHopSuccessor(old,next.ticket.plan,next.definition,next.ticket.lastTick)||
+             permitsVerticalSuccessor(old,next.ticket.plan,next.definition,next.ticket.lastTick));
+    if(old.ticket.lastTick==UINT64_MAX||next.ticket.lastTick!=old.ticket.lastTick+1||
+       unsigned(next.ticket.phase)<unsigned(old.ticket.phase)||
+       unsigned(next.ticket.phase)>unsigned(old.ticket.phase)+1||
+       (old.suspended&&next.ticket.active&&!next.suspended))return false;
+    // The existing history is the sole owner of accepted immutable definition
+    // and targets. Rebind is a separate verified cutover operation, not a tick.
+    auto normalized=next;normalized.ticket.phase=old.ticket.phase;
+    normalized.ticket.lastTick=old.ticket.lastTick;normalized.ticket.held=old.ticket.held;
+    normalized.ticket.active=old.ticket.active;normalized.clip=old.clip;normalized.suspended=old.suspended;
+    return sameAction(old,normalized);
+}
+struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;bool traversalGripLost=false;std::optional<tr::ActionState> action;};
 struct Command{
-    enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle,ResizePawnCapsule} type=Drive;Key key{};
-    float value=0;XZ p{},half{};bool active=true;XZ velocity{};float mass=0,gravity=1;
+    enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle,ResizePawnCapsule,Traversal} type=Drive;Key key{};
+    float value=0;XZ p{},half{};bool active=true;XZ velocity{};float mass=0,gravity=1;NativeTraversalDrive traversal{};
+    std::optional<tr::ActionState> action;uint64_t domainTick=0;
 };
 struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
-struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};};
+struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};bool gripLost=false;}; // impulse: N*s (signed for traction), budget: N
 struct PairContact{float minSepCm=0,impulse=0;int points=0;};
 struct PairSample{Key a{},b{};PairContact contact{};float peakSpeedB=0;};
 struct Pose{XZ p{},v{};float angle=0,omega=0;};
@@ -85,6 +354,7 @@ class World{
     b2WorldId w=b2_nullWorldId;uint64_t epoch,frame=0,revision=0,high=0,confirmed=0;
     bool poisoned=false;int refresh;
     std::vector<Record> records;std::vector<Event> pending;
+    Key ridePlatform{};
     std::vector<Intent> intents;
     struct Entry{
         uint64_t epoch=0,frame=0,revision=0,high=0;std::vector<Intent> intents;
@@ -219,6 +489,265 @@ class World{
         t.impulse=j;t.relativeAfter=dot(b2Sub(b2Body_GetLinearVelocity(pawn),B2_IS_NON_NULL(s.body)?b2Body_GetWorldPointVelocity(s.body,point):b2Vec2_zero),tangent);
         return t;
     }
+    bool validTraversal(const Command& c,uint64_t next)const{
+        namespace T=pwg::traversal;
+        const auto& d=c.traversal.command;
+        if(c.action){
+            AcceptedTraversalFrame f{*c.action,{}};
+            if(d.mode!=T::DriveMode::None){
+                if(d.tick!=next)return false;
+                f.drive=c.traversal;f.drive->command.tick=c.domainTick;
+            }
+            if(!validAcceptedTraversal(f,c.key,c.domainTick))return false;
+            const auto* previous=intentForConst(c.key);
+            if(!previous)return false;
+            if(!previous->action&&c.action->ticket.active&&(c.action->definition.asset==25||c.action->definition.asset==26||T::nativeExplicitSuccessorAsset(c.action->definition.asset)))return false;
+            if(previous->action&&!continuesTraversal(*previous->action,*c.action))return false;
+            if((!previous->action||!previous->action->ticket.active)&&c.action->ticket.active&&
+               c.action->ticket.plan.startTick!=c.domainTick)return false;
+            if(!f.drive)return c.traversal.support==Key{}&&intentForConst(c.key);
+        }else if(c.domainTick)return false;
+        const auto* pawn=find(c.key);
+        if(!pawn||!intentForConst(c.key)||!b2Body_IsValid(pawn->body)||
+           b2Shape_GetType(pawn->shape)!=b2_capsuleShape||
+           d.scope.domainEpoch!=epoch||d.tick!=next||!d.scope.valid()||!d.action||
+           !d.receipt||!d.profile||!d.limits.valid()||!d.relativeVelocity.finite()||
+           !d.gripOffset.finite()||!finite(c.traversal.localAnchor)||
+           d.limits.maxSpeedCmS>10000||d.limits.maxForceKgCmS2>1.e8||
+           d.limits.maxGripErrorCm>2000||d.limits.gripGainPerS>1000||
+           std::hypot(d.gripOffset.x,d.gripOffset.z)>2000||
+           std::hypot(d.relativeVelocity.x,d.relativeVelocity.z)>10000||
+           std::hypot(c.traversal.localAnchor.x,c.traversal.localAnchor.z)>100000||
+           unsigned(d.mode)>unsigned(T::DriveMode::Grip))return false;
+        if(d.mode==T::DriveMode::None||d.mode==T::DriveMode::Free)
+            return c.traversal.support==Key{};
+        const auto* support=find(c.traversal.support);
+        return support&&support!=pawn&&b2Body_IsValid(support->body)&&
+            d.support.valid()&&d.anchor.valid();
+    }
+    const Intent* intentForConst(Key k)const{
+        auto it=std::find_if(intents.begin(),intents.end(),[&](const Intent& i){return i.pawn==k;});
+        return it==intents.end()?nullptr:&*it;
+    }
+    // Scoped to the typed native Front actions. Legacy/static terrain motor
+    // and generic D5 fixture commands retain their existing path.
+    static bool nativeFront(const Intent& i){
+        if(!i.action||!i.action->ticket.active||!i.traversal||i.traversalGripLost)return false;
+        const auto source=i.action->ticket.plan.targets[0].source;
+        return source==tr::Source::Body||source==tr::Source::POI;
+    }
+    struct NativeMotionShape {Key key; b2BodyId body; b2ShapeType shape; tr::Vec2 half; Pose before; bool dynamic=false;};
+    static Pose nativeMotionPose(b2BodyId body){
+        const auto p=b2Body_GetPosition(body),v=b2Body_GetLinearVelocity(body);const auto q=b2Body_GetRotation(body);
+        return {cm(p),cm(v),std::atan2(q.s,q.c),b2Body_GetAngularVelocity(body)};
+    }
+    // The pinned Box2D 178495ba solver integrates positions exactly once
+    // when subStepCount=1, then CCD only truncates that linear center/nlerp
+    // rotation sweep (solver.c IntegratePositionsTask/SolveContinuous).
+    // Restrict certification to centered one-shape native bodies and the
+    // existing refresh=4 clock. Do not infer a future bound from velocity.
+    std::optional<std::vector<NativeMotionShape>> nativeMotionStart()const{
+        if(refresh!=4)return {};
+        const auto counts=b2World_GetCounters(w);
+        if(counts.jointCount||counts.bodyCount!=int(records.size())||counts.shapeCount!=int(records.size()))return {};
+        std::vector<NativeMotionShape> out;out.reserve(std::min(records.size(),size_t(64)));
+        // Each record is already being visited: check its actual native
+        // userdata directly instead of doing a second linear key lookup.
+        for(const auto& r:records){
+            if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||
+               b2Body_GetUserData(r.body)!=&r||b2Shape_GetUserData(r.shape)!=&r||
+               b2Body_GetShapeCount(r.body)!=1||b2Shape_GetFilter(r.shape).maskBits==0)return {};
+            const auto shape=b2Shape_GetType(r.shape);const auto type=b2Body_GetType(r.body);
+            if(shape==b2_chainSegmentShape||shape==b2_segmentShape){if(type!=b2_staticBody)return {};continue;}
+            if((type!=b2_dynamicBody&&type!=b2_staticBody&&type!=b2_kinematicBody)||b2Body_IsBullet(r.body)||out.size()>=64)return {};
+            const auto center=b2Body_GetLocalCenter(r.body);
+            if(std::hypot(center.x,center.y)>1.e-6)return {};
+            tr::Vec2 half;
+            if(shape==b2_capsuleShape){
+                const auto c=b2Shape_GetCapsule(r.shape);
+                if(!b2Body_GetMotionLocks(r.body).angularZ||c.center1.x!=0||c.center2.x!=0||c.center1.y!=-c.center2.y)return {};
+                half={double(c.radius)*100.,double(c.radius+std::abs(c.center1.y))*100.};
+            }else if(shape==b2_circleShape){
+                const auto c=b2Shape_GetCircle(r.shape);if(c.center.x!=0||c.center.y!=0)return {};
+                half={double(c.radius)*100.,double(c.radius)*100.};
+            }else if(shape==b2_polygonShape){
+                const auto p=b2Shape_GetPolygon(r.shape);
+                if(p.count!=4||p.radius!=0)return {};
+                const double hx=std::abs(p.vertices[0].x),hz=std::abs(p.vertices[0].y);
+                unsigned corners=0;
+                for(int n=0;n<4;++n){const auto v=p.vertices[n];
+                    if(std::abs(v.x)!=hx||std::abs(v.y)!=hz)return {};
+                    const unsigned bit=1u<<((v.x>0?1u:0u)|(v.y>0?2u:0u));
+                    if(corners&bit)return {};corners|=bit;
+                }
+                half={hx*100.,hz*100.};
+            }else return {};
+            if(!half.finite()||half.x<=0||half.z<=0)return {};
+            out.push_back({r.key,r.body,shape,half,nativeMotionPose(r.body),type!=b2_staticBody});
+        }
+        return out;
+    }
+    // Validate the actual shape-local endpoint before the first impulse.
+    // A plausible support Key alone does not authorize an arbitrary local
+    // point, e.g. the opposite corner or center of the same rectangle.
+    // Body uses exact native endpoints. POI additionally requires a local
+    // capability minted by the independently validated native owner step.
+    bool nativeFrontBinding(const Intent& in,const std::vector<NativeMotionShape>& shapes)const{
+        const auto& n=*in.traversal;const auto& d=n.command;
+        const auto support=std::find_if(shapes.begin(),shapes.end(),[&](const auto& x){return x.key==n.support;});
+        if(support==shapes.end()||support->shape!=b2_polygonShape||!in.action)return false;
+        if(d.support.source==tr::Source::Body){
+            if(n.poi||d.support.owner!=n.support.id||d.support.generation!=n.support.epoch||d.support.feature!=1||
+               (d.support.parameter!=0.&&d.support.parameter!=1.))return false;
+            const double x=d.support.parameter==1.?support->half.x:-support->half.x;
+            if(std::abs(x-n.localAnchor.x)>.001)return false;
+        }else if(d.support.source==tr::Source::POI){
+            const auto& a=*in.action;const int side=a.definition.id%2?1:-1;
+            if(!n.poi||(a.definition.asset!=1&&a.definition.asset!=2)||d.support.parameter!=0.||
+               !n.poi->matches(d,n.support,n.localAnchor,a.ticket.lastTick)||
+               !n.poi->shape(support->half.x,support->half.z)||
+               std::abs(n.localAnchor.x)>support->half.x+.001||side*n.localAnchor.x<=0.)return false;
+        }else return false;
+        if(std::abs(support->half.z-n.localAnchor.z)>.001)return false;
+        const auto point=b2Body_GetWorldPoint(support->body,meters(n.localAnchor));
+        const auto velocity=b2Body_GetWorldPointVelocity(support->body,point);
+        const auto a=cm(point),v=cm(velocity);const auto q=b2Body_GetRotation(support->body);
+        // Compare historical immutable command evidence only at the first
+        // actual microstep. Subsequent impulses recompute from native pose.
+        return std::hypot(d.anchor.x-a.x,d.anchor.z-a.z)<=.01&&
+            std::hypot(d.anchor.vx-v.x,d.anchor.vz-v.z)<=.02&&
+            std::hypot(d.anchor.nx+q.s,d.anchor.nz-q.c)<=1.e-4&&q.c>0;
+    }
+    // For one actual microstep each centered body's path is a segment;
+    // CCD may truncate at different fractions. The relative chord error
+    // is bounded by the shorter translation length (arbitrary relative
+    // timing), plus conversion margin. Actual rotation has one clamped
+    // shortest-arc integration and optional nlerp truncation. No endpoint
+    // velocity extrapolation or future-motion claim is made.
+    bool nativeMotionClear(const Intent& in,const std::vector<NativeMotionShape>& shapes,
+                           std::optional<tr::Vec2> intended={})const{
+        const auto pawn=std::find_if(shapes.begin(),shapes.end(),[&](const auto& x){return x.key==in.pawn;});
+        if(pawn==shapes.end()||pawn->shape!=b2_capsuleShape||!pawn->dynamic||!in.traversal)return false;
+        const auto& d=in.traversal->command;
+        const tr::CapsuleProfile cap{d.profile,pawn->half.x,pawn->half.z,.01};
+        if(!cap.valid()||pawn->before.angle!=0||pawn->before.omega!=0)return false;
+        const tr::Vec2 a{pawn->before.p.x,pawn->before.p.z};
+        const auto after=intended?pawn->before:nativeMotionPose(pawn->body);
+        const tr::Vec2 b=intended?*intended:tr::Vec2{after.p.x,after.p.z};
+        if(after.angle!=0||after.omega!=0)return false;
+        bool support=false;
+        for(const auto& o:shapes)if(o.key!=in.pawn){
+            if(o.key==in.traversal->support){
+                support=true;
+                if(o.shape!=b2_polygonShape||(d.support.source==tr::Source::Body&&
+                    (d.support.owner!=o.key.id||d.support.generation!=o.key.epoch)))return false;
+            }
+            const auto now=intended?o.before:nativeMotionPose(o.body);
+            const tr::Vec2 x{o.before.p.x,o.before.p.z},y{now.p.x,now.p.z};
+            const double chord=.02+(intended?0.:std::min(std::hypot(b.x-a.x,b.z-a.z),std::hypot(y.x-x.x,y.z-x.z)));
+            const double turn=std::abs(std::remainder(double(now.angle)-o.before.angle,6.283185307179586));
+            if(!std::isfinite(turn)||turn>1.5707963267948966||
+               (!o.dynamic&&(x.x!=y.x||x.z!=y.z||turn!=0)))return false;
+            tr::Availability result=tr::Availability::Invalid;
+            if(o.shape==b2_capsuleShape){
+                if(o.before.angle!=0||now.angle!=0||o.before.omega!=0||now.omega!=0)return false;
+                result=tr::sweepMovingCapsule(cap,a,b,x,y,o.half,chord);
+            }else if(o.shape==b2_polygonShape)result=tr::sweepMovingBox(cap,a,b,x,y,o.half,o.before.angle,turn+.00001,chord);
+            else if(o.shape==b2_circleShape)result=tr::sweepMovingDisk(cap,a,b,x,y,o.half.x,chord);
+            if(result!=tr::Availability::Valid)return false;
+        }
+        return support;
+    }
+    static void loseNativeGrip(Intent& i){
+        i.traversalGripLost=true;
+        if(i.action){i.action->ticket.active=false;i.action->ticket.held=0;
+            i.action->clip.phase=tr::ClipPhase::Finished;i.action->suspended=false;}
+    }
+    // Pre-impulse check of the intended relative motor path against the
+    // complete current native inventory; actual historical relative sweep
+    // is performed after the real step before any further impulse.
+    bool nativeIntendedClear(const Intent& in,const std::vector<NativeMotionShape>& shapes,double dt)const{
+        const auto& n=*in.traversal;const auto& d=n.command;
+        const auto body=nativeBody(n.support);if(!b2Body_IsValid(body))return false;
+        const auto point=cm(b2Body_GetWorldPoint(body,meters(n.localAnchor)));
+        const auto p=pose(in.pawn).p;const tr::Vec2 center{p.x,p.z};
+        auto target=d.relativeVelocity;
+        if(d.mode==tr::DriveMode::Grip){
+            const auto q=b2Body_GetRotation(body);
+            auto top=d.anchor;top.nx=-q.s;top.nz=q.c;
+            if(top.nz<=0.)return false;
+            const auto relative=tr::nativeRelativeOffset(top,d.gripOffset);
+            target=target+(tr::Vec2{point.x,point.z}+relative-center)*d.limits.gripGainPerS;
+        }
+        const double speed=std::hypot(target.x,target.z);if(!std::isfinite(speed))return false;
+        if(speed>d.limits.maxSpeedCmS)target=target*(d.limits.maxSpeedCmS/speed);
+        // Compare an intended support-relative segment in the frozen frame;
+        // the actual support carry is accounted for by native reaction and
+        // the subsequent relative sweep, never added twice.
+        return nativeMotionClear(in,shapes,center+target*dt);
+    }
+    DriveSample traversalTraction(Intent& i,float dt){
+        namespace T=pwg::traversal;
+        const auto& n=*i.traversal;auto d=n.command;
+        DriveSample sample{};sample.pawn=i.pawn;sample.support=n.support;
+        // GripLost owns the remainder of this tick: no reacquire, traction or jump.
+        if(i.traversalGripLost){sample.gripLost=true;return sample;}
+        const auto pawn=nativeBody(i.pawn);
+        const float mass=b2Body_GetMass(pawn);
+        T::DriveBodyState state;
+        state.scope=d.scope;state.tick=d.tick;state.receipt=d.receipt;state.profile=d.profile;
+        const auto center=cm(b2Body_GetWorldCenter(pawn));
+        const auto velocity=cm(b2Body_GetLinearVelocity(pawn));
+        state.capsuleCenter={center.x,center.z};state.relativePointVelocity={velocity.x,velocity.z};
+        state.inverseMassXX=state.inverseMassZZ=1.0/mass;
+        state.dtSeconds=dt;
+        // Each of the fixed microsteps receives F*dt. Their sum is exactly
+        // the domain tick budget; no additional locomotion traction is run.
+        state.remainingImpulseKgCmS=d.limits.maxForceKgCmS2*dt;
+        b2BodyId support=b2_nullBodyId;b2Vec2 point{};
+        if(d.mode==T::DriveMode::Supported||d.mode==T::DriveMode::Grip){
+            support=nativeBody(n.support);
+            point=b2Body_GetWorldPoint(support,meters(n.localAnchor));
+            const auto anchor=cm(point),v=cm(b2Body_GetWorldPointVelocity(support,point));
+            d.anchor.x=anchor.x;d.anchor.z=anchor.z;d.anchor.vx=v.x;d.anchor.vz=v.z;
+            if(nativeFront(i)){
+                const auto q=b2Body_GetRotation(support);
+                d.anchor.nx=-q.s;d.anchor.nz=q.c;
+                // Same current body-frame offset as pre-impulse clearance.
+                // The immutable accepted command and wire definition are unchanged.
+                d.gripOffset=T::nativeRelativeOffset(d.anchor,d.gripOffset);
+            }
+            state.relativePointVelocity.x-=v.x;state.relativePointVelocity.z-=v.z;
+            if(b2Body_GetType(support)==b2_dynamicBody){
+                const double inv=1.0/b2Body_GetMass(support);
+                state.inverseMassXX+=inv;state.inverseMassZZ+=inv;
+                const auto r=cm(b2Sub(point,b2Body_GetWorldCenter(support)));
+                const double inertia=b2Body_GetRotationalInertia(support)*10000.0;
+                if(inertia>0&&!b2Body_GetMotionLocks(support).angularZ){
+                    state.inverseMassXX+=r.z*r.z/inertia;
+                    state.inverseMassXZ-=r.x*r.z/inertia;
+                    state.inverseMassZZ+=r.x*r.x/inertia;
+                }
+            }
+        }
+        const auto result=T::solveDrive(d,state);
+        if(result.status==T::DriveStatus::GripLost){
+            i.traversalGripLost=true;sample.gripLost=true;
+            if(i.action){
+                i.action->ticket.active=false;i.action->ticket.held=0;
+                i.action->clip.phase=T::ClipPhase::Finished;i.action->suspended=false;
+            }
+            return sample;
+        }
+        if(result.status!=T::DriveStatus::Ready){poisoned=true;throw std::runtime_error("invalid traversal drive state");}
+        const b2Vec2 impulse{float(result.impulse.x*.01),float(result.impulse.z*.01)};
+        b2Body_ApplyLinearImpulseToCenter(pawn,impulse,true);
+        if(B2_IS_NON_NULL(support)&&b2Body_GetType(support)==b2_dynamicBody)
+            b2Body_ApplyLinearImpulse(support,b2Neg(impulse),point,true);
+        sample.impulse=float(result.spentImpulseKgCmS*.01);
+        sample.budget=float(d.limits.maxForceKgCmS2*.01);
+        return sample;
+    }
     void jump(Intent& i){
         if(i.jumpCm<=0||i.jumpHeld)return;
         auto b=nativeBody(i.pawn);auto s=support(b);if(B2_IS_NULL(s.body))return;
@@ -266,6 +795,16 @@ private:
     }
 public:
     bool box(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0,bool noContacts=false){return frame==0&&createBox(k,p,half,mass,lock,friction,noContacts);}
+    bool movingPlatform(Key k,XZ p,XZ v){
+        if(poisoned||frame!=0||ridePlatform.id||!newKey(k)||!ride32::poseValid(p,v))return false;
+        auto d=b2DefaultBodyDef();d.type=b2_kinematicBody;d.position=meters(p);d.linearVelocity=meters(v);
+        d.motionLocks.angularZ=true;d.enableContactRecycling=false;d.enableSleep=false;
+        auto b=b2CreateBody(w,&d);if(!b2Body_IsValid(b))return false;
+        const auto h=meters(ride32::half);auto s=b2DefaultShapeDef();s.density=0;s.material.friction=.25f;s.enableContactEvents=true;
+        const auto g=b2MakeBox(h.x,h.y);auto sh=b2CreatePolygonShape(b,&s,&g);
+        if(!b2Shape_IsValid(sh)){b2DestroyBody(b);return false;}
+        add({k,b,sh});ridePlatform=k;return true;
+    }
     std::vector<Event> pendingEvents()const{auto out=pending;std::sort(out.begin(),out.end());return out;}
     bool capsule(Key k,XZ p,float radiusCm,float halfHeightCm,float mass){return frame==0&&createCapsule(k,p,radiusCm,halfHeightCm,mass);}
 private:
@@ -306,9 +845,15 @@ public:
         if(!b2Shape_IsValid(sh)){b2DestroyBody(id);return false;}
         add({k,id,sh});return true;
     }
-    bool initialMotion(Key k,XZ v,float angle=0,float omega=0){
+    bool initialMotion(Key k,XZ v,float angle=0,float omega=0,bool exactReceiptRotation=false){
         auto b=nativeBody(k);if(poisoned||frame!=0||!b2Body_IsValid(b)||!finite(v)||!std::isfinite(angle)||!std::isfinite(omega))return false;
-        b2Body_SetTransform(b,b2Body_GetPosition(b),b2MakeRot(angle));b2Body_SetLinearVelocity(b,meters(v));b2Body_SetAngularVelocity(b,omega);return true;
+        // NP10 receipt carries atan2 of the actual native rotation. The
+        // pinned b2MakeRot polynomial is not its inverse (e.g. -0.08 rad
+        // restores as -0.0811058), invalidating the exact local anchor.
+        // Reconstruct that admitted unit rotation, not an approximate
+        // angle. Legacy callers keep the original initialization path.
+        const auto rotation=exactReceiptRotation?b2Rot{std::cos(angle),std::sin(angle)}:b2MakeRot(angle);
+        b2Body_SetTransform(b,b2Body_GetPosition(b),rotation);b2Body_SetLinearVelocity(b,meters(v));b2Body_SetAngularVelocity(b,omega);return true;
     }
     PairContact pair(Key a,Key b)const{
         PairContact r;auto ba=nativeBody(a),bb=nativeBody(b);if(!b2Body_IsValid(ba)||!b2Body_IsValid(bb))return r;
@@ -342,6 +887,11 @@ public:
         auto a=b2Body_GetWorldPoint(b2Joint_GetBodyA(j),b2Joint_GetLocalFrameA(j).p),b=b2Body_GetWorldPoint(b2Joint_GetBodyB(j),b2Joint_GetLocalFrameB(j).p);return 100*b2Length(b2Sub(a,b));
     }
     ContactView ground(Key k)const{auto b=nativeBody(k);if(!b2Body_IsValid(b))return {};auto s=support(b);if(B2_IS_NULL(s.body))return {};return {s.key,cm(s.point),cm(b2Body_GetWorldPointVelocity(s.body,s.point)),s.normal.y,s.impulse,s.normal.x};}
+    // C10: exact current support and first native blocking hit, not a second solver.
+    bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta)const{
+        return healthy()&&bindingValid(pawn)&&bindingValid(beam)&&ground(pawn).support==beam&&
+            finite(start)&&finite(delta)&&FirstNativeBeamHit32(nativeBody(pawn),nativeBody(beam),meters(start),meters(delta));
+    }
     XZ pointVelocity(Key k,XZ worldPoint)const{return cm(b2Body_GetWorldPointVelocity(nativeBody(k),meters(worldPoint)));}
     bool setPawn(Key k){return frame==0&&attachPawn(k);}
 private:
@@ -350,20 +900,30 @@ public:
     // Cold predictor restores the prior held bit from the frame-bound seed.
     // No position or velocity is altered by this initialization.
     bool seedJumpHeld(Key k,bool held){auto* i=intentFor(k);if(poisoned||frame!=0||!i)return false;i->jumpHeld=held;return true;}
+    bool seedTraversalAction(Key k,const tr::ActionState& a,uint64_t domainTick){
+        auto* i=intentFor(k);if(poisoned||frame!=0||!i||!validActionState(a,k,domainTick))return false;
+        i->action=a;return true;
+    }
+    std::optional<tr::ActionState> traversalAction(Key k)const{
+        const auto* i=intentForConst(k);return i?i->action:std::nullopt;
+    }
     // Read-only witness of the existing per-pawn jump state after a world step.
     bool jumpObservation(Key k,bool& held,bool& applied)const{
         for(const auto& i:intents)if(i.pawn==k){held=i.jumpHeld;applied=i.jumpThisFrame;return true;}
         held=false;applied=false;return false;
     }
+    // Historical read-only outcome of the last completed native world tick.
+    bool traversalGripLost(Key k)const{const auto* i=intentForConst(k);return i&&i->traversalGripLost;}
     // One world frame; inputs are absolute commands, one per frame; validate the entire batch before mutation.
     // Structural commands strictly increasing app IDs, no resurrection of retired ID in a timeline.
     bool step(uint64_t next,const std::vector<Command>& commands,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool cold=false){
         if(cold&&frame!=0)return false;
         if(poisoned||next!=frame+1||commands.size()>64)return false;
-        uint64_t h=high;size_t num=records.size();std::vector<Key> drove,jumped,removed,resized;
+        uint64_t h=high;size_t num=records.size();std::vector<Key> drove,jumped,removed,resized,traversed;
         for(auto& c:commands){
             if(c.type==Command::Drive){if(std::find(drove.begin(),drove.end(),c.key)!=drove.end()||!intentFor(c.key)||!valid(c.key)||!std::isfinite(c.value)||std::abs(c.value)>1000)return false;drove.push_back(c.key);}
             else if(c.type==Command::Jump){if(std::find(jumped.begin(),jumped.end(),c.key)!=jumped.end()||!intentFor(c.key)||!std::isfinite(c.value)||c.value<0||c.value>700)return false;jumped.push_back(c.key);}
+            else if(c.type==Command::Traversal){if(std::find(traversed.begin(),traversed.end(),c.key)!=traversed.end()||!validTraversal(c,next))return false;traversed.push_back(c.key);}
             else if(c.type==Command::ResizePawnCapsule){if(std::find(resized.begin(),resized.end(),c.key)!=resized.end()||!validStance(c))return false;resized.push_back(c.key);}
             else if(c.type==Command::Remove){if(!valid(c.key)||intentFor(c.key)||std::find(removed.begin(),removed.end(),c.key)!=removed.end())return false;
                 // reject removing a joint and its endpoint in one batch; avoid partial application
@@ -372,16 +932,41 @@ public:
             else if(c.type==Command::DynamicCircle){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!finite(c.p)||!finite(c.velocity)||!std::isfinite(c.value)||c.value<1||!std::isfinite(c.mass)||c.mass<=0||!std::isfinite(c.gravity))return false;h=c.key.id;}
             else return false;
         }
-        for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;}
-        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
-        if(!cold)for(auto& i:intents){jump(i);i.jumpHeld=i.jumpCm>0;}
+        for(const auto& c:commands)if(c.type==Command::Traversal&&c.traversal.support.id&&
+            std::find(removed.begin(),removed.end(),c.traversal.support)!=removed.end())return false;
+        for(const auto& in:intents)if(in.action&&in.action->ticket.active&&
+            std::find(traversed.begin(),traversed.end(),in.pawn)==traversed.end())return false;
+        for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;i.traversal.reset();i.traversalGripLost=false;i.action.reset();}
+        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Traversal){auto* in=intentFor(c.key);in->action=c.action;if(c.traversal.command.mode!=pwg::traversal::DriveMode::None)in->traversal=c.traversal;}else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
+        if(ridePlatform.id&&valid(ridePlatform)){const auto p=pose(ridePlatform);if(!ride32::poseValid(p.p,p.v)){poisoned=true;return false;}b2Body_SetLinearVelocity(nativeBody(ridePlatform),meters({ride32::nextV(p.p,p.v),0}));}
+        auto actionOwnsMotor=[](const Intent& i){return i.traversal.has_value()||i.action.has_value();};
+        if(!cold)for(auto& i:intents){if(!actionOwnsMotor(i))jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
+        // Structural commands have completed; no body/shape/record can be
+        // added, removed or resized inside the solver microstep loop.
+        // Validate the full inventory once per tick, then refresh only
+        // actual centered body poses for each completed interval.
+        const bool native=std::any_of(intents.begin(),intents.end(),[](const auto& in){return nativeFront(in);});
+        auto motion=native?nativeMotionStart():std::nullopt;
         for(int i=0;i<refresh;++i){
-            for(auto& in:intents){auto t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
+            if(i&&motion)for(auto& shape:*motion)shape.before=nativeMotionPose(shape.body);
+            for(auto& in:intents){DriveSample t{};t.pawn=in.pawn;
+                if(nativeFront(in)&&(!motion||(!i&&!nativeFrontBinding(in,*motion))||
+                   !nativeIntendedClear(in,*motion,(1.f/60)/refresh))){
+                    loseNativeGrip(in);t.gripLost=true;t.support=in.traversal->support;
+                }else if(in.traversal)t=traversalTraction(in,(1.f/60)/refresh);
+                else if(!actionOwnsMotor(in))t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
             b2World_Step(w,(1.f/60)/refresh,4/refresh);collect();
+            if(motion)for(auto& in:intents)if(nativeFront(in)&&!nativeMotionClear(in,*motion)){
+                // Native collision already resolved the actual interval.
+                // Abort on uncertainty before any additional motor impulse;
+                // never rewind a committed tick or teleport the pawn.
+                loseNativeGrip(in);
+                if(samples)for(auto it=samples->rbegin();it!=samples->rend();++it)if(it->pawn==in.pawn){it->gripLost=true;break;}
+            }
             // Cold reconstruction has no cached contacts. The first REAL microstep
             // establishes them; apply the bounded jump afterward, with no extra dt.
-            if(cold&&i==0)for(auto& in:intents){jump(in);in.jumpHeld=in.jumpCm>0;}
+            if(cold&&i==0)for(auto& in:intents){if(!actionOwnsMotor(in))jump(in);in.jumpHeld=in.jumpCm>0;}
             if(probes)for(auto& p:*probes){auto c=pair(p.a,p.b);p.contact.impulse+=c.impulse;p.contact.points=std::max(p.contact.points,c.points);p.contact.minSepCm=std::min({p.contact.minSepCm,c.minSepCm,freshPair(p.a,p.b)});if(valid(p.b)){auto v=pose(p.b).v;p.peakSpeedB=std::max(p.peakSpeedB,std::hypot(v.x,v.z));}}
         }
         ++frame;return true;
