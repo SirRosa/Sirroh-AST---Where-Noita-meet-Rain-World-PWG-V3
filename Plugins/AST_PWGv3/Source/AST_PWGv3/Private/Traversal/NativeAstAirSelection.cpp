@@ -1,6 +1,7 @@
 #include "Traversal/NativeAstAirSelection.h"
 #include "NativeAstVaultWarp.h"
 #if PWGV3_WITH_BOX2D32 && WITH_EDITOR
+#include "Physics2D/GP020D32/NativeVaultToBraced32.h"
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRunMotor32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
@@ -774,16 +775,33 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     const bool Vault=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
     const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
     const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
-    if(int(Vault)+int(Vault6)+int(VaultRun)>1)return false;
+    const bool Vault5=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5"));
+    if(int(Vault)+int(Vault6)+int(VaultRun)+int(Vault5)>1)return false;
     const bool Hop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
     const bool Hang=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"));
     const bool Ground=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"));
     const bool Drop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"));
     const bool BackHop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"));
     const bool Vertical=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"));
-    uint64 Mask=0;uint16 DownMask=0;uint16 WalkMask=0;
+    uint64 Mask=0;uint16 DownMask=0;uint16 WalkMask=0;uint8 Vault5Mask=0;
     for(const auto& X:Entries){
         const auto Type=X.Candidate.ParkourType;
+        if(Type==5){
+#if PWGV3_WITH_BOX2D32 && WITH_EDITOR
+            if(!Vault5||!X.Vault5||X.Vault11||X.VaultRun||X.VerticalStart||X.VerticalSuccess||
+               (X.OutwardSide!=-1&&X.OutwardSide!=1)||X.Vault5->side!=X.OutwardSide||
+               X.Candidate.ClimbStyle!=1||X.Candidate.InState!=4||X.Candidate.OutState!=3||
+               !X.Candidate.Montage.IsValid()||X.Candidate.Montage!=X.Vault5->warp.active.asset||
+               !X.Definition.valid()||X.Definition.asset!=5||X.Definition.id!=uint64(10+(X.OutwardSide>0))||
+               X.Definition.revision!=X.Vault5->action.revision||X.Definition.profile!=X.Vault5->action.profile||
+               X.Definition.assetRevision!=X.Vault5->action.assetRevision||X.Required!=d32::vaultbraced::Required||X.Grips!=d32::vaultbraced::Grips||
+               X.RadiusCm!=30.||X.HalfHeightCm!=86.)return false;
+            const uint8 Bit=uint8(1u<<(X.OutwardSide>0?1:0));if(Vault5Mask&Bit)return false;Vault5Mask|=Bit;continue;
+#else
+            return false;
+#endif
+        }
+        if(X.Vault5)return false;
         const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:Type==6?26:Type==14?28:Type==15?30:NativeAstBackHopAsset(Type)?32+2*(Type-80):(nativeVerticalStartAsset(Type)||nativeVerticalSuccessAsset(Type))?40+2*(Type-84):Type==37?48:Type==39?50:Type==56?52:Type==57?54:Type==12?72:Type==13?74:Type==8?76:Type==7?78:Type==9?80:Type==10?82:nativeDownHopAsset(Type)?56+2*(Type<44?Type-40:Type-54):-1;
         if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
            X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
@@ -806,6 +824,7 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     // sides. The air + attached catalogue is independent of the ground
     // witness. A hang flag requires both attached assets, not a partial
     // or accidentally accepted ground-only catalogue.
+    if(Vault5Mask!=(Vault5?3:0))return false;
     if((Mask&0x000f)!=0x000f)return false;
     if((Mask&0xf000)!=(Hang?0xf000:0))return false;
     constexpr uint64 UpMask=uint64(0xf0000)|(uint64(0xff)<<48);
@@ -1086,6 +1105,30 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
         }
         UE_LOG(LogTemp,Display,TEXT("GP040_VAULT11_CATALOGUE pawn=%s status=%d count=%d type=%u"),*GetNameSafe(&Pawn),int32(Status),Both.Num(),unsigned(VaultType));
         if(Both.Num()==2)Complete.Append(MoveTemp(Both));
+    }
+    // CP860: catalogue enumeration only. These values never authorize
+    // ingress: the unchanged native probe and original actual PoseSearch
+    // must independently accept before the typed owner can queue anything.
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5"))){
+        auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=200;G.LedgeType=1;G.NextClimbStyle=1;
+        TArray<FNativeAstAirCandidate> Candidates;
+        const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,1,&G,Candidates);
+        const auto* Row=Candidates.FindByPredicate([](const auto& X){return X.ParkourType==5;});
+        if(Status!=EAstAirCapture::Captured||!Row||Candidates.FilterByPredicate([](const auto& X){return X.ParkourType==5;}).Num()!=1)return EAstAirCapture::SchemaChanged;
+        for(int Side:{-1,1}){
+            auto Captured=d32::vaultbraced::Capture5(*Row,Mesh,Side,Radius,Half,Mass);
+            if(!Captured)return EAstAirCapture::SchemaChanged;
+            const auto& Visual=Captured->warp.active.visual;
+            if(Adapter&&(!Visual.GetLocation().Equals(Adapter->GetBaseVisualTranslationOffset(),1.e-5)||
+               !Visual.GetRotation().Equals(Adapter->GetBaseVisualRotationOffset(),1.e-5)))return EAstAirCapture::SchemaChanged;
+            FNativeAstCatchDefinition D;D.Candidate=*Row;D.Definition=Captured->action;
+            D.Required=d32::vaultbraced::Required;D.Grips=d32::vaultbraced::Grips;D.OutwardSide=Side;
+            D.RadiusCm=Radius;D.HalfHeightCm=Half;
+            D.Vault5=std::make_shared<const d32::vaultbraced::Definition5>(std::move(*Captured));
+            Complete.Add(MoveTemp(D));
+        }
+        UE_LOG(LogTemp,Display,TEXT("GP040_VAULT5_CATALOGUE pawn=%s count=2"),*GetNameSafe(&Pawn));
     }
     // CP196: enumerate both original moving rows at both authored speeds.
     // These are catalogue inputs only; live selection still uses PoseSearch.

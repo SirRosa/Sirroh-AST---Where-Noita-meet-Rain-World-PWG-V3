@@ -3,6 +3,7 @@
 #include "Traversal/ActionRuntime.h"
 #include <memory>
 namespace d32::vaultowner { struct Definition11; struct DefinitionRun; }
+namespace d32::vaultbraced { struct Definition5; }
 
 class UAnimInstance;
 class UAnimMontage;
@@ -143,6 +144,7 @@ struct FNativeAstCatchDefinition {
     // Vault has its own immutable three-window owner; never a Catch warp.
     std::shared_ptr<const d32::vaultowner::Definition11> Vault11;
     std::shared_ptr<const d32::vaultowner::DefinitionRun> VaultRun;
+    std::shared_ptr<const d32::vaultbraced::Definition5> Vault5;
     std::shared_ptr<const FNativeAstVerticalRunProfile> VerticalStart;
     // 86/87 are successors only, never fresh ground/air catches.
     std::shared_ptr<const FNativeAstVerticalRunProfile> VerticalSuccess;
@@ -176,7 +178,9 @@ inline constexpr bool NativeAstVault11Asset(uint64 Asset){return Asset==11;}
 inline constexpr bool NativeAstStationaryVaultAsset(uint64 Asset){return Asset==11||Asset==6;}
 inline constexpr bool NativeAstVaultRunAsset(uint64 Asset){return Asset==7||Asset==8||Asset==9||Asset==10||Asset==12||Asset==13||Asset==14||Asset==15;}
 inline constexpr bool NativeAstVaultAsset(uint64 Asset){return NativeAstStationaryVaultAsset(Asset)||NativeAstVaultRunAsset(Asset);}
-inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVaultAsset(Asset)||nativeVerticalStartAsset(Asset);}
+// Type5 enters from ground but remains a releasable attached Braced owner.
+inline constexpr bool NativeAstVault5Asset(uint64 Asset){return Asset==5;}
+inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVaultAsset(Asset)||NativeAstVault5Asset(Asset)||nativeVerticalStartAsset(Asset);}
 inline constexpr bool NativeAstGroundStartAsset(uint64 Asset){return NativeAstDeferredGroundAsset(Asset)||NativeAstLowerDropAsset(Asset);}
 // Ground-to-hanging only, distinct from an attached release. Not in live catalogue yet.
 AST_PWGV3_API bool BuildNativeAstLowerDropDefinition(const FNativeAstAirCandidate&,

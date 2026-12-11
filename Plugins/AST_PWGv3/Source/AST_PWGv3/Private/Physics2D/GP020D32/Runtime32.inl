@@ -13,6 +13,7 @@
 #include "Misc/ScopeExit.h"
 #include "Physics2D/GP020D32/NativeVerticalHopTarget32.h"
 #include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
+#include "Physics2D/GP020D32/NativeVaultToBracedOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRouteGraph32.h"
 #include "Physics2D/GP020D32/NativeVerticalStartOwner32.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
@@ -394,8 +395,40 @@ pwg::traversal::FeatureCoverage CatchCoverage32(const pwg::traversal::FNativeAst
     const double Reach=(pwg::traversal::NativeAstBackHopAsset(Def.Definition.asset)||Def.VerticalStart||Def.VerticalSuccess)?400.:300.;
     return {{Center.x-Reach,Center.z-Reach},{Center.x+Reach,Center.z+Reach}};
 }
+// The existing type5 probe remains an independent admission requirement.
+// Do not substitute Prove5 for it; the owner is downstream, not a bypass.
+template<class Binding>
+bool RegisteredVault5Proof32(const d32::vaultbraced::Definition5& Def,
+    const d32::terrain::j3::TerrainActionDependency& Offer,
+    const d32::terrain::j3::GeometryClosure& Closure,const pwg::field::traversal32::FieldFrame& Field,
+    const d32::topology::Seed& Seed,d32::Key Pawn,const d32::ContactView& Ground,
+    const pwg::traversal::CapsuleProfile& Cap,pwg::traversal::FeatureCoverage Coverage,Binding&& Bind){
+    namespace O=d32::vaultowner;namespace B=d32::vaultbraced;namespace T=pwg::traversal;
+    if(!Field.field||!Offer.targets[3])return false;
+    const auto Inv=O::Inventory11(Field,Seed,Pawn,Ground,Coverage,Bind);
+    if(!Inv)return false;
+    const auto Probe=O::Probe11<5>(*Field.field,*Inv,Cap,-Def.side);
+    return Probe&&Probe->style==1&&T::exactTerrainTarget(Probe->front,*Offer.targets[3])&&
+        bool(B::Prove5(Def,Offer,Closure,Field,Seed,Pawn,Ground,Cap,Coverage,Bind));
+}
+template<class Binding>
+std::optional<d32::vaultowner::PreparedStep11> RegisteredVault5Step32(const d32::vaultbraced::Definition5& Def,
+    const d32::terrain::j3::TerrainActionDependency& Offer,
+    const d32::terrain::j3::GeometryClosure& Closure,const pwg::field::traversal32::FieldFrame& Field,
+    const d32::topology::Seed& Seed,d32::Key Pawn,const d32::ContactView& Ground,
+    const pwg::traversal::CapsuleProfile& Cap,pwg::traversal::FeatureCoverage Coverage,
+    const pwg::traversal::ActionState* Old,Binding&& Bind){
+    if(!Field.field)return {};
+    if(Field.field->view().tick+1==Offer.start&&!RegisteredVault5Proof32(Def,Offer,Closure,Field,Seed,Pawn,Ground,Cap,Coverage,Bind))return {};
+    const auto P=d32::vaultbraced::Step5(Def,Offer,Closure,Field,Seed,Pawn,Ground,Cap,Coverage,Old,Bind);
+    return P?std::optional<d32::vaultowner::PreparedStep11>({P->step,P->support,P->point}):std::nullopt;
+}
 bool CatchStartSelection32(const d32::terrain::j3::TerrainActionDependency& Offer,
     const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::FNativeAstAirSelection& Selection){
+    if(Def.Vault5){
+        Selection=d32::vaultbraced::Received5(*Def.Vault5,Offer);
+        return d32::terrain::j3::vault5DependencyShape(Offer)&&d32::vaultbraced::Selection5(*Def.Vault5,Selection);
+    }
     if(Def.VaultRun){
         Selection=d32::vaultowner::ReceivedSelection11(Def.VaultRun->captured,Offer);
         return d32::terrain::j3::vaultRunDependencyShape(Offer)&&d32::vaultowner::SelectionRun(*Def.VaultRun,Selection);
@@ -2057,9 +2090,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool Vault11=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
         const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
         const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
+        const bool Vault5=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5"));
         const bool GaitAudit=VaultRun&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRunGaitAudit"));
-        if(int(Vault11)+int(Vault6)+int(VaultRun)!=1||
+        if(int(Vault11)+int(Vault6)+int(VaultRun)+int(Vault5)!=1||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))||
@@ -2070,8 +2104,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(StaticVault&&(!VaultRun||!NativeObjectContract))return false;
         const auto VaultRoster=J3Roster();
         const O::VaultInventoryAdmission VaultAdmission=StaticVault?O::VaultInventoryAdmission{NativeObjectContract.get(),&VaultRoster}:O::VaultInventoryAdmission{};
-        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&
-            (VaultRun?bool(X.VaultRun)&&X.Definition.asset==(Walk?12:14):bool(X.Vault11)&&X.Definition.asset==(Vault6?6:11));});
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return Vault5?
+            X.OutwardSide==-Side&&bool(X.Vault5)&&X.Definition.asset==5:
+            X.OutwardSide==Side&&(VaultRun?bool(X.VaultRun)&&X.Definition.asset==(Walk?12:14):bool(X.Vault11)&&X.Definition.asset==(Vault6?6:11));});
         if(!Def||V.CatchSequence==MAX_uint64)return false;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         const T::Vec2 Center{Pose.p.x,Pose.p.z};
@@ -2089,7 +2124,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Inventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding,VaultAdmission);
         if(!Inventory)return false;
         auto Probe=Walk?O::Probe11<12>(*Field.field,*Inventory,Cap,Side):GaitAudit?O::Probe11<14,true>(*Field.field,*Inventory,Cap,Side):
-            VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
+            VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):Vault5?O::Probe11<5>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
         // Width is measured by the same native probe, not guessed from the selected clip.
         if(Walk&&!Probe)Probe=O::Probe11<8>(*Field.field,*Inventory,Cap,Side);
         // Thin moving rows need their own measured 20cm probe for the
@@ -2101,7 +2136,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Probe){
             if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
                 V.PlayerId,(unsigned long long)Tick,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX);
-            return GaitAudit;
+            if(Vault5)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT5_INGRESS_DENY player=%d tick=%llu reason=existing_probe"),V.PlayerId,(unsigned long long)Tick);
+            return GaitAudit||Vault5; // original jump remains available; no substitute offer
         }
         // Same lead envelope as full proof; no selector outside it.
         if(Walk&&!GaitAudit&&!O::WalkLeadEntry(Side*(Center.x-Probe->measured.frontPoint.x),
@@ -2143,7 +2179,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 Probe=S.ParkourType==7?O::Probe11<7>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==8?O::Probe11<8>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==9?O::Probe11<9>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==10?O::Probe11<10>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==13?O::Probe11<13>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
                 if(!Probe||Probe->style!=S.ClimbStyle)return true;
             }
-        }else if(!O::SelectionVault(*Def->Vault11,S))return true;
+        }else if(Vault5){if(!d32::vaultbraced::Selection5(*Def->Vault5,S)||Probe->style!=S.ClimbStyle)return true;}
+        else if(!O::SelectionVault(*Def->Vault11,S))return true;
         const auto Start=Tick+T::NativeAstGroundOfferLeadTicks;
         // The selected Vault6/11 and moving Vault rows already use the
         // exact owner proof shared by VaultRouteGraph. Try only that row;
@@ -2152,8 +2189,12 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         // not an additional movement policy: if the local projection is
         // unavailable, only the unchanged proof of the SAME selected
         // action may admit ordinary ingress; no graph edge is claimed.
-        const bool GraphContract=VaultRun?bool(Def->VaultRun):bool(Def->Vault11);
+        const bool GraphContract=!Vault5&&(VaultRun?bool(Def->VaultRun):bool(Def->Vault11));
         std::optional<d32::terrain::j3::TerrainActionDependency> Offer;
+        if(Vault5){
+            const auto Draft=d32::vaultbraced::Draft5(*Def->Vault5,*Field.field,Probe->front,V.CatchSequence+1,Start,Start+300);
+            if(Draft&&RegisteredVault5Proof32(*Def->Vault5,*Draft,*Closure,Field,Receipt->seed,V.Key,Ground,Cap,Coverage,Binding))Offer=Draft;
+        }
         if(GraphContract){
             const double GraphStart=FPlatformTime::Seconds();
             const auto Graph=VaultRun?
@@ -2168,7 +2209,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     int32(bool(Offer)),Graph?2u:0u,Graph?1u:0u,Graph?unsigned(Graph->edge().dependencies.size()):0u,
                     (FPlatformTime::Seconds()-GraphStart)*1000.);
         }
-        if(!Offer){
+        if(!Offer&&!Vault5){
             Offer=VaultRun?O::OfferRun(*Def->VaultRun,S,Probe->front,V.CatchSequence+1,Start,Start+300,*Closure,Field,
                 Receipt->seed,V.Key,Ground,Cap,Coverage,Binding,VaultAdmission):O::OfferVault(*Def->Vault11,S,Probe->front,V.CatchSequence+1,Start,Start+240,*Closure,Field,
                 Receipt->seed,V.Key,Ground,Cap,Coverage,Binding);
@@ -2506,6 +2547,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(V.CatchOffer){
             if(T::NativeAstDeferredGroundAsset(V.CatchOffer->Dependency.asset))In.jump=0;
             if(T::nativeVerticalStartAsset(V.CatchOffer->Dependency.asset)){CaptureVerticalSuccessIngress(V,Params,Ground);return;}
+            if(T::NativeAstVault5Asset(V.CatchOffer->Dependency.asset)&&Tick<V.CatchOffer->Dependency.start){In.targetX=0;In.active=false;return;}
             if(T::NativeAstVaultAsset(V.CatchOffer->Dependency.asset)){
                 if(T::NativeAstStationaryVaultAsset(V.CatchOffer->Dependency.asset)){In.targetX=0;In.active=false;}
                 return; // moving Vault retains genuine ground input during the lead
@@ -3164,8 +3206,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             }
             return;
         }
-        if(Def->Vault11||Def->VaultRun){
+        if(Def->Vault11||Def->VaultRun||Def->Vault5){
             if(!Interactive||Joint->busy()||Successor||!Current.field){Refuse(TEXT("vault_owner"));return;}
+            if(Def->Vault5&&Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params))){Refuse(CatchReleaseDrop32(*Prior,Params)?TEXT("release_original_drop"):TEXT("release_direction"));return;}
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
             const auto Closure=VaultGeometry(B->bound);
@@ -3174,7 +3217,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto VaultRoster=J3Roster();
             const d32::vaultowner::VaultInventoryAdmission VaultAdmission=StaticVault?
                 d32::vaultowner::VaultInventoryAdmission{NativeObjectContract.get(),&VaultRoster}:d32::vaultowner::VaultInventoryAdmission{};
-            const auto P=Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
+            const auto P=Def->Vault5?RegisteredVault5Step32(*Def->Vault5,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,Active?&*Prior:nullptr,Binding):
+                Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
                 Active?&*Prior:nullptr,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
                 Active?&*Prior:nullptr,Binding);
             if(WorldMetrics)UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_ACTION_COST role=authority player=%d tick=%llu sequence=%llu asset=%u resim=0 runs=%llu ready=%d ms=%.6f"),
@@ -7300,7 +7344,7 @@ struct FPWGv3J3Client {
             NativeWitness=W::NativeFrontWitness::prove(*D,{Def->Definition,Def->Required,Def->Grips},
                 *Closure,*Contract,Historical,*R,uint64(Admission.Recipient),Field,Coverage,Binding);
             if(!NativeWitness)return false;
-        }else if(Def->Vault11||Def->VaultRun){
+        }else if(Def->Vault11||Def->VaultRun||Def->Vault5){
             namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
             const bool RemoteRun=Def->VaultRun&&D->scope.pawn!=uint64(Admission.Recipient);
             const auto Remote=RemoteRun?Replica->RemoteGroundFrame(D->scope.pawn,D->scope.pawnEpoch,D->start,*R):std::nullopt;
@@ -7329,7 +7373,7 @@ struct FPWGv3J3Client {
                     uint64(Admission.Recipient),Field,Coverage,Ground,Binding,true);
                 Why=VaultWitness?TEXT("pass"):TEXT("static_vault_witness");
             }
-            const bool Proven=StaticVault?bool(VaultWitness):Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding,&Why,true)):
+            const bool Proven=StaticVault?bool(VaultWitness):Def->Vault5?RegisteredVault5Proof32(*Def->Vault5,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding):Def->VaultRun?bool(d32::vaultowner::ProveRun(*Def->VaultRun,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding,&Why,true)):
                 bool(d32::vaultowner::ProveVault(*Def->Vault11,*D,*Closure,Field,*Seed,MemberSeed->capsule,Ground,Cap,Coverage,Binding));
             if(Proven&&Remote)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_REMOTE_ACK_PROOF player=%llu confirmed=%llu frame=%llu start=%llu vx=%.6f support=%llu"),
                 (unsigned long long)D->scope.pawn,(unsigned long long)Replica->ConfirmedFrame(),(unsigned long long)Seed->frame,(unsigned long long)D->start,Body->pose.v.x,(unsigned long long)Ground.support.id);
@@ -7717,11 +7761,11 @@ struct FPWGv3J3Client {
             if(Replica->Ground(In.pawn,Roster).support.id){
                 const auto Pending=TraversalDependencies->current->canonicalPending(Packet.geometry,*Member,uint64(Prior.Frame)+1,
                     T::NativeAstGroundOfferLeadTicks,T::NativeAstDeferredGroundAsset);
-                if(Pending&&CatchDefinition(*Member,&*Pending)&&(In.jump>0||T::NativeAstVaultAsset(Pending->asset))){
+                if(Pending&&CatchDefinition(*Member,&*Pending)&&(In.jump>0||T::NativeAstVaultAsset(Pending->asset)||T::NativeAstVault5Asset(Pending->asset))){
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%llu frame=%d sequence=%llu jump=%.3f resim=%d"),
                         (unsigned long long)Member->player,Prior.Frame+1,(unsigned long long)Pending->sequence,In.jump,int32(Params.TimeStep.bIsResimulating));
                     In.jump=0;
-                    if(T::NativeAstStationaryVaultAsset(Pending->asset)){In.targetX=0;In.active=false;}
+                    if(T::NativeAstStationaryVaultAsset(Pending->asset)||T::NativeAstVault5Asset(Pending->asset)){In.targetX=0;In.active=false;}
                 }
             }
             return true;
@@ -7767,17 +7811,17 @@ struct FPWGv3J3Client {
         const bool FieldPerf=WorldMetrics||(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0));
         static const bool VaultDetailEnabled=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))||
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics")))&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
-        const bool VaultDetail=(Def->Vault11||Def->VaultRun)&&VaultDetailEnabled&&(WorldMetrics||Start||Next%15==0||(Old&&Old->clip.position>=1.55));
+        const bool VaultDetail=(Def->Vault11||Def->VaultRun||Def->Vault5)&&VaultDetailEnabled&&(WorldMetrics||Start||Next%15==0||(Old&&Old->clip.position>=1.55));
         // CP158: the admitted restored seed is immutable during this synchronous
         // preparation. Validate native identity for each key once, never across ticks.
         const double VaultBatchBegin=VaultDetail?FPlatformTime::Seconds():0.;
         const bool NativeDetail=Offer->nativeFront&&FieldPerf;
         const double NativeBegin=NativeDetail?FPlatformTime::Seconds():0.;
         const auto VaultKeys=(Offer->nativeFront||StaticVault)?Replica->NativeObjectBindings(*Restored,Packet.geometry,Roster):
-            (Def->Vault11||Def->VaultRun)?Replica->TerrainPairBindings(*Restored,Packet.geometry,Roster):std::nullopt;
+            (Def->Vault11||Def->VaultRun||Def->Vault5)?Replica->TerrainPairBindings(*Restored,Packet.geometry,Roster):std::nullopt;
         const double NativeBatchMs=NativeDetail?(FPlatformTime::Seconds()-NativeBegin)*1000.:0.;
         const double VaultBatchMs=VaultDetail?(FPlatformTime::Seconds()-VaultBatchBegin)*1000.:0.;
-        if((Offer->nativeFront||Def->Vault11||Def->VaultRun)&&!VaultKeys)return false;
+        if((Offer->nativeFront||Def->Vault11||Def->VaultRun||Def->Vault5)&&!VaultKeys)return false;
         uint32 VaultBindings=0;double VaultBindingMs=0.;
         auto Binding=[&](d32::Key K){
             const double Begin=VaultDetail?FPlatformTime::Seconds():0.;
@@ -7851,7 +7895,7 @@ struct FPWGv3J3Client {
             if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
             In={In.pawn,0,0,false,Frame};return true;
         }
-        if(Def->Vault11||Def->VaultRun){
+        if(Def->Vault11||Def->VaultRun||Def->Vault5){
             const double FieldEnd=VaultDetail?FPlatformTime::Seconds():0.;
             double GroundMs=0.,StepMs=0.,AnchorMs=0.;
             auto Detail=[&](const TCHAR* Stage,bool Ok){
@@ -7867,7 +7911,8 @@ struct FPWGv3J3Client {
             if(VaultDetail)GroundMs=(GroundEnd-FieldEnd)*1000.;
             const d32::vaultowner::VaultInventoryAdmission VaultAdmission=StaticVault?
                 d32::vaultowner::VaultInventoryAdmission{Replica->ProfileContract().objects().get(),&Roster}:d32::vaultowner::VaultInventoryAdmission{};
-            const auto P=Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,*Offer,*Closure,Current,*Restored,In.pawn,
+            const auto P=Def->Vault5?RegisteredVault5Step32(*Def->Vault5,*Offer,*Closure,Current,*Restored,In.pawn,Ground,Capsule,Coverage,Old,Binding):
+                Def->VaultRun?d32::vaultowner::StepRun(*Def->VaultRun,*Offer,*Closure,Current,*Restored,In.pawn,
                 Ground,Capsule,Coverage,Old,Binding,VaultAdmission):d32::vaultowner::StepVault(*Def->Vault11,*Offer,*Closure,Current,*Restored,In.pawn,
                 Ground,Capsule,Coverage,Old,Binding);
             if(VaultDetail)StepMs=(FPlatformTime::Seconds()-GroundEnd)*1000.;
@@ -8184,11 +8229,11 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
             }else if(G.support.id){
                 const auto Pending=TraversalDependencies->current->canonicalPending(Packet->geometry,*Member,Next->frame+1,
                     pwg::traversal::NativeAstGroundOfferLeadTicks,pwg::traversal::NativeAstDeferredGroundAsset);
-                if(Pending&&CatchDefinition(*Member,&*Pending)&&(Seed.PendingJump>0||pwg::traversal::NativeAstVaultAsset(Pending->asset))){
+                if(Pending&&CatchDefinition(*Member,&*Pending)&&(Seed.PendingJump>0||pwg::traversal::NativeAstVaultAsset(Pending->asset)||pwg::traversal::NativeAstVault5Asset(Pending->asset))){
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%d frame=%d sequence=%llu jump=%.3f resim=%d"),
                         Admission.Recipient,int32(Next->frame+1),(unsigned long long)Pending->sequence,Seed.PendingJump,int32(Params.TimeStep.bIsResimulating));
                     Seed.PendingJump=0;
-                    if(pwg::traversal::NativeAstStationaryVaultAsset(Pending->asset)){Seed.PendingTarget=0;Seed.bPendingActive=false;}
+                    if(pwg::traversal::NativeAstStationaryVaultAsset(Pending->asset)||pwg::traversal::NativeAstVault5Asset(Pending->asset)){Seed.PendingTarget=0;Seed.bPendingActive=false;}
                 }
             }
         }
