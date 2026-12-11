@@ -10,6 +10,7 @@ template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease>
 class ReplicaDomain final {
     using Clock=std::chrono::steady_clock;
     const uint64_t recipient_;
+    const bool productViewport_;
     const f::a2::ActiveSet activeSet_;
     wire::transport::Profile transportProfile()const{return activeSet_.isLegacy()?wire::transport::Profile::Legacy:wire::transport::Profile::Scaled;}
     std::unique_ptr<ReplicaOwner> field_;
@@ -53,7 +54,7 @@ class ReplicaDomain final {
         if(o.code!=j::Code::Ok||!o.committed||*o.committed!=b->id)return f;
         if((allowMock_&&o.evidence==j::RenderEvidence::PortableMock)||
            (o.evidence==j::RenderEvidence::DisplayedFrame&&o.displayedFrame)||
-           (o.evidence==j::RenderEvidence::ResourcesReady&&display_&&viewport::matches(*display_,{b,o.submittedFrame,o.styleVersion})))
+           (o.evidence==j::RenderEvidence::ResourcesReady&&display_&&viewport::matches(*display_,{b,o.submittedFrame,o.styleVersion,productViewport_})))
             f.observedRender=b;
         return f;
     }
@@ -63,8 +64,8 @@ public:
                   wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
                   wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={},
                   std::shared_ptr<gripcutover::IndexOwner> gripIndex={},gripcutover::ProfileLookup gripProfile={},
-                   std::shared_ptr<const ObjectAdmission> objects={}):
-        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve),std::move(objects))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
+                   std::shared_ptr<const ObjectAdmission> objects={},bool productViewport=false):
+        recipient_(recipient),productViewport_(productViewport),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve),std::move(objects))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
         if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
     }
     ~ReplicaDomain(){discard();}
@@ -349,14 +350,14 @@ public:
         auto o=renderer_->observeCommitted();auto b=closure_->bound();
         if(o.code!=j::Code::Ok||o.evidence!=j::RenderEvidence::ResourcesReady||
            !o.committed||*o.committed!=b->id||!o.submittedFrame)return {};
-        return viewport::Target{b,o.submittedFrame,o.styleVersion};
+        return viewport::Target{b,o.submittedFrame,o.styleVersion,productViewport_};
     }
     bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
         auto current=viewportTarget();
         if(!current||!viewport::same(*current,target)||serial<=viewportSerial_||
            requestFrame<=target.submitted||captureFrame<requestFrame)return false;
-        auto layout=viewport::layout(target.bound,bottom,thickness,half);if(!layout)return false;
+        auto layout=viewport::layoutFor(target.bound,bottom,thickness,half,target.product);if(!layout)return false;
         viewportSerial_=serial;
         auto result=viewport::validateVersionedPixels(target,plan,*layout,pixels,
             [&](double x,double z){return renderer_->sampleCommitted(target.bound,x,z);});

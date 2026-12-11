@@ -15,7 +15,7 @@ struct Point {int x=0,y=0;bool operator==(const Point&)const=default;};
 struct WorldPoint {double x=0,z=0;bool operator==(const WorldPoint&)const=default;};
 using Landmarks=std::array<WorldPoint,15>; // left control, right control, left seam, right seam, air
 using Samples=std::array<Point,15>;
-struct Layout {Landmarks points{};bool removed=false,anchorLost=false;};
+struct Layout {Landmarks points{};bool removed=false,anchorLost=false,product=false;std::array<bool,15> occupied{};};
 struct Plan {int width=0,height=0;Samples points{};bool operator==(const Plan&)const=default;};
 struct Result {std::array<Rgb,15> medians{};bool pass=false;};
 inline int distance(Rgb a,Rgb b){return std::max({std::abs(int(a.r)-b.r),std::abs(int(a.g)-b.g),std::abs(int(a.b)-b.b)});}
@@ -74,6 +74,58 @@ inline std::optional<Layout> layout(const j::BoundLease& b,uint16_t bottom,uint1
     }
     return l;
 }
+// Product mutations are not the historical fixed two-sided seam removal.
+ // Keep the real pixel gate, choose a changed region from canonical before/
+ // after roots and independent controls from the visible fixture. No fallback
+ // to the fixture's "both entire groups removed" predicate.
+inline std::optional<Layout> productLayout(const j::BoundLease& b,uint16_t bottom,uint16_t thickness,uint16_t half){
+    if(!b||!b->finalRoot||!b->source)return {};
+    if(b->id.content.nextTx==1)return layout(b,bottom,thickness,half);
+    const auto root=b->finalRoot,base=b->source->base;
+    if(!base||!bottom||!thickness||root->config()!=base->config()||
+       b->id.content.origin.chunk.x||b->id.content.origin.chunk.z)return {};
+    const auto& cfg=root->config();const int side=cfg.side,cm=cfg.cellCmNumerator;
+    if(cfg.cellCmDenominator!=1||!((side==128&&cm==10)||(side==256&&cm==5))||
+       uint32_t(bottom)+thickness>=uint32_t(side))return {};
+    auto material=[&](const j::Root& r,int x,int z)->std::optional<f::MaterialId>{
+        if(z<0||z>=side||x<-side||x>=side)return {};
+        auto it=r->chunks().find({x<0?-1:0,0});if(it==r->chunks().end())return {};
+        return it->second->at(uint16_t(x<0?x+side:x),uint16_t(z));
+    };
+    Layout l;l.product=true;l.removed=true;
+    size_t n=0,solids=0;
+    auto add=[&](int x,int z,bool requireAir){
+        if(n>=l.points.size())return false;
+        const auto m=material(root,x,z);if(!m)return false;
+        const auto* def=root->registry().find(*m);if(!def|| (requireAir&&*m!=0))return false;
+        const WorldPoint p{(double(x)+.5)*cm,(double(z)+.5)*cm};
+        for(size_t i=0;i<n;++i)if(std::abs(l.points[i].x-p.x)<20.&&std::abs(l.points[i].z-p.z)<20.)return false;
+        l.points[n]=p;l.occupied[n]=def->solid;if(def->solid)++solids;++n;return true;
+    };
+    // A changed air run wide enough for a real 3x3 capture. Across x=0
+    // the same scan treats both owners as one canonical run.
+    const int z=int(bottom+thickness/2);
+    int bestStart=0,best=0,start=0,len=0;
+    for(int x=-side;x<side;++x){
+        const auto old=material(base,x,z),now=material(root,x,z);
+        const auto* def=old?base->registry().find(*old):nullptr;
+        if(def&&def->solid&&now&&*now==0){
+            if(!len)start=x;
+            ++len;if(len>best){best=len;bestStart=start;}
+        }else len=0;
+    }
+    if(!best||!add(bestStart+best/2,z,true))return {};
+    // 11 separated canonical controls in the visible two-owner floor.
+    // Avoid the changed witness so the pixel median regions do not overlap.
+    for(int x=-side+side/12;x<side&&n<12;x+=std::max(1,side/12))add(x,z,false);
+    if(n!=12||solids<3)return {};
+    const int airZ=int(bottom+thickness+(side-1-bottom-thickness)/2);
+    for(int x:{-side/2,side/2,0})if(!add(x,airZ,true))return {};
+    return n==15?std::optional<Layout>(l):std::nullopt;
+}
+inline std::optional<Layout> layoutFor(const j::BoundLease& b,uint16_t bottom,uint16_t thickness,uint16_t half,bool product){
+    return product?productLayout(b,bottom,thickness,half):layout(b,bottom,thickness,half);
+}
 inline Rgb median(std::array<Rgb,9> a){
     std::array<uint8_t,9> r{},g{},b{};
     for(size_t i=0;i<a.size();++i){r[i]=a[i].r;g[i]=a[i].g;b[i]=a[i].b;}
@@ -117,7 +169,7 @@ Result validateStyledPixels(const Plan& p,const Layout& l,std::span<const Rgb> p
     auto result=captureMedians(p,pixels);const auto& m=result.medians;
     std::array<Rgb,15> expected{};std::array<bool,15> occupied{};
     for(size_t i=0;i<15;++i){
-        occupied[i]=i<6||(i<12&&!l.removed&&(!l.anchorLost||i!=7));
+        occupied[i]=l.product?l.occupied[i]:(i<6||(i<12&&!l.removed&&(!l.anchorLost||i!=7)));
         const auto texel=sample(l.points[i].x,l.points[i].z);
         if(!texel||texel->a!=(occupied[i]?255:0))return result;
         expected[i]={texel->r,texel->g,texel->b};
@@ -133,7 +185,7 @@ Result validateStyledPixels(const Plan& p,const Layout& l,std::span<const Rgb> p
     }
     result.pass=true;return result;
 }
-struct Target {j::BoundLease bound;uint64_t submitted=0;uint32_t styleVersion=0;};
+struct Target {j::BoundLease bound;uint64_t submitted=0;uint32_t styleVersion=0;bool product=false;};
 struct Receipt {Target target;uint64_t captureFrame=0,serial=0;Result result;};
 // One versioned dispatch shared by host and client. The fine style is only
 // defined for the exact authored showcase grid; unknown versions fail closed.
@@ -142,7 +194,7 @@ Result validateVersionedPixels(const Target& target,const Plan& plan,const Layou
                               std::span<const Rgb> pixels,Sample&& sample){
     if(!target.bound||!target.bound->finalRoot)return {};
     switch(target.styleVersion){
-    case 0:return validatePixels(plan,l.removed,pixels,l.anchorLost);
+    case 0:if(l.product)break;return validatePixels(plan,l.removed,pixels,l.anchorLost);
     case f::visual::StyleVersion:break;
     case f::visual::ShowcaseFineStyleVersion:{
         const auto& cfg=target.bound->finalRoot->config();
@@ -154,6 +206,6 @@ Result validateVersionedPixels(const Target& target,const Plan& plan,const Layou
     }
     return validateStyledPixels(plan,l,pixels,std::forward<Sample>(sample));
 }
-inline bool same(const Target& a,const Target& b){return a.bound&&a.bound==b.bound&&a.submitted&&a.submitted==b.submitted&&a.styleVersion==b.styleVersion;}
+inline bool same(const Target& a,const Target& b){return a.bound&&a.bound==b.bound&&a.submitted&&a.submitted==b.submitted&&a.styleVersion==b.styleVersion&&a.product==b.product;}
 inline bool matches(const Receipt& r,const Target& t){return same(r.target,t)&&r.serial&&r.captureFrame>t.submitted&&r.result.pass;}
 }

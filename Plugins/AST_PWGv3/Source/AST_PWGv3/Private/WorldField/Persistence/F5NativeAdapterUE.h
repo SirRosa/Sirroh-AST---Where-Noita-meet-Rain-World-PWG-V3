@@ -142,6 +142,7 @@ public:
         return Host()?Gate.publishedReceipt(b):std::nullopt;
     }
     bool ProductMode()const noexcept{return Host()&&GeneralizedMaterials;}
+    bool productViewport()const noexcept override{return ProductMode();}
     bool SetRequestMetadata(const RequestMetadata& m)noexcept{return ProductMode()&&Gate.setRequestMetadata(m);}
     bool DiscardRequestMetadata(J::RequestKey key)noexcept{return ProductMode()&&Gate.discardRequestMetadata(key);}
     std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{return ReceiptForPublished(b);}

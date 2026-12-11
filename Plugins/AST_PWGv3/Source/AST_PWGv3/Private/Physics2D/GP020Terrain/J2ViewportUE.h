@@ -62,7 +62,7 @@ class TPWGv3TerrainViewportProbe final {
     }
     std::optional<Plan> Project(const Target& T,APlayerController& PC)const{
         namespace V=d32::terrain::viewport;
-        auto L=V::layout(T.bound,Bottom,Thickness,Half);if(!L)return {};
+        auto L=V::layoutFor(T.bound,Bottom,Thickness,Half,T.product);if(!L)return {};
         Plan P;PC.GetViewportSize(P.width,P.height);
         for(size_t I=0;I<L->points.size();++I){
             const auto& W=L->points[I];FVector2D Screen;
@@ -85,7 +85,7 @@ class TPWGv3TerrainViewportProbe final {
     void AcceptPixels(const Target& T,const Plan& P,uint64_t DrawnFrame,int32 W,int32 H,
                       const std::vector<Rgb>& Pixels,const FString& File){
         namespace V=d32::terrain::viewport;
-            auto L=V::layout(T.bound,Bottom,Thickness,Half);
+            auto L=V::layoutFor(T.bound,Bottom,Thickness,Half,T.product);
             if(!L)return;
             auto Result=V::captureMedians(P,Pixels);
             const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,DrawnFrame,Bottom,Thickness,Half,P,Pixels);
