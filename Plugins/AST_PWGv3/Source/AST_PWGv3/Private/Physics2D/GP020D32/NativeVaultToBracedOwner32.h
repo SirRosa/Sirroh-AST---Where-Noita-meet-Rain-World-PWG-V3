@@ -16,7 +16,9 @@ struct Exact5 {
 inline bool Selection5(const Definition5& d,const T::FNativeAstAirSelection& s){
     auto* a=d.warp.active.asset.Get();
     return IsValid(a)&&s.Montage.Get()==a&&s.ParkourType==5&&s.InState==4&&s.OutState==3&&s.ClimbStyle==1&&
-        s.Section==1&&s.StartTime==0.&&s.Rate==1.&&a->GetSectionIndexFromPosition(0.f)==0;
+        s.Section==1&&J::vault5StartPosition(s.StartTime)&&s.Rate==1.&&
+        d.warp.active.windows.Num()==2&&s.StartTime<d.warp.active.windows[0].end&&
+        a->GetSectionIndexFromPosition(float(s.StartTime))==0;
 }
 inline T::FNativeAstAirSelection Received5(const Definition5& d,const J::TerrainActionDependency& offer){
     T::FNativeAstAirSelection s;
@@ -44,15 +46,15 @@ std::optional<Exact5> Resolve5(const Definition5& d,const J::TerrainActionDepend
     out.geometry={points[1],points[0]};
     return geometry5(d,out.geometry,cap)?std::optional<Exact5>(out):std::nullopt;
 }
-inline std::optional<J::TerrainActionDependency> Draft5(const Definition5& d,
+inline std::optional<J::TerrainActionDependency> Draft5(const Definition5& d,const T::FNativeAstAirSelection& selected,
     const T::BoundFieldTraversal& frame,const T::TerrainTargetDescriptor& source,uint64 sequence,uint64 start,uint64 expires){
-    if(T::vaultOutwardSide(source)!=-d.side||!sequence||start<=frame.view().tick)return {};
+    if(!Selection5(d,selected)||T::vaultOutwardSide(source)!=-d.side||!sequence||start<=frame.view().tick)return {};
     auto ref=frame.localRef(source);if(!ref)return {};
     ref->parameter=source.parameter==0?1.:0.;const auto rear=frame.describe(*ref);if(!rear)return {};
     const auto& a=d.action;J::TerrainActionDependency offer;
     offer.scope=frame.view().scope;offer.sequence=sequence;offer.start=start;offer.expires=expires;
     offer.definition=a.id;offer.definitionRevision=a.revision;offer.asset=a.asset;offer.assetRevision=a.assetRevision;offer.profile=a.profile;
-    offer.initial=J::TerrainStartClip{1,0.,1.};offer.targets[0]=*rear;offer.targets[3]=source;
+    offer.initial=J::TerrainStartClip{selected.Section,selected.StartTime,selected.Rate};offer.targets[0]=*rear;offer.targets[3]=source;
     return W::encode(offer)?std::optional<J::TerrainActionDependency>(offer):std::nullopt;
 }
 struct Proof5 {wire::ActionDependency bound;Exact5 exact;};
