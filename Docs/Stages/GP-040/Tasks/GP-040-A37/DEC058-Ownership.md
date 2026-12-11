@@ -1,0 +1,5 @@
+# DEC058 — podział zmian MAIN/B2/C
+MAIN: Vault5 — katalog i typed owner, CaptureVaultIngress i PrepareCatchMotor/AP vault branches w Runtime32.inl; NativeAstAirSelection.h/.cpp wyłącznie sekcje Vault5. Nie zmieniam NativeVaultOwner32.h odrzuconej bramki pomiarowej CP647. Nie modyfikuję LedgeMovement/Hop/BackHop callsite ani CR_ParkourIK.
+B2: oryginalny ingress Hop/BackHop i bridge, odrębne pliki. Jeżeli potrzebny Runtime32.inl albo NativeAstAirSelection.cpp — patch tylko własnych funkcji z preimage CP858 ef54f9a4f658d4fcb8331ddd8dd6b79b56b14f76; MAIN integruje, bez równoległego zapisu.
+C: oryginalny CR_ParkourIK oraz ewentualny ściśle związany odrębny patch; backup assetu. UE/BUILD wolny w census po CP859, udostępniony C, gdy zgłosi potrzebę. MAIN nie uruchamia UE ani BUILD podczas jego pracy; przygotuje kod/patch bez zapisu wspólnych plików podczas aktywnego edytora. Nie przerywać cudzych procesów. C zgłasza zakończenie i zwalnia slot. 
+D2 zakończony. Nie powtarzać compact. Piny CP858/859 zachowane. 
