@@ -789,6 +789,8 @@ struct FCatchMontageConsumer {
 struct FPawn32{
     // One ingress witness in the existing member; no writer or persistent ledger.
     std::optional<pwg::gp050::ValidatedIntent> GP050LastAccepted;
+    uint64 GP050AttemptWindow=0;
+    uint8 GP050Attempts=0;
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
     std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
     bool bLocal=false;d32::Key Key{};int32 PlayerId=INDEX_NONE,PawnEpoch=INDEX_NONE;
@@ -3672,6 +3674,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const auto Now=Solver->tick();
         if(Q.Tick<=0||uint64(Q.Tick)>Now||Now-uint64(Q.Tick)>30)return Reject(G::IntakeCode::StaleTick);
         if(Q.Sequence<=0)return Reject(G::IntakeCode::DuplicateOrOld);
+        // Bound expensive LOS work even for rejected fresh packets; at most
+        // eight checks per member per 15-tick window. No change to Tx.
+        if(Now<V->GP050AttemptWindow||Now-V->GP050AttemptWindow>=Tool.cooldownTicks){
+            V->GP050AttemptWindow=Now;V->GP050Attempts=0;
+        }
+        if(V->GP050Attempts>=8)return Reject(G::IntakeCode::Cooldown);
+        ++V->GP050Attempts;
         if(V->GP050LastAccepted){
             const auto& Last=*V->GP050LastAccepted;
             if(uint64(Q.Sequence)<=Last.key.sequence)return Reject(G::IntakeCode::DuplicateOrOld);
@@ -3702,8 +3711,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(!AX||!AZ||std::abs(*TX-*AX)>41||std::abs(*TZ-*AZ)>41)return Reject(G::IntakeCode::OutOfRange);
         // Bounded closed-cell slab test: any touched solid except the target blocks.
         // Missing canonical owners are not implicit air. No lag compensation.
-        for(int64 Z=std::min(*AZ,*TZ);Z<=std::max(*AZ,*TZ);++Z){
-            for(int64 X=std::min(*AX,*TX);X<=std::max(*AX,*TX);++X){
+        // Include adjacent boundary cells in the bounded supercover. Slabs
+        // reject all cells the actual closed segment does not touch.
+        for(int64 Z=std::min(*AZ,*TZ)-1;Z<=std::max(*AZ,*TZ)+1;++Z){
+            for(int64 X=std::min(*AX,*TX)-1;X<=std::max(*AX,*TX)+1;++X){
                 double Lo=0.,Hi=1.;
                 auto Slab=[&](double StartAxis,double Delta,int64 Cell){
                     const double Min=double(Cell)*CellMm,Max=Min+CellMm;
@@ -3723,11 +3734,25 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             }
         }
         // Query the same native Box2D world for non-field blockers (other bodies).
-        struct Ray {b2BodyId pawn;std::vector<b2BodyId> terrain;bool blocked=false;};
+        struct Ray {b2BodyId pawn;std::vector<b2BodyId> terrain;bool blocked=false;b2Vec2 start{};};
         Ray R{Solver->nativeBody(V->Key)};
+        R.start=d32::meters(Pose.p);
         for(const auto& Feature:B->features)R.terrain.push_back(Solver->nativeBody(Feature.key));
         const auto W=b2Body_GetWorld(R.pawn);
-        b2World_CastRay(W,d32::meters(Pose.p),d32::meters({float(DX*.1),float(DZ*.1)}),b2DefaultQueryFilter(),
+        // Box2D ray casting ignores initial overlap; test the current start
+        // against other actual blocking bodies, as in the native beam query.
+        b2World_OverlapAABB(W,R.start,{{-.000001f,-.000001f},{.000001f,.000001f}},b2DefaultQueryFilter(),
+            [](b2ShapeId Shape,void* Context)->bool{
+                auto& R=*static_cast<Ray*>(Context);
+                if(!b2Shape_IsValid(Shape)){R.blocked=true;return false;}
+                const auto Body=b2Shape_GetBody(Shape);
+                if(B2_ID_EQUALS(Body,R.pawn)||b2Shape_IsSensor(Shape))return true;
+                for(auto T:R.terrain)if(B2_ID_EQUALS(Body,T))return true;
+                if(b2Shape_TestPoint(Shape,R.start)){R.blocked=true;return false;}
+                return true;
+            },&R);
+        if(R.blocked)return Reject(G::IntakeCode::Occluded);
+        b2World_CastRay(W,R.start,d32::meters({float(DX*.1),float(DZ*.1)}),b2DefaultQueryFilter(),
             [](b2ShapeId Shape,b2Pos,b2Vec2,float,void* Context)->float{
                 auto& R=*static_cast<Ray*>(Context);
                 if(!b2Shape_IsValid(Shape)){R.blocked=true;return 0.f;}

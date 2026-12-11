@@ -849,6 +849,19 @@ bool APWGv3SandboxController::RequestLocalJ3Removal()
         FPWGv3GP050ToolRequest Request;
         Request.Sequence=J3Nonce;
         if(!P->GP050BuildToolRequest(*this,Request))return false;
+#if UE_BUILD_DEVELOPMENT
+        // Diagnostic client constructs malformed packets only; never alters
+        // the authority validator, grants, lifecycle or world. Actual F10.
+        if(GetNetMode()==NM_Client&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050D1NegativePilot"))){
+            switch(Request.Sequence){
+                case 3: Request.PawnGeneration=0; break;
+                case 4: Request.DomainEpoch^=1; break;
+                case 5: Request.ChunkX=MAX_int64; break;
+                case 6: Request.CellZ=0; Request.OffsetZmm=1; break;
+                default: break;
+            }
+        }
+#endif
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_D1_INPUT seq=%lld local_authority=%d"),J3Nonce,HasAuthority());
         if(HasAuthority())return P->GP050Tool(*this,Request);
         if(GetNetMode()!=NM_Client)return false;
