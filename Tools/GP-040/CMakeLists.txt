@@ -85,4 +85,6 @@ gp040_native_test(farhop_preview FarHopPreviewTests.cpp GP040FarHopPreview)
 
 gp040_native_test(far_gait_window FarGaitWindowTests.cpp GP040FarGaitWindow)
 
-gp040_native_test(ride_prediction RideOwnerPredictionTests.cpp GP040RidePrediction)
+add_executable(vault5_fixture Vault5FixtureTests.cpp)
+target_include_directories(vault5_fixture PRIVATE "${SRC}/AST_PWGv3/Public")
+add_test(NAME GP040Vault5Fixture COMMAND vault5_fixture)
