@@ -21,6 +21,7 @@
 #include "WorldField/Traversal/NativeObjectInventory32.h"
 #include "WorldField/Traversal/NativeCatchGraph32.h"
 #include "WorldField/BackHopFixtureA.h"
+#include "WorldField/Vault5FixtureA.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -1412,6 +1413,9 @@ struct FPWGv3DynamicWorld {
             const bool Vault11=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
             const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
             const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
+            const bool Vault5=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5"));
+            const bool Vault5Fixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5Fixture"));
+            if(Vault5!=Vault5Fixture)return false;
             const bool VerticalFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRunFixture"));
             const bool VerticalNearFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalNearFixture"));
             if(VerticalNearFixture&&!VerticalFixture)return false;
@@ -1425,14 +1429,14 @@ struct FPWGv3DynamicWorld {
             // selector, default fixture, or real level.
             const bool HostVaultSeamFixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HostVaultSeamFixture"));
             if(HostVaultSeamFixture&&(!HostVaultFixture||ThinVaultFixture))return false;
-            if(int(Vault11)+int(Vault6)+int(VaultRun)+int(VerticalFixture)>1)return false;
+            if(int(Vault11)+int(Vault6)+int(VaultRun)+int(Vault5)+int(VerticalFixture)>1)return false;
             if(VerticalFixture&&(Wide||Shallow||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VerticalRun"))||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
                 !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation"))))return false;
-            const bool Vault=Vault11||Vault6||VaultRun;
+            const bool Vault=Vault11||Vault6||VaultRun||Vault5;
             if(Vault&&(Wide||Shallow||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
@@ -1481,6 +1485,25 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 }
                 UE_LOG(LogGP020C,Display,TEXT("GP040_BACKHOP_FIXTURE center=%d source_left=%d source_right=%d target_left=%d target_right=%d top=240 ap=%d"),
                     Layout.center,Layout.sourceLeft(),Layout.sourceRight(),Layout.center-300,Layout.center+300,int32(AP));
+            }else if(Vault5Fixture){
+                // Actual canonical MP terrain, translated from the CP666 contour.
+                // Keep all ordinary admission, chooser, ACK and motor gates intact.
+                if(GS.bPersistenceEnabled||Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale)return false;
+                const auto Layout=F::vault5fixture::select(AP);
+                const int Cell=C.cellCmNumerator;
+                if(!F::vault5fixture::contour(Layout,Cell))return false;
+                for(auto& [Key,Old]:Chunks){
+                    if(!Old)return false;
+                    std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                    for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                        const int Wx=int(Key.x)*1280+int(X)*Cell,Wz=int(Key.z)*1280+int(Z)*Cell;
+                        Cells[size_t(Z)*C.side+X]=F::MaterialId(Layout.material(Wx,Wz,Cell));
+                    }
+                    auto New=F::Chunk::create(Old->stamp(),C.side,std::move(Cells),*Registry);
+                    if(!New)return false;Old=std::move(New);
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT5_FIXTURE front=%d rear=%d top=120 approach=30 rear_floor=-80 recess=20 pit_end=%d ap=%d"),
+                    Layout.front,Layout.rear(),Layout.front+Layout.inward*Layout.pitEnd,int32(AP));
             }else if(VerticalFixture){
                 // Explicit harness-only translation of CP482 native Far
                 // Success fixture (actual canonical contour, no target
