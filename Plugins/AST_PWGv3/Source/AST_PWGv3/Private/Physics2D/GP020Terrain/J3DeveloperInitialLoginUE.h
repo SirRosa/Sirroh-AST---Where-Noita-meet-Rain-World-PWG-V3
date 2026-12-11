@@ -1,0 +1,236 @@
+// A2 initial pair bridge. One pre-Login native reservation is carried through
+// actual engine spawn and adopted by the existing FPWGv3DynamicWorld. This
+// is not live-domain catch-up, a second JoinOwner, or production auth.
+#pragma once
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+#include "J3DeveloperGrantsUE.h"
+#include "J3DeveloperLoginHandoff32.h"
+#include "J3ScaledFixtureUE.h"
+#include "WorldField/Visual/SceneModeUE.h"
+#include "WorldField/Visual/ShowcaseField.h"
+#include "WorldField/Persistence/F5Journal.h"
+namespace PWGv3J3UE {
+namespace J3DevNative=d32::terrain::j3;
+inline std::optional<Dev::Scope> InitialDeveloperScope(const APWGv3SandboxGameMode& GM){
+    if(!IsDeveloperAdmissionEnabled(GM))return {};
+    const FString Cmd(FCommandLine::Get());
+    // CP04 actual initial runtime rejects NP10 with F5. Do not admit
+    // a controller for a product combination that cannot start yet.
+    // Revisit this exact guard when MAIN implements NP10+F5.
+    if(!Cmd.Contains(TEXT("PWGv3GP031F5Root="))||Cmd.Contains(TEXT("PWGv3GP031F5Replay="))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))||
+       APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9)return {};
+    const auto* GS=GM.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!GS||GS->ReadyEpoch<0||!GS->bFixtureReady||GS->bPersistenceEnabled)return {};
+    int32 WorldId=0;
+    if(!FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0)return {};
+    const auto Side=LocalScaledSide();if(!Side||!*Side)return {};
+    namespace F=pwg::field;
+    F::Config Config;Config.world=uint64_t(WorldId);Config.generatorVersion=1;
+    Config.generatorHash=0x4a314632;Config.seed=uint64_t(uint32(GS->EffectiveSeed));
+    const auto Active=SelectFixture(Config,*Side);if(!Active)return {};
+    if(PWGv3Visual::ShowcaseRequested()){
+        if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active))return {};
+        Config.generatorHash=F::visual::ShowcaseGeneratorHash;
+    }
+    const auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+    const uint64_t Epoch=uint64_t(GS->ReadyEpoch)+1;
+    const F::a2::j3wire::Identity Identity{Config,Registry,Epoch,Epoch,{{0,0},1,2},*Active,true};
+    const auto Profile=J3DevNative::gp050profile::make(Identity,APWGv3DynamicPlayground::TraversalNPProtocolRequested(),F::a2::f5::format(Identity));
+    const FTCHARToUTF8 Session(*GS->SessionId);
+    if(!Profile)return {};
+    Dev::Scope S{Dev::Exact(std::string_view(Session.Get(),size_t(Session.Length()))),Epoch,*Profile};
+    return S.valid()?std::optional<Dev::Scope>(S):std::nullopt;
+}
+class FDeveloperInitialLoginUE final {
+    using Handoff=Dev::LoginHandoff<FWeakNativeObject>;
+    TWeakObjectPtr<APWGv3SandboxGameMode> GM;
+    TSharedPtr<FDeveloperGrantRegistry> Grants;
+    FNativeRegistry Native; // sole native registry for this Developer epoch
+    const Dev::Scope Scope;
+    std::optional<J3DevNative::PeerConnection> HostId;
+    std::optional<FNativeObjects> HostObjects;
+    std::unique_ptr<Handoff> Pending; // carries existing native row, no new allocation of identity
+    bool bIgnoreOwned=false,bEverPublished=false,bAdopted=false,bClosed=false;
+    FDeveloperInitialLoginUE(APWGv3SandboxGameMode& Owner,Dev::Scope S,TSharedPtr<FDeveloperGrantRegistry> G):
+        GM(&Owner),Grants(MoveTemp(G)),Native(S.domainEpoch,64,J3DevNative::DeveloperNativePolicy{}),Scope(std::move(S)){}
+    bool Context()const{
+        const auto* Owner=GM.Get();
+        // Full isolated path/config validation was done at Open and is
+        // repeated by Grants at reserve/attach/publication. No filesystem
+        // probes or profile hashing in the common gameplay tick.
+        auto* W=Owner?Owner->GetWorld():nullptr;
+        if(bClosed||!IsInGameThread()||!Owner||!Owner->HasAuthority()||!Owner->IsGateOpen()||
+           !W||W->GetAuthGameMode()!=Owner||Owner->GetNetMode()!=NM_ListenServer)return false;
+        const auto* GS=W->GetGameState<APWGv3SandboxGameState>();
+        if(!GS||!GS->bFixtureReady||GS->bPersistenceEnabled||GS->ReadyEpoch<0||
+           uint64_t(GS->ReadyEpoch)+1!=Scope.domainEpoch)return false;
+        const FTCHARToUTF8 Session(*GS->SessionId);
+        return Dev::Exact(std::string_view(Session.Get(),size_t(Session.Length())))==Scope.session;
+    }
+    bool HostMatches()const{
+        if(!HostId||!HostObjects)return false;
+        auto* PC=Cast<APWGv3SandboxController>(HostObjects->controller.Object.Get());
+        const auto Actual=PC?ObserveNativePossession(*PC):std::nullopt;
+        return Actual&&*Actual==*HostObjects&&Native.observe(*HostId,*Actual).has_value();
+    }
+    APWGv3SandboxController* Controller()const{
+        return Pending&&Pending->controller()?Cast<APWGv3SandboxController>(Pending->controller()->Object.Get()):nullptr;
+    }
+    UNetConnection* Connection()const{
+        return Pending?Cast<UNetConnection>(Pending->ticket().channel.Object.Get()):nullptr;
+    }
+    std::optional<FNativeObjects> RemoteActual()const{
+        auto* PC=Controller();return PC?ObserveNativePossession(*PC):std::nullopt;
+    }
+    void ReleaseIgnore(){
+        if(bIgnoreOwned){if(auto* PC=Controller()){PC->SetIgnoreMoveInput(false);PC->SetIgnoreLookInput(false);}bIgnoreOwned=false;}
+    }
+    // Before publication failure consumes the exact row. Once the sole
+    // runtime adopted it, no reuse of the initial path in this epoch.
+    bool CancelExact(const FWeakNativeObject& Channel){
+        if(!Pending||!Pending->exactChannel(Channel)||Pending->stage()==Dev::LoginStage::Cancelled||
+           Pending->stage()==Dev::LoginStage::Published)return false;
+        const auto& T=Pending->ticket();const auto& R=Pending->reservation();
+        if(!Native.close(R,Channel)){bClosed=true;return false;}
+        Grants->Revoke(T,Channel);
+        if(!Pending->cancel(R,Channel)){bClosed=true;return false;}
+        // Keep quarantine until normal engine disconnect; do not unlock a
+        // live rejected pawn in the interval before cleanup.
+        bIgnoreOwned=false;
+        if(bAdopted)bClosed=true;
+        Pending.reset();
+        return true;
+    }
+public:
+    static TSharedPtr<FDeveloperInitialLoginUE> Open(APWGv3SandboxGameMode& Owner){
+        auto S=InitialDeveloperScope(Owner);if(!S)return {};
+        const auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        const auto* P=APWGv3DynamicPlayground::Find(Owner.GetWorld());
+        if(!GS||GS->PlayerArray.Num()!=1||(P&&P->IsActive()))return {};
+        APWGv3SandboxController* Local=nullptr;
+        for(auto It=Owner.GetWorld()->GetPlayerControllerIterator();It;++It){
+            auto* PC=Cast<APWGv3SandboxController>(It->Get());
+            if(!PC||!PC->IsLocalController()||Local)return {};
+            Local=PC;
+        }
+        if(!Local)return {};
+        auto G=FDeveloperGrantRegistry::Open(Owner,*S);if(!G)return {};
+        TSharedPtr<FDeveloperInitialLoginUE> Out=MakeShareable(new FDeveloperInitialLoginUE(Owner,*S,MoveTemp(G)));
+        Out->HostObjects=ObserveNativePossession(*Local);
+        Out->HostId=Out->Grants->ReserveNativeHost(Out->Native,*Local);
+        if(!Out->HostObjects||!Out->HostId||!Out->HostMatches())return {};
+        FString Profile;for(auto B:S->profile)Profile+=FString::Printf(TEXT("%02x"),uint32(B));
+        UE_LOG(LogTemp,Display,TEXT("GP050_DEV_SCOPE session=%s domain=%llu profile=%s"),*GS->SessionId,(unsigned long long)S->domainEpoch,*Profile);
+        return Out;
+    }
+    bool Preflight(const FString& Options)const{
+        if(!Context()||!HostMatches()||Pending||bAdopted||bEverPublished)return false;
+        auto Selection=ParseDeveloperOptions(Options);return Selection&&Selection->profile==Scope.profile;
+    }
+    bool TryReserve(UNetConnection& Conn,const FString& Options){
+        if(!Preflight(Options))return false;
+        const auto B=Grants->TryBind(Conn,Options,Scope,[&](const J3DevNative::PeerPrincipal& Principal){
+            // Initial bootstrap has no previous published remote. Active
+            // membership lifecycle is not inferred by this adapter.
+            return Dev::Lifecycle{Principal,Dev::Life::NeverAdmitted,0,true};
+        });
+        if(B.code!=Dev::BindCode::Fresh||!B.ticket)return false;
+        const auto Id=Grants->ReserveNative(Native,*B.ticket,Conn);
+        if(!Id){Grants->Revoke(*B.ticket,B.ticket->channel);return false;}
+        try{
+            Pending=std::make_unique<Handoff>(*B.ticket,*Id,Dev::LoginMode::InitialPair,Id->incarnation,Id->incarnation,Dev::Clock::now());
+        }catch(...){Native.close(*Id,B.ticket->channel);Grants->Revoke(*B.ticket,B.ticket->channel);return false;}
+        UE_LOG(LogTemp,Display,TEXT("GP050_DEV_RESERVED source=Developer connection=%llu principal=%llu generation=%llu"),(unsigned long long)Id->incarnation,(unsigned long long)Id->principal.subject,(unsigned long long)Pending->generation());
+        return true;
+    }
+    bool RecordController(UNetConnection& Conn,APWGv3SandboxController& PC){
+        if(!Context()||!Pending||!PC.HasAuthority()||PC.GetPawn()||
+           PC.GetWorld()!=GM->GetWorld()||(PC.GetNetConnection()&&PC.GetNetConnection()!=&Conn)||
+           !Grants->AdmissionLive(Pending->ticket(),Conn)||
+           !Pending->recordController(Pending->reservation(),FWeakNativeObject(&Conn),FWeakNativeObject(&PC),Dev::Clock::now()))return false;
+        PC.SetIgnoreMoveInput(true);PC.SetIgnoreLookInput(true);bIgnoreOwned=true;return true;
+    }
+    bool SpawnAllowed(APWGv3SandboxController& PC){
+        auto* Conn=PC.GetNetConnection();
+        return Context()&&Pending&&Conn&&!PC.IsLocalController()&&Pending->spawnAllowed(FWeakNativeObject(Conn),FWeakNativeObject(&PC),Dev::Clock::now())&&
+            Grants->AdmissionLive(Pending->ticket(),*Conn);
+    }
+    bool Attach(APWGv3SandboxController& PC){
+        if(!SpawnAllowed(PC)||!bIgnoreOwned||!PC.IsMoveInputIgnored()||!PC.IsLookInputIgnored())return false;
+        const auto Actual=ObserveNativePossession(PC);auto* Conn=PC.GetNetConnection();
+        if(!Actual||!Conn)return false;
+        const auto Proof=Native.attach(Pending->reservation(),*Actual);
+        if(!Proof||!Pending->recordAttachment(Pending->reservation(),*Actual,*Proof,Dev::Clock::now())||
+           !Grants->Consume(Pending->ticket(),*Conn))return false;
+        UE_LOG(LogTemp,Display,TEXT("GP050_DEV_ATTACHED connection=%llu native_pawn=%llu"),(unsigned long long)Proof->connection.incarnation,(unsigned long long)Proof->pawn);
+        return true;
+    }
+    bool PairReady()const{
+        if(!Context()||!HostMatches()||!Pending||Pending->stage()!=Dev::LoginStage::Attached)return false;
+        const auto Actual=RemoteActual();auto* Conn=Connection();
+        return Actual&&Conn&&Pending->objects()&&*Pending->objects()==*Actual&&Native.observe(Pending->reservation(),*Actual).has_value()&&
+            Grants->LiveWithoutReload(Pending->ticket(),*Conn);
+    }
+    bool AdoptInitial(){
+        if(bAdopted||!PairReady())return false;
+        const auto Actual=RemoteActual();auto* Conn=Connection();
+        if(!Actual||!Conn||!Grants->AdmissionLive(Pending->ticket(),*Conn)||!Pending->handToOwner(Pending->reservation(),*Actual))return false;
+        bAdopted=true;return true;
+    }
+    bool MatchesProfile(const Dev::Profile& P)const noexcept{return Scope.profile==P;}
+    // Called at the existing initial pair publication barrier, not on
+    // receipt of an unverified Ready RPC. Live-domain K50-B is separate.
+    bool PublishInitial(){
+        if(bEverPublished)return true;
+        if(!bAdopted||!PairReady())return false;
+        const auto Actual=RemoteActual();auto* Conn=Connection();
+        if(!Actual||!Conn||!Grants->AdmissionLive(Pending->ticket(),*Conn)||!Pending->published(Pending->reservation(),*Actual))return false;
+        bEverPublished=true;ReleaseIgnore();
+        UE_LOG(LogTemp,Display,TEXT("GP050_DEV_INITIAL_PUBLISHED connection=%llu"),(unsigned long long)Pending->reservation().incarnation);
+        return true;
+    }
+    bool Published()const noexcept{return bEverPublished&&!bClosed;}
+    std::optional<J3DevNative::PeerPossession> GameplayIdentity(APWGv3SandboxController& PC)const{
+        if(!Published()||!Context())return {};
+        const auto Actual=ObserveNativePossession(PC);if(!Actual)return {};
+        if(PC.IsLocalController())return HostId?Native.observe(*HostId,*Actual):std::nullopt;
+        return Pending&&Pending->stage()==Dev::LoginStage::Published?Native.observe(Pending->reservation(),*Actual):std::nullopt;
+    }
+    void Abort(UNetConnection& Conn){CancelExact(FWeakNativeObject(&Conn));}
+    bool OwnsController(const APWGv3SandboxController& PC)const{
+        return Pending&&Pending->controller()&&*Pending->controller()==FWeakNativeObject(const_cast<APWGv3SandboxController*>(&PC));
+    }
+    void RejectController(APWGv3SandboxController& PC){
+        if(!Pending||!Pending->controller()||*Pending->controller()!=FWeakNativeObject(&PC))return;
+        auto* Conn=Connection();const auto Ch=Pending->ticket().channel;
+        CancelExact(Ch);if(Conn&&!Conn->IsClosingOrClosed())Conn->Close();
+    }
+    void Logout(AController& PC){
+        if(Pending&&Pending->controller()&&*Pending->controller()==FWeakNativeObject(&PC)){
+            const auto Ch=Pending->ticket().channel;
+            if(Pending->stage()==Dev::LoginStage::Published){
+                // The existing GameMode logout event still performs actual
+                // solver/member retirement; this only revokes exact identity.
+                Native.close(Pending->reservation(),Ch);Grants->Revoke(Pending->ticket(),Ch);
+            }else CancelExact(Ch);
+        }else if(HostObjects&&HostObjects->controller==FWeakNativeObject(&PC)){
+            if(HostId)Native.close(*HostId,HostObjects->connection);bClosed=true;Grants->Close();
+        }
+    }
+    void Poll(){
+        if(!Pending||Pending->stage()==Dev::LoginStage::Published)return;
+        auto* Conn=Connection();
+        if(!Conn||Conn->IsClosingOrClosed()||!Context()||!HostMatches()||
+           Pending->spawnExpired(Dev::Clock::now())||!Grants->LiveWithoutReload(Pending->ticket(),*Conn)){
+            const auto Ch=Pending->ticket().channel;CancelExact(Ch);
+            if(Conn&&!Conn->IsClosingOrClosed())Conn->Close();
+        }
+    }
+    void Close(){
+        if(Pending&&Pending->stage()!=Dev::LoginStage::Published)CancelExact(Pending->ticket().channel);
+        Grants->Close();bClosed=true;
+    }
+};
+}
+#endif

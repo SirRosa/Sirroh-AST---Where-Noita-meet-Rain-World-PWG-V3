@@ -81,5 +81,8 @@ out=root/"Tools/GP-050/D-A2-Generated"
 out.mkdir(exist_ok=True)
 (out/"J3NativeRegistry32.h").write_bytes(new.encode("utf-8"))
 (out/"NativeRegistry.patch").write_bytes(patch)
+handoff=root/pathlib.Path(path).parent/"J3DeveloperLoginHandoff32.h"
+if handoff.exists():
+    (out/handoff.name).write_bytes(handoff.read_bytes())
 (root/"Tools/GP-050/D-A2-NativeRegistry.patch.b64").write_bytes(base64.encodebytes(patch))
 print("PATCH_SHA256",hashlib.sha256(patch).hexdigest())
