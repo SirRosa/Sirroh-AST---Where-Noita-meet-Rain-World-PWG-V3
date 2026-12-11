@@ -26,16 +26,19 @@ inline std::optional<Definition5> Capture5(const T::FNativeAstAirCandidate& cand
        !T::vault11::captureVaultToBraced(m,mesh,out.warp))return {};
     const auto& p=out.warp.active;
     // Measure the exact authored terminal center relative to the rear ledge,
-    // with three independent legal widths. Compute only at catalogue capture.
+    // with three independent legal widths and both exact supported starts.
+    // Capture only when the observed nonzero sample reaches the same terminal
+    // authored offset; never substitute zero for a real PoseSearch start.
     std::optional<T::Vec2> offset;
-    for(double width:{20.,50.,60.}){
+    for(double width:{20.,50.,60.})for(double initial:{0.,d32::terrain::j3::Vault5ObservedStart}){
         T::vault11::Targets targets;
         const FVector front(0,0,90),rear(side*width,0,90);
         if(!T::vault11::vaultToBracedTargets(out.warp,front,rear,-side,targets))return {};
         const auto facing=FRotationMatrix::MakeFromX(FVector(side,0,0)).ToQuat();
-        FTransform actor(facing,FVector(-side*50.,0,half));float from=0.f;
+        if(initial>=p.windows[0].end||m->GetSectionIndexFromPosition(float(initial))!=0)return {};
+        FTransform actor(facing,FVector(-side*50.,0,half));float from=float(initial);
         for(unsigned n=1;from<float(p.length)&&n<=300;++n){
-            const float to=FMath::Min(float(p.length),float(double(n)/60.));
+            const float to=FMath::Min(float(p.length),float(initial+double(n)/60.));
             if(to<=from||!T::vault11::stepVaultToBraced(out.warp,targets,from,to,actor))return {};from=to;
         }
         const auto end=actor.GetLocation()-rear;
@@ -63,7 +66,7 @@ inline std::optional<Definition5> Capture5(const T::FNativeAstAirCandidate& cand
     a.supportRoles[0]=T::Role::Support;a.supportRoles[1]=T::Role::Front;
     a.limits[0]={600.,mass*981.*3.,20.,12.};a.limits[1]=a.limits[0];a.gripOffsets[1]=*offset;
     uint64 revision=14695981039346656037ULL;
-    for(auto n:{uint64(645),assetRevision,a.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(880),assetRevision,a.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!std::isfinite(v)||std::abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
@@ -74,7 +77,7 @@ inline std::optional<Definition5> Capture5(const T::FNativeAstAirCandidate& cand
         return hashNumber(v.X)&&hashNumber(v.Y)&&hashNumber(v.Z)&&hashNumber(q.X)&&hashNumber(q.Y)&&hashNumber(q.Z)&&hashNumber(q.W);
     };
     if(!hashNumber(radius)||!hashNumber(half)||!hashNumber(mass)||!hashNumber(p.length)||
-       !hashNumber(offset->x)||!hashNumber(offset->z)||!hashTransform(p.visual))return {};
+       !hashNumber(offset->x)||!hashNumber(offset->z)||!hashNumber(d32::terrain::j3::Vault5ObservedStart)||!hashTransform(p.visual))return {};
     for(const auto& w:p.windows){
         if(!hashNumber(w.begin)||!hashNumber(w.end)||!hashNumber(w.rotationMultiplier)||
            !hashTransform(w.rootRelative)||!hashTransform(FTransform(w.additional)))return {};
