@@ -6512,6 +6512,8 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
 #define VAULT5_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
     const bool BackSuccessor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5BackSuccessor"));
     const bool MeasureWitness=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5MeasureWitness"));
+    const bool ObservedStart=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5ObservedStart"));
+    VAULT5_CHECK(!ObservedStart||(!MeasureWitness&&!BackSuccessor));
     auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
@@ -6552,7 +6554,7 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
                     sourceSide*(midpoint-frontX)>0?30:sourceSide*(midpoint-rearX)<0?-80:120;
                 // Measurement-only real front-foot recess. This is separate
                 // from the admitted owner trial; no new eligibility or motor.
-                const bool recess=MeasureWitness&&sourceSide*(midpoint-frontX)<0&&
+                const bool recess=(MeasureWitness||ObservedStart)&&sourceSide*(midpoint-frontX)<0&&
                     sourceSide*(midpoint-frontX)>=-20.&&wz>=30&&wz<50;
                 cells[size_t(z)*cfg.side+x]=wz<h&&!recess?7:0;
             }
@@ -6624,7 +6626,17 @@ bool FGP040Vault5TerrainOwner::RunTest(const FString&){
             ++Passed;continue;
         }
         const uint64 start=world.tick()+30;const auto before=world.stateHash();
-        const auto offer=O::Draft5(*def,*current.field,*front,1,start,start+300);VAULT5_CHECK(offer);
+        FNativeAstAirSelection selected;selected.Montage=Candidate->Montage;
+        selected.ParkourType=Candidate->ParkourType;selected.InState=Candidate->InState;selected.OutState=Candidate->OutState;selected.ClimbStyle=Candidate->ClimbStyle;
+        selected.Section=1;selected.Rate=1.;selected.StartTime=ObservedStart?C::Vault5ObservedStart:0.;
+        VAULT5_CHECK(O::Selection5(*def,selected));
+        if(ObservedStart){
+            const auto inventory=D::vaultowner::Inventory11(current,packet->seed,p1,world.ground(p1),coverage,binding);
+            VAULT5_CHECK(inventory);
+            const auto probe=D::vaultowner::Probe11<5>(*current.field,*inventory,cap,sourceSide);
+            VAULT5_CHECK(probe&&probe->style==1&&exactTerrainTarget(probe->front,*front)&&probe->measured.vaultHeightCm==200.);
+        }
+        const auto offer=O::Draft5(*def,selected,*current.field,*front,1,start,start+300);VAULT5_CHECK(offer&&offer->initial->position==selected.StartTime);
         const auto proof=O::Prove5(*def,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding);
         VAULT5_CHECK(proof&&world.stateHash()==before);
         const auto bytes=TW::encode(*offer);VAULT5_CHECK(bytes);
