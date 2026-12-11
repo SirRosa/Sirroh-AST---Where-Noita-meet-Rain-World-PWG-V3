@@ -32,6 +32,9 @@
 // synthetic input, teleport, component write, montage playback or extra
 // movement owner. Explicit non-sandbox flag only; bounded local samples.
 namespace pwg::traversal {
+#if WITH_DEV_AUTOMATION_TESTS && PWGV3_WITH_BOX2D32 && WITH_EDITOR
+bool ObserveNativeCompactDropGraph(APawn& Source);
+#endif
 class FLegacyGameplayWitness {
     TWeakObjectPtr<APawn> Pawn;
     TWeakObjectPtr<UPrimitiveComponent> PreviousBase;
@@ -43,6 +46,8 @@ class FLegacyGameplayWitness {
     int32 PreviousDoing=-1;
     unsigned Samples=0;
     bool bListedCandidates=false;
+    bool bCompactGraphAttempted=false;
+    unsigned CompactStableSamples=0;
     TArray<TWeakObjectPtr<UPrimitiveComponent>> MovingParts;
     static FString Path(const UObject* Object){return IsValid(Object)?Object->GetPathName():TEXT("none");}
     static bool ExactClass(const UObject* Object,const TCHAR* Name){
@@ -90,7 +95,7 @@ public:
         if(!IsValid(P)||!PC->IsLocalController()||!P->IsLocallyControlled()||!P->HasActorBegunPlay())return;
         if(Pawn.Get()!=P){Pawn=P;Last=-1.;PreviousDoing=-1;PreviousBase.Reset();
             PreviousBone=NAME_None;PreviousMode=NAME_None;PreviousBaseValid=false;PreviousSync=false;
-            PreviousInputValid=false;PreviousMove=false;PreviousJump=false;PreviousJumpEdge=false;PreviousInputType=0;bListedCandidates=false;}
+            PreviousInputValid=false;PreviousMove=false;PreviousJump=false;PreviousJumpEdge=false;PreviousInputType=0;bListedCandidates=false;bCompactGraphAttempted=false;CompactStableSamples=0;}
         TInlineComponentArray<UActorComponent*> Components(P);
         UActorComponent* Parkour=nullptr;
         for(auto* C:Components)if(ExactClass(C,TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))){
@@ -176,6 +181,19 @@ public:
                 Stance?double(Stance->CrouchHalfHeight):-1.,Stance?double(Stance->CrouchingMaxSpeed):-1.,Stance?double(Stance->CrouchingMaxAcceleration):-1.,
                 *Position.ToString(),*SyncPosition.ToString(),*Vel.ToString(),Capsule?double(Position.Z-Capsule->GetScaledCapsuleHalfHeight()):0.,
                 *Path(Adapter),Adapter?*Adapter->GetBaseVisualTranslationOffset().ToString():TEXT("none"),Adapter?*Adapter->GetBaseVisualRotationOffset().ToString():TEXT("none"),*Path(OriginalMesh),*Path(OriginalAnim));
+#if WITH_DEV_AUTOMATION_TESTS && PWGV3_WITH_BOX2D32 && WITH_EDITOR
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LegacyCompactGraph"))&&!bCompactGraphAttempted){
+                if(Valid&&CharacterMover->IsCrouching()&&CharacterMover->GetCrouchIntent()&&
+                   Active==0&&Mode==FName(TEXT("Walking"))&&Vel.IsNearlyZero(1.)&&PC->IsInputKeyDown(EKeys::C))
+                    ++CompactStableSamples;
+                else CompactStableSamples=0;
+                if(CompactStableSamples>=3){
+                    bCompactGraphAttempted=true;
+                    const bool complete=ObserveNativeCompactDropGraph(*P);
+                    UE_LOG(LogTemp,Display,TEXT("GP040_COMPACT_GRAPH_DONE sample=%u complete=%d"),Sample,int32(complete));
+                }
+            }
+#endif
         }
         UE_LOG(LogTemp,Display,TEXT("GP040_LEGACY_SAMPLE sample=%u frame=%llu wall=%.6f interval=%.6f delta=%.6f map=%s pawn_class=%s pawn_id=%s transition=%d possessed=1 begun=1 native_owned=%d native_installed=%d doing=%d air=%d mode=%s sync=1 pawn=%s sync_pos=%s sync_vel=%s base=%s base_owner_class=%s base_bone=%s base_local=%s base_transform_valid=%d base_pos=%s base_rot=%s physics=%d component_vel=%s physics_linear=%s omega=%s root_point_velocity_valid=%d root_point_velocity=%s"),
             Sample,(unsigned long long)GFrameCounter,Now,Interval,double(Delta),*World->GetPathName(),*P->GetClass()->GetPathName(),*Path(P),int32(Transition),

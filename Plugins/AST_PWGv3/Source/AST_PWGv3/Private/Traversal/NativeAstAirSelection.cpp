@@ -13,6 +13,10 @@
 #include "BonePose.h"
 #include "Engine/SkeletalMesh.h"
 #include "MoverComponent.h"
+#include "DefaultMovementSet/CharacterMoverComponent.h"
+#include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
+#include "DefaultMovementSet/Settings/StanceSettings.h"
+#include "Components/CapsuleComponent.h"
 #include "MotionWarpingMoverAdapter.h"
 #include "Misc/MemStack.h"
 #include "Engine/GameInstance.h"
@@ -5732,6 +5736,176 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalFarActualRunFreeOwner,"PWGv3.GP04
 bool FGP040VerticalFarActualRunFreeOwner::RunTest(const FString&){
     return RunVerticalStartOwner(*this,true,1,true);
 }
+// CP858: same existing native LowerDrop graph/root seam, using only the actual
+// possessed original compact pawn's active dimensions, adapter and selector.
+// This diagnostic makes no offer, starts no live action, changes no roster,
+// and never installs a second owner in the original gameplay world.
+bool ObserveNativeCompactDropGraph(APawn& Source){
+    using namespace vault_owner_test;
+    namespace N=F::traversal32;
+#define CG(x) do{if(!(x)){UE_LOG(LogTemp,Display,TEXT("GP040_COMPACT_GRAPH_DENY check=%s line=%d"),TEXT(#x),__LINE__);return false;}}while(false)
+    CG(IsInGameThread()&&Source.HasAuthority()&&Source.IsLocallyControlled()&&Source.HasActorBegunPlay());
+    const auto* capSource=Source.FindComponentByClass<UCapsuleComponent>();
+    const auto* mover=Source.FindComponentByClass<UCharacterMoverComponent>();
+    const auto* common=mover?mover->FindSharedSettings<UCommonLegacyMovementSettings>():nullptr;
+    const auto* stance=mover?mover->FindSharedSettings<UStanceSettings>():nullptr;
+    const auto* sync=mover?mover->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    auto* warpComponent=Source.FindComponentByClass<UMotionWarpingComponent>();
+    auto* adapter=warpComponent?warpComponent->GetOwnerAdapter():nullptr;
+    auto* mesh=adapter?adapter->GetMesh():nullptr;
+    CG(capSource&&mover&&common&&stance&&sync&&adapter&&mesh&&Ready(mesh->GetAnimInstance()));
+    CG(mover->GetCrouchIntent()&&mover->IsCrouching()&&mover->GetHandleStanceChanges());
+    const double r=capSource->GetScaledCapsuleRadius(),h=capSource->GetScaledCapsuleHalfHeight();
+    CG(r>0&&h>=r&&FMath::IsNearlyEqual(h,double(stance->CrouchHalfHeight*capSource->GetShapeScale()),.01)&&
+        FMath::IsNearlyEqual(double(common->MaxSpeed),double(stance->CrouchingMaxSpeed),.01)&&
+        FMath::IsNearlyEqual(double(common->Acceleration),double(stance->CrouchingMaxAcceleration),.01));
+    const auto origin3=sync->GetLocation_WorldSpace();
+    const auto facing=sync->GetOrientation_WorldSpace().Vector();
+    CG(FMath::Abs(facing.Z)<.01&&Source.GetActorLocation().Equals(origin3,.1)&&sync->GetVelocity_WorldSpace().IsNearlyZero(1.));
+    const auto forward=facing.GetSafeNormal2D();CG(!forward.IsNearlyZero());
+    const auto adapterOffset=adapter->GetBaseVisualTranslationOffset();
+    const auto adapterRot=adapter->GetBaseVisualRotationOffset();
+    // Same native Braced fixture as DropGraphOwnerSeam: a deep continuous
+    // solid column. The original catalogue row is only enumeration.
+    constexpr int side=1;constexpr uint8 style=0;constexpr double mass=80.;
+    auto* table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* library=LoadObject<UClass>(nullptr,LibraryClass);CG(table&&library);
+    TArray<FNativeAstAirCandidate> rows;
+    CG(ReadAstCandidatesInWorld(Source.GetWorld(),table,library,style,nullptr,rows,nullptr,true)==EAstAirCapture::Captured&&rows.Num()==1);
+    auto* asset=rows[0].Montage.Get();CG(asset&&rows[0].ParkourType==78);
+    FNativeAstAirWarpProfile warp;CG(CaptureWarpProfile(asset,mesh,adapter,warp));
+    CG(warp.VisualRelative.GetLocation().Equals(adapterOffset,.00001)&&warp.VisualRelative.GetRotation().Equals(adapterRot,.00001));
+    FNativeAstCatchDefinition def;
+    CG(BuildNativeAstLowerDropDefinition(rows[0],warp,side,r,h,mass,def));
+    FTransform initialPose;CG(NativeAstLowerDropPoseAt(asset,def.Warp,side,0.,initialPose));
+    const CapsuleProfile cap{def.Definition.profile,r,h,.01};
+    const auto row=ledgeCapabilityForShape(def.Definition,cap,def.Required,def.Grips,side,style,def.RadiusCm,def.HalfHeightCm);CG(row);
+    unsigned settled=0,accepted=0,refused=0;
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)}){
+        F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+        const auto active=A::scaledfixture::SelectFixture(cfg,resolution);CG(active);
+        const auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});CG(reg);
+        const int cm=int(cfg.cellCmNumerator);F::Chunks chunks;
+        for(auto k:active->resident()){
+            std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
+            for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
+                const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
+                const bool platform=((wx>=-330&&wx<-130)||(wx>=130&&wx<330))&&wz>=30&&wz<240;
+                cells[size_t(z)*cfg.side+x]=(platform||(wz>=20&&wz<30))?7:0;
+            }
+            auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);CG(ch);chunks.emplace(k,std::move(ch));
+        }
+        CG(chunks.size()==16);
+        std::thread task;
+        auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+        ON_SCOPE_EXIT {if(task.joinable())task.join();};CG(owner);auto initial=owner->diagnosticRoot();
+        D::World world(9);const D::Key p1{9,1},p2{9,2};
+        const auto loc=initialPose.GetLocation();
+        CG(world.capsule(p1,{float(330.+loc.X),float(240.+h+10.)},float(r),float(h),float(mass))&&
+           world.capsule(p2,{-230.f,float(240.+h+10.)},float(r),float(h),float(mass)));
+        CG(double(b2Body_ComputeBounds(world.nativeBody(p1)).lowerBound.y)*100.>240.&&
+           world.setPawn(p1)&&world.setPawn(p2));
+        D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+        auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+        D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+            [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+            A::scaledfixture::FixtureLimits(*active),*active);
+        const J::Origin origin{{0,0},1,2};
+        CG(runtime.begin(9,1,origin));task.join();CG(runtime.pump()==J::Code::Ok&&runtime.initialReady()&&runtime.attach(clock));
+        std::vector<D::Event> events;auto step=runtime.step(clock.nextNative(),events);
+        CG(step.stepped&&step.committed&&runtime.healthy()&&runtime.pump()==J::Code::Ok);
+        const auto bundle=runtime.bundle();CG(bundle&&runtime.interactive());const auto b=bundle->bound;
+        for(int i=0;i<60;++i){const auto next=runtime.step(clock.nextNative(),events);CG(next.stepped&&runtime.healthy());
+            const auto poll=runtime.pump();CG(poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady);}
+        CG(runtime.bundle()->bound==b);
+        const auto frame=world.tick(),before=world.stateHash();
+        const Scope scope{17,9,1,1};const FeatureCoverage coverage{{-900,-300},{900,650}};
+        auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
+        const N::FrameRequest request{b,N::stampOf(b),frame};
+        const auto current=N::hostField(request,runtime,p1,scope,cap,coverage,materials);CG(current.field);
+        const auto front=exactFront(*current.field,{330.,240.},side);CG(front);
+        const auto ground=world.ground(p1);const auto pose=world.pose(p1);
+        const Vec2 center{pose.p.x,pose.p.z};const auto native=N::hostFieldSupport(*current.field,*front,runtime);
+        CG(native&&ground.support==*native&&ground.nz>=.9f&&std::hypot(pose.v.x,pose.v.z)<=20.);
+        auto support=*front;const auto t=encodeParameter((330.-center.x)/200.);CG(t);support.parameter=*t;
+        D::topology::Registry ledger;ledger.bodies={p1,p2};ledger.terrain=*runtime.nativeCommittedKeys();
+        for(const auto& u:clock.lastUsed())ledger.members.push_back({u.input.pawn==p1?1u:2u,1,u.input.pawn,0,u.input,u.missing?uint64_t(0):frame});
+        const auto packet=runtime.capture(ledger,1);const auto closure=C::GeometryClosure::deriveVerified(b,*active);
+        CG(packet&&closure&&closure->matches(*packet));
+        const C::Roster roster{{{1,1,p1,float(r),float(h),float(mass)},{2,1,p2,float(r),float(h),float(mass)}}};
+        CG(C::matchesRoster(packet->seed,roster,1));
+        const auto replica=D::topology::FrozenDomain::fromAuthority(packet->seed);CG(replica);
+        auto hostBinding=[&](D::Key k){return world.bindingValid(k);};
+        auto apBinding=[&](D::Key k){return replica->binding(k);};
+        const auto remote=N::seedField(request,b,replica->receipt(),p1,scope,cap,coverage,materials,apBinding);CG(remote.field);
+        CG(N::seedFieldSupport(*remote.field,*front,replica->receipt(),apBinding)==native);
+        CG(std::hypot(remote.capsuleCenter.x-center.x,remote.capsuleCenter.z-center.z)<.001);
+        const auto graph=LocalDropGraph::build(*current.field,*row,{{support,center}});
+        const auto apGraph=LocalDropGraph::build(*remote.field,*row,{{support,remote.capsuleCenter}});
+        CG(graph&&apGraph&&graph->nodes().size()==apGraph->nodes().size()&&graph->edges().size()==apGraph->edges().size());
+        const auto geometry=lowerDropGeometry(*current.field,*row,center,ground.point.z);
+        const auto apGeometry=lowerDropGeometry(*remote.field,*row,remote.capsuleCenter,ground.point.z);
+        CG(geometry.status==apGeometry.status);
+        if(geometry.status==Availability::Removed){
+            CG(graph->edges().empty()&&graph->nodes().size()==1);
+            ++refused;++settled;
+            UE_LOG(LogTemp,Display,TEXT("GP040_COMPACT_GRAPH_RESULT resolution=%u outcome=geometry_refusal asset=78 profile=%llu half=%.6f host_ap=1"),unsigned(resolution),(unsigned long long)cap.revision,h);
+            continue;
+        }
+        CG(geometry.status==Availability::Valid&&geometry.target&&apGeometry.target&&
+            exactTerrainTarget(geometry.target->descriptor,apGeometry.target->descriptor)&&
+            graph->edges().size()==1&&graph->nodes().size()==2&&
+            lowerDropTargetGeometry(*current.field,*row,*front,center,ground.point.z));
+        const auto target=geometry.target->anchor;
+        // Exact fixture-relative ledge in the original pawn's actual
+        // horizontal facing frame. Never reposition or resize that pawn.
+        const FVector location=origin3+forward*(target.x-center.x)+FVector(0,0,target.z-center.z);
+        FNativeAstAirSelection selection;
+        const auto status=CaptureNativeAstLowerDropSelection(Source,location,forward,style,selection);
+        UE_LOG(LogTemp,Display,TEXT("GP040_COMPACT_GRAPH_SELECT resolution=%u status=%d type=%u section=%llu pose=%.17g rate=%.9f offset_x=%.6f offset_z=%.6f profile=%llu"),
+            unsigned(resolution),int32(status),unsigned(selection.ParkourType),(unsigned long long)selection.Section,selection.StartTime,selection.Rate,
+            target.x-center.x,target.z-center.z,(unsigned long long)cap.revision);
+        if(status==EAstAirCapture::NoChoice||status==EAstAirCapture::NoPose){
+            ++refused;++settled;
+            UE_LOG(LogTemp,Display,TEXT("GP040_COMPACT_GRAPH_RESULT resolution=%u outcome=original_selector_refusal asset=78 profile=%llu half=%.6f host_ap=1"),unsigned(resolution),(unsigned long long)cap.revision,h);
+            continue;
+        }
+        CG(status==EAstAirCapture::Captured&&selection.Montage==asset&&selection.ParkourType==78);
+        const auto hostInv=N::movingFrame(current,packet->seed,p1,coverage,{},true,hostBinding);
+        const auto apInv=N::movingFrame(remote,replica->receipt(),p1,coverage,{},true,apBinding);
+        CG(hostInv&&apInv&&hostInv->obstacles.size()==1&&apInv->obstacles.size()==1);
+        auto prove=[&](const auto& g,const auto& f,const auto& inv,const Vec2 sourceCenter){
+            auto clear=[&](Vec2 from,Vec2 to){return inv.sweepFrozenCapsulePair(cap,from,to)==Availability::Valid;};
+            auto witness=[&](const LedgeCapability&,const StandSample&,const LedgeTarget& goal,const BoundFieldTraversal& field){
+                const auto& view=field.view();
+                IndexedProvider provider(field.geometry().features(),[&](const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& v){
+                    return Clearance{clear(sourceCenter,sourceCenter)?Availability::Valid:Availability::Removed,v.tick,v.receipt};});
+                Plan plan;plan.scope=scope;plan.sequence=1;plan.startTick=view.tick;plan.expiresTick=view.tick+300;
+                plan.profile=cap.revision;plan.targets[0]=goal.ref;plan.required=def.Required;plan.grips=def.Grips;
+                ClipSample clip;if(!MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,view,clip))return Availability::Invalid;
+                const auto start=beginAction(plan,def.Definition,clip,view,provider);
+                auto* bb=NewObject<UMoverBlackboard>();
+                FSimulationTickParams params;params.TimeStep.ServerFrame=int32(view.tick+49);
+                params.TimeStep.BaseSimTimeMs=int32((view.tick-1)*16);params.TimeStep.StepMs=16;
+                return d32::catchmotor::LowerDropRootWitness32(start,def,pose,view,params,asset,*bb,
+                    {goal.anchor.x,goal.anchor.z},field.geometry(),clear)?Availability::Valid:Availability::Removed;
+            };
+            return g.revalidate(0,*f.field,{support,sourceCenter},witness);
+        };
+        const auto hostProof=prove(*graph,current,*hostInv,center);
+        const auto apProof=prove(*apGraph,remote,*apInv,remote.capsuleCenter);
+        CG(hostProof==apProof&&(hostProof==Availability::Valid||hostProof==Availability::Removed));
+        CG(world.stateHash()==before&&world.tick()==frame&&runtime.bundle()->bound==b&&
+            Source.GetActorLocation().Equals(origin3,.1)&&mover->IsCrouching()&&capSource->GetScaledCapsuleHalfHeight()==h&&adapter->GetBaseVisualTranslationOffset().Equals(adapterOffset,.00001));
+        ++settled;if(hostProof==Availability::Valid)++accepted;else ++refused;
+        UE_LOG(LogTemp,Display,TEXT("GP040_COMPACT_GRAPH_RESULT resolution=%u outcome=%s asset=78 profile=%llu radius=%.6f half=%.6f speed=%.6f accel=%.6f nodes=2 edges=1 deps=%llu host_ap=1"),
+            unsigned(resolution),hostProof==Availability::Valid?TEXT("root_valid"):TEXT("root_refusal"),(unsigned long long)cap.revision,r,h,double(common->MaxSpeed),double(common->Acceleration),(unsigned long long)graph->edges()[0].dependencies.size());
+    }
+    UE_LOG(LogTemp,Display,TEXT("GP040_COMPACT_GRAPH_TOTAL settled=%u accepted=%u refused=%u source_only=1 native_live=0"),settled,accepted,refused);
+#undef CG
+    return settled==2;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040DropGraphOwnerSeam,"PWGv3.GP040.DropGraphOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
