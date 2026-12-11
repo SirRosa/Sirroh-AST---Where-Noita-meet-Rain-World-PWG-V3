@@ -20,6 +20,7 @@ for name in ("before","partial","prepare","durable","manifest","published","ack"
     run("crash-"+name,77,name)
     run("recover-"+name,0,name)
 run("corrupt-middle",0,"corrupt")
+run("joint-recovery",0,"joint")
 after={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in src.glob("*") if p.is_file() and p.name!=".writer.lock"}
 assert after==before
 print("PASS R2: seven actual process exits + seven recoveries, corrupt committed middle denied, copied R07 bytes unchanged",flush=True)

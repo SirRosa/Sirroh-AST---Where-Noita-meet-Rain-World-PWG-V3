@@ -1,4 +1,7 @@
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/J1RenderOwner.h"
 #include "WorldField/Persistence/F5AsyncCommitGate.h"
+#include "WorldField/GP050/RecoveredOutcome.h"
 #include "WorldField/GP050/RequestIdentity.h"
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/Visual/SceneMode.h"
@@ -99,11 +102,88 @@ static void verifyCommitted(const Q::Recovery& state,const Q::ReplayRecord& targ
  }
  CHECK(adapter.requestHighwater()==state.highestRequest);
 }
+struct Batch:A::J1RenderOwner::Batch{};
+struct Backend:A::J1RenderOwner::Backend {
+ using R=A::J1RenderOwner;
+ uint64_t count=0;
+ J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::PortableMock;}
+ R::Build buildHidden(const J::ContentLease&)override{return {J::Code::Ok,std::make_unique<::Batch>()};}
+ J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
+ J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& f)override{f=++count;return J::Code::Ok;}
+ J::Code pollVisibility(R::Batch&)override{return J::Code::Ok;}
+ J::Code beginRetire(R::Batch&)override{return J::Code::Ok;}
+ J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
+};
+static void jointRecovery(const Q::fs::path& dir,Source& source){
+ namespace D=d32;
+ const auto& id=source.id;auto& target=source.tx[3];auto meta=*target.metadata;
+ auto field=A::J1FieldOwner::create(id.config,id.registry,source.anchor->chunks(),id.fieldEpoch,
+    [](std::function<void()> job){std::thread(std::move(job)).detach();return true;},true,{},10000,id.active);
+ CHECK(field);auto initial=field->diagnosticRoot();auto* fieldPtr=field.get();
+ CHECK(W::rootHash(*initial)==W::rootHash(*source.anchor));
+ auto first=uint64_t(source.tx[0].bound->id.nativeOutputFrame);
+ auto budget=target.bound->id.activationTick+30;
+ CHECK(first<INT32_MAX&&budget<=uint64_t(INT32_MAX)-first);
+ Q::AsyncCommitGate durable(dir,policy,id,initial,90);
+ CHECK(durable.queueVerifiedReplay(serverAccess,initial,target.receipt,first,budget));
+ using namespace std::chrono;
+ auto until=steady_clock::now()+seconds(90);
+ std::optional<Q::Recovery> opened;
+ while(!(opened=durable.pollVerifiedReplay())){
+   CHECK(steady_clock::now()<until);std::this_thread::sleep_for(milliseconds(1));
+ }
+ sameHead(*opened,target);
+ auto pending=G::queryRecoveredOutcome(*opened,meta.key,meta.key.scope,meta.payload,{},durable);
+ CHECK(!pending.execute&&pending.outcome.status==G::RequestStatus::Pending&&!pending.outcome.receipt);
+ D::World world(id.domainEpoch);D::Key p1{1,1},p2{1,2};
+ CHECK(world.capsule(p1,{-440,126},30,86,80)&&world.capsule(p2,{-240,126},30,86,80));
+ CHECK(world.setPawn(p1)&&world.setPawn(p2));
+ D::Session session(world,id.domainEpoch,{p1,p2});D::Coordinator clock(session,id.domainEpoch,int64_t(first));
+ auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),id.active);
+ D::terrain::JointRuntime runtime(std::move(field),std::move(renderer),initial,
+ [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),id.active);},
+ A::scaledfixture::FixtureLimits(id.active),id.active,&durable,budget);
+ auto pump=[&](){auto s=runtime.pump();CHECK(runtime.healthy()&&(s==J::Code::Ok||s==J::Code::Pending||s==J::Code::NotReady));};
+ CHECK(runtime.begin(id.domainEpoch,id.fieldEpoch,id.origin));
+ while(!runtime.initialReady()){CHECK(steady_clock::now()<until);pump();std::this_thread::sleep_for(milliseconds(1));}
+ CHECK(runtime.attach(clock));unsigned commits=0;std::vector<D::Event> events;
+ while(durable.replaying()){
+   CHECK(steady_clock::now()<until);pump();
+   if(!durable.replaying())break;
+   CHECK(!runtime.bundle()&&!runtime.interactive());
+   if(!runtime.initialStepReady()){std::this_thread::sleep_for(milliseconds(1));continue;}
+   auto step=runtime.step(clock.nextNative(),events);CHECK(step.stepped&&runtime.healthy());
+   if(step.committed){++commits;std::cout<<"R2 JOINT replay commit "<<fieldPtr->diagnosticRoot()->transaction()<<" tick="<<clock.tick()<<std::endl;}
+ }
+ while(!runtime.interactive()){CHECK(steady_clock::now()<until);pump();std::this_thread::sleep_for(milliseconds(1));}
+ auto active=runtime.bundle()->bound;
+ CHECK(commits==4&&active&&durable.recoveredHead(active)&&durable.publishedReceipt(active)==target.receipt);
+ CHECK(fieldPtr->diagnosticRoot()==active->finalRoot);
+ for(size_t n=1;n<4;++n){
+   auto& m=*source.tx[n].metadata;
+   for(int i=0;i<10;++i){
+     auto r=G::queryRecoveredOutcome(*opened,m.key,m.key.scope,m.payload,active,durable);
+     CHECK(!r.execute&&r.outcome.status==G::RequestStatus::Success&&r.outcome.j1==m.request&&
+       r.outcome.activation==source.tx[n].bound->id&&r.outcome.receipt==source.tx[n].receipt&&r.outcome.cost==m.cost);
+   }
+   auto changed=m.payload;changed[20]^=1;
+   CHECK(G::queryRecoveredOutcome(*opened,m.key,m.key.scope,changed,active,durable).outcome.status==G::RequestStatus::Conflict);
+   auto fresh=m.key.scope;++fresh.pawnGeneration;
+   CHECK(G::queryRecoveredOutcome(*opened,m.key,fresh,m.payload,active,durable).outcome.status==G::RequestStatus::Expired);
+   auto unrelated=m.key.scope;++unrelated.principal;
+   CHECK(G::queryRecoveredOutcome(*opened,m.key,unrelated,m.payload,active,durable).outcome.status==G::RequestStatus::Reject);
+ }
+ CHECK(G::queryRecoveredOutcome(*opened,meta.key,meta.key.scope,meta.payload,
+    std::make_shared<const J::BoundView>(*active),durable).outcome.status==G::RequestStatus::Pending);
+ CHECK(!Q::fs::exists(dir/"5.record"));
+ std::cout<<"PASS R2 JOINT historical active recovery: 4 actual J1/Box2D/F5 commits, 30 exact retained outcomes, no dispatch"<<std::endl;
+}
 int main(int argc,char** argv){
  CHECK(argc==4);
  const std::string mode=argv[1];const auto input=Q::fs::absolute(argv[2]).lexically_normal();
  const auto dir=Q::fs::absolute(argv[3]).lexically_normal();CHECK(input!=dir);
  Source source(input);auto& target=source.tx[3];auto& prior=source.tx[2];
+ if(mode=="joint-recovery"){prefix(input,dir,4);jointRecovery(dir,source);return 0;}
  if(mode=="baseline"){
    Q::Journal j(input,policy,source.id,source.anchor,true);
    auto state=j.recover(serverAccess,&target.receipt);sameHead(state,target);CHECK(!state.tail&&!state.needsManifest);
