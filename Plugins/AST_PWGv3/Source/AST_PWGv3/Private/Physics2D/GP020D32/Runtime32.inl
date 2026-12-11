@@ -1604,6 +1604,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool F5Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root="));
         const bool ColdRequested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Replay="));
         bF5ColdResume=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
+        const bool ProductRequested=APWGv3DynamicPlayground::GP050ProductRequested();
+        if(ProductRequested&&(!F5Requested||ColdRequested||bF5ColdResume||!APWGv3DynamicPlayground::TraversalNPRequested()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))))return false;
         if((ColdRequested&&!F5Requested)||(bF5ColdResume&&!ColdRequested))return false;
         if(F5Requested){
             FString Root;
@@ -1614,7 +1616,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Root="),Root)||Root.IsEmpty())return false;
             namespace Q=F::a2::f5;
-            F::a2::j3wire::Identity Identity{C,Registry,Epoch,Epoch,{{0,0},1,2},J1Active};
+            F::a2::j3wire::Identity Identity{C,Registry,Epoch,Epoch,{{0,0},1,2},J1Active,ProductRequested};
             F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial,
                 uint64_t(d32::terrain::f5start::Lead));
             if(!F5)return false;
@@ -3612,8 +3614,20 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             }else{
                 const auto Mode=SelectedTraversalReceipt32();
                 if(bool(NativeObjectContract)!=(Mode==d32::wire::TraversalReceipt::Version2Owners))return false;
+                std::optional<d32::terrain::j3::gp050profile::Offer> Product;
+                if(APWGv3DynamicPlayground::GP050ProductRequested()){
+                    if(!F5||!F5->ProductMode()||!Active->bound||!Active->bound->finalRoot)return false;
+                    namespace F=pwg::field;namespace M=d32::terrain::j3::gp050profile;
+                    const auto Root=Active->bound->finalRoot;
+                    std::vector<F::Material> Materials;
+                    for(const auto& Entry:Root->registry().materials())Materials.push_back(Entry.second);
+                    auto Registry=F::Registry::create(std::move(Materials));
+                    const F::a2::j3wire::Identity Identity{Root->config(),Registry,Epoch,Epoch,Active->bound->id.content.origin,J1Active,true};
+                    Product=M::make(Identity,APWGv3DynamicPlayground::TraversalNPProtocolRequested(),F::a2::f5::format(Identity));
+                    if(!Product)return false;
+                }
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active,
-                    Mode,NativeObjectContract);
+                    Mode,NativeObjectContract,std::move(Product));
             }
         }
         if(!J3Peer->Matches(*Remote,A))return false;
@@ -7203,6 +7217,8 @@ struct FPWGv3J3Client {
     struct FObservedRoster { Roster Members{};NativeRoster Native{}; };
     const FPWGv3J3Admission Admission;
     const uint8 TraversalProtocol;
+    std::optional<d32::terrain::j3::gp050profile::Offer> ProductOffer;
+    bool MatchesProduct(const FPWGv3J3ProductOffer* Offer)const{return bool(ProductOffer)==bool(Offer)&&(!Offer||PWGv3J3UE::DecodeGP050Offer(*Offer)==*ProductOffer);}
     TOptional<pwg::field::traversal32::authored::FBeamLane> BeamLane;
     std::shared_ptr<d32::terrain::j3::gripcutover::IndexOwner> TraversalDependencies=std::make_shared<d32::terrain::j3::gripcutover::IndexOwner>();
     // Only the actual local AST catalogue builder may populate these trusted
@@ -7421,7 +7437,7 @@ struct FPWGv3J3Client {
                   std::optional<FPWGv3J3AttachedOffer> Offer={},
                   std::optional<PWGv3J3UE::FPreparedClientContract> Prepared={},
                   UNetConnection* VerifiedServer=nullptr,
-                  std::chrono::steady_clock::time_point Limit={},uint8 InTraversalProtocol=0):
+                  std::chrono::steady_clock::time_point Limit={},uint8 InTraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr):
         Admission(std::move(A)),TraversalProtocol(InTraversalProtocol),PreparedContract(std::move(Prepared)),PreparedServer(VerifiedServer),PreparedDeadline(Limit),
         Owner(&PC),LocalPawn(PC.GetPawn()){
         const auto Observed=Describe(PC,Admission);
@@ -7476,7 +7492,16 @@ struct FPWGv3J3Client {
             Attached=std::make_shared<const C::AttachedAdmission>(*Expected);Selected=Peer=d32::wire::Profile::Attached;AttachedOffer=Offer;
         }else if(APWGv3DynamicPlayground::J3AttachedRequested()||Selected!=d32::wire::Profile::Legacy||Attached)
             throw std::invalid_argument("J3H profile not independently agreed");
-        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2},*Active};
+        const bool ProductRequested=APWGv3DynamicPlayground::GP050ProductRequested();
+        if(ProductRequested!=bool(Product))throw std::invalid_argument("GP050 product offer missing or unexpected");
+        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2},*Active,ProductRequested};
+        if(Product){
+            namespace M=d32::terrain::j3::gp050profile;
+            const auto Bytes=PWGv3J3UE::DecodeGP050Offer(*Product);
+            if(M::match(Identity,TraversalProtocol,F::a2::f5::format(Identity),Bytes)!=M::Result::Accepted)
+                throw std::invalid_argument("GP050 product profile mismatch");
+            ProductOffer=Bytes;
+        }
         std::optional<C::RecoveredInitialPin> RecoveredPin;
         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"))){
             FString Role,Value;

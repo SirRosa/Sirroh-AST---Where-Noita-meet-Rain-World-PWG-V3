@@ -18,6 +18,7 @@ class AController;
 class APlayerState;
 class APWGv3SandboxController;
 struct FPWGv3GP050ToolRequest;
+struct FPWGv3J3ProductOffer;
 class FPWGv3SandboxPanelService;
 struct FPWGv3D32SyncState;
 struct FPWGv3AstVisual;
@@ -109,6 +110,7 @@ public:
     static bool J3AttachedRequested();
     static uint8 TraversalNPProtocolRequested();
     static bool TraversalNPRequested();
+    static bool GP050ProductRequested();
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
     bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly=false)const;
@@ -118,7 +120,7 @@ public:
     void PublishJ3ResetHeldAuthority(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,
                                      double MinGroundNormal,bool bWalking,FName WalkMode,FName AirMode);
     bool RequestJ1Removal(AController* Controller);
-    bool AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol=0);
+    bool AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr);
     bool AcceptJ3AttachedAdmission(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer);
     bool J3AttachedReady(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer);
     bool ReceiveJ3Part(APWGv3SandboxController& Controller,const FPWGv3J3Part& Part);
@@ -131,7 +133,7 @@ public:
     bool DescribeJ3PreparedClient(APWGv3SandboxController& Controller,int64 Serial,PWGv3J3UE::FPreparedClientContract& Out)const;
     bool J3PreparedFieldPresented(APWGv3SandboxController& Controller,int64 Serial)const;
     bool J3PreparedResourcesReady(APWGv3SandboxController& Controller,int64 Serial)const;
-    bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol=0);
+    bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr);
     bool ReceiveJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyOffer& Offer);
     bool AckJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyAck& Ack);
     bool J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index);

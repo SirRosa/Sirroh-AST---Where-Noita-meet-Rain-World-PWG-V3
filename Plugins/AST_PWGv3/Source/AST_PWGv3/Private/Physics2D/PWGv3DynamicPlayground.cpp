@@ -357,6 +357,7 @@ bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Ge
 bool APWGv3DynamicPlayground::J1Requested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"));}
 bool APWGv3DynamicPlayground::J3Requested(){return J1Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));}
 bool APWGv3DynamicPlayground::J3AttachedRequested(){return J3Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"));}
+bool APWGv3DynamicPlayground::GP050ProductRequested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Product"));}
 bool APWGv3DynamicPlayground::TraversalNPRequested(){return TraversalNPProtocolRequested()!=0;}
 uint8 APWGv3DynamicPlayground::TraversalNPProtocolRequested(){
 #if PWGV3_WITH_BOX2D32
@@ -568,15 +569,15 @@ bool APWGv3DynamicPlayground::J3AttachedReady(APWGv3SandboxController& Controlle
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol){
+bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol,const FPWGv3J3ProductOffer* Product){
     if(J3ResetBlocked())return false;
-    if(J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested())return false;
+    if(J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested()||GP050ProductRequested()!=bool(Product))return false;
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!J3Requested()||HasAuthority()||GetNetMode()!=NM_Client||
        Controller.GetWorld()!=GetWorld()||!Controller.J3LocalWriterReady())return false;
-    if(J3Client)return J3Client->Owner.Get()==&Controller&&J3Client->Admission==Admission&&J3Client->TraversalProtocol==TraversalProtocol&&J3Client->CurrentRoster().has_value();
+    if(J3Client)return J3Client->Owner.Get()==&Controller&&J3Client->Admission==Admission&&J3Client->TraversalProtocol==TraversalProtocol&&J3Client->MatchesProduct(Product)&&J3Client->CurrentRoster().has_value();
     if(!FPWGv3J3Client::Describe(Controller,Admission))return false;
-    try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Admission,nullptr,d32::wire::Profile::Legacy,d32::wire::Profile::Legacy,std::nullopt,std::nullopt,nullptr,std::chrono::steady_clock::time_point{},TraversalProtocol);return true;}
+    try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Admission,nullptr,d32::wire::Profile::Legacy,d32::wire::Profile::Legacy,std::nullopt,std::nullopt,nullptr,std::chrono::steady_clock::time_point{},TraversalProtocol,Product);return true;}
     catch(const std::exception& E){UE_LOG(LogGP020C,Warning,TEXT("J3_CLIENT_ADMISSION_WAIT %s"),UTF8_TO_TCHAR(E.what()));return false;}
 #else
     return false;
@@ -590,10 +591,10 @@ bool APWGv3DynamicPlayground::ReceiveJ3Part(APWGv3SandboxController& Controller,
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol){
+bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol,const FPWGv3J3ProductOffer* Product){
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
-    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Ready(Controller,Epoch,TraversalProtocol);
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Ready(Controller,Epoch,TraversalProtocol,Product);
 #else
     return false;
 #endif

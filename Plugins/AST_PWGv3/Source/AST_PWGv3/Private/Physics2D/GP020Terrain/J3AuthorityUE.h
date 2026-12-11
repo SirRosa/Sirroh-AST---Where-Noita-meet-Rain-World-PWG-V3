@@ -4,6 +4,7 @@
 #include "J3TransferWindow32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
+#include "J3GP050NegotiationUE.h"
 #include "F6MetricsUE.h"
 #include "J3AttachedAgreement32.h"
 #include "J3RepairPacking32.h"
@@ -58,6 +59,7 @@ class FAuthorityPeer final {
     using Kind=pwg::field::a2::j3wire::Kind;
     using Clock=std::chrono::steady_clock;
     const FPWGv3J3Admission Admission;
+    const std::optional<d32::terrain::j3::gp050profile::Offer> ProductOffer;
     const d32::wire::Profile Profile;
     const d32::wire::TraversalReceipt Traversal=d32::wire::TraversalReceipt::Disabled;
     const pwg::field::a2::ActiveSet Active=pwg::field::a2::ActiveSet::legacy();
@@ -222,9 +224,10 @@ public:
         return FPreparedAttachedDormant{*HP,*RP,*H,*R,std::move(*Transfer)};
     }
     FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy(),d32::wire::TraversalReceipt SelectedTraversal=d32::wire::TraversalReceipt::Disabled,
-        std::shared_ptr<const d32::terrain::j3::ObjectAdmission> Objects={}):
-        Admission(std::move(A)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),ObjectContract(Objects?std::make_shared<const d32::terrain::j3::ObjectAdmission>(*Objects):nullptr),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
+        std::shared_ptr<const d32::terrain::j3::ObjectAdmission> Objects={},std::optional<d32::terrain::j3::gp050profile::Offer> Product={}):
+        Admission(std::move(A)),ProductOffer(std::move(Product)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),ObjectContract(Objects?std::make_shared<const d32::terrain::j3::ObjectAdmission>(*Objects):nullptr),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
         if(!Admission.Valid()||!Owns(PC)||!d32::wire::validTraversalReceipt(Traversal)||
+           (ProductOffer&&!ExpectedTraversalProtocol())||
            (d32::wire::hasActions(Traversal)&&(Active.isLegacy()||Selected!=d32::wire::Profile::Legacy||!ExpectedTraversalProtocol()))||
            bool(ObjectContract)!=(Traversal==d32::wire::TraversalReceipt::Version2Owners)||
            (ObjectContract&&(!ObjectContract->valid()||ObjectContract->world!=uint64_t(Admission.World)||
@@ -362,7 +365,8 @@ public:
         for(auto& T:TraversalTransfers)if(T&&T->Sent&&T->Tag==Ack){T->Acked=true;return true;}
         return false;
     }
-    bool Ready(APWGv3SandboxController& PC,int32 Epoch,uint8 Protocol=0){
+    bool Ready(APWGv3SandboxController& PC,int32 Epoch,uint8 Protocol=0,const FPWGv3J3ProductOffer* Product=nullptr){
+        if(bool(ProductOffer)!=bool(Product)||(Product&&PWGv3J3UE::DecodeGP050Offer(*Product)!=*ProductOffer))return false;
         const uint8 Expected=ExpectedTraversalProtocol();
         if(Profile!=d32::wire::Profile::Legacy||!Owns(PC)||!bAdmissionSent||Epoch!=Admission.Epoch||Protocol!=Expected)return false;
         if(Expected)UE_LOG(LogTemp,Display,TEXT("GP040_NP_AGREED epoch=%d protocol=%u"),Epoch,uint32(Protocol));
@@ -438,7 +442,8 @@ public:
             PC->ClientJ3PreparedActivated(*PreparedReceipt);
         }
         if(!bAdmissionSent){
-            if(AttachedOffer)PC->ClientJ3AttachedAdmission(*AttachedOffer);
+            if(ProductOffer)PC->ClientJ3ProductAdmission(Admission,ExpectedTraversalProtocol(),PWGv3J3UE::EncodeGP050Offer(*ProductOffer));
+            else if(AttachedOffer)PC->ClientJ3AttachedAdmission(*AttachedOffer);
             else if(const uint8 Protocol=ExpectedTraversalProtocol())PC->ClientJ3TraversalAdmission(Admission,Protocol);
             else PC->ClientJ3Admission(Admission);
             bAdmissionSent=true;
@@ -467,7 +472,7 @@ public:
             const auto kind=!bSnapshot&&AckedTx>0&&uint64_t(AckedTx)==id.baseTx?Kind::Delta:Kind::Snapshot;
             // Pure bounded encode once per field commit; no UObject access.
             // Measured game-thread encode cost remains a runtime pilot item.
-            const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind,Active);
+            const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind,Active,bool(ProductOffer));
             uint64_t ReceiptFrame=0;
             static_assert(FPWGv3J3Part::MaxCutover==d32::terrain::j3::CutoverReceiptMax);
             if(GripPin.pending()){

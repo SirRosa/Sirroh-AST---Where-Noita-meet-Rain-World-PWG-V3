@@ -14,6 +14,24 @@ class FJsonObject;
 class FPWGv3D2Runtime;
 class FPWGv3SandboxPanelService;
 
+// GP050 product admission only; legacy admission messages unchanged.
+USTRUCT()
+struct FPWGv3J3ProductOffer
+{
+    GENERATED_BODY()
+    UPROPERTY() uint64 W0=0;
+    UPROPERTY() uint64 W1=0;
+    UPROPERTY() uint64 W2=0;
+    UPROPERTY() uint64 W3=0;
+    UPROPERTY() uint64 W4=0;
+    UPROPERTY() uint64 W5=0;
+    UPROPERTY() uint64 W6=0;
+    UPROPERTY() uint64 W7=0;
+    UPROPERTY() uint64 W8=0;
+    UPROPERTY() uint64 W9=0;
+    UPROPERTY() uint16 Tail=0;
+};
+
 UCLASS()
 class AST_PWGV3_API UPWGv3ProbeSaveGame : public USaveGame
 {
@@ -111,6 +129,8 @@ public:
     UFUNCTION(Client, Reliable) void ClientJ3Admission(const FPWGv3J3Admission& Admission);
     UFUNCTION(Client, Reliable) void ClientJ3TraversalAdmission(const FPWGv3J3Admission& Admission,uint8 Protocol);
     UFUNCTION(Server, Reliable) void ServerJ3TraversalReady(int32 Epoch,uint8 Protocol);
+    UFUNCTION(Client, Reliable) void ClientJ3ProductAdmission(const FPWGv3J3Admission& Admission,uint8 Protocol,const FPWGv3J3ProductOffer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3ProductReady(int32 Epoch,uint8 Protocol,const FPWGv3J3ProductOffer& Offer);
     UFUNCTION(Client, Reliable) void ClientJ3TraversalDependency(const FPWGv3J3TraversalDependencyOffer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3TraversalDependencyAck(const FPWGv3J3TraversalDependencyAck& Ack);
     UFUNCTION(Client, Reliable) void ClientJ3AttachedAdmission(const FPWGv3J3AttachedOffer& Offer);
@@ -155,6 +175,7 @@ private:
     UFUNCTION(Server, Reliable) void ServerGP020MutationProbe();
     TOptional<FPWGv3J3Admission> J3PendingAdmission;
     uint8 J3PendingTraversalProtocol=0;
+    TOptional<FPWGv3J3ProductOffer> J3PendingProductOffer;
     TOptional<FPWGv3J3AttachedOffer> J3PendingAttached;
     bool bJ3AdmissionAccepted=false;
     int64 J3Nonce=0;

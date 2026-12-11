@@ -459,7 +459,7 @@ void APWGv3SandboxController::InvalidateReadiness(const TCHAR* Reason, bool bPos
     {
         if(bJ3AdmissionAccepted&&APWGv3DynamicPlayground::J3Requested()){
             // Fixed membership J3 pilot: no silent reuse after possession change.
-            bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();J3PendingAttached.Reset();
+            bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();J3PendingAttached.Reset();J3PendingProductOffer.Reset();
         }
         bWriterObservationValid = false;
         bLegacyWritersActive = true;
@@ -577,6 +577,7 @@ void APWGv3SandboxController::ClientJ3Admission_Implementation(const FPWGv3J3Adm
     J3PendingAdmission=Admission;
 }
 void APWGv3SandboxController::ClientJ3TraversalAdmission_Implementation(const FPWGv3J3Admission& Admission,uint8 Protocol){
+    if(APWGv3DynamicPlayground::GP050ProductRequested())return;
     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
        !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld())||!Admission.Valid())return;
     if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
@@ -584,9 +585,25 @@ void APWGv3SandboxController::ClientJ3TraversalAdmission_Implementation(const FP
     J3PendingTraversalProtocol=Protocol;J3PendingAdmission=Admission;
 }
 void APWGv3SandboxController::ServerJ3TraversalReady_Implementation(int32 Epoch,uint8 Protocol){
+    if(APWGv3DynamicPlayground::GP050ProductRequested())return;
     if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
        !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld()))return;
     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch,Protocol);
+}
+void APWGv3SandboxController::ClientJ3ProductAdmission_Implementation(const FPWGv3J3Admission& Admission,uint8 Protocol,const FPWGv3J3ProductOffer& Offer){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::GP050ProductRequested()||!APWGv3DynamicPlayground::TraversalNPRequested()||
+       Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld())||!Admission.Valid())return;
+    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
+    // One immutable offer per existing pending controller admission.
+    if(J3PendingAdmission.IsSet())return;
+    J3PendingTraversalProtocol=Protocol;J3PendingProductOffer=Offer;J3PendingAdmission=Admission;
+}
+void APWGv3SandboxController::ServerJ3ProductReady_Implementation(int32 Epoch,uint8 Protocol,const FPWGv3J3ProductOffer& Offer){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::GP050ProductRequested()||!APWGv3DynamicPlayground::TraversalNPRequested()||
+       Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch,Protocol,&Offer);
 }
 void APWGv3SandboxController::ClientJ3TraversalDependency_Implementation(const FPWGv3J3TraversalDependencyOffer& Offer){
     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
@@ -606,7 +623,7 @@ void APWGv3SandboxController::ClientJ3ResetClose_Implementation(const FPWGv3J3At
        !APWGv3DynamicPlayground::J3AttachedRequested())return;
     auto* P=APWGv3DynamicPlayground::Find(GetWorld());
     if(!P||!P->CloseJ3ResetClient(*this,OldOffer,ResetId))return;
-    bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();J3PendingAttached.Reset();
+    bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();J3PendingAttached.Reset();J3PendingProductOffer.Reset();
     ServerJ3ResetClosed(OldOffer,ResetId);
 }
 void APWGv3SandboxController::ServerJ3ResetClosed_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
@@ -1230,9 +1247,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
     if(APWGv3DynamicPlayground::J3Requested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
        CanRunController(GetWorld())&&J3PendingAdmission.IsSet()&&!bJ3AdmissionAccepted){
-        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue(),J3PendingTraversalProtocol)){
+        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue(),J3PendingTraversalProtocol,J3PendingProductOffer.IsSet()?&J3PendingProductOffer.GetValue():nullptr)){
             bJ3AdmissionAccepted=true;
-            if(J3PendingTraversalProtocol)ServerJ3TraversalReady(J3PendingAdmission.GetValue().Epoch,J3PendingTraversalProtocol);
+            if(J3PendingProductOffer.IsSet())ServerJ3ProductReady(J3PendingAdmission.GetValue().Epoch,J3PendingTraversalProtocol,J3PendingProductOffer.GetValue());
+            else if(J3PendingTraversalProtocol)ServerJ3TraversalReady(J3PendingAdmission.GetValue().Epoch,J3PendingTraversalProtocol);
             else ServerJ3Ready(J3PendingAdmission.GetValue().Epoch);
         }
     }
