@@ -194,6 +194,9 @@ public:
     GrantRegistry& operator=(const GrantRegistry&)=delete;
     size_t size()const noexcept{return count_;}
     const Scope& scope()const noexcept{return scope_;}
+    std::optional<PeerPrincipal> hostPrincipal()const noexcept{
+        return open()?std::optional<PeerPrincipal>(PeerPrincipal{DeveloperIssuer,hostSubject_}):std::nullopt;
+    }
     // Atomic append-only import. Operator may flip revoked false->true,
     // never remove/change an existing record, reuse its ID, or reopen it.
     // Time is observed independently of the local file.

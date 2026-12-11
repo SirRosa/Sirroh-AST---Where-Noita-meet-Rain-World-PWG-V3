@@ -67,7 +67,7 @@ private:
     bool ActualRemote(UNetConnection& Conn)const{
         const auto* GM=Owner.Get();auto* W=GM?GM->GetWorld():nullptr;
         if(!IsInGameThread()||!W||!IsValid(&Conn)||Conn.IsA<UChildConnection>()||
-           Conn.IsClosingOrClosed()||!Conn.GetDriver()||Conn.GetDriver()!=W->GetNetDriver()||
+           Conn.IsClosingOrClosed()||!Conn.Children.IsEmpty()||!Conn.GetDriver()||Conn.GetDriver()!=W->GetNetDriver()||
            Conn.GetDriver()->ServerConnection)return false;
         const auto Address=Conn.GetRemoteAddr();
         if(!Address||!Address->IsValid())return false;
@@ -108,6 +108,24 @@ public:
         if(!Principal)return {};
         const auto Life=Observe(*Principal); // actual existing owner; not URL data
         return Grants.bind(Selection->grant,FWeakNativeObject(&Conn),S,Life,Now());
+    }
+    // A2 proposal: instantiate only against the existing native registry
+    // with the Developer policy delta applied. No additional registry here.
+    template<class Registry>
+    std::optional<d32::terrain::j3::PeerConnection> ReserveNativeHost(Registry& R,APWGv3SandboxController& PC){
+        const auto* GM=Owner.Get();
+        if(!GM||!Context(Grants.scope())||PC.GetWorld()!=GM->GetWorld()||!PC.IsLocalController())return {};
+        const auto Actual=ObserveNativePossession(PC);
+        if(!Actual)return {};
+        const auto Id=R.reserveDeveloperHost(Grants,Actual->connection);
+        if(!Id)return {};
+        if(!R.attach(*Id,*Actual)){R.close(*Id,Actual->connection);return {};}
+        return Id;
+    }
+    template<class Registry>
+    std::optional<d32::terrain::j3::PeerConnection> ReserveNative(Registry& R,const Ticket& T,UNetConnection& Conn){
+        if(!Context(T.scope)||!ActualRemote(Conn)||!LoadLocalGrants(T.scope))return {};
+        return R.reserveDeveloper(Grants,T,FWeakNativeObject(&Conn),Now());
     }
     // Use immediately before attachment and at the existing activation
     // barrier. File error or operator revocation must fail closed.
