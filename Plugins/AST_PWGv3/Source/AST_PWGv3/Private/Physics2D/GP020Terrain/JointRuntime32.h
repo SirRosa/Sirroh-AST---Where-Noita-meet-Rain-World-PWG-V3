@@ -213,7 +213,28 @@ public:
         return retainedGripSupport(pawn,action,descriptor)?boundary_->committed():nullptr;
     }
     bool retainedNativeGrip(Key pawn,const tr::ActionState& state)const{
-        return healthy()&&boundary_&&!durability_&&boundary_->retainedNativeGrip(pawn,state);
+        return healthy()&&boundary_&&(!durability_||(durability_->productViewport()&&
+            !durability_->replaying()&&(durability_->readyForAdmission()||durability_->publicationPending())))&&
+            boundary_->retainedNativeGrip(pawn,state);
+    }
+    // Same exact committed proof as the boundary's retained motor. This is
+    // not general publication, interactive admission, or a fresh action.
+    std::shared_ptr<const ActiveBundle> retainedNativeGripBundle(Key pawn,const tr::ActionState& state)const{
+        return retainedNativeGrip(pawn,state)?boundary_->committed():nullptr;
+    }
+    // Read only the current native frame of the exact already-held action.
+    // Do not expose the pending durable lease via the normal capture gate.
+    std::optional<wire::Packet> captureRetainedNativeGrip(Key pawn,const tr::ActionState& state,
+                  topology::Registry registry,uint64_t player)const{
+        if(!player||!clock_||!retainedNativeGrip(pawn,state))return {};
+        const auto m=std::find_if(registry.members.begin(),registry.members.end(),[&](const auto& x){
+            return x.player==player&&x.capsule==pawn;});
+        if(m==registry.members.end())return {};
+        auto packet=captureForNativeFrame(*clock_,clock_->nextNative()-1,std::move(registry),player,wire::TraversalReceipt::Version2Owners);
+        if(!packet)return {};
+        const auto actual=std::find_if(packet->seed.members.begin(),packet->seed.members.end(),[&](const auto& x){
+            return x.player==player&&x.capsule==pawn;});
+        return actual!=packet->seed.members.end()&&actual->action&&sameAction(*actual->action,state)?std::move(packet):std::nullopt;
     }
     // J3 authority gate reads the actual already-owned native world; never
     // accepts a second world supplied by a network caller.

@@ -3130,7 +3130,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             Refuse(TEXT("missed_start"));return;
         }
         if(Offer.nativeFront){
-            const auto B=Joint?Joint->bundle():nullptr;
+            auto B=Joint?Joint->bundle():nullptr;
+            if(!B&&!Starting&&Active&&Joint&&F5&&F5->ProductMode())
+                B=Joint->retainedNativeGripBundle(V.Key,*Prior);
             // The immutable action lifetime is not extended by a field cutover.
             // Report the actual expiry separately from lost admission/support.
             if(Active&&Next>=Offer.expires){Refuse(TEXT("native_expired"));return;}
@@ -3159,7 +3161,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Def||!Scratch||(Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params)))){Refuse(TEXT("native_release_or_definition"));return;}
             const bool WorldMetrics=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040WorldMetrics"));
             const double ReceiptBegin=WorldMetrics?FPlatformTime::Seconds():0.;
-            auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?(Migrated&&!JointInteractive()?
+                Joint->captureRetainedNativeGrip(V.Key,*Prior,std::move(*Registry),uint64(V.PlayerId)):
+                Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32())):std::nullopt;
             const auto Closure=VaultGeometry(B->bound);
             const double ReceiptEnd=WorldMetrics?FPlatformTime::Seconds():0.;
             if(!Receipt||!Closure){Refuse(TEXT("native_receipt"));return;}
@@ -3187,7 +3192,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     Frame?int32(Frame->state.ticket.phase):INDEX_NONE,Frame?unsigned(Frame->state.ticket.held):0u,
                     (ReceiptEnd-ReceiptBegin)*1000.,(MotorBegin-WorldBegin)*1000.,(End-MotorBegin)*1000.,(End-WorldBegin)*1000.);
             }
-            if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
+            const auto ConfirmedBundle=Migrated&&!JointInteractive()?Joint->retainedNativeGripBundle(V.Key,*Prior):Joint->bundle();
+            if(!Frame||ConfirmedBundle!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
             In={V.Key,0,0,false,*Frame};
             if(Joint->busy()&&PrepareHeld)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_PREPARE_HOLD player=%d tick=%llu tx=%llu body=%llu"),V.PlayerId,
                 (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Offer.nativeFront->body.id);
@@ -3516,8 +3522,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     // Read-only animation hook, not the input/ingress readiness predicate.
     bool RetainedNativeGripVisual(const FPawn32& V)const{
         if(!Solver||!Joint||!V.CatchVisual||!V.Pawn.IsValid())return false;
-        const auto B=Joint->bundle();
         const auto State=Solver->traversalAction(V.Key);
+        auto B=Joint->bundle();
+        if(!B&&State)B=Joint->retainedNativeGripBundle(V.Key,*State);
         if(!B||!State||!CanPresentRetainedNativeGrip(V,*State,B->bound))return false;
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
             const auto& D=X.Definition;return D.id==State->definition.id&&D.revision==State->definition.revision&&
@@ -3543,8 +3550,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!HasWorld||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
             const auto State=Solver->traversalAction(V.Key);
             auto B=Joint->bundle();
-            if(!B&&State&&V.CatchOffer&&V.CatchOffer->Dependency.targets[0])
-                B=Joint->retainedGripBundle(V.Key,*State,*V.CatchOffer->Dependency.targets[0]);
+            if(!B&&State&&V.CatchOffer){
+                if(V.CatchOffer->Dependency.nativeFront)B=Joint->retainedNativeGripBundle(V.Key,*State);
+                else if(V.CatchOffer->Dependency.targets[0])
+                    B=Joint->retainedGripBundle(V.Key,*State,*V.CatchOffer->Dependency.targets[0]);
+            }
             const bool MigratedStatic=!Ready&&State&&B&&CanPresentRetainedStaticGrip(V,*State,B->bound);
             // The exact *already visible* native Front grip may remain on
             // the authoritative new geometry while ACK/presentation is closed.
@@ -3583,7 +3593,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(State&&State->ticket.active&&V.CatchOffer&&V.CatchOffer->Dependency.nativeFront&&NativeObjectContract&&B){
                 const auto& Offer=V.CatchOffer->Dependency;
                 const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
-                auto Registry=AuthorityRegistry();const auto Packet=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+                auto Registry=AuthorityRegistry();
+                const auto Packet=Registry?(Migrated?
+                    Joint->captureRetainedNativeGrip(V.Key,*State,std::move(*Registry),uint64(V.PlayerId)):
+                    Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32())):std::nullopt;
                 const auto Closure=VaultGeometry(B->bound);
                 if(Def&&Packet&&Closure)NativeAnchor=d32::terrain::j3::traversalwire::nativeFrontVisualAnchor(Offer,
                     {Def->Definition,Def->Required,Def->Grips},*State,*Closure,*NativeObjectContract,*Packet,J3Roster(),uint64(V.PlayerId),
@@ -4188,7 +4201,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners){
             namespace C=d32::terrain::j3;
             const auto Content=Joint?Joint->initialContent():nullptr;
-            if(!Content||!bJ3||bAttached||F5||J1Active.isLegacy()||!PWGv3Visual::ShowcaseScope()||
+            if(!Content||!bJ3||bAttached||(F5&&(!F5->ProductMode()||F5Cold||bF5ColdResume))||J1Active.isLegacy()||!PWGv3Visual::ShowcaseScope()||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                J1FloorBottom!=2*J1Scale||J1FloorThickness!=J1Scale||J1RemovalHalf!=12*J1Scale||
@@ -6875,6 +6888,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         std::vector<GC::Witness> GripWitnesses;
         pwg::j1::BoundLease GripCutoverBound;
         std::optional<d32::wire::Packet> NativeGripCompleted;
+        pwg::j1::BoundLease NativeGripCutoverBound;
         bool NativeGripCarried=false;
         if(Joint){
             const bool Inject=bJ2RejectNext&&Joint->readyForCommit();
@@ -6891,7 +6905,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             std::array<std::optional<FGripBefore>,2> Before{};
             d32::terrain::StaticGripProfile Policy;
             d32::terrain::NativeGripPolicy NativePolicy;
-            if(Joint->readyForCommit()&&JointInteractive()&&bJ3&&!bAttached&&!F5&&NativeObjectContract&&
+            if(Joint->readyForCommit()&&JointInteractive()&&bJ3&&!bAttached&&(!F5||F5->ProductMode())&&NativeObjectContract&&
                SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners&&J3Peer&&Pawns.Num()==2&&
                J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
                J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])){
@@ -6973,11 +6987,14 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(!Step.committed||Step.nativeGrips.size()>2||!NativeGripCompleted||!Step.grips.empty()){Joint->stop();return false;}
                 for(const auto& G:Step.nativeGrips){
                     auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key==G.pawn();});
-                    const auto State=Solver->traversalAction(G.pawn());const auto B=Joint->bundle();
+                    const auto State=Solver->traversalAction(G.pawn());
+                    const auto B=State?Joint->retainedNativeGripBundle(G.pawn(),*State):nullptr;
                     if(!V||!V->CatchOffer||!State||!B||G.next().nativeFront->activation!=B->bound->id||
+                       (NativeGripCutoverBound&&NativeGripCutoverBound!=B->bound)||
                        !d32::continuesTraversal(G.held(),*State)||State->ticket.plan.sequence!=G.next().sequence){
                         Joint->stop();return false;
                     }
+                    NativeGripCutoverBound=B->bound;
                     V->CatchOffer->Dependency=G.next();V->HangUpOffer.reset();
                     UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_CUTOVER player=%d sequence=%llu tick=%llu tx=%llu active=%d"),
                         V->PlayerId,(unsigned long long)G.next().sequence,(unsigned long long)Next,
@@ -7117,12 +7134,14 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 auto Bytes=Receipt&&NativeObjectReceiptMatches32(*Receipt,uint64_t(V.PlayerId))?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile(),Traversal):std::nullopt;
                 if(!Bytes)return false;
                 if(NativeGripCarried&&!V.bLocal){
-                    const auto B=Joint->bundle();
-                    if(!B||!J3Peer||!J3Peer->PinNativeGripCutover(B->bound,*NativeGripCompleted,*Receipt,J3Roster())){
+                    // Pin the exact already committed cutover, even while
+                    // F5 publication observation hides the ordinary bundle.
+                    // PumpJ3 still waits for publication before dispatch.
+                    if(!NativeGripCutoverBound||!J3Peer||!J3Peer->PinNativeGripCutover(NativeGripCutoverBound,*NativeGripCompleted,*Receipt,J3Roster())){
                         Joint->stop();return false;
                     }
                     UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_GRIP_CUTOVER_PIN frame=%llu tx=%llu"),
-                        (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx);
+                        (unsigned long long)Next,(unsigned long long)NativeGripCutoverBound->id.content.nextTx);
                 }
                 if(!GripWitnesses.empty()&&!V.bLocal){
                     // Store the exact cutover envelope now; PumpJ3 still
