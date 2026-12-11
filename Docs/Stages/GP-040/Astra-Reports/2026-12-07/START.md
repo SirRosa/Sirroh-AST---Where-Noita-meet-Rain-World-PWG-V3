@@ -1,5 +1,8 @@
 # GP-040 i GP-050 — pakiet wykonawczy Astry
 
+> **Aktualizacja GP-050, 2026-12-11:** obowiązuje [aktualny plan](GP-050-DetailedPlan.md), w szczególności D50-AUTH-DEV w §7 oraz karty §9–11. Użytkownik zatwierdził kontrolowane sesje Developer z lokalnymi grantami serwera. Produkcyjne auth NOT_IMPLEMENTED poza odbiorem 050; nie oczekiwać decyzji providera ani Steam/EOS. Wymagania rzeczywistego join/reconnect, jednej reservation i barrier pozostają. Historyczne instrukcje sprzeczne z tym zakresem są zastąpione. GP-040 jest już zaakceptowany w zakresie CP890/C22; poniższe stare zadania 040 nie stanowią nowego przydziału.
+
+
 2026-12-07. Projekt: `D:/PWG`. Wynik lokalny, bez GitHuba/ReMCP. Użytkownik potwierdził zakończenie GP-030; nie otwieramy go ponownie. Zlecenie obejmuje architekturę, szczegółowe plany i przygotowanie kontynuacji, **nie deklarację ukończenia 040/050**.
 
 ## Czytanie minimalne

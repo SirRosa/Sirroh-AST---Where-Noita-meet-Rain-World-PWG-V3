@@ -23,7 +23,11 @@ Szczegółowy plan wykonawczy, kolejność i bramki etapów: [TheGreaterPlan.md]
 
 ## 2. Stan projektu
 
-Data inicjalizacji dokumentu: 2026-11-28.
+**Stan aktualny 2026-12-11:** GP-030 zamknięty (`6aa159b0e6e3a15441d4dc5d75a5357eef518f9e`). GP-040 FINAL w zaakceptowanym zakresie: CP890 source `2509a07fb429ca93aa7acaae3872d4ef54866650`, C22 integration `50515297d0cf6481b1bd2290c8b275a4ac863a05`, C22 PASS. To odbiór integracji i wskazanych dowodów zakresowych, nie pełne PASS wszystkich akcji/klipów/profili ani nowy runtime/CI C22. [Raport zakresu](RAPORT-GP040-DO-GP050.md).
+
+**GP-050:** plan lokalny zaktualizowany po C22, implementacja NOT_STARTED. [Plan i małe zadania](Docs/Stages/GP-040/Astra-Reports/2026-12-07/GP-050-DetailedPlan.md) rozdzielają destrukcję, synchronizację działającej sesji, reconnect, pierwsze dołączenie nowego gracza oraz restart z zachowaniem terenu. Zależności 030/040 wykorzystać ponownie, bez ponownego planowania ich implementacji. Użytkownik zatwierdził D50-AUTH-DEV: kontrolowane sesje deweloperskie z lokalnymi grantami serwera (§7 planu). Produkcyjne Steam/EOS/auth poza odbiorem GP-050; rzeczywisty reconnect i pierwszy join nadal wymagane. Dzisiejsze zlecenie dotyczy wyłącznie planowania.
+
+**Snapshot historyczny inicjalizacji (2026-11-28), nie bieżący status:**
 
 Repozytorium PWG v3 zawierało tylko AGENTS.md (checkpoint 2dbe276e4ec49248ff141eb306297bf070784b73). Nie ma jeszcze potwierdzonego snapshotu kodu PWG v3 ani audytu bieżącego projektu. ReMCP: potwierdzony terminal i odczyt obrazów; lokalna kompilacja Unreal i sterowanie edytorem wymagają jeszcze weryfikacji. Nie potwierdzono braku limitów ReMCP.
 
@@ -254,6 +258,8 @@ Otwarte: docelowy limit graczy, listen/dedicated, hardware, FPS/tick, dopuszczal
 - IPWGTraversalProvider już istnieje, lecz jego odczytany kontrakt GetPWGLedgeTransforms(FrontLedge, BackLedge) jest zbyt wąski dla dowolnego konturu. Nie mylić go z kompletnym adapterem AST.
 - Historyczny POIPushTraversal używa czterech istniejących ParkourActor dla przewracanych obiektów; dokumentacja wskazuje zatrzymywanie fizyki celu na czas traversal i światowe warp targets, nie pełne śledzenie ruchomego podłoża. Oderwane bryły wymagają osobnego kontraktu.
 
+**Aktualizacja zakresu po GP-040 (2026-12-11):** poniższe propozycje/audyt są materiałem historycznym; rzeczywisty zaakceptowany zakres określa raport CP890/C22. Continuation/abort, native podpory, historia akcji i owned IK/warp są bazą GP-050. Narrow Passage oraz docelowe BEAM/platformy jako właściwości komórek pozostają w GP-130; shimmy/corner Y-only jest NOT_APPLICABLE_XZ. Zwykła platforma ma dowody zakresowe; MovingPlatform z RagdollLevel jest pułapką (DEC053), nie usterką do naprawy. Lokalny graf zdolności z GP-040 zasila GP-060, nie zastępuje makrografu generatora.
+
 ### 10.2. Proponowana architektura (do zatwierdzenia po audycie)
 
 Zachować BPC_ParkourSystem, animacje, IK, Choosery, Motion Warping, istniejące akcje i ręcznie przygotowane POI. Oddzielić źródło kandydatów traversal od wykonania akcji. Naturalny teren nie może tworzyć ParkourActor, spline mesh, box collider ani replikowanego obiektu dla każdego piksela lub uchwytu.
@@ -400,3 +406,10 @@ Użytkownik wybiera 128/10 cm jako domyślny profil dalszego rozwoju świata; za
 ## GP-170 — końcowe porządki po PWG v1 i PWG v2 (decyzja użytkownika 2026-12-07)
 
 Po pełnym ukończeniu i potwierdzeniu funkcjonalności PWG v3 należy przeprowadzić odrębny końcowy etap wycofania zbędnego legacy PWG v1/v2 oraz usunięcia martwego kodu z projektu. Szczegóły: [GP-170 w TheGreaterPlan.md](TheGreaterPlan.md#gp-170--wycofanie-legacy-pwg-v1v2-i-końcowe-porządki). Do tego czasu nie przeznaczać zasobów wykonawców na ten etap, nie usuwać starych systemów tylko ze względu na ich wiek i nie otwierać dodatkowego audytu. Zachować używane przez v3 elementy AST i zaadaptowane zasoby, niezależnie od pochodzenia. Do czasu GP-170 nadal nie usuwać legacy i chronić zasoby współdzielone oraz zapisy, ale nie ograniczać rozwoju ani jakości PWG v3 dla zachowania zgodności wyłącznie z trybem v1/v2. Problemy ograniczone do starego trybu odnotować osobno, bez blokowania odbioru v3; weryfikacja elementów AST i innych zależności używanych przez v3 pozostaje obowiązkowa. Planowanie tego etapu nie jest zgodą na bieżące usuwanie plików. Status: DEFERRED / NOT_STARTED.
+
+
+## Doprecyzowanie GP-060 — R60-VISION (2026-12-11)
+
+Na zlecenie użytkownika: pierwszy odbiór stylistyki odłożony z GP-030 następuje w GP-060 na organicznym, grywalnym krajobrazie. Kierunek Rain World × Noita w grim dark: erozyjne formy gleby, proceduralna trawa, korzenie, pnącza i grzyby, warstwowe tła; Gnijące Doliny według ośmiu referencji użytkownika. Rozmiar artystycznego piksela wspólny dla otoczenia i niezależny od profilu fizyki 128/10 lub 256/5. Domyślna implementacja bez gotowych PNG otoczenia: także rośliny i tła wynikają z algorytmów; wygenerowane cache/tekstury GPU są dozwoloną reprezentacją danych. Referencje nie są teksturami runtime.
+
+[Plan GP-060](Docs/Stages/GP-060/GP-060-DetailedPlan.md), [17 zadań wykonawczych](Docs/Stages/GP-060/Tasks.md) i [specyfikacja oprawy](Docs/Stages/GP-060/Visual-Spec.md) precyzują algorytmy, zależności i odbiory. Zachować dwie kontrastowe rodziny, powierzchnię/podziemie, AST, destrukcję i MP. Duże grywalne korzenie są materią; dekoracyjne zwisy nie udają chwytów. Erozyjny wygląd nie wymaga symulacji erozji ani płynów. GP-140 pozostaje rozbudową stylu, GP-070/080/100–130 zachowują zakres. Status PLAN_READY; nie deklaruje implementacji ani PASS. Gnijące Doliny to wskazany kierunek; druga rodzina i dokładna skala wizualna podlegają ocenie na działającym wycinku, bez blokowania przygotowania technicznego.

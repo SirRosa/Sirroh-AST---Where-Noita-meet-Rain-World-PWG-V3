@@ -1,5 +1,8 @@
 # Kontrakty integracyjne 040/050
 
+> **Aktualizacja GP-050, 2026-12-11:** obowiązuje [aktualny plan](GP-050-DetailedPlan.md), w szczególności D50-AUTH-DEV w §7 oraz karty §9–11. Użytkownik zatwierdził kontrolowane sesje Developer z lokalnymi grantami serwera. Produkcyjne auth NOT_IMPLEMENTED poza odbiorem 050; nie oczekiwać decyzji providera ani Steam/EOS. Wymagania rzeczywistego join/reconnect, jednej reservation i barrier pozostają. Historyczne instrukcje sprzeczne z tym zakresem są zastąpione.
+
+
 2026-12-07. **KONTRAKT — wszystkie sekcje poniżej.** Uzupełniają istniejące A-001…009, nie tworzą nowych właścicieli. Typy opisowe nie są gotowym ABI. Wykonawca mapuje je na obecne typy i wersjonuje tylko konieczne rozszerzenie.
 
 ## K40-A — komenda akcji i stan w historii

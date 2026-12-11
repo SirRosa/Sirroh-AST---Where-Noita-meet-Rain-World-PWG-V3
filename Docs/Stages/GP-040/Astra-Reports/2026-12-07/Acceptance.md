@@ -1,5 +1,8 @@
 # Odbiór i bilety testowe dla GPT
 
+> **Aktualizacja GP-050, 2026-12-11:** obowiązuje [aktualny plan](GP-050-DetailedPlan.md), w szczególności D50-AUTH-DEV w §7 oraz karty §9–11. Użytkownik zatwierdził kontrolowane sesje Developer z lokalnymi grantami serwera. Produkcyjne auth NOT_IMPLEMENTED poza odbiorem 050; nie oczekiwać decyzji providera ani Steam/EOS. Wymagania rzeczywistego join/reconnect, jednej reservation i barrier pozostają. Historyczne instrukcje sprzeczne z tym zakresem są zastąpione.
+
+
 Nie uruchamiać całej macierzy po każdym helperze. Najpierw test zmienionego kontraktu, kompilacja zmienionej integracji, następnie właściwy scenariusz runtime. Stare zaakceptowane dowody GP-030 pozostają bazą. Ręczne sterowanie gameplayem w UE wykonuje użytkownik; automatyzacja UI/klawiatury/myszy jest zabroniona przez AGENTS. Native harness/commandlet jest dozwolony, ale nie zastępuje testu oryginalnego inputu i obrazu animacji.
 
 Wynik każdego biletu: exact source manifest/build, konfiguracja (side/cell/ActiveSet/transport/action profile), wejścia, oczekiwany i faktyczny wynik, log/receipt, PASS/FAIL/NOT_RUN. Nie utożsamiać exit0 headless z sukcesem assertion; sprawdzić wynik automatyzacji. Nie wymagać nowego długiego benchmarku dla zmiany tekstu/adaptera.
