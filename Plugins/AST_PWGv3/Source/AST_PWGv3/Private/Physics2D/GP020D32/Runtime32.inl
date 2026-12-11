@@ -746,7 +746,7 @@ struct FCatchMontageConsumer {
         // without changing the simulation tick, mesh, or action sequence.
         if(bVisible&&Montage.IsCurrent(Anim,Asset,C,1.f)){
             RefreshNativeVisual(Pawn,A,*Def,Offer,Bound,Center,NativeAnchor);
-            Capture.Pump(&Pawn,&A,true);return;
+            Capture.Pump(&Pawn,&A,true,Mesh,NativeVisual.ClimbPoint.GetLocation(),NativeVisual.IKWeight,NativeVisual.bValid);return;
         }
         const auto Kind=!bVisible||LastSequence!=C.action||C.simTick<=LastFrame||
             !Montage.HasLiveInstance(Anim,Asset)?T::SampleKind::Correction:T::SampleKind::Forward;
@@ -783,7 +783,7 @@ struct FCatchMontageConsumer {
                 (unsigned long long)(Offer&&Offer->nativeFront?Offer->nativeFront->body.id:0),
                 int32(NativeVisual.bValid&&VisualActivation&&Bound&&*VisualActivation==Bound->id&&VisualSequence==C.action));
         }
-        Capture.Pump(&Pawn,&A,true);
+        Capture.Pump(&Pawn,&A,true,Mesh,NativeVisual.ClimbPoint.GetLocation(),NativeVisual.IKWeight,NativeVisual.bValid);
     }
 };
 struct FPawn32{
