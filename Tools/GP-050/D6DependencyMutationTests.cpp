@@ -11,6 +11,7 @@
 #pragma warning(pop)
 #include "WorldField/GP050/IntentQueue.h"
 #include "WorldField/Traversal/NativeVaultDependency32.h"
+#include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #include <iostream>
 #include <cstdlib>
 namespace F=pwg::field;namespace A=F::a2;namespace J=pwg::j1;namespace D=d32;
@@ -50,13 +51,14 @@ static std::optional<TerrainTargetDescriptor> corner(const BoundFieldTraversal& 
  return out;
 }
 int main(int argc,char** argv){
- CHECK(argc==2);auto parent=Q::fs::absolute(argv[1]).lexically_normal();
+ CHECK(argc==2||(argc==3&&std::string(argv[2])=="--owners"));const bool owners=argc==3;auto parent=Q::fs::absolute(argv[1]).lexically_normal();
  CHECK(!Q::fs::exists(parent)&&Q::fs::create_directory(parent));
  const auto access=PWGv3Persistence::Access::ServerInternal;
  using namespace std::chrono;
- constexpr auto mode=W::TraversalReceipt::Version1;
+ const auto mode=owners?W::TraversalReceipt::Version2Owners:W::TraversalReceipt::Version1;
  constexpr auto tp=W::transport::Profile::Scaled;
  for(uint16_t side:{uint16_t(128),uint16_t(256)})for(int kind=0;kind<3;++kind){
+  if(owners&&kind==2)continue;
   const bool ledge=kind==2;
   const char* name=kind==0?"landing":kind==1?"back_clearance":"new_edge";
   std::cout<<"START "<<side<<" "<<name<<std::endl;
@@ -74,6 +76,9 @@ int main(int argc,char** argv){
   Q::AsyncCommitGate durable(dir,policy,id,anchor,90);CHECK(durable.startNew(access,anchor)==Q::Status::Ok);
   D::World world(1);D::Key p1{1,1},p2{1,2};
   CHECK(world.capsule(p1,ledge?D::XZ{675,165}:D::XZ{510,126},30,86,80)&&world.capsule(p2,{-240,126},30,86,80));CHECK(world.setPawn(p1)&&world.setPawn(p2));
+  const C::Roster roster{{{1,1,p1,30,86,80},{2,1,p2,30,86,80}}};
+  std::shared_ptr<const C::ObjectAdmission> objectContract;
+  if(owners){auto objects=C::authoredNativeBodyAdmission32(17,1,roster);CHECK(objects&&objects->objects.size()==2);objectContract=std::make_shared<const C::ObjectAdmission>(std::move(*objects));for(const auto& spec:C::AuthoredNativeBoxes32)CHECK(world.box({1,spec.id},spec.center,spec.half,spec.mass,false,.25f));}
   D::Session session(world,1,{p1,p2});D::Coordinator clock(session,1,1);
   auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),id.active);
   D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),anchor,[&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),id.active);},A::scaledfixture::FixtureLimits(id.active),id.active,&durable);
@@ -88,7 +93,6 @@ int main(int argc,char** argv){
   auto f=makeField(b,clock.tick());CHECK(f);
   auto front=corner(*f,ledge?600.:450.,ledge?240.:120.,1);CHECK(front);
   const auto closure=C::GeometryClosure::deriveVerified(b,id.active);CHECK(closure);
-  const C::Roster roster{{{1,1,p1,30,86,80},{2,1,p2,30,86,80}}};
   TW::Dependencies index(mode);
   TW::Definition def;
   std::optional<C::TerrainActionDependency> offer;
@@ -114,6 +118,7 @@ int main(int argc,char** argv){
    CHECK(!corner(*f,570.,240.,1)&&!corner(*f,580.,240.,1));
   }
   D::topology::Registry ledger;ledger.bodies={p1,p2};
+  if(owners)for(const auto& o:objectContract->objects){ledger.bodies.push_back(o.owner.key);ledger.objectOwners.push_back(o.owner);}
   auto capture=[&](){
    ledger.terrain=*runtime.nativeCommittedKeys();ledger.members.clear();
    for(const auto& u:clock.lastUsed()){
@@ -123,7 +128,7 @@ int main(int argc,char** argv){
    return runtime.capture(ledger,1,mode);
   };
   auto resolver=[&](const W::GeometryStamp& stamp,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return index.resolve(stamp,m,tick,action);};
-  C::ClientDomain ap(1,{},W::Profile::Legacy,W::Profile::Legacy,tp,mode,mode,resolver);
+  C::ClientDomain ap(1,{},W::Profile::Legacy,W::Profile::Legacy,tp,mode,mode,resolver,objectContract);
   C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
   auto packet=capture();CHECK(packet);auto initialBytes=W::encode(*packet,W::Profile::Legacy,tp,mode);CHECK(initialBytes);
   CHECK(ap.receive(*initialBytes,roster,installed)==C::Receive::Reseeded);
@@ -206,7 +211,8 @@ int main(int argc,char** argv){
   const auto dup=adapter.admitValidated(intent,intent.key);
   CHECK(!dup.execute&&dup.outcome.status==G::RequestStatus::Success&&dup.outcome.activation==final->id&&dup.outcome.cost==0);
   CHECK(dup.outcome.receipt==durable.publishedReceipt(final)&&adapter.requestHighwater()==1);
-  auto finalPacket=capture();CHECK(finalPacket);auto finalBytes=W::encode(*finalPacket,W::Profile::Legacy,tp,mode);CHECK(finalBytes);
+  auto finalPacket=capture();CHECK(finalPacket);
+  if(owners){CHECK(finalPacket->seed.bodies.size()==4&&finalPacket->seed.objectOwners==ledger.objectOwners);for(const auto& o:objectContract->objects)CHECK(world.bindingValid(o.owner.key));}auto finalBytes=W::encode(*finalPacket,W::Profile::Legacy,tp,mode);CHECK(finalBytes);
   CHECK(ap.receive(*finalBytes,roster,installed)==C::Receive::WaitingGeometry&&!ap.ready());
   C::InstalledField installed2{nextClosure,final->finalRoot,final,C::FieldInstall::Delta};
   CHECK(ap.receive(*finalBytes,roster,installed2)==C::Receive::Reseeded&&ap.ready());
@@ -222,6 +228,6 @@ int main(int argc,char** argv){
   CHECK(ap.restoreLocal(tick,nextClosure->stamp(),roster,installed2));
   auto replay2=predict();CHECK(replay2&&replay1==replay2);
   CHECK(!ap.receipt()->members.front().action&&runtime.bundle()->bound==final&&adapter.requestHighwater()==1);
-  std::cout<<"PASS D6 "<<side<<" "<<name<<" cells="<<prep.request->cells.size()<<" tx=2 replay=exact duplicate=no_execution"<<std::endl;
+  std::cout<<"PASS D6 "<<(owners?"NP10 ":"NP9 ")<<side<<" "<<name<<" cells="<<prep.request->cells.size()<<" tx=2 replay=exact duplicate=no_execution"<<std::endl;
  }
 }
