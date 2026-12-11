@@ -932,6 +932,9 @@ struct FPWGv3DynamicWorld {
     // One ledger for this actual domain lifetime, using the existing native
     // registry. No implicit local-player proof, no reset/rebootstrap on denial.
     std::shared_ptr<PWGv3J3UE::FNativeRegistry> VerifiedAttachedRegistry;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+    TSharedPtr<PWGv3J3UE::FDeveloperInitialLoginUE> DeveloperLogin;
+#endif
     std::optional<d32::terrain::j3::PeerConnection> VerifiedAttachedHost,VerifiedAttachedInitialRemote;
     bool bVerifiedAttachedBootstrap=false;
     bool bJ3=false,bAttached=false;
@@ -1764,9 +1767,27 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!bJ3)return true;
         if(!J3Members)return false;
         using Phase=d32::terrain::j3::MembershipPhase;
-        if(J3Members->phase()==Phase::HostOnly)return Pawns.Num()==1&&J3NativeMatches(Pawns[0]);
+        if(J3Members->phase()==Phase::HostOnly){
+            if(Pawns.Num()!=1||!J3NativeMatches(Pawns[0]))return false;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+            if(DeveloperLogin){
+                auto* PC=Cast<APWGv3SandboxController>(Pawns[0].Controller.Get());
+                if(!PC||!DeveloperLogin->GameplayIdentity(*PC))return false;
+            }
+#endif
+            return true;
+        }
         if(J3Members->phase()!=Phase::Pair||Pawns.Num()!=2||!J3NativeMatches(Pawns[0])||!J3NativeMatches(Pawns[1]))return false;
         auto B=Joint->bundle();
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(DeveloperLogin){
+            if(!DeveloperLogin->Published())return false;
+            for(const auto& V:Pawns){
+                auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
+                if(!PC||!DeveloperLogin->GameplayIdentity(*PC))return false;
+            }
+        }
+#endif
         return B&&J3Peer&&J3Peer->Installed(B->bound->id.content.nextTx);
     }
     d32::terrain::j3::Roster J3Roster()const{
@@ -3649,6 +3670,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     const F::a2::j3wire::Identity Identity{Root->config(),Registry,Epoch,Epoch,Active->bound->id.content.origin,J1Active,true};
                     Product=M::make(Identity,APWGv3DynamicPlayground::TraversalNPProtocolRequested(),F::a2::f5::format(Identity));
                     if(!Product)return false;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+                    if(DeveloperLogin&&!DeveloperLogin->MatchesProfile(*Product))return false;
+#endif
                 }
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active,
                     Mode,NativeObjectContract,std::move(Product));
@@ -3669,6 +3693,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(!J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
             auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient,SelectedTraversalReceipt32())):std::nullopt;
         },!bAttached||!Clock->attachedPending(),bResetProof))return false;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(DeveloperLogin&&!DeveloperLogin->Published()&&Joint->interactive()&&
+           J3Peer->Installed(Active->bound->id.content.nextTx)&&!DeveloperLogin->PublishInitial())return false;
+#endif
         if(Durable&&Durable->tx!=F5AckTx&&JointInteractive()){
             if(Durable->tx<=F5AckTx){Joint->stop();return false;}
             const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
@@ -3756,6 +3784,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         G::ValidatedIntent I;
         I.key.principal=uint64(V->PlayerId);I.key.connectionIncarnation=TCHAR_TO_UTF8(*PS->ConnectionId);
         I.key.pawnGeneration=uint64(V->PawnEpoch);I.key.sequence=uint64(Q.Sequence);
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(DeveloperLogin){
+            const auto Native=DeveloperLogin->GameplayIdentity(Controller);
+            if(!Native)return Reject(G::IntakeCode::WrongOwner);
+            I.key.principal=Native->connection.principal.subject;
+            I.key.connectionIncarnation=std::to_string(Native->connection.incarnation);
+            I.key.pawnGeneration=Native->pawn;
+        }
+#endif
         I.key.sessionEpoch=TCHAR_TO_UTF8(*GS->SessionId);I.key.domainEpoch=Epoch;
         I.world=uint64(Q.World);I.fieldEpoch=uint64(Q.FieldEpoch);I.baseTx=Before;
         I.intentTick=Q.Tick>0?uint64(Q.Tick):0;I.acceptedTick=Now;
@@ -4233,6 +4270,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !Cast<APWGv3SandboxController>(Pawns[0].Controller.Get())||!Cast<APWGv3SandboxController>(Pawns[1].Controller.Get()))return false;
             const auto roster=J3Roster();const int host=Pawns[0].bLocal?0:1;
             J3Members=std::make_unique<d32::terrain::j3::Membership>(roster[host],roster[1-host]);
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))){
+                auto* GM=Owner.GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+                DeveloperLogin=GM?GM->GetDeveloperInitialLogin():nullptr;
+                if(!DeveloperLogin||!DeveloperLogin->AdoptInitial())return false;
+            }
+#endif
         }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
         return true;
@@ -7436,6 +7480,11 @@ struct FPWGv3J3Client {
     pwg::j3pace::Assembly InitialParts;
     uint16 InitialNextPart=0;
     uint64 InitialPartSerial=0;
+#if !UE_BUILD_SHIPPING
+    uint64 GP050FaultPartialSerial=0;
+    bool bGP050FaultDuplicateObserved=false;
+    TOptional<FPWGv3J3Part> GP050FaultRetiredFragment;
+#endif
     TOptional<FPWGv3J3ResetResumePoint> ResetContinuation;
     TArray<uint8> ResetFieldDigest,ResetCutoverDigest;
     int32 ResetSnapshotOrigin=INDEX_NONE;
@@ -7831,7 +7880,7 @@ struct FPWGv3J3Client {
     }
     bool RequestResync(){
         if(ResetId.IsValid())return false; // one frozen initial transfer, no recovery/delta
-        auto* PC=Owner.Get();const auto S=Replica->Serial();
+        auto* PC=Owner.Get();const auto S=Replica->RecoverySerial();
         if(!PC||!S||S==RequestedResyncSerial||S>uint64_t(MAX_int64))return false;
         if(!Replica->PermitSnapshot())return false;
         RequestedResyncSerial=S;PC->ServerJ3Resync(int64(S));return true;
@@ -7911,7 +7960,7 @@ struct FPWGv3J3Client {
         const auto Ack=PendingAlignedOutput->Receipt;
         // Local transfer is genuinely installed and aligned. No generic
         // Installed RPC, no local input activation, no repeated send.
-        Replica->MarkInstalled();AckedSerial=Replica->Serial();
+        if(!Replica->MarkInstalled())return false;AckedSerial=Replica->Serial();
         bPreparedAlignedSent=true;
         PC.ServerJ3PreparedAligned(Ack);
         UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_ALIGNED_ACK serial=%lld authority=%d output=%d"),
@@ -7941,21 +7990,61 @@ struct FPWGv3J3Client {
            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation||
            P.Digest.Num()!=32||!P.Cutover.IsEmpty()||!P.FragmentValid(P.Payload.Num()))return false;
         if(uint64(P.Serial)<=RequestedResyncSerial)return true; // retired fragments drain, no ACK
+        const auto K=P.FragmentKey();
+        if(Scaled){
+            using Admit=d32::terrain::j3::TransferRecovery::Admit;
+            const auto A=Replica->ScaledFragmentAdmission(K);
+            if(A==Admit::Stale)return true; // no allocation, no clock progress
+            if(A==Admit::Rejected)return false;
+        }
         if(Scaled&&uint64(P.Serial)!=InitialPartSerial){
             if(uint64(P.Serial)<InitialPartSerial)return true;
             if(P.Index||P.FragmentOffset||(InitialPartSerial>RequestedResyncSerial&&InitialParts.active()))return false;
             InitialParts=pwg::j3pace::Assembly{};InitialNextPart=0;InitialPartSerial=uint64(P.Serial);
         }
+#if !UE_BUILD_SHIPPING
+        // Explicit developer harness only. Acknowledge neither missing bytes
+        // nor the partial logical part. Exercise the SAME ordinary idle
+        // recovery path; this is controlled client refusal, not packet loss.
+        const bool ProductFault=Scaled&&APWGv3DynamicPlayground::GP050ProductRequested()&&P.Transaction>1;
+        if(ProductFault&&GP050FaultPartialSerial==uint64(P.Serial))return true;
+        if(ProductFault&&!GP050FaultPartialSerial&&P.Index==0&&P.FragmentOffset>0&&InitialParts.active()&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FaultPartial"))){
+            GP050FaultPartialSerial=uint64(P.Serial);GP050FaultRetiredFragment=P;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_M3_PARTIAL_DROP serial=%lld tx=%lld offset=%d"),P.Serial,P.Transaction,P.FragmentOffset);
+            return true;
+        }
+#endif
         if(P.Index!=InitialNextPart)return false;
-        const auto K=P.FragmentKey();
         const auto Status=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
         if(Status==pwg::j3pace::Status::Reject)return false;
+        if(Status==pwg::j3pace::Status::Duplicate)return true; // identical in-flight fragment, no deadline refresh
+#if !UE_BUILD_SHIPPING
+        if(ProductFault&&!bGP050FaultDuplicateObserved&&Status==pwg::j3pace::Status::Pending&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FaultDuplicateFragment"))){
+            const auto Duplicate=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
+                std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
+            if(Duplicate!=pwg::j3pace::Status::Duplicate)return false;
+            bGP050FaultDuplicateObserved=true;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_M3_DUPLICATE_FRAGMENT serial=%lld tx=%lld"),P.Serial,P.Transaction);
+        }
+#endif
         if(Scaled&&!Replica->NoteScaledFragment(K,P.FragmentTotal,P.FragmentOffset,P.Payload.Num())){
             UE_LOG(LogGP020C,Error,TEXT("GP031_SCALED_PROGRESS_DENIED serial=%lld tx=%lld part=%d offset=%d"),
                 P.Serial,P.Transaction,int32(P.Index),P.FragmentOffset);
             return false;
         }
+#if !UE_BUILD_SHIPPING
+        if(ProductFault&&GP050FaultRetiredFragment.IsSet()&&uint64(P.Serial)>GP050FaultPartialSerial){
+            // Deliberately replay one bounded retired fragment through
+            // the actual receive path after the replacement has progress.
+            auto Old=MoveTemp(GP050FaultRetiredFragment.GetValue());GP050FaultRetiredFragment.Reset();
+            const auto Capacity=InitialParts.bufferCapacity();const auto Index=InitialNextPart;
+            if(!Part(PC,Old)||InitialPartSerial!=uint64(P.Serial)||InitialNextPart!=Index||InitialParts.bufferCapacity()!=Capacity)return false;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_M3_RETIRED_FRAGMENT old=%lld new=%lld tx=%lld"),Old.Serial,P.Serial,P.Transaction);
+        }
+#endif
         if(Scaled&&(P.FragmentOffset==0||Status==pwg::j3pace::Status::Complete||P.FragmentOffset/2048!=(P.FragmentOffset+P.Payload.Num())/2048))
             UE_LOG(LogGP020C,Display,TEXT("GP031_SCALED_PROGRESS serial=%lld tx=%lld part=%d offset=%d bytes=%d total=%d"),
                 P.Serial,P.Transaction,int32(P.Index),P.FragmentOffset,P.Payload.Num(),P.FragmentTotal);
@@ -8037,9 +8126,9 @@ struct FPWGv3J3Client {
             UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_CONTENT tx=%llu digest=%s"),(unsigned long long)Bound->id.content.nextTx,*Digest);
             if(ResetId.IsValid()){
                 if(!AttachedOffer||S!=1||Bound->id.content.nextTx!=1||ResetSnapshotOrigin<0||ResetFieldDigest.Num()!=32||ResetCutoverDigest.Num()!=32)return false;
-                Replica->MarkInstalled();AckedSerial=S;
+                if(!Replica->MarkInstalled())return false;AckedSerial=S;
                 PC->ServerJ3ResetInstalled(*AttachedOffer,ResetId,int64(S),1,ResetFieldDigest,ResetCutoverDigest);
-            }else{Replica->MarkInstalled();AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));}
+            }else{if(!Replica->MarkInstalled())return false;AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));}
             UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_INSTALLED tx=%llu geometry=%llu activation=%llu serial=%llu"),
                 (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Bound->id.content.geometryRevision,
                 (unsigned long long)Bound->id.activationTick,(unsigned long long)S);

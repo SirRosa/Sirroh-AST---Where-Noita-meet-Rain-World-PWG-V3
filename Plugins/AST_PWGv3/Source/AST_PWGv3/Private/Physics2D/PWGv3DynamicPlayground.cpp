@@ -2,6 +2,7 @@
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
 #include "PWGv3SandboxGameMode.h"
+#include "Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -1612,6 +1613,14 @@ bool APWGv3DynamicPlayground::Activate(){
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
     const bool bJ1=J1Requested();
     if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch)return false;
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        const auto Login=GM->GetDeveloperInitialLogin();
+        if(!Login||!Login->PairReady())return false;
+#else
+        return false;
+#endif
+    }
     // Only the explicit original-pawn standalone RIG preparation pilot.
     // The existing J1/J3 and ordinary 2..8-player admission are unchanged.
     const bool bRigPrepareSP=GetNetMode()==NM_Standalone&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigPrepare02"));

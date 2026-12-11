@@ -238,6 +238,7 @@ private:
     bool bPanelOldCursor = false;
 };
 
+namespace PWGv3J3UE { class FDeveloperInitialLoginUE; }
 UCLASS()
 class AST_PWGV3_API APWGv3SandboxGameMode : public AGameModeBase
 {
@@ -258,6 +259,7 @@ public:
     virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& Transform) override;
     static bool IsIsolatedSandbox(const UWorld* World, FString& Reason);
     bool IsGateOpen() const { return bGateOpen; }
+    TSharedPtr<PWGv3J3UE::FDeveloperInitialLoginUE> GetDeveloperInitialLogin() const {return DeveloperInitialLogin;}
     // Server C++ only. Called by the approved authentication provider AFTER
     // independent exact-channel verification; never a reflected/client RPC.
     // This receives proof, it cannot authenticate or grant Login itself.
@@ -265,4 +267,5 @@ public:
 private:
     bool bGateOpen = false;
     TSharedPtr<FPWGv3D2Runtime> PersistenceRuntime;
+    TSharedPtr<PWGv3J3UE::FDeveloperInitialLoginUE> DeveloperInitialLogin;
 };

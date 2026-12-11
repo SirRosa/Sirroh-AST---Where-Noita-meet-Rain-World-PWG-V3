@@ -4,6 +4,7 @@
 #pragma once
 #include "J3ReplicaDomain32.h"
 #include "J3TransferWindow32.h"
+#include "J3GP050Subscription32.h"
 #include "WorldField/J3InitialPacing32.h"
 #include "J3PreparedField32.h"
 #include "J3CutoverReceipt32.h"
@@ -44,13 +45,15 @@ class FReplica final {
     d32::wire::Bytes Latest;
     uint64_t LatestFrame=0,LatestTx=0;
     C::TransferRecovery Recovery;
+    C::gp050::SubscriptionFence Subscription;
+    bool bInstallingSnapshot=false;
     pwg::j3pace::ProgressWindow ScaledProgress;
     Clock::time_point Deadline{};
     bool bClosed=false,bSnapshot=true;
     bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
     void Close()noexcept{
         bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;
-        Recovery.close();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();
+        Recovery.close();Subscription.close();Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();
         if(Domain){if(bPrepared)Domain->closeMembership();else Domain->suspend();}
         Verified={};Latest.clear();
     }
@@ -68,6 +71,7 @@ public:
               std::optional<d32::wire::TraversalReceipt> PeerTraversal={}):
         Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),Resolve,Objects),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
         Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,Objects),
+        Recovery(Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
         ScaledProgress(Recovered?pwg::j3pace::ProgressWindow::Start::RecoveredTX2:pwg::j3pace::ProgressWindow::Start::Fresh),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
         if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
            !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
@@ -75,6 +79,9 @@ public:
             throw std::invalid_argument("J3 replica channel");
         if(Recovered&&(!Recovered->valid()||Identity.active.isLegacy()||Contract.attached()||Selected!=d32::wire::Profile::Legacy))
             throw std::invalid_argument("J3 recovered initial scope");
+        if(Identity.generalizedMaterials&&
+           !Subscription.BeginSubscription(1,1,Identity.active,Identity.active.owners(),Identity.active.resident()))
+            throw std::invalid_argument("GP050 subscription closure");
         if(!Owner.GetRootComponent()){
             auto* Root=NewObject<USceneComponent>(&Owner,NAME_None,RF_Transient);
             if(!Root)throw std::runtime_error("J3 replica scene root");
@@ -165,7 +172,8 @@ public:
     void CloseMembership()noexcept{Close();}
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
     bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
-    bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx;}
+    bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx&&
+        (!Identity.generalizedMaterials||(Subscription.live()&&!Subscription.needsSnapshot()));}
     bool AwaitGripDependency(std::span<const uint8_t> Bytes,uint8_t Protocol,const C::NPStamp& Stamp,const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy()||PreparedField||
            !Contract.awaitsGripDependency(Bytes,Protocol,Stamp,Roster,Bound(),ConfirmedFrame()))return false;
@@ -204,6 +212,14 @@ public:
         if(!IsInGameThread()||!Healthy()||PreparedField||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size(),TransportProfile()))return S::Rejected;
         if(Recovered&&!Domain->committedBound()&&Header.id.transaction!=2)return S::Rejected;
         using Admit=C::TransferRecovery::Admit;
+        if(Identity.generalizedMaterials){
+            using Sub=C::gp050::SubscriptionAdmission;
+            const auto a=Subscription.inspectWire(Header.id.serial,
+                {Header.id.transaction,Header.total,Header.count,Header.digest});
+            if(a==Sub::Stale)return S::Stale;
+            if(a==Sub::Conflict)return S::Conflict;
+            if(a==Sub::Rejected)return S::Rejected;
+        }
         const auto admission=Recovery.classify(Header.id.serial);
         if(admission==Admit::Stale)return S::Stale;
         if(admission==Admit::Rejected)return S::Rejected;
@@ -211,6 +227,16 @@ public:
         if(admission==Admit::New){
             if(Contract.attached()&&!Contract.acceptsFirst(Header,Receipt,Roster))return S::Conflict;
             if(Header.index!=0||!Recovery.start(Header.id.serial))return S::Rejected;
+            if(Identity.generalizedMaterials){
+                if(!Subscription.observeWire(Header.id.serial,{Header.id.transaction,Header.total,Header.count,Header.digest}))return S::Conflict;
+                bSnapshot|=Subscription.needsSnapshot();
+            }
+            const auto prior=Domain->committedBound();
+            const uint64_t tx=prior?prior->id.content.nextTx:0;
+            // A forward gap can only consume a full canonical snapshot.
+            // Product profile is negotiated, not chosen from packet bytes.
+            if(Identity.generalizedMaterials&&!Contract.attached()&&tx&&
+               Header.id.transaction>tx&&Header.id.transaction-tx>1)bSnapshot=true;
             Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();
         }
         d32::wire::Bytes expandedCutover;
@@ -270,6 +296,10 @@ public:
         if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%llu serial=%llu phase=decode_input raw=%llu payload_capacity=%llu"),
             (unsigned long long)Header.id.transaction,(unsigned long long)Header.id.serial,
             (unsigned long long)payload->size(),(unsigned long long)payload->capacity());
+        // Product snapshot permission is also an exact requirement. A raw
+        // delta must never consume the first install of a new subscription.
+        if(Identity.generalizedMaterials&&(payload->size()<8||
+           (*payload)[6]!=uint8_t(bSnapshot?F::j3wire::Kind::Snapshot:F::j3wire::Kind::Delta)))return S::Conflict;
         // Scope and expected canonical kind are independent of outer packing.
         // Legacy v1 remains snapshot-only, and scaled deltas require v2.
         if(packed&&(payload->size()<8||
@@ -312,19 +342,41 @@ public:
     }
     // No bytes/authority accepted here. The owner calls only after actual
     // contiguous fragment assembly accepted the new range on its pinned roster.
-    bool NoteScaledFragment(const pwg::j3pace::Key& K,int32 Total,int32 Offset,int32 N){
+    // Preflight BEFORE the outer assembler replaces/allocates its stage.
+    C::TransferRecovery::Admit ScaledFragmentAdmission(const pwg::j3pace::Key& K)const noexcept{
+        using Admit=C::TransferRecovery::Admit;
         if(!IsInGameThread()||!Healthy()||PreparedField||TransportProfile()!=pwg::j3transport::Profile::Scaled||
-           K.profile!=TransportProfile()||uint64_t(K.world)!=Channel.world||uint64_t(K.epoch)!=Channel.domainEpoch||
-           uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return false;
+           !K.valid()||K.profile!=TransportProfile()||uint64_t(K.world)!=Channel.world||uint64_t(K.epoch)!=Channel.domainEpoch||
+           uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return Admit::Rejected;
+        if(Identity.generalizedMaterials){
+            using Sub=C::gp050::SubscriptionAdmission;
+            const auto a=Subscription.inspectWire(uint64_t(K.serial),
+                {uint64_t(K.tx),uint32_t(K.total),K.count,K.digest});
+            if(a==Sub::Stale)return Admit::Stale;
+            if(a==Sub::Rejected||a==Sub::Conflict)return Admit::Rejected;
+        }
+        const auto A=Recovery.classify(uint64_t(K.serial));
+        if(A==Admit::Stale||A==Admit::Rejected)return A;
         const auto Prior=Domain->committedBound();
         const uint64_t PriorTx=Prior?Prior->id.content.nextTx:0;
-        if(PriorTx==UINT64_MAX||uint64_t(K.tx)!=(PriorTx?PriorTx+1:(Recovered?2:1)))return false;
+        const auto Tx=uint64_t(K.tx);
+        const bool Gap=Identity.generalizedMaterials&&!Contract.attached()&&PriorTx&&Tx>PriorTx&&Tx-PriorTx>1;
+        if(PriorTx==UINT64_MAX||(!Gap&&Tx!=(PriorTx?PriorTx+1:(Recovered?2:1))))return Admit::Rejected;
+        return A;
+    }
+    bool NoteScaledFragment(const pwg::j3pace::Key& K,int32 Total,int32 Offset,int32 N){
         using Admit=C::TransferRecovery::Admit;
-        const auto A=Recovery.classify(uint64_t(K.serial));
+        const auto A=ScaledFragmentAdmission(K);
         if(A==Admit::Stale||A==Admit::Rejected)return false;
+        const auto Prior=Domain->committedBound();
+        const uint64_t PriorTx=Prior?Prior->id.content.nextTx:0;
+        const auto Tx=uint64_t(K.tx);
+        const bool Gap=Identity.generalizedMaterials&&!Contract.attached()&&PriorTx&&Tx>PriorTx&&Tx-PriorTx>1;
         const auto Now=Clock::now();
-        if(!ScaledProgress.observe(K,Total,Offset,N,A==Admit::New,PriorTx==ScaledProgress.transaction(),Now))return false;
+        if(!ScaledProgress.observe(K,Total,Offset,N,A==Admit::New,PriorTx==ScaledProgress.transaction(),Now,Gap,Recovery.waiting()))return false;
         if(Recovery.waiting()&&!Recovery.replacementProgress(uint64_t(K.serial),Now))return false;
+        if(Identity.generalizedMaterials&&!Subscription.observeWire(uint64_t(K.serial),
+            {uint64_t(K.tx),uint32_t(K.total),K.count,K.digest}))return false;
         if(Assembly.assembling()){
             C::PartHeader H{{Channel.world,Channel.fieldEpoch,Channel.domainEpoch,Channel.player,Channel.pawnGeneration,
                 uint64_t(K.serial),uint64_t(K.tx)},uint32_t(K.total),K.index,K.count,K.digest,K.profile};
@@ -340,11 +392,26 @@ public:
         if(TransportProfile()==pwg::j3transport::Profile::Scaled)ScaledProgress.finish(Tx);
     }
     bool NeedsSnapshot()const noexcept{return bSnapshot;}
+    uint64_t RecoverySerial()const noexcept{
+        return Identity.generalizedMaterials&&ScaledProgress.pending()?
+            std::max(Recovery.current(),ScaledProgress.serial()):Recovery.current();
+    }
     bool PermitSnapshot()noexcept{
-        if(!Healthy()||PreparedField||Work||Verified||Domain->busy()||!Recovery.request())return false;
+        if(!Healthy()||PreparedField||Work||Verified||Domain->busy())return false;
+        const auto serial=RecoverySerial();
+        auto NextSubscription=Subscription;
+        if(Identity.generalizedMaterials&&!NextSubscription.resubscribeWire(serial,Identity.active))return false;
+        if(!Recovery.requestAccepted(serial))return false;
+        Subscription=NextSubscription;
+        if(Identity.generalizedMaterials)UE_LOG(LogTemp,Display,TEXT("GP050_SUBSCRIPTION_BEGIN role=client generation=%llu first_serial=%llu"),
+            (unsigned long long)Subscription.generation(),(unsigned long long)Subscription.firstSerial());
         bSnapshot=true;Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();return true;
     }
-    void MarkInstalled()noexcept{Recovery.installed();}
+    bool MarkInstalled()noexcept{
+        if(Identity.generalizedMaterials&&
+           !Subscription.installedWire(Transfer.serial,bInstallingSnapshot))return false;
+        Recovery.installed();return true;
+    }
     uint64_t Serial()const noexcept{return Recovery.current();}
     uint64_t InstalledSerial()const noexcept{return PresentationReady()&&Bound()->id.content.nextTx==Transfer.transaction?Transfer.serial:0;}
     uint64_t AuthorityFrame()const noexcept{return LatestFrame;}
@@ -359,12 +426,15 @@ public:
             if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){Close();return result;}
             return J::Code::Pending;
         }
+        if(Recovery.expired()||ScaledProgress.hardExpired()){Close();return J::Code::Poisoned;}
+        if(Recovery.waiting())return J::Code::Pending;
         if(ScaledProgress.expired()){
             UE_LOG(LogTemp,Error,TEXT("GP031_SCALED_TRANSFER_TIMEOUT tx=%llu"),(unsigned long long)ScaledProgress.transaction());
+            if(Identity.generalizedMaterials&&!Contract.attached()&&!Work&&!Verified&&!Domain->busy()){
+                bSnapshot=true;Domain->suspend();return J::Code::Cancelled;
+            }
             Close();return J::Code::Poisoned;
         }
-        if(Recovery.expired()){Close();return J::Code::Poisoned;}
-        if(Recovery.waiting())return J::Code::Pending;
         if(Assembly.expire()){bSnapshot=true;Domain->suspend();return J::Code::Cancelled;}
         if(Work){
             if(!Work->done.load(std::memory_order_acquire)){
@@ -394,9 +464,11 @@ public:
             }
             const auto preparation=Cutover.forTransfer(Transfer);
             const auto before=Clock::now();
+            const bool snapshot=Verified->kind()==F::j3wire::Kind::Snapshot;
             auto stage=Domain->stage(Verified,preparation,Roster);
             if(stage==J::Code::Busy)return J::Code::Pending;
             Verified={};
+            bInstallingSnapshot=snapshot;
             if(stage!=J::Code::Pending){bSnapshot=true;return stage;}
             StageStarted=Clock::now();
             UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_STAGED serial=%llu tx=%llu np_tx=%llu decode_to_stage_ms=%.3f stage_ms=%.3f"),

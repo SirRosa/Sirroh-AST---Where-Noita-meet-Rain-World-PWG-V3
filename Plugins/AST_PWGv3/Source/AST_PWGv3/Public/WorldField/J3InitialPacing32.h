@@ -90,6 +90,10 @@ public:
     explicit ProgressWindow(Start start=Start::Fresh) noexcept:initialTx_(static_cast<int64_t>(start)){}
     bool pending()const noexcept{return key_&&!finished_;}
     uint64_t transaction()const noexcept{return key_?uint64_t(key_->tx):0;}
+    uint64_t serial()const noexcept{return key_?uint64_t(key_->serial):0;}
+    bool hardExpired(Clock::time_point now=Clock::now())const noexcept{
+        return pending()&&now-start_>=std::chrono::seconds(HardSeconds);
+    }
     bool allows(uint64_t tx,Clock::time_point now=Clock::now())const noexcept{
         return pending()&&tx==transaction()&&now>=last_&&
             now-start_<std::chrono::seconds(HardSeconds)&&
@@ -99,16 +103,22 @@ public:
         return pending()&&!allows(transaction(),now);
     }
     bool observe(const Key& k,int32_t total,int32_t offset,int32_t n,
-                 bool newSerial,bool previousInstalled,Clock::time_point now=Clock::now())noexcept{
+                 bool newSerial,bool previousInstalled,Clock::time_point now=Clock::now(),
+                 bool allowForwardSnapshot=false,bool authorizedRetry=false)noexcept{
         if(k.profile!=transport::Profile::Scaled||!k.valid()||!shape(total,offset,n,k.profile)||
            k.count!=(size_t(k.total)+transport::Part-1)/transport::Part)return false;
         if(key_&&(k.world!=key_->world||k.epoch!=key_->epoch||k.recipient!=key_->recipient||k.generation!=key_->generation))return false;
         if(!key_||k.tx!=key_->tx){
             if(!newSerial||k.index||offset||(!key_?(k.tx!=initialTx_||k.serial!=1):
-                (!previousInstalled||k.tx<=key_->tx||k.tx-key_->tx!=1||k.serial<=key_->serial||k.serial-key_->serial!=1)))return false;
+                (!previousInstalled||k.tx<=key_->tx||
+                 (k.tx-key_->tx!=1&&!allowForwardSnapshot)||k.serial<=key_->serial||k.serial-key_->serial!=1)))return false;
             start_=now;finished_=false;
         }else{
-            if(!allows(transaction(),now))return false;
+            // A locally requested replacement may restart after idle loss,
+            // never after the original transaction's absolute deadline.
+            const bool retry=authorizedRetry&&newSerial&&k.serial!=key_->serial&&
+                now>=last_&&!hardExpired(now)&&pending();
+            if(!allows(transaction(),now)&&!retry)return false;
             if(k.serial!=key_->serial){
                 if(!newSerial||k.serial<=key_->serial||k.serial-key_->serial!=1||k.index||offset)return false;
                 // A resync restarts only the byte cursor, never the deadline.
@@ -126,7 +136,7 @@ public:
         finished_=true;return true;
     }
 };
-enum class Status {Reject,Pending,Complete};
+enum class Status {Reject,Pending,Complete,Duplicate};
 class Assembly {
     std::optional<Key> key_;
     int32_t total_=0;
@@ -141,7 +151,14 @@ public:
             try{bytes_.reserve(size_t(total));}catch(...){return Status::Reject;}
             key_=key;total_=total;
         }
-        if(*key_!=key||total_!=total||size_t(offset)!=bytes_.size())return Status::Reject;
+        if(*key_!=key||total_!=total)return Status::Reject;
+        if(size_t(offset)<bytes_.size()){
+            // Exact repeated byte range, no cursor or idle progress.
+            if(bytes.size()<=bytes_.size()-size_t(offset)&&
+               std::equal(bytes.begin(),bytes.end(),bytes_.begin()+offset))return Status::Duplicate;
+            return Status::Reject;
+        }
+        if(size_t(offset)!=bytes_.size())return Status::Reject;
         bytes_.insert(bytes_.end(),bytes.begin(),bytes.end());
         return bytes_.size()==size_t(total_)?Status::Complete:Status::Pending;
     }

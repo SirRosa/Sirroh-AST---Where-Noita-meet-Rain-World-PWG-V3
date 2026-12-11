@@ -40,8 +40,10 @@ class TransferRecovery final {
     uint64_t current_=0,retired_=0,installed_=0;
     uint8_t attempts_=0;
     bool waiting_=false,closed_=false;
-    Clock::time_point deadline_{};
+    Clock::time_point deadline_{},absolute_{};
+    transport::Profile profile_;
 public:
+    explicit TransferRecovery(transport::Profile profile=transport::Profile::Legacy)noexcept:profile_(profile){}
     enum class Admit{Current,New,Stale,Rejected};
     Admit classify(uint64_t serial)const noexcept{
         if(closed_||!serial)return Admit::Rejected;
@@ -50,21 +52,31 @@ public:
         if(current_==UINT64_MAX||serial!=current_+1||(current_&&!waiting_&&current_!=installed_))return Admit::Rejected;
         return Admit::New;
     }
-    bool start(uint64_t serial)noexcept{
-        if(classify(serial)!=Admit::New)return false;
+    bool start(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
+        if(classify(serial)!=Admit::New||expired(now))return false;
         current_=serial;waiting_=false;return true;
     }
     bool request(Clock::time_point now=Clock::now())noexcept{
         if(closed_||waiting_||!current_||current_==installed_||attempts_>=2)return false;
-        retired_=current_;++attempts_;waiting_=true;deadline_=now+std::chrono::seconds(10);return true;
+        retired_=current_;++attempts_;waiting_=true;
+        deadline_=now+std::chrono::seconds(transport::IdleSeconds);
+        absolute_=now+std::chrono::seconds(transport::lifetimeSeconds(profile_));
+        return true;
+    }
+    // First logical part may be lost after authenticated fragments. Only
+    // the owner passes that accepted serial, never a speculative future id.
+    bool requestAccepted(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
+        if(closed_||waiting_||attempts_>=2||!serial)return false;
+        if(serial!=current_&&!start(serial,now))return false;
+        return request(now);
     }
     // Actual accepted fragments of the specifically requested next serial
     // may keep its idle wait alive. ProgressWindow owns the hard tx cap.
     bool replacementProgress(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
-        if(!waiting_||now>=deadline_||classify(serial)!=Admit::New)return false;
-        deadline_=now+std::chrono::seconds(transport::IdleSeconds);return true;
+        if(!waiting_||now>=deadline_||now>=absolute_||classify(serial)!=Admit::New)return false;
+        deadline_=std::min(absolute_,now+std::chrono::seconds(transport::IdleSeconds));return true;
     }
-    bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&now>=deadline_;}
+    bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&(now>=deadline_||now>=absolute_);}
     bool waiting()const noexcept{return waiting_;}
     uint64_t current()const noexcept{return current_;}
     void installed()noexcept{if(!waiting_&&!closed_&&current_){installed_=current_;attempts_=0;}}

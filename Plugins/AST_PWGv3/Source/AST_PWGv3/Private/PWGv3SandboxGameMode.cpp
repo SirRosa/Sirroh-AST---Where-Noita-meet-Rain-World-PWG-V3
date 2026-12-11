@@ -1,6 +1,7 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
+#include "Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h"
 #include "HAL/IConsoleManager.h"
 #include "Persistence/PWGv3D2Runtime.h"
 #include "Persistence/PWGv3WriterCommitEvidence.h"
@@ -1722,10 +1723,31 @@ bool APWGv3SandboxGameMode::AcceptJ3VerifiedConnection(
     auto* P=APWGv3DynamicPlayground::Find(W);
     return P&&P->IsActive()&&P->AcceptJ3VerifiedConnection(*this,Proof);
 }
+// Recognize even a malformed attempted Developer option; never fall back
+// to the legacy fixed-pair admission when the requested profile is disabled.
+static bool GP050DeveloperRequested(){
+    return FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"));
+}
+static bool GP050DeveloperAttempt(const FString& Options){
+    return GP050DeveloperRequested()||Options.Contains(TEXT("PWGv3GrantId="),ESearchCase::IgnoreCase)||
+        Options.Contains(TEXT("PWGv3M1Profile="),ESearchCase::IgnoreCase)||
+        UGameplayStatics::HasOption(Options,TEXT("PWGv3GrantId"))||
+        UGameplayStatics::HasOption(Options,TEXT("PWGv3M1Profile"));
+}
 void APWGv3SandboxGameMode::PreLogin(const FString& Options, const FString& Address,
     const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
     if (!bGateOpen) { ErrorMessage = TEXT("PWGv3_GATE_DENIED"); return; }
+    if(GP050DeveloperAttempt(Options)){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+        const auto* GS=GetGameState<APWGv3SandboxGameState>();
+        const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+        if(GS&&GS->PlayerArray.Num()==1&&(!P||!P->IsActive())&&DeveloperInitialLogin&&DeveloperInitialLogin->Preflight(Options)){
+            Super::PreLogin(Options,Address,UniqueId,ErrorMessage);return;
+        }
+#endif
+        ErrorMessage=TEXT("PWGv3_DEVELOPER_ADMISSION_DENIED");return;
+    }
     // J3 fixed pilot can continue with its host after the remote departs,
     // but no new remote generation is admitted without a coherent NP/field
     // join barrier. Reject before controller/pawn creation, not after spawn.
@@ -1741,6 +1763,23 @@ void APWGv3SandboxGameMode::PreLogin(const FString& Options, const FString& Addr
 APlayerController* APWGv3SandboxGameMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole,
     const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
+    if(!Cast<ULocalPlayer>(NewPlayer)&&GP050DeveloperAttempt(Options)){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+        const auto* GS=GetGameState<APWGv3SandboxGameState>();
+        const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+        auto* Conn=Cast<UNetConnection>(NewPlayer);
+        if(bGateOpen&&GS&&GS->PlayerArray.Num()==1&&(!P||!P->IsActive())&&
+           Conn&&DeveloperInitialLogin&&DeveloperInitialLogin->TryReserve(*Conn,Options)){
+            // Exactly one native reservation exists BEFORE Super::Login.
+            auto* Result=Super::Login(NewPlayer,InRemoteRole,Portal,Options,UniqueId,ErrorMessage);
+            auto* PC=Cast<APWGv3SandboxController>(Result);
+            if(PC&&ErrorMessage.IsEmpty()&&DeveloperInitialLogin->RecordController(*Conn,*PC))return PC;
+            DeveloperInitialLogin->Abort(*Conn);
+            if(Result)Result->Destroy(); // engine controller only; no pawn was admitted
+        }
+#endif
+        ErrorMessage=TEXT("PWGv3_DEVELOPER_ADMISSION_DENIED");return nullptr;
+    }
     if(bGateOpen&&APWGv3DynamicPlayground::J3Requested()&&!Cast<ULocalPlayer>(NewPlayer)){
         const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
         const auto* GS=GetGameState<APWGv3SandboxGameState>();
@@ -1761,7 +1800,20 @@ APlayerController* APWGv3SandboxGameMode::Login(UPlayer* NewPlayer, ENetRole InR
 }
 void APWGv3SandboxGameMode::RestartPlayer(AController* NewPlayer)
 {
-    if (bGateOpen && DefaultPawnClass && LegacyActors(GetWorld()) == 0) Super::RestartPlayer(NewPlayer);
+    if (bGateOpen && DefaultPawnClass && LegacyActors(GetWorld()) == 0){
+        auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
+        if(GP050DeveloperRequested()&&(!PC||!PC->IsLocalController())){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+            if(PC&&DeveloperInitialLogin&&DeveloperInitialLogin->SpawnAllowed(*PC)){
+                Super::RestartPlayer(NewPlayer);
+                if(DeveloperInitialLogin->Attach(*PC))return;
+                DeveloperInitialLogin->RejectController(*PC);
+            }
+#endif
+            return;
+        }
+        Super::RestartPlayer(NewPlayer);
+    }
 }
 AActor* APWGv3SandboxGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
@@ -1778,6 +1830,17 @@ AActor* APWGv3SandboxGameMode::ChoosePlayerStart_Implementation(AController* Pla
 APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& Transform)
 {
     if (!bGateOpen || FMath::Abs(Transform.GetLocation().Y) > 0.01 || !DefaultPawnClass) return nullptr;
+    if(GP050DeveloperRequested()){
+        const auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
+        if(!PC||!PC->IsLocalController()){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+            auto* Mutable=Cast<APWGv3SandboxController>(NewPlayer);
+            if(!Mutable||Mutable->GetPawn()||!DeveloperInitialLogin||!DeveloperInitialLogin->SpawnAllowed(*Mutable))return nullptr;
+#else
+            return nullptr;
+#endif
+        }
+    }
     APawn* Pawn = Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, Transform);
     ConstrainPawn(Pawn);
     return Pawn;
@@ -1786,6 +1849,9 @@ void APWGv3SandboxGameMode::Logout(AController* Exiting)
 {
     if (bGateOpen)
     {
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+        if(Exiting&&DeveloperInitialLogin)DeveloperInitialLogin->Logout(*Exiting);
+#endif
         if (PersistenceRuntime) PersistenceRuntime->Logout(Exiting);
         Super::Logout(Exiting);
     }
@@ -1793,6 +1859,17 @@ void APWGv3SandboxGameMode::Logout(AController* Exiting)
 void APWGv3SandboxGameMode::PostLogin(APlayerController* NewPlayer)
 {
     if (!bGateOpen) return;
+    if(GP050DeveloperRequested()&&(!NewPlayer||!NewPlayer->IsLocalController())){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+        auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
+        if(!PC||!DeveloperInitialLogin||!DeveloperInitialLogin->SpawnAllowed(*PC)){
+            if(PC&&DeveloperInitialLogin)DeveloperInitialLogin->RejectController(*PC);
+            return;
+        }
+#else
+        return;
+#endif
+    }
     Super::PostLogin(NewPlayer);
     if (auto* PC = Cast<APWGv3SandboxController>(NewPlayer)) PC->AttachFixtureCamera();
 }
@@ -1822,12 +1899,21 @@ void APWGv3SandboxGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (bGateOpen && PersistenceRuntime) PersistenceRuntime->Tick();
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(bGateOpen&&GP050DeveloperRequested()){
+        if(!DeveloperInitialLogin)DeveloperInitialLogin=PWGv3J3UE::FDeveloperInitialLoginUE::Open(*this);
+        if(DeveloperInitialLogin)DeveloperInitialLogin->Poll();
+    }
+#endif
 }
 void APWGv3SandboxGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     SetActorTickEnabled(false);
     if (GetWorld()) for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
         if(auto* PC=Cast<APWGv3SandboxController>(It->Get())) PC->CloseSandboxPanel();
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(DeveloperInitialLogin){DeveloperInitialLogin->Close();DeveloperInitialLogin.Reset();}
+#endif
     if (PersistenceRuntime) { PersistenceRuntime->Shutdown(); PersistenceRuntime.Reset(); }
     Super::EndPlay(EndPlayReason);
 }

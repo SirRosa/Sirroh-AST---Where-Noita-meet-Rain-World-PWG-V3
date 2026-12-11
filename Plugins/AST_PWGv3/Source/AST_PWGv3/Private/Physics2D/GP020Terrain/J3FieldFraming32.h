@@ -49,6 +49,10 @@ public:
     // incomplete serial silently; after timeout a new full snapshot is needed.
     PartStatus accept(const PartHeader& h,std::span<const uint8_t> bytes,Clock::time_point now=Clock::now()){
         if(!sameChannel(channel_,h.id)||!partValid(h,bytes.size(),profile_))return PartStatus::Rejected;
+        // A retired or unrelated future serial cannot expire/erase the
+        // current stage. The owner pump explicitly expires it.
+        if(pending_&&h.id.serial<pending_->first.id.serial)return PartStatus::Stale;
+        if(pending_&&h.id.serial>pending_->first.id.serial)return PartStatus::Busy;
         if(pending_&&(now>=pending_->deadline||now>=pending_->absolute)){pending_.reset();return PartStatus::Expired;}
         if(!pending_){
             if(h.id.serial<=high_||h.id.transaction<lastTx_)return PartStatus::Stale;
