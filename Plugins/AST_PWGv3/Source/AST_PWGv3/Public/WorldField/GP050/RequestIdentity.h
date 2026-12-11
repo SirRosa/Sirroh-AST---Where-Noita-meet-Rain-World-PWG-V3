@@ -1,5 +1,6 @@
 #pragma once
 #include "WorldField/Persistence/F5CommitContract.h"
+#include "WorldField/GP050/RequestKey.h"
 #include <algorithm>
 #include <array>
 #include <limits>
@@ -11,73 +12,6 @@ namespace pwg::gp050 {
 namespace J = pwg::j1;
 namespace F5 = pwg::field::a2::f5;
 
-// Trusted server lifecycle binds scopes, not RPCs. Session/domain are distinct;
-// pawn generation changes within a connection must also retire the old scope.
-struct ExactIdentity {
-    static constexpr size_t MaxBytes=80;
-    std::array<char,MaxBytes> value{};
-    uint8_t bytes=0;
-    ExactIdentity()=default;
-    ExactIdentity(std::string_view input)noexcept {
-        if(input.empty()||input.size()>MaxBytes)return;
-        for(char c:input)if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||
-                           (c>='0'&&c<='9')||c=='-'||c=='_'))return;
-        std::copy(input.begin(),input.end(),value.begin());
-        bytes=static_cast<uint8_t>(input.size());
-    }
-    ExactIdentity(const char* input)noexcept:ExactIdentity(std::string_view(input)){}
-    bool valid()const noexcept {
-        if(!bytes||bytes>MaxBytes)return false;
-        for(size_t n=0;n<bytes;++n){
-            char c=value[n];
-            if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||
-                 (c>='0'&&c<='9')||c=='-'||c=='_'))return false;
-        }
-        for(size_t n=bytes;n<MaxBytes;++n)if(value[n])return false;
-        return true;
-    }
-    bool operator==(const ExactIdentity&)const=default;
-};
-struct RequestScope {
-    uint64_t principal=0;
-    ExactIdentity connectionIncarnation;
-    uint64_t pawnGeneration=0;
-    ExactIdentity sessionEpoch;
-    uint64_t domainEpoch=0;
-    bool operator==(const RequestScope&) const = default;
-};
-struct RequestKey {
-    RequestScope scope;
-    uint64_t sequence=0;
-    bool operator==(const RequestKey&) const = default;
-};
-// Conversion deliberately preserves exact D1 strings, not a hash or truncated
-// GUID. Template depends on MAIN's GP050ToolIntake.h value shape without
-// creating another copy of that shared declaration on this lane.
-template<class GameplayKey>
-RequestScope scopeOf(const GameplayKey& k)noexcept {
-    return {k.principal,ExactIdentity(std::string_view(k.connectionIncarnation)),k.pawnGeneration,
-            ExactIdentity(std::string_view(k.sessionEpoch)),k.domainEpoch};
-}
-template<class GameplayKey>
-RequestKey keyOf(const GameplayKey& k)noexcept {return {scopeOf(k),k.sequence};}
-
-// Exact little-endian payload for D1 v1. Signed chunk coordinates have their
-// specified uint64 modulo representation. No padding, floats, locale, hashes,
-// current base revision or server processing tick in duplicate comparison.
-template<class Intent>
-std::array<uint8_t,52> canonicalPayload(const Intent& i)noexcept {
-    std::array<uint8_t,52> result{};size_t at=0;
-    auto put=[&](uint64_t v,size_t bytes){
-        for(size_t n=0;n<bytes;++n){result[at++]=uint8_t(v&255);v>>=8;}
-    };
-    put(uint64_t(i.target.cell.chunk.x),8);put(uint64_t(i.target.cell.chunk.z),8);
-    put(i.target.cell.x,2);put(i.target.cell.z,2);
-    put(i.target.offsetXmm,2);put(i.target.offsetZmm,2);
-    put(i.tool.id,4);put(i.tool.revision,4);put(i.tool.rangeMm,4);put(i.tool.radiusMm,4);
-    put(i.tool.cooldownTicks,4);put(i.tool.maxCells,4);put(i.tool.cost,4);
-    return result;
-}
 enum class RequestStatus { Pending, Success, NoChange, Reject, Expired, Conflict, Backpressure };
 struct RequestOutcome {
     RequestStatus status=RequestStatus::Reject;
@@ -192,22 +126,44 @@ public:
         return owner()?std::optional<uint64_t>(highwater_):std::nullopt;
     }
 
-    // 'trusted' is independently resolved by D1 from the live server channel,
-    // never reconstructed from the request. Payload is a canonical, immutable
-    // byte representation of validated tool/target parameters, NOT raster output.
-    RequestAdmission admit(const RequestKey& key,const RequestScope& trusted,
-                           std::span<const uint8_t> payload,uint64_t acceptedTick)noexcept {
-        if(!owner()||!validScope(trusted)||!key.sequence||key.scope!=trusted)
+    // Read-only classification for the trusted current owner BEFORE dynamic
+    // cooldown/LOS/tick/base checks. nullopt means only a genuinely fresh key.
+    // No allocation, no sequence consumption, no new work on seen keys.
+    std::optional<RequestAdmission> classifySeen(const RequestKey& key,const RequestScope& trusted,
+                           std::span<const uint8_t> payload)const noexcept {
+        if(!owner()||!validScope(trusted)||!key.sequence)return deny(RequestStatus::Reject);
+        if(key.scope!=trusted){
+            // Authenticated current principal asking about a retired epoch
+            // gets Expired, never a new allocation. No other principal data.
+            if(key.scope.principal==trusted.principal&&
+               (key.scope.sessionEpoch!=sessionEpoch_||key.scope.domainEpoch!=domainEpoch_))
+                return deny(RequestStatus::Expired);
             return deny(RequestStatus::Reject);
-        auto* p=principal(trusted.principal);
+        }
+        const Principal* p=nullptr;
+        for(const auto& item:principals_)if(item&&item->scope.principal==trusted.principal){p=&*item;break;}
         if(!p||!p->active||p->scope!=trusted)return deny(RequestStatus::Expired);
         if(payload.empty()||payload.size()>MaxPayload)return deny(RequestStatus::Reject);
-        if(auto* e=entry(key)){
+        for(const auto& e:outcomes_)if(e&&e->key==key){
             if(e->bytes!=payload.size()||!std::equal(payload.begin(),payload.end(),e->payload.begin()))
                 return deny(RequestStatus::Conflict);
-            return {e->outcome,false};
+            return RequestAdmission{e->outcome,false};
         }
         if(key.sequence<=p->highwater)return deny(RequestStatus::Expired);
+        return {};
+    }
+    template<class Intent,class GameplayKey>
+    std::optional<RequestAdmission> classifySeenValidated(const Intent& i,const GameplayKey& trusted)const noexcept {
+        if(i.world!=world_||i.fieldEpoch!=fieldEpoch_)return deny(RequestStatus::Reject);
+        const auto payload=canonicalPayload(i);
+        return classifySeen(keyOf(i.key),scopeOf(trusted),payload);
+    }
+    // Fresh requests must pass D1 before this call.
+    RequestAdmission admit(const RequestKey& key,const RequestScope& trusted,
+                           std::span<const uint8_t> payload,uint64_t acceptedTick)noexcept {
+        if(auto seen=classifySeen(key,trusted,payload))return *seen;
+        auto* p=principal(trusted.principal);
+        if(!p)return deny(RequestStatus::Reject);
         if(highwater_==std::numeric_limits<uint64_t>::max())return deny(RequestStatus::Backpressure);
         // Prefer an empty slot; otherwise evict only the oldest terminal result.
         // Never evict a pending/durable-in-flight request.
@@ -248,6 +204,16 @@ public:
         if(!e||e->commitInFlight)return false;
         e->commitInFlight=true;return true;
     }
+    // Exact metadata derived from the already admitted immutable payload,
+    // never from a retransmitted packet or a newly supplied cost.
+    std::optional<F5::RequestMetadata> durableMetadata(const RequestKey& key,J::RequestKey id)noexcept{
+        auto* e=pending(key,id);
+        if(!e||!e->commitInFlight||e->bytes!=52||!e->outcome.acceptedTick)return {};
+        F5::RequestMetadata result;result.key=key;result.request=id;result.acceptedTick=e->outcome.acceptedTick;
+        std::copy_n(e->payload.begin(),52,result.payload.begin());
+        for(size_t n=0;n<4;++n)result.cost|=uint64_t(result.payload[48+n])<<(8*n);
+        return result;
+    }
     // Call ONLY after the existing F5 owner has proven the attempt did not
     // reach durable commit (not on timeout or lost ACK).
     bool confirmPreDurableAbort(const RequestKey& key,J::RequestKey id)noexcept {
@@ -268,6 +234,13 @@ public:
             active->id.content.nextTx!=active->finalRoot->transaction())return false;
         const auto receipt=gate.publishedReceipt(active);
         if(!receipt||receipt->tx!=active->id.content.nextTx||!receipt->tx)return false;
+        if(receipt->ledger.isV2()){
+            if constexpr(requires{gate.publishedMetadata(active);}){
+                const auto expected=durableMetadata(key,id);
+                const auto actual=gate.publishedMetadata(active);
+                if(!expected||!actual||*actual!=*expected||cost!=expected->cost)return false;
+            }else return false;
+        }
         e->outcome.status=RequestStatus::Success;
         e->outcome.activation=retained.committed;e->outcome.receipt=receipt;e->outcome.cost=cost;
         e->commitInFlight=false;
