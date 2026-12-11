@@ -859,7 +859,7 @@ bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxControlle
     // Initial Sandbox tool keeps the original F10 underfoot targeting semantics.
     // Aim two cm below the locally presented capsule foot; never send a list of cells.
     const auto Pos=Capsule->GetComponentLocation();
-    const double X=Pos.X-(bAdjacent?80.:0.),Z=Pos.Z-Capsule->GetScaledCapsuleHalfHeight()+(bAdjacent?12.:-2.);
+    const double X=Pos.X+(bAdjacent?45.:0.),Z=Pos.Z-Capsule->GetScaledCapsuleHalfHeight()+(bAdjacent?12.:-2.);
     const auto Target=pwg::field::a2::addressFromLocalCm(Cfg,Id.origin,X,Z);
     if(!Target||Cfg.cellCmDenominator!=1)return false;
     auto RX=pwg::field::relativeAxis(Target->chunk.x,Id.origin.chunk.x,Target->x,Cfg.side,Id.origin.radius);

@@ -1674,7 +1674,16 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         }
         const bool F6=PWGv3F6UE::Enabled()&&GFrameCounter%60==0&&F6LastPumpFrame!=GFrameCounter;
         const double Start=F6?FPlatformTime::Seconds():0.;
-        Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);
+        if(F5&&F5->ProductMode()){
+            Joint->pump([&](pwg::j1::RequestKey Key){
+                const auto* E=GP050Queue.front();
+                const bool Allowed=E&&GP050InFlight&&GP050InFlight->key==Key&&E->request==Key&&
+                    !GP050Queue.expired(Solver?Solver->tick():UINT64_MAX)&&RecheckGP050Intent(E->intent);
+                UE_LOG(LogGP020C,Display,TEXT("GP050_PRESEAL request=%llu allowed=%d"),(unsigned long long)Key.id,int32(Allowed));
+                return Allowed;
+            });
+        }else Joint->pump();
+        if(Joint->healthy())J2Viewport->Pump(*Joint);
         if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("host"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(J2SupportFeature&&J2SupportLease&&Joint->interactive()){
             auto Current=Joint->bundle();
@@ -3868,6 +3877,20 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         UE_LOG(LogGP020C,Display,TEXT("GP050_D1_ACCEPT player=%d local=%d seq=%lld tick=%llu tx=%llu chunk=%lld,%lld cell=%d,%d"),V->PlayerId,int32(V->bLocal),Q.Sequence,(unsigned long long)Now,(unsigned long long)Before,Q.ChunkX,Q.ChunkZ,Q.CellX,Q.CellZ);
         return true;
     }
+    bool RecheckGP050Intent(const pwg::gp050::ValidatedIntent& I){
+        if(!Joint||!Solver)return false;
+        auto B=Joint->bundle();if(!B||!B->bound)return false;
+        auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return uint64(X.PlayerId)==I.key.principal&&uint64(X.PawnEpoch)==I.key.pawnGeneration;});
+        auto* C=V?Cast<APWGv3SandboxController>(V->Controller.Get()):nullptr;
+        FPWGv3GP050ToolRequest Q;
+        if(!C||!FGuid::Parse(UTF8_TO_TCHAR(I.key.sessionEpoch.c_str()),Q.Session))return false;
+        Q.World=int64(I.world);Q.FieldEpoch=int64(I.fieldEpoch);Q.DomainEpoch=int64(I.key.domainEpoch);
+        Q.Tx=int64(B->bound->id.content.nextTx);Q.Tick=int64(Solver->tick());Q.Sequence=int64(I.key.sequence);
+        Q.PawnGeneration=int32(I.key.pawnGeneration);Q.ToolId=int32(I.tool.id);Q.ToolRevision=int32(I.tool.revision);
+        Q.ChunkX=I.target.cell.chunk.x;Q.ChunkZ=I.target.cell.chunk.z;Q.CellX=I.target.cell.x;Q.CellZ=I.target.cell.z;
+        Q.OffsetXmm=I.target.offsetXmm;Q.OffsetZmm=I.target.offsetZmm;
+        return ValidateGP050Tool(*C,Q,&I);
+    }
     // Called after the existing Joint pump, never from the fixed-step
     // callback. Only a v2 F5 domain may submit real product work. M1 owns
     // selection of that policy; a queue pilot merely witnesses preparation.
@@ -3909,17 +3932,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(GP050Queue.expired(Now))return Finish(false);
         if(Joint->busy()||!JointInteractive())return true;
         auto B=Joint->bundle();if(!B||!B->bound)return false;
-        const auto& I=E->intent;
-        auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return uint64(X.PlayerId)==I.key.principal&&uint64(X.PawnEpoch)==I.key.pawnGeneration;});
-        auto* C=V?Cast<APWGv3SandboxController>(V->Controller.Get()):nullptr;
-        FPWGv3GP050ToolRequest Q;
-        if(!C||!FGuid::Parse(UTF8_TO_TCHAR(I.key.sessionEpoch.c_str()),Q.Session))return Finish(false);
-        Q.World=int64(I.world);Q.FieldEpoch=int64(I.fieldEpoch);Q.DomainEpoch=int64(I.key.domainEpoch);
-        Q.Tx=int64(B->bound->id.content.nextTx);Q.Tick=int64(Now);Q.Sequence=int64(I.key.sequence);
-        Q.PawnGeneration=int32(I.key.pawnGeneration);Q.ToolId=int32(I.tool.id);Q.ToolRevision=int32(I.tool.revision);
-        Q.ChunkX=I.target.cell.chunk.x;Q.ChunkZ=I.target.cell.chunk.z;Q.CellX=I.target.cell.x;Q.CellZ=I.target.cell.z;
-        Q.OffsetXmm=I.target.offsetXmm;Q.OffsetZmm=I.target.offsetZmm;
-        if(!ValidateGP050Tool(*C,Q,&I))return Finish(false);
+        if(!RecheckGP050Intent(E->intent))return Finish(false);
         auto Prepared=GP050Queue.prepare(B->bound->finalRoot,J1Active);
         if(Prepared.code==G::RasterCode::NoChange)return Finish(true);
         if(Prepared.code==G::RasterCode::MissingHalo||Prepared.code==G::RasterCode::Stale){

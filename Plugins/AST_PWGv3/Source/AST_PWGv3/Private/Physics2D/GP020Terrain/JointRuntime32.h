@@ -121,7 +121,7 @@ public:
     }
     // Game-thread pump: asynchronous work and actual render resources are
     // prepared here, outside the fixed simulation callback. Never waits.
-    j::Code pump(){
+    j::Code pump(const std::function<bool(j::RequestKey)>& beforeDurable={}){
         if(!healthy())return j::Code::Poisoned;
         try{
             if(durability_&&!durability_->pollIO()){fail();return last_;}
@@ -153,8 +153,14 @@ public:
             if(c==j::Code::Pending||c==j::Code::NotReady)return last_=c;
             if(c!=j::Code::Ok)return reject(c);
             renderReady_=true;
-            if(boundary_&&durability_&&durability_->deferred()&&
-               !boundary_->reserveDurable(content_,replayExpected_)){fail();return last_;}
+            if(boundary_&&durability_&&durability_->deferred()){
+                // The exact current owner may revoke fresh gameplay work only
+                // BEFORE the first durable reservation. Once scheduled, no
+                // cancellation or retargeting on a later tick.
+                if(!boundary_->hasReservation()&&request_->id&&beforeDurable&&!beforeDurable(*request_))
+                    return reject(j::Code::Cancelled);
+                if(!boundary_->reserveDurable(content_,replayExpected_)){fail();return last_;}
+            }
             return last_=j::Code::Ok;
         }catch(...){fail();return last_;}
     }
