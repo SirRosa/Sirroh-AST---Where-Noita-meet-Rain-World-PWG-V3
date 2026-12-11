@@ -22,6 +22,9 @@ namespace pwg::traversal {
 namespace {
 const void* OwnerToken=nullptr;
 FNativeAstBlueprintHooks Hooks;
+// Provenance of a synchronous native producer call to the existing ledge
+// bridge, distinct from an actual Blueprint LedgeMovement graph invocation.
+UActorComponent* ScheduledLedgeIngress=nullptr;
 constexpr TCHAR BPCPath[]=TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C");
 
 APawn* ParkourPawn(UActorComponent* C) {
@@ -239,13 +242,13 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(UActorComponent* Park
     using namespace pwg::traversal;
     APawn* P=ParkourPawn(Parkour);
     const bool bInputOwned=P&&OwnerToken&&Hooks.InputOwns&&Hooks.InputOwns(*P,EPWGv3AstInput::LedgeMovement);
-    // Diagnostic only: the existing BPC caller must actually reach this
-    // native seam. Do not recover/synthesize a missing graph invocation.
+    // Native producer recovery samples the authored pins and enters the
+    // same route; it is not evidence that the legacy graph was invoked.
     if(P&&P->IsLocallyControlled()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopWitness"))&&
        FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))){
-        UE_LOG(LogTemp,Display,TEXT("GP040_BACKHOP_LEDGE_BRIDGE pawn=%s role=%d engine=%llu owned=%d hook=%d horizontal=%.6f vertical=%.6f aim=%d weapon_allowed=%d"),
+        UE_LOG(LogTemp,Display,TEXT("GP040_BACKHOP_LEDGE_BRIDGE pawn=%s role=%d engine=%llu owned=%d hook=%d horizontal=%.6f vertical=%.6f aim=%d weapon_allowed=%d scheduled=%d"),
             *GetNameSafe(P),int32(P->GetLocalRole()),(unsigned long long)GFrameCounter,int32(bInputOwned),int32(Hooks.LedgeIntent!=nullptr),
-            Horizontal,Vertical,int32(bAim),int32(bWeaponAllowed));
+            Horizontal,Vertical,int32(bAim),int32(bWeaponAllowed),int32(ScheduledLedgeIngress==Parkour));
     }
     if(!bInputOwned)return false;
     // Original LedgeMovement B38AF3E1/F7DA20C0 tests Abs(Vertical),
@@ -346,6 +349,43 @@ bool SetVerifiedBeamState(UActorComponent& C,UEnum* Enum,int64 Before,int64 Next
         double(Capsule->GetScaledCapsuleRadius()),double(Capsule->GetScaledCapsuleHalfHeight()),int32(Ok));
     return Ok;
 }
+}
+int32 pwg::traversal::ScheduleOriginalAstLedgeInput(APawn& Pawn){
+    if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!OwnerToken||ScheduledLedgeIngress||
+       !Hooks.InputOwns||!Hooks.LedgeIntent||!Hooks.InputOwns(Pawn,EPWGv3AstInput::LedgeMovement))return 4;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    UActorComponent* BPC=nullptr;
+    for(auto* C:Components)if(ParkourPawn(C)==&Pawn){if(BPC)return 3;BPC=C;}
+    if(!BPC)return 3;
+    // CP810 did not establish that the legacy LedgeMovement function is
+    // guarded before its spline writes. Never ProcessEvent that function
+    // blindly. Sample the original pins at the same native bridge boundary.
+    const auto* StateProp=FindFProperty<FObjectPropertyBase>(BPC->GetClass(),TEXT("StateManager"));
+    auto* Manager=StateProp?Cast<UActorComponent>(StateProp->GetObjectPropertyValue_InContainer(BPC)):nullptr;
+    const auto* Aim=FindFProperty<FBoolProperty>(BPC->GetClass(),TEXT("Aim Input"));
+    const auto* Weapon=FindFProperty<FProperty>(BPC->GetClass(),TEXT("Weapon State"));
+    auto* Enum=Weapon?BeamEnum(Weapon):nullptr;
+    if(!IsBeamStateManager(Manager)||Manager->GetOwner()!=&Pawn||!Aim||!Enum||
+       Enum->GetPathName()!=TEXT("/AST_StateManager/Blueprints/Enums/E_WeaponActions.E_WeaponActions"))return 4;
+    // Original LedgeMovement equality node 4FAD2B5D uses NewEnumerator2;
+    // resolve its actual enum value, not a guessed numeric weapon state.
+    const int64 Allowed=Enum->GetValueByNameString(TEXT("NewEnumerator2"));
+    if(Allowed==INDEX_NONE||!Enum->IsValidEnumValue(Allowed))return 4;
+    int64 Actual=INDEX_NONE;
+    if(const auto* E=CastField<FEnumProperty>(Weapon))
+        Actual=E->GetUnderlyingProperty()->GetSignedIntPropertyValue(E->ContainerPtrToValuePtr<void>(BPC));
+    else if(const auto* B=CastField<FByteProperty>(Weapon))Actual=B->GetPropertyValue_InContainer(BPC);
+    if(!Enum->IsValidEnumValue(Actual))return 4;
+    const bool bAim=Aim->GetPropertyValue_InContainer(BPC);
+    TGuardValue<UActorComponent*> Guard(ScheduledLedgeIngress,BPC);
+    double Horizontal=0.,Vertical=0.;
+    // Exact original BPC functions: Y is camera-relative horizontal, X
+    // is camera-relative vertical. They read the original StateManager
+    // input vector and quantize it themselves. Do not use Mover velocity,
+    // generic directional intent, key codes or a fabricated input axis.
+    if(!ReadBeamAxis(*BPC,TEXT("Get Movement Y"),Horizontal)||
+       !ReadBeamAxis(*BPC,TEXT("Get Movement X"),Vertical))return 5;
+    return UPWGv3AstBlueprintBridge::RouteNativeAstLedgeMovement(BPC,Horizontal,Vertical,bAim,Actual==Allowed)?0:4;
 }
 bool UPWGv3AstBlueprintBridge::PreserveNativeBeamRadius(UActorComponent* StateManager){
     return IsBeamStateManager(StateManager)&&BeamRadiusGuard==StateManager;
