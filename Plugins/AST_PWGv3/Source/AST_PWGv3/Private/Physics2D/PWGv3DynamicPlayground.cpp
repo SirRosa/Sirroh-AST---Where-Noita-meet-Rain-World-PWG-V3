@@ -859,7 +859,18 @@ bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxControlle
     // Initial Sandbox tool keeps the original F10 underfoot targeting semantics.
     // Aim two cm below the locally presented capsule foot; never send a list of cells.
     const auto Pos=Capsule->GetComponentLocation();
-    const double X=Pos.X+(bAdjacent?45.:0.),Z=Pos.Z-Capsule->GetScaledCapsuleHalfHeight()+(bAdjacent?12.:-2.);
+    double X=Pos.X+(bAdjacent?45.:0.),Z=Pos.Z-Capsule->GetScaledCapsuleHalfHeight()+(bAdjacent?12.:-2.);
+#if UE_BUILD_DEVELOPMENT
+    // Isolated D6 fixture aim: the ordinary F6 key and actual presented
+    // capsule are still the input. No offer/anchor/authority injection.
+    // The server does not read this flag; the same LOS, range, cooldown,
+    // permission, raster and durable admission apply to the requested point.
+    if(bAdjacent&&GP050ProductRequested()&&Controller.HasAuthority()&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050GripAimPilot"))){
+        X=Pos.X-54.;Z=Pos.Z+73.;
+    }
+#endif
     const auto Target=pwg::field::a2::addressFromLocalCm(Cfg,Id.origin,X,Z);
     if(!Target||Cfg.cellCmDenominator!=1)return false;
     auto RX=pwg::field::relativeAxis(Target->chunk.x,Id.origin.chunk.x,Target->x,Cfg.side,Id.origin.radius);

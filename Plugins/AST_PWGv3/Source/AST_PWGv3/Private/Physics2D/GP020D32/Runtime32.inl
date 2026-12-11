@@ -6911,6 +6911,20 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 }
             }
             auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject,Policy,NativePolicy);
+            // Exact pre-CAS owner evidence. This witness has no authority
+            // and cannot generate/release an action or mutate terrain.
+            if(Step.committed&&F5&&F5->ProductMode()){
+                for(const auto& Old:Before)if(Old){
+                    const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key==Old->Pawn;});
+                    const auto State=Solver->traversalAction(Old->Pawn);
+                    const bool Retained=State&&State->ticket.active&&State->ticket.plan.sequence==Old->Offer.sequence&&
+                        State->ticket.phase==pwg::traversal::Phase::Attached&&State->ticket.held==pwg::traversal::bit(pwg::traversal::Role::Front);
+                    if(V)UE_LOG(LogGP020C,Display,TEXT("GP050_D6_GRIP_DISPOSITION player=%d sequence=%llu tick=%llu base=%llu retained=%d lost=%d active=%d"),
+                        V->PlayerId,(unsigned long long)Old->Offer.sequence,(unsigned long long)Next,
+                        (unsigned long long)Old->Offer.targets[0]->activation.content.nextTx,int32(Retained),
+                        int32(Solver->traversalGripLost(Old->Pawn)),int32(State&&State->ticket.active));
+                }
+            }
             if(!Step.nativeGrips.empty()){
                 if(!Step.committed||Step.nativeGrips.size()>2||!NativeGripCompleted||!Step.grips.empty()){Joint->stop();return false;}
                 for(const auto& G:Step.nativeGrips){
