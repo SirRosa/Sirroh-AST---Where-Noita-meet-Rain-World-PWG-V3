@@ -82,7 +82,11 @@ inline std::optional<Layout> productLayout(const j::BoundLease& b,uint16_t botto
     if(!b||!b->finalRoot||!b->source)return {};
     if(b->id.content.nextTx==1)return layout(b,bottom,thickness,half);
     const auto root=b->finalRoot,base=b->source->base;
-    if(!base||!bottom||!thickness||root->config()!=base->config()||
+    if(!base||!bottom||!thickness||
+       root->config().world!=base->config().world||root->config().side!=base->config().side||
+       root->config().cellCmNumerator!=base->config().cellCmNumerator||root->config().cellCmDenominator!=base->config().cellCmDenominator||
+       root->config().schema!=base->config().schema||root->config().generatorHash!=base->config().generatorHash||
+       root->config().generatorVersion!=base->config().generatorVersion||root->config().seed!=base->config().seed||
        b->id.content.origin.chunk.x||b->id.content.origin.chunk.z)return {};
     const auto& cfg=root->config();const int side=cfg.side,cm=cfg.cellCmNumerator;
     if(cfg.cellCmDenominator!=1||!((side==128&&cm==10)||(side==256&&cm==5))||
