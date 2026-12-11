@@ -8,11 +8,16 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#pragma push_macro("near")
+#pragma push_macro("far")
 #if defined(PLATFORM_WINDOWS) && PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #else
 #include <windows.h>
 #endif
+// Do not leak WinSDK legacy pointer qualifiers into traversal headers.
+#pragma pop_macro("far")
+#pragma pop_macro("near")
 #endif
 namespace d32::terrain::j3::developer {
 inline std::optional<std::string> readGrantFile(const std::filesystem::path& path){

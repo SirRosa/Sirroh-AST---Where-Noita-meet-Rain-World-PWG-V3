@@ -7979,7 +7979,8 @@ struct FPWGv3J3Client {
         const auto Ack=PendingAlignedOutput->Receipt;
         // Local transfer is genuinely installed and aligned. No generic
         // Installed RPC, no local input activation, no repeated send.
-        if(!Replica->MarkInstalled())return false;AckedSerial=Replica->Serial();
+        if(!Replica->MarkInstalled())return;
+        AckedSerial=Replica->Serial();
         bPreparedAlignedSent=true;
         PC.ServerJ3PreparedAligned(Ack);
         UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_ALIGNED_ACK serial=%lld authority=%d output=%d"),
