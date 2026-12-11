@@ -3,6 +3,7 @@
 // Journal stores immutable canonical transitions, never a second live FieldStore.
 #include "WorldField/J3FieldWireA.h"
 #include "WorldField/Persistence/F5CommitContract.h"
+#include "WorldField/GP050/F5MaterialLedgerV2.h"
 #include "Persistence/PWGv3PersistenceCore.h"
 #include <cerrno>
 #include <fcntl.h>
@@ -36,7 +37,13 @@ namespace fs=std::filesystem;
 using Bytes=std::vector<uint8_t>;
 using Codec=J3FieldCodec;
 inline constexpr uint64_t MaxTransactions=8; // admitted fixed terrain slice; explicit Full, no unsafe eviction
-inline constexpr size_t MaxRecord=4*W::MaxMessage+256, MarkerBytes=4+2+8+32+32+16+32;
+inline constexpr size_t LegacyMarkerBytes=4+2+8+32+32+16+32;
+inline constexpr size_t ProductMarkerBytes=4+2+8+32+32+2+10*Ledger::MaxMaterials+32;
+inline constexpr size_t MaxRecord=4*W::MaxMessage+640;
+inline constexpr size_t MaxMetadata=32+2+2*gp050::ExactIdentity::MaxBytes+8+16+52;
+inline constexpr uint16_t format(const W::Identity& id)noexcept{return id.generalizedMaterials?2:1;}
+inline Ledger emptyLedger(const W::Identity& id){return id.generalizedMaterials?Ledger::v2():Ledger{};}
+inline size_t markerLimit(const W::Identity& id){return id.generalizedMaterials?ProductMarkerBytes:LegacyMarkerBytes;}
 enum class Status { Ok, Denied, Invalid, Conflict, Duplicate, Full, Corrupt, Io, Interrupted, NotReady };
 enum class Fault { None, BeforePrepare, PartialRecord, AfterPrepare, AfterCommit, AfterManifest, FlushError };
 using Stop=std::function<void(Fault)>;
@@ -109,56 +116,171 @@ inline bool publish(const fs::path& from,const fs::path& to){
     if(CurrentIoMetrics){++CurrentIoMetrics->renames;CurrentIoMetrics->renameMicros+=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-renameStart).count());}
     return ok;
 }
+// Commit metadata is sealed in the same canonical F5 record as terrain.
+// No separate gameplay WAL. All v2 non-initial mutations require metadata.
+inline bool validMetadata(const RequestMetadata& m,const J::ActivationId& a)noexcept {
+    const auto& k=m.key;const auto& sc=k.scope;
+    uint64_t payloadCost=0;for(size_t n=0;n<4;++n)payloadCost|=uint64_t(m.payload[48+n])<<(8*n);
+    return sc.principal&&sc.connectionIncarnation.valid()&&sc.pawnGeneration&&sc.sessionEpoch.valid()&&
+           sc.domainEpoch==a.content.request.domainEpoch&&k.sequence&&m.request==a.content.request&&
+           m.request.id&&m.acceptedTick&&m.acceptedTick<=a.completedDomainTick&&m.cost==payloadCost;
+}
+inline Bytes metadataBytes(const RequestMetadata& m){
+    W::Writer w;const auto& sc=m.key.scope;
+    w.u(sc.principal,8);w.u(sc.pawnGeneration,8);w.u(m.key.sequence,8);w.u(sc.domainEpoch,8);
+    for(const auto& v:{sc.connectionIncarnation,sc.sessionEpoch}){
+        w.u(v.bytes,1);for(size_t n=0;n<v.bytes;++n)w.u(uint8_t(v.value[n]),1);
+    }
+    w.u(m.request.id,8);w.u(m.acceptedTick,8);w.u(m.cost,8);
+    w.bytes.insert(w.bytes.end(),m.payload.begin(),m.payload.end());
+    return std::move(w.bytes);
+}
+inline std::optional<RequestMetadata> readMetadata(std::span<const uint8_t> bytes,const J::ActivationId& a){
+    if(bytes.empty()||bytes.size()>MaxMetadata)return {};
+    W::Reader r{bytes};RequestMetadata m;auto& sc=m.key.scope;
+    sc.principal=r.u(8);sc.pawnGeneration=r.u(8);m.key.sequence=r.u(8);sc.domainEpoch=r.u(8);
+    for(auto* v:{&sc.connectionIncarnation,&sc.sessionEpoch}){
+        auto n=r.u(1);if(!r.ok||!n||n>v->MaxBytes||n>r.bytes.size()-r.pos)return {};
+        std::array<char,gp050::ExactIdentity::MaxBytes> text{};
+        for(size_t j=0;j<n;++j)text[j]=char(r.u(1));
+        *v=gp050::ExactIdentity(std::string_view(text.data(),size_t(n)));
+    }
+    m.request=a.content.request;m.request.id=r.u(8);m.acceptedTick=r.u(8);m.cost=r.u(8);
+    for(auto& v:m.payload)v=uint8_t(r.u(1));
+    if(!r.ok||r.pos!=bytes.size()||!validMetadata(m,a)||!equal(metadataBytes(m),bytes))return {};
+    return m;
+}
+inline std::optional<Ledger> accumulate(const Ledger& prior,std::span<const J::SinkCount> sink,const W::Identity& id){
+    if(prior.isV2()!=id.generalizedMaterials)return {};
+    if(!prior.isV2()){
+        Ledger next=prior;MaterialId prev=0;
+        for(const auto& item:sink){
+            if((item.id!=7&&item.id!=42)||!item.removed||item.id<=prev)return {};
+            prev=item.id;
+            auto& v=next[item.id==7?0:1];
+            if(item.removed>UINT64_MAX-v)return {};v+=item.removed;
+        }
+        return next;
+    }
+    auto* g=prior.generalized();
+    if(!g||g->count>Ledger::MaxMaterials)return {};
+    f5v2::Ledger input;input.reserve(g->count);
+    for(size_t n=0;n<g->count;++n)input.push_back({g->entries[n].id,g->entries[n].removed});
+    auto next=f5v2::add(input,sink,*id.registry);if(!next)return {};
+    Ledger result=Ledger::v2();auto* out=result.generalized();
+    out->count=next->size();
+    for(size_t n=0;n<next->size();++n)out->entries[n]={(*next)[n].id,(*next)[n].removed};
+    return result;
+}
 struct Envelope {
     J::BoundLease bound;
     Digest recordHash{};
-    Ledger removed{};
+    std::optional<RequestMetadata> metadata;
 };
-inline std::optional<Bytes> encode(const J::BoundLease& b,const W::Identity& id){
+inline std::optional<Bytes> encode(const J::BoundLease& b,const W::Identity& id,
+                                    const std::optional<RequestMetadata>& metadata={},Digest previous={}){
     if(!b||!b->source||!b->source->base||!b->finalRoot||!id.valid())return {};
     const auto& a=b->id;const auto& old=*b->source->base;
     if(!W::validPrior(old,id)||!W::validPrior(*b->finalRoot,id)||!W::validId(a,id,old.tick()))return {};
-    auto payload=Codec::encode(b,old.transaction()?W::Kind::Delta:W::Kind::Snapshot,id.active);
+    if(id.generalizedMaterials){
+        if(bool(metadata)!=bool(old.transaction())||(metadata&&!validMetadata(*metadata,a))||
+           (!old.transaction()&&previous!=Digest{})||(old.transaction()&&previous==Digest{}))return {};
+    }else if(metadata)return {};
+    auto payload=Codec::encode(b,old.transaction()?W::Kind::Delta:W::Kind::Snapshot,id.active,id.generalizedMaterials);
     if(!payload)return {};
-    W::Writer w;w.u(0x35465750u,4);w.u(1,2);w.u(W::version(id.active),2);
+    W::Writer w;w.u(0x35465750u,4);w.u(format(id),2);w.u(W::version(id.active),2);
     w.digest(W::identityHash(id.config,*id.registry));w.u(id.fieldEpoch,8);w.u(id.domainEpoch,8);
     w.u(old.transaction(),8);w.u(b->finalRoot->transaction(),8);w.u(b->finalRoot->tick(),8);
     w.digest(W::rootHash(old));w.digest(W::rootHash(*b->finalRoot));
-    w.u(payload->size(),4);w.bytes.insert(w.bytes.end(),payload->begin(),payload->end());seal(w);
-    return std::move(w.bytes);
+    if(id.generalizedMaterials)w.digest(previous);
+    w.u(payload->size(),4);w.bytes.insert(w.bytes.end(),payload->begin(),payload->end());
+    if(id.generalizedMaterials){
+        auto meta=metadata?metadataBytes(*metadata):Bytes{};
+        w.u(meta.size(),2);w.bytes.insert(w.bytes.end(),meta.begin(),meta.end());
+    }
+    seal(w);return std::move(w.bytes);
 }
-inline std::optional<Envelope> decode(std::span<const uint8_t> b,const W::Identity& id,const J::Root& old){
-    if(!old||!id.valid()||b.size()>W::messageLimit(id.active)+256||!sealed(b))return {};
+inline std::optional<Envelope> decode(std::span<const uint8_t> b,const W::Identity& id,const J::Root& old,Digest previous={}){
+    if(!old||!id.valid()||b.size()>W::messageLimit(id.active)+(id.generalizedMaterials?640:256)||!sealed(b))return {};
     W::Reader r{b.first(b.size()-32)};
-    if(r.u(4)!=0x35465750u||r.u(2)!=1||r.u(2)!=W::version(id.active)||
+    if(r.u(4)!=0x35465750u||r.u(2)!=format(id)||r.u(2)!=W::version(id.active)||
        r.digest()!=W::identityHash(id.config,*id.registry)||r.u(8)!=id.fieldEpoch||
        r.u(8)!=id.domainEpoch||r.u(8)!=old->transaction())return {};
-    auto tx=r.u(8),tick=r.u(8);auto base=r.digest(),next=r.digest();auto n=r.u(4);
-    if(!r.ok||n>W::messageLimit(id.active)||n!=r.bytes.size()-r.pos||base!=W::rootHash(*old))return {};
-    auto d=Codec::decode(r.bytes.subspan(r.pos),id,old,!old->transaction());
+    auto tx=r.u(8),tick=r.u(8);auto base=r.digest(),next=r.digest();
+    if(id.generalizedMaterials&&r.digest()!=previous)return {};
+    auto n=r.u(4);
+    if(!r.ok||n>W::messageLimit(id.active)||n>r.bytes.size()-r.pos||base!=W::rootHash(*old))return {};
+    auto d=Codec::decode(r.bytes.subspan(r.pos,size_t(n)),id,old,!old->transaction());r.pos+=size_t(n);
     if(d.status!=W::Status::Ok||!d.value)return {};
     auto bound=d.value->bound();
     if(bound->source->base!=old||bound->finalRoot->transaction()!=tx||
        bound->finalRoot->tick()!=tick||W::rootHash(*bound->finalRoot)!=next)return {};
-    auto canonical=encode(bound,id);
-    if(!canonical||!equal(*canonical,b))return {};
-    Ledger removed{};
-    for(const auto& item:bound->source->sink){
-        if((item.id!=7&&item.id!=42)||!item.removed)return {};
-        removed[item.id==7?0:1]=item.removed;
+    std::optional<RequestMetadata> metadata;
+    if(id.generalizedMaterials){
+        auto len=r.u(2);
+        if(!r.ok||len>MaxMetadata||len!=r.bytes.size()-r.pos||bool(len)!=bool(old->transaction()))return {};
+        if(len){metadata=readMetadata(r.bytes.subspan(r.pos,size_t(len)),bound->id);if(!metadata)return {};}
+        r.pos+=size_t(len);
     }
-    return Envelope{bound,W::hash(b),removed};
+    if(!r.ok||r.pos!=r.bytes.size())return {};
+    auto canonical=encode(bound,id,metadata,previous);
+    if(!canonical||!equal(*canonical,b)||!accumulate(emptyLedger(id),bound->source->sink,id))return {};
+    return Envelope{bound,W::hash(b),metadata};
 }
-inline Bytes marker(uint32_t magic,uint64_t tx,const Envelope& e,const Ledger& ledger){
-    W::Writer w;w.u(magic,4);w.u(1,2);w.u(tx,8);w.digest(e.recordHash);
-    w.digest(W::rootHash(*e.bound->finalRoot));for(auto v:ledger)w.u(v,8);
+inline Bytes marker(uint32_t magic,uint64_t tx,const Digest& record,const Digest& root,const Ledger& ledger){
+    W::Writer w;w.u(magic,4);w.u(ledger.isV2()?2:1,2);w.u(tx,8);w.digest(record);w.digest(root);
+    if(const auto* g=ledger.generalized()){
+        w.u(g->count,2);
+        for(size_t n=0;n<g->count;++n){w.u(g->entries[n].id,2);w.u(g->entries[n].removed,8);}
+    }else{w.u(ledger[0],8);w.u(ledger[1],8);}
     seal(w);return std::move(w.bytes);
 }
+inline Bytes marker(uint32_t magic,uint64_t tx,const Envelope& e,const Ledger& ledger){
+    return marker(magic,tx,e.recordHash,W::rootHash(*e.bound->finalRoot),ledger);
+}
 inline constexpr uint32_t CommitMagic=0x35434d50u,ManifestMagic=0x35464d50u;
+// Serialization only: the caller must independently own/trust the ACK witness.
+// Do not treat a copy read from the same WAL as evidence of its completeness.
+inline std::optional<Bytes> encodeWitnessV2(const Receipt& receipt,const Registry& reg){
+    auto* g=receipt.ledger.generalized();
+    if(!receipt.tx||receipt.tx>MaxTransactions||receipt.record==Digest{}||receipt.root==Digest{}||
+       !g||g->count>Ledger::MaxMaterials)return {};
+    f5v2::Ledger values;values.reserve(g->count);
+    for(size_t n=0;n<g->count;++n)values.push_back({g->entries[n].id,g->entries[n].removed});
+    if(!f5v2::valid(values,reg))return {};
+    for(size_t n=g->count;n<g->entries.size();++n)if(g->entries[n]!=LedgerTotal{})return {};
+    return marker(ManifestMagic,receipt.tx,receipt.record,receipt.root,receipt.ledger);
+}
+inline std::optional<Receipt> decodeWitnessV2(std::span<const uint8_t> bytes,const Registry& reg){
+    if(bytes.size()>ProductMarkerBytes||!sealed(bytes))return {};
+    W::Reader r{bytes.first(bytes.size()-32)};
+    if(r.u(4)!=ManifestMagic||r.u(2)!=2)return {};
+    Receipt receipt;receipt.tx=r.u(8);receipt.record=r.digest();receipt.root=r.digest();
+    if(!r.ok)return {};
+    auto values=f5v2::decode(2,r.bytes.subspan(r.pos),reg);if(!values)return {};
+    receipt.ledger=Ledger::v2();auto* g=receipt.ledger.generalized();
+    g->count=values->size();
+    for(size_t n=0;n<g->count;++n)g->entries[n]={(*values)[n].id,(*values)[n].removed};
+    auto canonical=encodeWitnessV2(receipt,reg);
+    if(!canonical||!equal(*canonical,bytes))return {};
+    return receipt;
+}
+struct RecoveredRequest {RequestMetadata metadata;J::ActivationId activation;Receipt receipt;};
 struct Recovery {
     Status status=Status::Corrupt;
     J::Root root;Ledger ledger{};
     Digest lastRecord{};bool tail=false,needsManifest=false;uint64_t highestRequest=0;
+    // Derived only from the bounded committed prefix of this same WAL.
+    std::vector<RecoveredRequest> requests;
+    uint64_t sequenceHighwater(const gp050::RequestScope& s)const noexcept{
+        uint64_t high=0;
+        for(const auto& r:requests)if(r.metadata.key.scope==s)high=std::max(high,r.metadata.key.sequence);
+        return high;
+    }
+    const RecoveredRequest* find(const gp050::RequestKey& k)const noexcept{
+        for(const auto& r:requests)if(r.metadata.key==k)return &r;
+        return nullptr;
+    }
 };
 // Persistent empty lock file; OS lock is released on process termination.
 // No deleting a lock inode, no second writer even across cooperating processes.
@@ -225,7 +347,7 @@ class Journal {
         observed=read(final,b.size());return observed&&equal(*observed,b);
     }
     bool matches(const fs::path& p,const Bytes& expected)const{
-        auto b=read(p,MarkerBytes);return b&&equal(*b,expected);
+        auto b=read(p,markerLimit(identity_));return b&&equal(*b,expected);
     }
     bool filesKnown()const{
         std::error_code ec;size_t count=0;
@@ -242,7 +364,7 @@ class Journal {
             if(!known||!safe(p)||!fs::is_regular_file(p,ec)||ec)return false;
             const auto size=fs::file_size(p,ec);
             const auto name=p.filename().string();
-            const auto limit=name.find(".record")!=std::string::npos?MaxRecord:MarkerBytes;
+            const auto limit=name.find(".record")!=std::string::npos?MaxRecord:markerLimit(identity_);
             if(ec||size>limit)return false;
         }
         return !ec;
@@ -254,8 +376,8 @@ public:
     Recovery recover(P::Access a,const Receipt* expected=nullptr)const{
         if(!gate(a))return {Status::Denied};
         if(!filesKnown())return {Status::Corrupt};
-        Recovery out{Status::Ok,anchor_};bool ended=false,seenExpected=!expected;
-        if(expected&&(!expected->tx||expected->tx>MaxTransactions))return {Status::Corrupt};
+        Recovery out{Status::Ok,anchor_,emptyLedger(identity_)};bool ended=false,seenExpected=!expected;
+        if(expected&&(!expected->tx||expected->tx>MaxTransactions||expected->ledger.isV2()!=identity_.generalizedMaterials))return {Status::Corrupt};
         for(uint64_t tx=1;tx<=MaxTransactions;++tx){
             auto rp=path(tx,".record"),cp=path(tx,".commit"),mp=path(tx,".manifest");
             bool rec=!absent(rp),com=!absent(cp),man=!absent(mp);
@@ -266,19 +388,20 @@ public:
                 return {Status::Corrupt};
             if(!rec){out.tail=rpnd;ended=true;continue;}
             auto bytes=read(rp,MaxRecord);if(!bytes)return {Status::Corrupt};
-            auto e=decode(*bytes,identity_,out.root);if(!e||e->bound->finalRoot->transaction()!=tx)return {Status::Corrupt};
+            auto e=decode(*bytes,identity_,out.root,out.lastRecord);if(!e||e->bound->finalRoot->transaction()!=tx)return {Status::Corrupt};
             const auto request=e->bound->id.content.request.id;
             if(tx>1&&request<=out.highestRequest)return {Status::Corrupt};
             if(!com){out.tail=true;ended=true;continue;}
-            Ledger next=out.ledger;
-            for(size_t n=0;n<2;++n){
-                if(e->removed[n]>UINT64_MAX-next[n])return {Status::Corrupt};
-                next[n]+=e->removed[n];
-            }
+            if(e->metadata&&e->metadata->key.sequence<=out.sequenceHighwater(e->metadata->key.scope))return {Status::Corrupt};
+            auto accumulated=accumulate(out.ledger,e->bound->source->sink,identity_);
+            if(!accumulated)return {Status::Corrupt};
+            Ledger next=*accumulated;
             if(!matches(cp,marker(CommitMagic,tx,*e,next)))return {Status::Corrupt};
             if(man&&!matches(mp,marker(ManifestMagic,tx,*e,next)))return {Status::Corrupt};
             out.root=e->bound->finalRoot;out.ledger=next;out.lastRecord=e->recordHash;
             out.highestRequest=request;
+            if(e->metadata)out.requests.push_back({*e->metadata,e->bound->id,
+                Receipt{tx,out.lastRecord,W::rootHash(*out.root),out.ledger}});
             if(expected&&tx==expected->tx){
                 seenExpected=(*expected==Receipt{tx,out.lastRecord,W::rootHash(*out.root),out.ledger});
                 if(!seenExpected)return {Status::Corrupt};
@@ -291,7 +414,7 @@ public:
     // Cold-start only: the pinned head was independently checked at admission.
     // Re-decode against the one actual live prior, not a detached shadow store.
     std::optional<ReplayRecord> readCommitted(P::Access a,const J::Root& prior,
-                                    Ledger priorLedger,const Receipt& pinnedHead)const{
+                                    Ledger priorLedger,const Receipt& pinnedHead,Digest priorRecord={})const{
         auto head=recover(a,&pinnedHead);
         if(head.status!=Status::Ok||head.tail||head.needsManifest||!head.root||
            head.root->transaction()!=pinnedHead.tx||!prior||
@@ -299,17 +422,16 @@ public:
         const auto tx=prior->transaction()+1;
         auto raw=read(path(tx,".record"),MaxRecord);
         if(!raw)return {};
-        auto e=decode(*raw,identity_,prior);
+        auto e=decode(*raw,identity_,prior,priorRecord);
         if(!e||e->bound->finalRoot->transaction()!=tx)return {};
-        for(size_t n=0;n<priorLedger.size();++n){
-            if(e->removed[n]>UINT64_MAX-priorLedger[n])return {};
-            priorLedger[n]+=e->removed[n];
-        }
+        auto accumulated=accumulate(priorLedger,e->bound->source->sink,identity_);
+        if(!accumulated)return {};
+        priorLedger=*accumulated;
         if(!matches(path(tx,".commit"),marker(CommitMagic,tx,*e,priorLedger))||
            !matches(path(tx,".manifest"),marker(ManifestMagic,tx,*e,priorLedger)))return {};
         Receipt result{tx,e->recordHash,W::rootHash(*e->bound->finalRoot),priorLedger};
         if(tx==pinnedHead.tx&&result!=pinnedHead)return {};
-        return ReplayRecord{e->bound,result};
+        return ReplayRecord{e->bound,result,e->metadata};
     }
     // Abort only a terminal uncommitted attempt. No committed bytes removed.
     Status abort(P::Access a){
@@ -325,12 +447,17 @@ public:
     // Owner-supplied real prior pointer is required; digest equality with recovery is
     // checked separately. This is a trusted-server seam, not a permit/authenticator.
     Status append(P::Access a,const J::Root& livePrior,const J::BoundLease& bound,
-                  Receipt& receipt,Fault fault=Fault::None,const Stop& stop={}){
+                  Receipt& receipt,Fault fault=Fault::None,const Stop& stop={},const std::optional<RequestMetadata>& metadata={}){
         receipt={};
         auto v=recover(a);if(v.status!=Status::Ok)return v.status;
         if(!livePrior||!bound||!bound->source||bound->source->base!=livePrior||!bound->finalRoot)return Status::Invalid;
-        auto bytes=encode(bound,identity_);if(!bytes)return Status::Invalid;
-        auto tx=bound->finalRoot->transaction();
+        auto tx=bound->finalRoot->transaction();Digest previous=v.lastRecord;
+        if(identity_.generalizedMaterials&&tx<=v.root->transaction()){
+            if(!tx)return Status::Conflict;
+            if(tx==1)previous={};
+            else {auto prior=read(path(tx-1,".record"),MaxRecord);if(!prior)return Status::Corrupt;previous=W::hash(*prior);}
+        }
+        auto bytes=encode(bound,identity_,metadata,previous);if(!bytes)return Status::Invalid;
         if(tx<=v.root->transaction()){
             if(!tx)return Status::Conflict;
             auto existing=read(path(tx,".record"),MaxRecord);
@@ -348,9 +475,11 @@ public:
         if(tx>MaxTransactions)return Status::Full;
         if(tx!=v.root->transaction()+1||W::rootHash(*livePrior)!=W::rootHash(*v.root)||
            (tx>1&&bound->id.content.request.id<=v.highestRequest))return Status::Conflict;
-        auto e=decode(*bytes,identity_,v.root);if(!e)return Status::Invalid;
-        Ledger next=v.ledger;
-        for(size_t n=0;n<2;++n){if(e->removed[n]>UINT64_MAX-next[n])return Status::Full;next[n]+=e->removed[n];}
+        auto e=decode(*bytes,identity_,v.root,v.lastRecord);if(!e)return Status::Invalid;
+        if(e->metadata&&e->metadata->key.sequence<=v.sequenceHighwater(e->metadata->key.scope))return Status::Conflict;
+        auto accumulated=accumulate(v.ledger,e->bound->source->sink,identity_);
+        if(!accumulated)return Status::Full;
+        Ledger next=*accumulated;
         auto hit=[&](Fault stage){if(fault!=stage)return false;if(stop)stop(stage);return true;};
         if(hit(Fault::BeforePrepare))return Status::Interrupted;
         auto pending=path(tx,".record.pending");
@@ -374,9 +503,8 @@ public:
         auto tx=v.root->transaction();
         auto pending=path(tx,".manifest.pending");
         if(!absent(pending)){std::error_code ec;if(!safe(pending)||!fs::remove(pending,ec)||ec||!syncDirectory(dir_))return Status::Io;}
-        W::Writer w;w.u(ManifestMagic,4);w.u(1,2);w.u(tx,8);w.digest(v.lastRecord);
-        w.digest(W::rootHash(*v.root));for(auto n:v.ledger)w.u(n,8);seal(w);
-        return put(pending,path(tx,".manifest"),w.bytes)?Status::Ok:Status::Io;
+        auto bytes=marker(ManifestMagic,tx,v.lastRecord,W::rootHash(*v.root),v.ledger);
+        return put(pending,path(tx,".manifest"),bytes)?Status::Ok:Status::Io;
     }
 };
 } // namespace pwg::field::a2::f5
