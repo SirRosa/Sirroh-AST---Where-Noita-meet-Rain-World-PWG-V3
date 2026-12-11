@@ -1,13 +1,44 @@
 #pragma once
 #include "Integration/GP020GP030J1.h"
+#include "WorldField/GP050/RequestKey.h"
+#include <variant>
 namespace pwg::field::a2::f5 {
 namespace J=pwg::j1;
 using Digest=J::Digest;
-using Ledger=std::array<uint64_t,2>;
+// One canonical ledger representation, selected explicitly by the local
+// journal identity. Fixed-capacity v2 receipt copies remain noexcept.
+struct LedgerTotal {field::MaterialId id=0;uint64_t removed=0;bool operator==(const LedgerTotal&)const=default;};
+struct Ledger {
+    static constexpr size_t MaxMaterials=256;
+    using Legacy=std::array<uint64_t,2>;
+    struct Generalized {
+        std::array<LedgerTotal,MaxMaterials> entries{};
+        size_t count=0;
+        bool operator==(const Generalized&)const=default;
+    };
+    std::variant<Legacy,Generalized> value{Legacy{}};
+    Ledger()=default;
+    Ledger(uint64_t a,uint64_t b):value(Legacy{a,b}){}
+    static Ledger v2(){Ledger l;l.value=Generalized{};return l;}
+    bool isV2()const noexcept{return std::holds_alternative<Generalized>(value);}
+    const Generalized* generalized()const noexcept{return std::get_if<Generalized>(&value);}
+    Generalized* generalized()noexcept{return std::get_if<Generalized>(&value);}
+    // Historical witness parser only; v2 callers must use stable IDs.
+    uint64_t& operator[](size_t n){return std::get<Legacy>(value).at(n);}
+    const uint64_t& operator[](size_t n)const{return std::get<Legacy>(value).at(n);}
+    bool operator==(const Ledger&)const=default;
+};
+struct RequestMetadata {
+    gp050::RequestKey key;
+    J::RequestKey request;
+    std::array<uint8_t,52> payload{};
+    uint64_t acceptedTick=0,cost=0;
+    bool operator==(const RequestMetadata&)const=default;
+};
 struct Receipt { uint64_t tx=0;Digest record{},root{};Ledger ledger{};
     bool operator==(const Receipt&)const=default;
 };
-struct ReplayRecord { J::BoundLease bound; Receipt receipt; };
+struct ReplayRecord { J::BoundLease bound; Receipt receipt; std::optional<RequestMetadata> metadata; };
 // A-owned joint boundary invokes this only after native/render/field
 // preparation and token sealing, immediately before the existing CAS.
 // No caller may ACK while a gate is armed or recovery is incomplete.

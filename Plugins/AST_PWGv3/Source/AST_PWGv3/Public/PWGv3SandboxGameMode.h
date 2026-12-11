@@ -62,6 +62,29 @@ private:
     bool bResetPending = false;
 };
 
+// Separate opt-in v1 tool intent; legacy J3 RPC/bytes remain unchanged.
+USTRUCT()
+struct FPWGv3GP050ToolRequest
+{
+    GENERATED_BODY()
+    UPROPERTY() FGuid Session;
+    UPROPERTY() int64 World=0;
+    UPROPERTY() int64 FieldEpoch=0;
+    UPROPERTY() int64 DomainEpoch=0;
+    UPROPERTY() int64 Tx=0;
+    UPROPERTY() int64 Tick=0;
+    UPROPERTY() int64 Sequence=0;
+    UPROPERTY() int32 PawnGeneration=0;
+    UPROPERTY() int32 ToolId=1;
+    UPROPERTY() int32 ToolRevision=1;
+    UPROPERTY() int64 ChunkX=0;
+    UPROPERTY() int64 ChunkZ=0;
+    UPROPERTY() int32 CellX=0;
+    UPROPERTY() int32 CellZ=0;
+    UPROPERTY() int32 OffsetXmm=0;
+    UPROPERTY() int32 OffsetZmm=0;
+};
+
 UCLASS()
 class AST_PWGV3_API APWGv3SandboxController : public APlayerController
 {
@@ -120,6 +143,7 @@ public:
     UFUNCTION(Server, Reliable) void ServerJ3Installed(int64 Serial,int64 Transaction);
     UFUNCTION(Server, Reliable) void ServerJ3Resync(int64 Serial);
     UFUNCTION(Server, Reliable) void ServerJ3Removal(int64 Transaction,int64 Tick,int64 Nonce);
+    UFUNCTION(Server, Reliable) void ServerGP050Tool(const FPWGv3GP050ToolRequest& Request);
     bool J3LocalWriterReady()const{return bWriterObservationValid&&!bLegacyWritersActive;}
     // Native local controller operation; no new RPC or Blueprint exposure.
     bool RequestLocalJ3Removal();

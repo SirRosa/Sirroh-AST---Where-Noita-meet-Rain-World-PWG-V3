@@ -22,11 +22,19 @@ struct Identity {
     uint64_t fieldEpoch=0,domainEpoch=0;
     j1::Origin origin;
     ActiveSet active=ActiveSet::legacy();
+    // Independently selected F5 product registry policy. Never inferred from
+    // field bytes. Existing NP/field fixture callers default to false.
+    bool generalizedMaterials=false;
+    static constexpr size_t MaxProductMaterials=256;
     bool valid()const noexcept{
-        return active.accepts(config)&&(!active.isLegacy()||(config.cellCmNumerator==10&&config.cellCmDenominator==1))&&
-            registry&&registry->materials().size()==3&&
-            registry->find(0)&&registry->find(7)&&registry->find(42)&&
-            registry->find(7)->solid&&registry->find(42)->solid&&fieldEpoch&&domainEpoch&&active.accepts(origin);
+        if(!active.accepts(config)||
+           (active.isLegacy()&&(config.cellCmNumerator!=10||config.cellCmDenominator!=1))||
+           !registry||!fieldEpoch||!domainEpoch||!active.accepts(origin)||!registry->find(0))return false;
+        if(!generalizedMaterials)return registry->materials().size()==3&&
+            registry->find(7)&&registry->find(42)&&registry->find(7)->solid&&registry->find(42)->solid;
+        if(registry->materials().size()<2||registry->materials().size()>MaxProductMaterials+1)return false;
+        for(const auto& [id,m]:registry->materials())if(id&&!m.solid)return false;
+        return true;
     }
 };
 struct Writer {
@@ -183,18 +191,18 @@ public:
     struct Decoded {Status status=Status::Invalid;Lease value;};
     // Server passes its actual committed BoundLease, including immediately
     // prior immutable root. No re-encoding from only the current occupancy.
-    static std::optional<std::vector<uint8_t>> encode(const j1::BoundLease& b,Kind kind,const ActiveSet& active=ActiveSet::legacy()){
+    static std::optional<std::vector<uint8_t>> encode(const j1::BoundLease& b,Kind kind,const ActiveSet& active=ActiveSet::legacy(),bool generalizedMaterials=false){
         const auto side=active.side();
         try{
             if(!b||!b->source||!b->source->base||!b->source->unboundPreview||!b->finalRoot||
                (kind!=Kind::Snapshot&&kind!=Kind::Delta))return {};
             const auto& c=*b->source;const auto& old=*c.base;const auto& next=*b->finalRoot;
-            Identity i{old.config(),old.registry_,b->id.content.request.fieldEpoch,b->id.content.request.domainEpoch,b->id.content.origin,active};
+            Identity i{old.config(),old.registry_,b->id.content.request.fieldEpoch,b->id.content.request.domainEpoch,b->id.content.origin,active,generalizedMaterials};
             if(!i.valid()||!j3wire::validPrior(old,i)||!j3wire::validPrior(next,i)||
                !j3wire::validId(b->id,i,old.tick())||!(c.id==b->id.content)||
                old.transaction()!=c.id.baseTx||next.transaction()!=c.id.nextTx||next.tick()!=b->id.activationTick||
                !J1FieldOwner::equivalent(*c.unboundPreview,next)||c.owners.size()!=active.owners().size()||
-               c.totalRuns>active.maxRuns()||c.totalCells!=active.cells()||c.sink.size()>2||c.invalidated.size()>active.maxRuns()||
+               c.totalRuns>active.maxRuns()||c.totalCells!=active.cells()||c.sink.size()>(generalizedMaterials?Identity::MaxProductMaterials:2)||c.invalidated.size()>active.maxRuns()||
                j1prep::canonicalDigest(c)!=c.id.digest||!onlyRemoval(old,next,active)||
                (kind==Kind::Delta&&!old.transaction()))return {};
             Writer w;w.bytes.reserve(kind==Kind::Snapshot?512*1024:4096);
@@ -316,7 +324,7 @@ public:
             // Independent canonical re-encode validates every transmitted
             // manifest/halo, sink, invalidation, order/count and trailing byte.
             // No metadata arrays allocated from untrusted count fields.
-            auto canonical=encode(bound,kind,active);
+            auto canonical=encode(bound,kind,active,i.generalizedMaterials);
             if(!canonical)return {};
             const auto canonicalHash=j3wire::hash(*canonical);
             if(projectedDelta){

@@ -14,6 +14,8 @@ class AsyncCommitGate final : public ICommitGate {
     using Clock=std::chrono::steady_clock;
     const std::thread::id thread_=std::this_thread::get_id();
     const uint64_t lead_;
+    const bool generalizedMaterials_;
+    std::optional<RequestMetadata> nextMetadata_;
     const std::chrono::milliseconds faultDelay_;
     std::mutex mutex_;
     std::condition_variable cv_;
@@ -23,6 +25,7 @@ class AsyncCommitGate final : public ICommitGate {
     struct Job {
         J::BoundLease bound;
         Receipt receipt{};
+        std::optional<RequestMetadata> metadata;
         Status status=Status::NotReady;
         uint64_t ioMicros=0;IoMetrics metrics{};
         bool replaying=false;
@@ -42,6 +45,7 @@ class AsyncCommitGate final : public ICommitGate {
     bool cachedReplay_=false;
     J::BoundLease last_;
     Receipt lastReceipt_{};
+    std::optional<RequestMetadata> lastMetadata_;
     uint64_t lastMicros_=0;IoMetrics lastMetrics_{};
     bool started_=false,replay_=false,poisoned_=false,cutover_=false,recoveredHead_=false;
     bool owner()const noexcept{return std::this_thread::get_id()==thread_;}
@@ -61,7 +65,7 @@ class AsyncCommitGate final : public ICommitGate {
 public:
     AsyncCommitGate(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,
                     uint64_t leadTicks,std::chrono::milliseconds testDelay={}):
-        lead_(leadTicks),faultDelay_(testDelay){
+        lead_(leadTicks),generalizedMaterials_(identity.generalizedMaterials),faultDelay_(testDelay){
         if(!lead_||lead_>uint64_t(INT32_MAX)||faultDelay_.count()<0)throw std::invalid_argument("F5 lead");
         worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor)]()mutable{
             DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true);
@@ -104,12 +108,12 @@ public:
     // The game thread polls; no future.get() while NP is exchanging packets.
     bool queueVerifiedReplay(P::Access a,const J::Root& anchor,Receipt witness,uint64_t first,uint64_t budget){
         if(!owner()||a!=P::Access::ServerInternal||started_||poisoned_||coldOpen_||job_||!anchor||
-           witness.tx!=2||first>=uint64_t(INT32_MAX)||!budget||budget>uint64_t(INT32_MAX)-first)return false;
+           (generalizedMaterials_?(!witness.ledger.isV2()||!witness.tx||witness.tx>MaxTransactions):(witness.ledger.isV2()||witness.tx!=2))||first>=uint64_t(INT32_MAX)||!budget||budget>uint64_t(INT32_MAX)-first)return false;
         auto j=std::make_shared<ColdOpen>();
         if(!enqueue([j,a,anchor,witness,first,budget](DurableOwner& o){
             try{
                 auto v=o.inspect(a,&witness);
-                if(v.status==Status::Ok&&v.root&&!v.tail&&!v.needsManifest&&v.highestRequest&&
+                if(v.status==Status::Ok&&v.root&&!v.tail&&!v.needsManifest&&(v.highestRequest||(witness.ledger.isV2()&&witness.tx==1))&&
                    Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger}==witness&&
                    v.root->tick()<=budget&&o.beginReplay(a,anchor,&witness)==Status::Ok&&o.replaying()){
                     auto initial=o.nextReplay(a);
@@ -133,17 +137,34 @@ public:
     }
     bool deferred()const noexcept override{return true;}
     uint64_t leadTicks()const noexcept override{return lead_;}
+    // MAIN calls once for the admitted request, before sealing/schedule.
+    // The metadata must originate from the trusted D3 entry, never from RPC.
+    bool setRequestMetadata(const RequestMetadata& metadata)noexcept{
+        if(!owner()||!generalizedMaterials_||!started_||poisoned_||job_||replay_||nextMetadata_||
+           !metadata.request.id)return false;
+        nextMetadata_=metadata;return true;
+    }
+    // Only a definitive pre-durable rejection may clear a staged entry.
+    bool discardRequestMetadata(J::RequestKey request)noexcept{
+        if(!owner()||job_||!nextMetadata_||nextMetadata_->request!=request)return false;
+        nextMetadata_.reset();return true;
+    }
     bool schedule(const J::BoundLease& bound)override{
         if(!owner()||!started_||poisoned_||job_||!bound||!bound->source||!bound->finalRoot)return false;
+        if(generalizedMaterials_&&!replay_){
+            if(bool(nextMetadata_)!=bool(bound->id.content.request.id)||
+               (nextMetadata_&&!validMetadata(*nextMetadata_,bound->id)))return false;
+        }else if(nextMetadata_)return false;
         auto j=std::make_shared<Job>(bound);
-        if(!enqueue([j,delay=faultDelay_,cached=cachedReplay_](DurableOwner& o){
+        if(!enqueue([j,delay=faultDelay_,cached=cachedReplay_,metadata=nextMetadata_](DurableOwner& o){
             try{
                 if(j->signal.load(std::memory_order_acquire)<0){o.poison();j->phase.store(3,std::memory_order_release);return;}
                 if(delay.count())std::this_thread::sleep_for(delay);
                 auto start=Clock::now();MeasureIo measured(j->metrics);
-                j->status=o.persistBound(P::Access::ServerInternal,j->bound->source->base,j->bound,j->receipt);
+                j->status=o.persistBound(P::Access::ServerInternal,j->bound->source->base,j->bound,j->receipt,Fault::None,{},metadata);
                 j->ioMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count());
                 if(j->status!=Status::Ok){o.poison();j->phase.store(3,std::memory_order_release);return;}
+                j->metadata=o.pendingRequestMetadata(P::Access::ServerInternal);
                 j->phase.store(1,std::memory_order_release);
                 int signal=j->signal.load(std::memory_order_acquire);
                 while(!signal){j->signal.wait(0,std::memory_order_acquire);signal=j->signal.load(std::memory_order_acquire);}
@@ -158,7 +179,7 @@ public:
                 j->phase.store(2,std::memory_order_release);
             }catch(...){o.poison();j->phase.store(3,std::memory_order_release);}
         }))return false;
-        job_=std::move(j);return true;
+        nextMetadata_.reset();job_=std::move(j);return true;
     }
     bool pollIO()noexcept override{
         if(!owner()||poisoned_)return false;
@@ -167,7 +188,7 @@ public:
         if(phase==3){poisoned_=true;return false;}
         if(phase==2){
             if(!cutover_){poisoned_=true;return false;}
-            last_=job_->bound;lastReceipt_=job_->receipt;lastMicros_=job_->ioMicros;lastMetrics_=job_->metrics;
+            last_=job_->bound;lastReceipt_=job_->receipt;lastMetadata_=job_->metadata;lastMicros_=job_->ioMicros;lastMetrics_=job_->metrics;
             recoveredHead_=replay_&&!job_->replaying;
             replay_=job_->replaying;if(cachedReplay_)replayNext_=std::move(job_->next);
             cutover_=false;job_.reset();
@@ -206,6 +227,9 @@ public:
     std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{
         if(!readyForAdmission()||!b||b!=last_||lastReceipt_.tx!=b->id.content.nextTx)return {};
         return lastReceipt_;
+    }
+    std::optional<RequestMetadata> publishedMetadata(const J::BoundLease& b)const noexcept{
+        return publishedReceipt(b)?lastMetadata_:std::nullopt;
     }
     // Diagnostic only, including replay; not an external ACK.
     const Receipt& receipt()const noexcept{return lastReceipt_;}

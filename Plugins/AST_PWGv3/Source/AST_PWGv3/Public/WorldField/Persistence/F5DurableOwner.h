@@ -14,13 +14,15 @@ class DurableOwner final {
     J::Root live_;
     std::optional<Receipt> replayHead_;
     Ledger replayLedger_{};
+    Digest replayRecord_{};
     J::BoundLease pending_;
     std::weak_ptr<const J::BoundView> published_;
     Receipt pendingReceipt_{};
+    std::optional<RequestMetadata> pendingMetadata_;
     bool admitted_=false,poisoned_=false;
 public:
     DurableOwner(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled):
-        identity_(identity),journal_(std::move(dir),std::move(policy),std::move(identity),anchor,enabled),anchor_(std::move(anchor)){}
+        identity_(identity),journal_(std::move(dir),std::move(policy),std::move(identity),anchor,enabled),anchor_(std::move(anchor)),replayLedger_(emptyLedger(identity_)){}
     DurableOwner(const DurableOwner&)=delete;
     DurableOwner& operator=(const DurableOwner&)=delete;
     Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
@@ -91,7 +93,7 @@ public:
     }
     std::optional<ReplayRecord> nextReplay(P::Access a)const{
         if(!allowed(a)||!admitted_||poisoned_||pending_||!replayHead_)return {};
-        return journal_.readCommitted(a,live_,replayLedger_,*replayHead_);
+        return journal_.readCommitted(a,live_,replayLedger_,*replayHead_,replayRecord_);
     }
     bool replaying()const noexcept{return std::this_thread::get_id()==thread_&&replayHead_.has_value();}
     bool matchesPublished(P::Access a,const J::BoundLease& b)const noexcept{
@@ -112,7 +114,7 @@ public:
     }
     // Portable test seam / trusted local owner; never exposed through UE/RPC.
     Status persistBound(P::Access a,const J::Root& actualPrior,const J::BoundLease& bound,Receipt& out,
-                        Fault fault=Fault::None,const Stop& stop={}){
+                        Fault fault=Fault::None,const Stop& stop={},const std::optional<RequestMetadata>& metadata={}){
         out={};
         if(!allowed(a))return Status::Denied;
         if(!admitted_||poisoned_||pending_)return Status::NotReady;
@@ -120,24 +122,27 @@ public:
            !bound->finalRoot||bound->finalRoot->transaction()!=actualPrior->transaction()+1)return Status::Conflict;
         if(replayHead_){
             auto record=nextReplay(a);
-            auto actual=encode(bound,identity_);
-            if(fault!=Fault::None||!record||!actual||bound->id!=record->bound->id||
+            auto actual=record?encode(bound,identity_,record->metadata,replayRecord_):std::optional<Bytes>{};
+            if(fault!=Fault::None||metadata||!record||!actual||bound->id!=record->bound->id||
                W::hash(*actual)!=record->receipt.record||
                W::rootHash(*bound->finalRoot)!=record->receipt.root){
                 poisoned_=true;return Status::Conflict;
             }
-            out=record->receipt;pending_=bound;pendingReceipt_=out;return Status::Ok;
+            out=record->receipt;pending_=bound;pendingReceipt_=out;pendingMetadata_=record->metadata;return Status::Ok;
         }
-        auto status=journal_.append(a,actualPrior,bound,out,fault,stop);
+        auto status=journal_.append(a,actualPrior,bound,out,fault,stop,metadata);
         if((status==Status::Ok||status==Status::Duplicate)&&out.tx==bound->finalRoot->transaction()&&
            out.root==W::rootHash(*bound->finalRoot)){
-            pending_=bound;pendingReceipt_=out;return Status::Ok;
+            pending_=bound;pendingReceipt_=out;pendingMetadata_=metadata;return Status::Ok;
         }
         // An I/O error can mean a commit marker reached disk without a response.
         // Never allow another live transaction until cold recovery reconciles it.
         if(status==Status::Io||status==Status::Interrupted||status==Status::Corrupt||
            status==Status::NotReady||status==Status::Duplicate||status==Status::Ok)poisoned_=true;
         out={};return status==Status::Ok?Status::Conflict:status;
+    }
+    std::optional<RequestMetadata> pendingRequestMetadata(P::Access a)const noexcept{
+        return allowed(a)&&pending_?pendingMetadata_:std::nullopt;
     }
     // Must run after the existing authority's successful CAS and publication;
     // caller may ACK only after this returns Ok. Exact pointer, no digest-only CAS.
@@ -148,13 +153,13 @@ public:
             poisoned_=true;return Status::Conflict;
         }
         if(replayHead_){
-            replayLedger_=receipt.ledger;
+            replayLedger_=receipt.ledger;replayRecord_=receipt.record;
             if(receipt.tx==replayHead_->tx){
                 if(receipt!=*replayHead_){poisoned_=true;return Status::Conflict;}
                 replayHead_.reset();
             }
         }
-        live_=actualRoot;published_=actual;pending_.reset();pendingReceipt_={};return Status::Ok;
+        live_=actualRoot;published_=actual;pending_.reset();pendingReceipt_={};pendingMetadata_.reset();return Status::Ok;
     }
     void poison()noexcept{if(std::this_thread::get_id()==thread_)poisoned_=true;}
     bool needsColdRecovery()const noexcept{return std::this_thread::get_id()!=thread_||poisoned_||bool(pending_)||bool(replayHead_);}
