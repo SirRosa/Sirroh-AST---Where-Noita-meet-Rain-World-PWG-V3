@@ -3174,11 +3174,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             return;
         }
         const bool Interactive=JointInteractive();
-        const auto HeldBundle=Joint?Joint->bundle():nullptr;
+        auto HeldBundle=Joint?Joint->bundle():nullptr;
+        if(!HeldBundle&&!Interactive&&!Starting&&Active&&Joint&&F5&&F5->ProductMode()&&
+           Offer.targets[0]&&ExactHeldOffer32(*Prior,Offer))
+            HeldBundle=Joint->retainedGripBundle(V.Key,*Prior,*Offer.targets[0]);
         // Only a migrated Front grip can survive the closed viewport/ACK
         // gate, from this actual NP input. No new action or missing input.
         const auto MigratedSupport=!Interactive&&!Starting&&Active&&Joint&&HeldBundle&&
-            bJ3&&!bAttached&&!F5&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
+            bJ3&&!bAttached&&(!F5||F5->ProductMode())&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
             J3Peer&&J3Peer->AllowsMigratedGrip(HeldBundle->bound)&&Pawns.Num()==2&&Objects.Num()==0&&
             J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])&&Offer.targets[0]&&ExactHeldOffer32(*Prior,Offer)?
             Joint->retainedGripSupport(V.Key,*Prior,*Offer.targets[0]):std::nullopt;
@@ -3188,7 +3191,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
            (Active&&(Prior->suspended||(!Successor&&Prior->ticket.plan.sequence!=Offer.sequence)))||
            Next>=Offer.expires){Refuse(TEXT("owner_or_expired"));return;}
-        const auto B=Joint->bundle();
+        const auto B=MigratedSupport?HeldBundle:Joint->bundle();
         if(!B||Offer.targets[0]->activation!=B->bound->id||
            (Starting&&(!J3Peer->TraversalReady(Offer,B->bound,Tick)||
                (bool(Ground.support.id)!=T::NativeAstGroundStartAsset(Offer.asset))))){
@@ -3295,7 +3298,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::View View{Offer.scope,Next,Def->Definition.profile,B->bound->id.content.job,true};
         const double FieldCurrent=FieldPerf?FPlatformTime::Seconds():0.;
         auto Field=Current.field->nextSameLease(B->bound,B->bound,Next);
-        if(!Field||Joint->bundle()!=B||Clock->tick()!=Tick||
+        if(!Field||(MigratedSupport?Joint->retainedGripBundle(V.Key,*Prior,*Offer.targets[0]):Joint->bundle())!=B||Clock->tick()!=Tick||
            ((Joint->busy()||MigratedSupport)&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0])))){
             Refuse(TEXT("next_view"));return;
         }
@@ -3470,6 +3473,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 std::hypot(Center.x-Hang.x,Center.z-Hang.z));
         if(Successor){V.CatchOffer=std::move(V.HangUpOffer);V.HangUpOffer.reset();}
     }
+    bool CanPresentRetainedStaticGrip(const FPawn32& V,const pwg::traversal::ActionState& State,
+        const pwg::j1::BoundLease& Bound)const{
+        return F5&&F5->ProductMode()&&Solver&&Clock&&Joint&&Bound&&bJ3&&!bAttached&&J3Peer&&Objects.Num()==0&&
+            J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&Pawns.Num()==2&&
+            J3NativeMatches(Pawns[0])&&J3NativeMatches(Pawns[1])&&V.CatchOffer&&V.CatchOffer->Dependency.targets[0]&&
+            V.CatchVisual&&V.CatchVisual->bVisible&&V.CatchVisual->LastSequence==State.ticket.plan.sequence&&
+            ExactHeldOffer32(State,V.CatchOffer->Dependency)&&J3Peer->AllowsMigratedGrip(Bound)&&
+            bool(Joint->retainedGripSupport(V.Key,State,*V.CatchOffer->Dependency.targets[0]));
+    }
     bool CanPresentRetainedNativeGrip(const FPawn32& V,const pwg::traversal::ActionState& State,
         const pwg::j1::BoundLease& Bound)const{
         return Solver&&Clock&&Joint&&Bound&&bJ3&&!bAttached&&NativeObjectContract&&J3Peer&&
@@ -3509,13 +3521,16 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             auto* Pawn=V.Pawn.Get();
             if(!HasWorld||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
             const auto State=Solver->traversalAction(V.Key);
-            const auto B=Joint->bundle();
+            auto B=Joint->bundle();
+            if(!B&&State&&V.CatchOffer&&V.CatchOffer->Dependency.targets[0])
+                B=Joint->retainedGripBundle(V.Key,*State,*V.CatchOffer->Dependency.targets[0]);
+            const bool MigratedStatic=!Ready&&State&&B&&CanPresentRetainedStaticGrip(V,*State,B->bound);
             // The exact *already visible* native Front grip may remain on
             // the authoritative new geometry while ACK/presentation is closed.
             // Same retained proof as the motor; no fresh montage or stale anchor.
             const bool Migrated=!Ready&&State&&B&&CanPresentRetainedNativeGrip(V,*State,B->bound);
-            if(!Ready&&!Migrated){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
-            if(Joint->busy()){
+            if(!Ready&&!Migrated&&!MigratedStatic){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
+            if(Joint->busy()&&!MigratedStatic){
                 // No montage start or successor admission during PREPARE.
                 // Keep presentation only for the already visible exact old
                 // action and its still admitted native static support.
@@ -6814,6 +6829,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         namespace GC=d32::terrain::j3::gripcutover;
         namespace TW=d32::terrain::j3::traversalwire;
         std::vector<GC::Witness> GripWitnesses;
+        pwg::j1::BoundLease GripCutoverBound;
         std::optional<d32::wire::Packet> NativeGripCompleted;
         bool NativeGripCarried=false;
         if(Joint){
@@ -6862,7 +6878,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     }
                 }
             }
-            if(Joint->readyForCommit()&&JointInteractive()&&bJ3&&!bAttached&&!F5&&
+            if(Joint->readyForCommit()&&JointInteractive()&&bJ3&&!bAttached&&(!F5||F5->ProductMode())&&
                J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair&&
                J3Peer&&Pawns.Num()==2&&Objects.Num()==0&&APWGv3DynamicPlayground::TraversalNPRequested()&&
                FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))){
@@ -6931,6 +6947,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     TW::StaticGripTransfer Transfer{(*Old)->Offer,Rebound};
                     if(!TW::transferSyntax(Transfer)){Joint->stop();return false;}
                     V->CatchOffer->Dependency=Rebound;V->HangUpOffer.reset();
+                    const auto Exact=Joint->retainedGripBundle(G.pawn,*State,Proof.after);
+                    if(!Exact||Exact->bound->id!=Proof.after.activation||(GripCutoverBound&&GripCutoverBound!=Exact->bound)){
+                        Joint->stop();return false;
+                    }
+                    GripCutoverBound=Exact->bound;
                     GripWitnesses.push_back({std::move(Transfer),(*Old)->Stamp,(*Old)->Center,(*Old)->OtherCenter});
                     UE_LOG(LogGP020C,Display,TEXT("GP040_GRIP_CUTOVER player=%d sequence=%llu tick=%llu tx=%llu active=%d"),
                         V->PlayerId,(unsigned long long)Rebound.sequence,(unsigned long long)Next,
@@ -7046,8 +7067,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                         (unsigned long long)Next,(unsigned long long)B->bound->id.content.nextTx);
                 }
                 if(!GripWitnesses.empty()&&!V.bLocal){
-                    const auto B=Joint->bundle();
-                    if(!B||!J3Peer||!J3Peer->PinGripCutover(B->bound,*Receipt,GripWitnesses,J3Roster())){
+                    // Store the exact cutover envelope now; PumpJ3 still
+                    // waits for F5 published admission before transferring it.
+                    if(!GripCutoverBound||!J3Peer||!J3Peer->PinGripCutover(GripCutoverBound,*Receipt,GripWitnesses,J3Roster())){
                         Joint->stop();return false;
                     }
                     UE_LOG(LogGP020C,Display,TEXT("GP040_GRIP_CUTOVER_PIN frame=%llu tx=%llu grips=%d"),

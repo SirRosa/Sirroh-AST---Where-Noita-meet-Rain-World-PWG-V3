@@ -157,7 +157,7 @@ public:
                 // The exact current owner may revoke fresh gameplay work only
                 // BEFORE the first durable reservation. Once scheduled, no
                 // cancellation or retargeting on a later tick.
-                if(!boundary_->hasReservation()&&request_->id&&beforeDurable&&!beforeDurable(*request_))
+                if(!boundary_->hasReservation()&&request_->id&&!durability_->replaying()&&beforeDurable&&!beforeDurable(*request_))
                     return reject(j::Code::Cancelled);
                 if(!boundary_->reserveDurable(content_,replayExpected_)){fail();return last_;}
             }
@@ -200,7 +200,17 @@ public:
     // interactive gates remain unchanged.
     std::optional<Key> retainedGripSupport(Key pawn,const tr::ActionState& action,
                     const tr::TerrainTargetDescriptor& descriptor)const{
-        return healthy()&&boundary_&&!durability_?boundary_->retainedGripSupport(pawn,action,descriptor):std::nullopt;
+        // Product durable cutover may keep only a proof already minted by
+        // the native boundary. No cold replay or legacy F5 admission.
+        return healthy()&&boundary_&&(!durability_||(durability_->productViewport()&&
+            !durability_->replaying()&&(durability_->readyForAdmission()||durability_->publicationPending())))?
+            boundary_->retainedGripSupport(pawn,action,descriptor):std::nullopt;
+    }
+    // Read-only immutable lease scoped to that exact retained support.
+    // Does not open bundle(), interactive(), capture(), or any new action.
+    std::shared_ptr<const ActiveBundle> retainedGripBundle(Key pawn,const tr::ActionState& action,
+                    const tr::TerrainTargetDescriptor& descriptor)const{
+        return retainedGripSupport(pawn,action,descriptor)?boundary_->committed():nullptr;
     }
     bool retainedNativeGrip(Key pawn,const tr::ActionState& state)const{
         return healthy()&&boundary_&&!durability_&&boundary_->retainedNativeGrip(pawn,state);
