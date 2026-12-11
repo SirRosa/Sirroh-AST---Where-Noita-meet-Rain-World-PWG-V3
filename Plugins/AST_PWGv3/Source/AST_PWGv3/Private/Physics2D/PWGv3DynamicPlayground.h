@@ -141,7 +141,7 @@ public:
     bool J3Resync(APWGv3SandboxController& Controller,int64 Serial);
     bool J3Removal(APWGv3SandboxController& Controller,int64 Transaction,int64 Tick,int64 Nonce);
     bool J3RemovalStamp(int64& Transaction,int64& Tick)const;
-    bool GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request)const;
+    bool GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request,bool bAdjacent=false)const;
     bool GP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Request);
     static APWGv3DynamicPlayground* Find(UWorld* World);
     bool Activate();

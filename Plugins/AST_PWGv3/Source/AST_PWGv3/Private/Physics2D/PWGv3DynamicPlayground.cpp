@@ -839,7 +839,7 @@ bool APWGv3DynamicPlayground::GP050Tool(APWGv3SandboxController& Controller,cons
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request)const{
+bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request,bool bAdjacent)const{
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!Controller.IsLocalController()||!J3RemovalStamp(Request.Tx,Request.Tick))return false;
     const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();
@@ -859,7 +859,7 @@ bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxControlle
     // Initial Sandbox tool keeps the original F10 underfoot targeting semantics.
     // Aim two cm below the locally presented capsule foot; never send a list of cells.
     const auto Pos=Capsule->GetComponentLocation();
-    const double X=Pos.X,Z=Pos.Z-Capsule->GetScaledCapsuleHalfHeight()-2.;
+    const double X=Pos.X-(bAdjacent?80.:0.),Z=Pos.Z-Capsule->GetScaledCapsuleHalfHeight()+(bAdjacent?12.:-2.);
     const auto Target=pwg::field::a2::addressFromLocalCm(Cfg,Id.origin,X,Z);
     if(!Target||Cfg.cellCmDenominator!=1)return false;
     auto RX=pwg::field::relativeAxis(Target->chunk.x,Id.origin.chunk.x,Target->x,Cfg.side,Id.origin.radius);

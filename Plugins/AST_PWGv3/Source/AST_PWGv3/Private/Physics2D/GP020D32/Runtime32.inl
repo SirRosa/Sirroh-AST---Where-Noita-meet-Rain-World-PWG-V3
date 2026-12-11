@@ -3664,6 +3664,30 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         return true;
     }
+    void GP050Notify(const pwg::gp050::ValidatedIntent& I,const pwg::gp050::RequestOutcome& Result){
+        if(!F5||!F5->ProductMode())return;
+        auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return uint64(X.PlayerId)==I.key.principal&&uint64(X.PawnEpoch)==I.key.pawnGeneration;});
+        auto* PC=V?Cast<APWGv3SandboxController>(V->Controller.Get()):nullptr;
+        if(!PC||!J3NativeMatches(*V)||PC->GetPawn()!=V->Pawn.Get())return;
+        const auto* PS=PC->GetPlayerState<APWGv3SandboxPlayerState>();
+        const auto* GS=PC->GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        if(!PS||!GS||I.key.connectionIncarnation!=TCHAR_TO_UTF8(*PS->ConnectionId)||
+           I.key.sessionEpoch!=TCHAR_TO_UTF8(*GS->SessionId))return;
+        FPWGv3GP050ToolOutcome O;
+        if(!FGuid::Parse(GS->SessionId,O.Session))return;
+        O.PawnGeneration=V->PawnEpoch;O.DomainEpoch=int64(I.key.domainEpoch);O.Sequence=int64(I.key.sequence);
+        O.RequestId=Result.j1.id;O.AcceptedTick=Result.acceptedTick;O.Status=uint8(Result.status);
+        if(Result.status==pwg::gp050::RequestStatus::Success){
+            if(!Result.receipt||!Result.activation)return;
+            O.Tx=Result.receipt->tx;O.ActivationTick=Result.activation->activationTick;
+            for(auto Byte:Result.receipt->root)O.Root+=FString::Printf(TEXT("%02x"),uint32(Byte));
+            for(auto Byte:Result.receipt->record)O.Record+=FString::Printf(TEXT("%02x"),uint32(Byte));
+        }
+        PC->ClientGP050ToolOutcome(O);
+    }
+    void GP050NotifyRetained(const pwg::gp050::ValidatedIntent& I){
+        if(GP050Identity)if(auto Result=GP050Identity->classifySeenValidated(I,I.key))GP050Notify(I,Result->outcome);
+    }
     bool ValidateGP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Q,
                            const pwg::gp050::ValidatedIntent* Recheck=nullptr){
         namespace G=pwg::gp050;namespace F=pwg::field;
@@ -3671,8 +3695,17 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const auto* GS=Controller.GetWorld()->GetGameState<APWGv3SandboxGameState>();
         auto B=Joint?Joint->bundle():nullptr;
         const uint64 Before=B&&B->bound?B->bound->id.content.nextTx:0;
+        bool OutcomeSent=false;
         auto Reject=[&](G::IntakeCode Code){
             UE_LOG(LogGP020C,Display,TEXT("GP050_D1_REJECT player=%d seq=%lld reason=%d tx=%llu"),PS?PS->GetPlayerId():-1,Q.Sequence,int32(Code),(unsigned long long)Before);
+            if(!Recheck&&!OutcomeSent&&F5&&F5->ProductMode()&&PS&&GS&&Q.Sequence>0&&Q.PawnGeneration==PS->PawnEpoch&&uint64(Q.DomainEpoch)==Epoch){
+                FGuid Session;
+                auto* Native=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==&Controller;});
+                if(Native&&J3NativeMatches(*Native)&&FGuid::Parse(GS->SessionId,Session)&&Session==Q.Session){
+                    FPWGv3GP050ToolOutcome O;O.Session=Session;O.PawnGeneration=PS->PawnEpoch;O.DomainEpoch=Q.DomainEpoch;O.Sequence=Q.Sequence;
+                    O.Status=uint8(G::RequestStatus::Reject);Controller.ClientGP050ToolOutcome(O);
+                }
+            }
             return false;
         };
         if(!bJ3||bAttached||!Controller.HasAuthority()||!Solver||!Clock)
@@ -3714,7 +3747,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(auto Seen=GP050Identity->classifySeenValidated(I,I.key)){
                 UE_LOG(LogGP020C,Display,TEXT("GP050_D3_SEEN player=%d seq=%lld status=%d request=%llu execute=0"),
                     V->PlayerId,Q.Sequence,int32(Seen->outcome.status),(unsigned long long)Seen->outcome.j1.id);
-                return false;
+                GP050Notify(I,Seen->outcome);return false;
             }
         }
         if(!B||!B->bound||!B->bound->finalRoot||!JointInteractive())return Reject(G::IntakeCode::NotReady);
@@ -3819,14 +3852,18 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         const bool Product=F5&&F5->ProductMode();
         const bool QueuePilot=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050QueuePilot"));
-        if((Product||QueuePilot)&&!GP050Queue.room(I))return Reject(G::IntakeCode::NotReady);
+        if((Product||QueuePilot)&&!GP050Queue.room(I)){
+            G::RequestOutcome Backpressure;Backpressure.status=G::RequestStatus::Backpressure;
+            GP050Notify(I,Backpressure);OutcomeSent=true;return Reject(G::IntakeCode::NotReady);
+        }
         auto Admission=GP050Identity->admitValidated(I,I.key);
-        if(!Admission.execute)return Reject(G::IntakeCode::DuplicateOrOld);
+        if(!Admission.execute){GP050Notify(I,Admission.outcome);OutcomeSent=true;return Reject(G::IntakeCode::DuplicateOrOld);}
         if((Product||QueuePilot)&&!GP050Queue.push(I,Admission)){
-            GP050Identity->reject(G::keyOf(I.key),Admission.outcome.j1);return Reject(G::IntakeCode::NotReady);
+            GP050Identity->reject(G::keyOf(I.key),Admission.outcome.j1);GP050NotifyRetained(I);OutcomeSent=true;return Reject(G::IntakeCode::NotReady);
         }
         UE_LOG(LogGP020C,Display,TEXT("GP050_D3_PENDING player=%d seq=%lld request=%llu queued=%d"),V->PlayerId,Q.Sequence,
             (unsigned long long)Admission.outcome.j1.id,int32(Product||QueuePilot));
+        GP050Notify(I,Admission.outcome);
         V->GP050LastAccepted=std::move(I);
         UE_LOG(LogGP020C,Display,TEXT("GP050_D1_ACCEPT player=%d local=%d seq=%lld tick=%llu tx=%llu chunk=%lld,%lld cell=%d,%d"),V->PlayerId,int32(V->bLocal),Q.Sequence,(unsigned long long)Now,(unsigned long long)Before,Q.ChunkX,Q.ChunkZ,Q.CellX,Q.CellZ);
         return true;
@@ -3843,6 +3880,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         auto Finish=[&](bool NoChange){
             const auto Id=E->request;
             const bool Done=NoChange?GP050Identity->noChange(E->key,Id):GP050Identity->reject(E->key,Id);
+            if(Done)GP050NotifyRetained(E->intent);
             return Done&&GP050Queue.pop(Id);
         };
         if(GP050InFlight){
@@ -3864,6 +3902,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 // started; otherwise stop the domain, never cancel after durable.
                 if(!F5->DiscardRequestMetadata(Id)||!GP050Identity->confirmPreDurableAbort(E->key,Id))return false;
             }
+            GP050NotifyRetained(E->intent);
             GP050InFlight.reset();return GP050Queue.pop(Id);
         }
         const auto Now=Solver->tick();
@@ -3898,6 +3937,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         auto Result=Joint->submit(*Prepared.request);
         if(Result.code!=J::Code::Pending){
             if(!F5->DiscardRequestMetadata(E->request)||!GP050Identity->confirmPreDurableAbort(E->key,E->request))return false;
+            GP050NotifyRetained(E->intent);
             return GP050Queue.pop(E->request);
         }
         GP050InFlight=std::move(*Prepared.request);return true;

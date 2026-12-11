@@ -103,6 +103,25 @@ struct FPWGv3GP050ToolRequest
     UPROPERTY() int32 OffsetZmm=0;
 };
 
+// Owner-only response to the existing tool channel. No write permission,
+ // geometry, or client-supplied receipt enters the authoritative domain.
+USTRUCT()
+struct FPWGv3GP050ToolOutcome
+{
+    GENERATED_BODY()
+    UPROPERTY() FGuid Session;
+    UPROPERTY() int32 PawnGeneration=0;
+    UPROPERTY() int64 DomainEpoch=0;
+    UPROPERTY() int64 Sequence=0;
+    UPROPERTY() uint64 RequestId=0;
+    UPROPERTY() uint64 AcceptedTick=0;
+    UPROPERTY() uint64 Tx=0;
+    UPROPERTY() uint64 ActivationTick=0;
+    UPROPERTY() uint8 Status=3;
+    UPROPERTY() FString Root;
+    UPROPERTY() FString Record;
+};
+
 UCLASS()
 class AST_PWGV3_API APWGv3SandboxController : public APlayerController
 {
@@ -164,9 +183,10 @@ public:
     UFUNCTION(Server, Reliable) void ServerJ3Resync(int64 Serial);
     UFUNCTION(Server, Reliable) void ServerJ3Removal(int64 Transaction,int64 Tick,int64 Nonce);
     UFUNCTION(Server, Reliable) void ServerGP050Tool(const FPWGv3GP050ToolRequest& Request);
+    UFUNCTION(Client, Reliable) void ClientGP050ToolOutcome(const FPWGv3GP050ToolOutcome& Outcome);
     bool J3LocalWriterReady()const{return bWriterObservationValid&&!bLegacyWritersActive;}
     // Native local controller operation; no new RPC or Blueprint exposure.
-    bool RequestLocalJ3Removal();
+    bool RequestLocalJ3Removal(bool bAdjacent=false);
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
@@ -179,6 +199,8 @@ private:
     TOptional<FPWGv3J3AttachedOffer> J3PendingAttached;
     bool bJ3AdmissionAccepted=false;
     int64 J3Nonce=0;
+    TOptional<FPWGv3GP050ToolRequest> GP050RetryProbe;
+    bool bGP050RetrySent=false;
     bool bGP020DeniedOnce=false;
     int32 GP020FpsCap=0;
     bool ScheduleGP020Fixture();

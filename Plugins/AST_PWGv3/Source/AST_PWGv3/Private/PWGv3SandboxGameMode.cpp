@@ -761,6 +761,24 @@ void APWGv3SandboxController::ServerJ3Resync_Implementation(int64 Serial)
        !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Resync(*this,Serial);
 }
+void APWGv3SandboxController::ClientGP050ToolOutcome_Implementation(const FPWGv3GP050ToolOutcome& O)
+{
+    if(!IsInGameThread()||!IsLocalController()||!APWGv3DynamicPlayground::GP050ProductRequested()||
+       !CanRunController(GetWorld())||O.Sequence<=0||O.Sequence>J3Nonce||O.Status>6)return;
+    const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    FGuid Session;
+    if(!PS||!GS||!FGuid::Parse(GS->SessionId,Session)||Session!=O.Session||
+       PS->PawnEpoch!=O.PawnGeneration||GS->ReadyEpoch<0||O.DomainEpoch!=int64(GS->ReadyEpoch)+1)return;
+    // Success is the server's receipt, never inferred from delivery or
+    // a local prediction. Only this status may include a nonzero Tx.
+    if(O.Status==1){
+        if(!O.RequestId||!O.AcceptedTick||!O.Tx||!O.ActivationTick||
+           O.Root.Len()!=64||O.Record.Len()!=64)return;
+    }else if(O.Tx||O.ActivationTick||!O.Root.IsEmpty()||!O.Record.IsEmpty())return;
+    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_TOOL_OUTCOME seq=%lld status=%u request=%llu tx=%llu root=%s record=%s"),
+        O.Sequence,unsigned(O.Status),(unsigned long long)O.RequestId,(unsigned long long)O.Tx,*O.Root,*O.Record);
+}
 void APWGv3SandboxController::ServerGP050Tool_Implementation(const FPWGv3GP050ToolRequest& Request)
 {
     if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
@@ -850,7 +868,7 @@ bool APWGv3SandboxController::PermitInitialRoleBootstrapHit(FName Box)
     }
     return false;
 }
-bool APWGv3SandboxController::RequestLocalJ3Removal()
+bool APWGv3SandboxController::RequestLocalJ3Removal(bool bAdjacent)
 {
     // One ordinary owner operation, shared by F10 and the opt-in native test.
     // The existing controller owns nonce and stamp; callers supply neither.
@@ -865,8 +883,22 @@ bool APWGv3SandboxController::RequestLocalJ3Removal()
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))){
         FPWGv3GP050ToolRequest Request;
         Request.Sequence=J3Nonce;
-        if(!P->GP050BuildToolRequest(*this,Request))return false;
+        if(!P->GP050BuildToolRequest(*this,Request,bAdjacent))return false;
 #if UE_BUILD_DEVELOPMENT
+        // Retry pilot reuses the exact sent packet under a real second F10.
+        // No authority bypass: 10 identical deliveries and one altered payload.
+        if(GetNetMode()==NM_Client&&APWGv3DynamicPlayground::GP050ProductRequested()&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050RetryPilot"))){
+            if(!GP050RetryProbe.IsSet())GP050RetryProbe=Request;
+            else if(!bGP050RetrySent){
+                bGP050RetrySent=true;
+                for(int32 N=0;N<10;++N)ServerGP050Tool(GP050RetryProbe.GetValue());
+                auto Conflict=GP050RetryProbe.GetValue();Conflict.OffsetXmm=Conflict.OffsetXmm?0:1;
+                ServerGP050Tool(Conflict);
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_RETRY_PILOT seq=%lld duplicates=10 conflicts=1"),Conflict.Sequence);
+                return true;
+            }
+        }
         // Diagnostic client constructs malformed packets only; never alters
         // the authority validator, grants, lifecycle or world. Actual F10.
         if(GetNetMode()==NM_Client&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050D1NegativePilot"))){
@@ -932,6 +964,10 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
                 (Params.Key==EKeys::F8||(bPanelOpen&&Params.Key==EKeys::LeftMouseButton));
             if(!ClosePanel&&!SetupPanel){H03Key(TEXT("not_interactive"));return true;}
         }
+    }
+    if(Params.Key==EKeys::F6&&!bPanelOpen&&APWGv3DynamicPlayground::GP050ProductRequested()){
+        if(Params.Event==IE_Pressed)RequestLocalJ3Removal(true);
+        return true;
     }
     if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
