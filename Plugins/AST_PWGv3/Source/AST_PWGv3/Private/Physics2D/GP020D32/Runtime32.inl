@@ -5541,6 +5541,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(Joint&&!JointInteractive()&&!(bJoining&&Slot->bLocal)){Target=0;Jump=0;bActive=false;}
         d32::Input In{Slot->Key,Target,Jump,bActive};
         CaptureCatchIngress(*Slot,Params,In,G);
+        // Snapshot the exact current dependency before preparing NEXT tick.
+        // On release the existing owner retires CatchOffer immediately, while
+        // the committed current action (and its last orientation) is still live.
+        const auto Vault5OrientationOffer=Slot->CatchOffer&&Slot->CatchOffer->Dependency.asset==5?
+            std::optional(Slot->CatchOffer->Dependency):std::nullopt;
         PrepareCatchMotor(*Slot,M,Params,In,G);
         // Mover sees the already committed current domain tick. Its AST
         // intent is for the next NP output frame, regardless of pawn order.
@@ -5575,7 +5580,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         // Translation/contact, command ownership and the ordinary Mover commit stay unchanged.
         if(const auto Action=Solver->traversalAction(Slot->Key);Action&&Action->ticket.active&&Action->definition.asset==5){
             const auto* Def=Slot->CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Action->definition.id&&X.Definition.revision==Action->definition.revision&&X.Vault5;});
-            const auto Facing=Def&&Slot->CatchOffer?d32::vaultbraced::Facing5(*Def->Vault5,*Action,Slot->CatchOffer->Dependency):std::nullopt;
+            const auto Facing=Def&&Vault5OrientationOffer?d32::vaultbraced::Facing5(*Def->Vault5,*Action,*Vault5OrientationOffer):std::nullopt;
             if(!Facing)return Reject(TEXT("vault5_orientation_contract"));
             R.TargetRotation=*Facing;
             R.AngularVelocity=FVector(0,0,FMath::FindDeltaAngleDegrees(S->GetOrientation_WorldSpace().Yaw,Facing->Rotator().Yaw)/(Params.TimeStep.StepMs*.001));
