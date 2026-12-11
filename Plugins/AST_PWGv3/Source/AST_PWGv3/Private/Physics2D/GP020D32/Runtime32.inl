@@ -2202,7 +2202,12 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 Probe=S.ParkourType==7?O::Probe11<7>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==8?O::Probe11<8>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==9?O::Probe11<9>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==10?O::Probe11<10>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==12?O::Probe11<12>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==13?O::Probe11<13>(*Field.field,*SelectedInventory,Cap,Side):S.ParkourType==15?O::Probe11<15>(*Field.field,*SelectedInventory,Cap,Side):O::Probe11<14>(*Field.field,*SelectedInventory,Cap,Side);
                 if(!Probe||Probe->style!=S.ClimbStyle)return true;
             }
-        }else if(Vault5){if(!d32::vaultbraced::Selection5(*Def->Vault5,S)||Probe->style!=S.ClimbStyle)return true;}
+        }else if(Vault5){
+            if(!d32::vaultbraced::Selection5(*Def->Vault5,S)||Probe->style!=S.ClimbStyle){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT5_INGRESS_DENY player=%d tick=%llu reason=selection pose=%.17g"),V.PlayerId,(unsigned long long)Tick,S.StartTime);
+                return true;
+            }
+        }
         else if(!O::SelectionVault(*Def->Vault11,S))return true;
         const auto Start=Tick+T::NativeAstGroundOfferLeadTicks;
         // The selected Vault6/11 and moving Vault rows already use the
@@ -2215,7 +2220,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool GraphContract=!Vault5&&(VaultRun?bool(Def->VaultRun):bool(Def->Vault11));
         std::optional<d32::terrain::j3::TerrainActionDependency> Offer;
         if(Vault5){
-            const auto Draft=d32::vaultbraced::Draft5(*Def->Vault5,*Field.field,Probe->front,V.CatchSequence+1,Start,Start+300);
+            const auto Draft=d32::vaultbraced::Draft5(*Def->Vault5,S,*Field.field,Probe->front,V.CatchSequence+1,Start,Start+300);
             if(Draft&&RegisteredVault5Proof32(*Def->Vault5,*Draft,*Closure,Field,Receipt->seed,V.Key,Ground,Cap,Coverage,Binding))Offer=Draft;
         }
         if(GraphContract){
