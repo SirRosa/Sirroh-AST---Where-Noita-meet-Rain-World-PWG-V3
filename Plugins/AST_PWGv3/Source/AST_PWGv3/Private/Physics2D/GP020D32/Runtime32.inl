@@ -787,6 +787,8 @@ struct FCatchMontageConsumer {
     }
 };
 struct FPawn32{
+    // One ingress witness in the existing member; no writer or persistent ledger.
+    std::optional<pwg::gp050::ValidatedIntent> GP050LastAccepted;
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
     std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
     bool bLocal=false;d32::Key Key{};int32 PlayerId=INDEX_NONE,PawnEpoch=INDEX_NONE;
@@ -3637,6 +3639,112 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 (unsigned long long)Metrics.flushes,(unsigned long long)Metrics.renames);
             F5AckTx=Durable->tx;
         }
+        return true;
+    }
+    bool ValidateGP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Q){
+        namespace G=pwg::gp050;namespace F=pwg::field;
+        const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();
+        const auto* GS=Controller.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        auto B=Joint?Joint->bundle():nullptr;
+        const uint64 Before=B?B->bound->id.content.nextTx:0;
+        auto Reject=[&](G::IntakeCode Code){
+            UE_LOG(LogGP020C,Display,TEXT("GP050_D1_REJECT player=%d seq=%lld reason=%d tx=%llu"),PS?PS->GetPlayerId():-1,Q.Sequence,int32(Code),(unsigned long long)Before);
+            return false;
+        };
+        if(!bJ3||!Controller.HasAuthority()||!JointInteractive()||!Solver||!Clock||!B||!B->bound||!B->bound->finalRoot)
+            return Reject(G::IntakeCode::NotReady);
+        auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==&Controller;});
+        if(!V||!PS||!J3NativeMatches(*V)||V->PlayerId<=0||V->PawnEpoch<=0||Q.PawnGeneration!=V->PawnEpoch||
+           Controller.GetPawn()!=V->Pawn.Get()||PS->GetPawn()!=V->Pawn.Get())
+            return Reject(G::IntakeCode::WrongOwner);
+        if(!V->Pawn.IsValid()||V->Pawn->IsActorBeingDestroyed()||!Solver->bindingValid(V->Key)||
+           !b2Body_IsValid(Solver->nativeBody(V->Key))||!b2Body_IsEnabled(Solver->nativeBody(V->Key)))
+            return Reject(G::IntakeCode::NotAlive);
+        FGuid IntakeSession;
+        const auto& Id=B->bound->id.content;
+        if(!GS||!FGuid::Parse(GS->SessionId,IntakeSession)||!Session.IsValid()||Q.Session!=IntakeSession||
+           uint64(Q.World)!=Id.request.world||uint64(Q.FieldEpoch)!=Id.request.fieldEpoch||uint64(Q.DomainEpoch)!=Id.request.domainEpoch||
+           Q.Tx<=0||uint64(Q.Tx)!=Before)
+            return Reject(G::IntakeCode::WrongEpoch);
+        const auto& Tool=G::SandboxRemovalV1;
+        if(Q.ToolId!=int32(Tool.id)||Q.ToolRevision!=int32(Tool.revision))return Reject(G::IntakeCode::WrongTool);
+        if(!GS->bFixtureReady||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool")))return Reject(G::IntakeCode::NoPermission);
+        const auto Now=Solver->tick();
+        if(Q.Tick<=0||uint64(Q.Tick)>Now||Now-uint64(Q.Tick)>30)return Reject(G::IntakeCode::StaleTick);
+        if(Q.Sequence<=0)return Reject(G::IntakeCode::DuplicateOrOld);
+        if(V->GP050LastAccepted){
+            const auto& Last=*V->GP050LastAccepted;
+            if(uint64(Q.Sequence)<=Last.key.sequence)return Reject(G::IntakeCode::DuplicateOrOld);
+            if(Now<Last.acceptedTick||Now-Last.acceptedTick<Tool.cooldownTicks)return Reject(G::IntakeCode::Cooldown);
+        }
+        const auto Root=B->bound->finalRoot;
+        const auto& Cfg=Root->config();
+        if(Cfg.cellCmDenominator!=1||!((Cfg.side==128&&Cfg.cellCmNumerator==10)||(Cfg.side==256&&Cfg.cellCmNumerator==5)))
+            return Reject(G::IntakeCode::NoPermission);
+        const int32 CellMm=int32(Cfg.cellCmNumerator)*10;
+        if(Q.CellX<0||Q.CellZ<0||Q.CellX>=Cfg.side||Q.CellZ>=Cfg.side||
+           Q.OffsetXmm<0||Q.OffsetZmm<0||Q.OffsetXmm>=CellMm||Q.OffsetZmm>=CellMm)
+            return Reject(G::IntakeCode::InvalidTarget);
+        F::Address Target{{Q.ChunkX,Q.ChunkZ},uint16(Q.CellX),uint16(Q.CellZ)};
+        const auto TX=F::relativeAxis(Target.chunk.x,Id.origin.chunk.x,Target.x,Cfg.side,Id.origin.radius);
+        const auto TZ=F::relativeAxis(Target.chunk.z,Id.origin.chunk.z,Target.z,Cfg.side,Id.origin.radius);
+        if(!TX||!TZ)return Reject(G::IntakeCode::OutOfRange);
+        const auto Pose=Solver->pose(V->Key);
+        if(!d32::finite(Pose.p))return Reject(G::IntakeCode::NotAlive);
+        const double SX=Pose.p.x*10.,SZ=Pose.p.z*10.;
+        const double EX=double(*TX)*CellMm+Q.OffsetXmm,EZ=double(*TZ)*CellMm+Q.OffsetZmm;
+        const double DX=EX-SX,DZ=EZ-SZ;
+        if(DX*DX+DZ*DZ>double(Tool.rangeMm)*Tool.rangeMm)return Reject(G::IntakeCode::OutOfRange);
+        const auto Start=F::a2::addressFromLocalCm(Cfg,Id.origin,Pose.p.x,Pose.p.z);
+        if(!Start)return Reject(G::IntakeCode::NotReady);
+        const auto AX=F::relativeAxis(Start->chunk.x,Id.origin.chunk.x,Start->x,Cfg.side,Id.origin.radius);
+        const auto AZ=F::relativeAxis(Start->chunk.z,Id.origin.chunk.z,Start->z,Cfg.side,Id.origin.radius);
+        if(!AX||!AZ||std::abs(*TX-*AX)>41||std::abs(*TZ-*AZ)>41)return Reject(G::IntakeCode::OutOfRange);
+        // Bounded closed-cell slab test: any touched solid except the target blocks.
+        // Missing canonical owners are not implicit air. No lag compensation.
+        for(int64 Z=std::min(*AZ,*TZ);Z<=std::max(*AZ,*TZ);++Z){
+            for(int64 X=std::min(*AX,*TX);X<=std::max(*AX,*TX);++X){
+                double Lo=0.,Hi=1.;
+                auto Slab=[&](double StartAxis,double Delta,int64 Cell){
+                    const double Min=double(Cell)*CellMm,Max=Min+CellMm;
+                    if(std::abs(Delta)<1.e-9)return StartAxis>=Min&&StartAxis<=Max;
+                    double A=(Min-StartAxis)/Delta,C=(Max-StartAxis)/Delta;
+                    if(A>C)std::swap(A,C);
+                    Lo=std::max(Lo,A);Hi=std::min(Hi,C);return Lo<=Hi;
+                };
+                if(!Slab(SX,DX,X)||!Slab(SZ,DZ,Z))continue;
+                auto A=F::offset(*Start,int32(X-*AX),int32(Z-*AZ),Cfg.side);
+                if(!A)return Reject(G::IntakeCode::NotReady);
+                auto It=Root->chunks().find(A->chunk);
+                if(It==Root->chunks().end()||!Root->derivedReady(A->chunk))return Reject(G::IntakeCode::NotReady);
+                const auto* Mat=Root->registry().find(It->second->at(A->x,A->z));
+                if(!Mat)return Reject(G::IntakeCode::NotReady);
+                if(Mat->solid&&(X!=*TX||Z!=*TZ))return Reject(G::IntakeCode::Occluded);
+            }
+        }
+        // Query the same native Box2D world for non-field blockers (other bodies).
+        struct Ray {b2BodyId pawn;std::vector<b2BodyId> terrain;bool blocked=false;};
+        Ray R{Solver->nativeBody(V->Key)};
+        for(const auto& Feature:B->features)R.terrain.push_back(Solver->nativeBody(Feature.key));
+        const auto W=b2Body_GetWorld(R.pawn);
+        b2World_CastRay(W,d32::meters(Pose.p),d32::meters({float(DX*.1),float(DZ*.1)}),b2DefaultQueryFilter(),
+            [](b2ShapeId Shape,b2Pos,b2Vec2,float,void* Context)->float{
+                auto& R=*static_cast<Ray*>(Context);
+                if(!b2Shape_IsValid(Shape)){R.blocked=true;return 0.f;}
+                auto Body=b2Shape_GetBody(Shape);
+                if(B2_ID_EQUALS(Body,R.pawn)||b2Shape_IsSensor(Shape))return 1.f;
+                for(auto T:R.terrain)if(B2_ID_EQUALS(Body,T))return 1.f;
+                R.blocked=true;return 0.f;
+            },&R);
+        if(R.blocked)return Reject(G::IntakeCode::Occluded);
+        G::ValidatedIntent I;
+        I.key.principal=uint64(V->PlayerId);I.key.connectionIncarnation=TCHAR_TO_UTF8(*PS->ConnectionId);
+        I.key.pawnGeneration=uint64(V->PawnEpoch);I.key.sequence=uint64(Q.Sequence);
+        I.key.sessionEpoch=TCHAR_TO_UTF8(*GS->SessionId);I.key.domainEpoch=Id.request.domainEpoch;
+        I.world=Id.request.world;I.fieldEpoch=Id.request.fieldEpoch;I.baseTx=Before;I.intentTick=uint64(Q.Tick);I.acceptedTick=Now;
+        I.target={Target,uint16(Q.OffsetXmm),uint16(Q.OffsetZmm)};I.tool=Tool;
+        V->GP050LastAccepted=std::move(I);
+        UE_LOG(LogGP020C,Display,TEXT("GP050_D1_ACCEPT player=%d local=%d seq=%lld tick=%llu tx=%llu chunk=%lld,%lld cell=%d,%d"),V->PlayerId,int32(V->bLocal),Q.Sequence,(unsigned long long)Now,(unsigned long long)Before,Q.ChunkX,Q.ChunkZ,Q.CellX,Q.CellZ);
         return true;
     }
     bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){

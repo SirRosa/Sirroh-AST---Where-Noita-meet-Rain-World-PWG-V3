@@ -32,6 +32,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #include "NetworkPredictionProxyInit.h"
 #include "NetworkPredictionModelDefRegistry.h"
 #include "NetworkPredictionSimulation.h"
+#include "Integration/GP050ToolIntake.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
 #include "Physics2D/GP020D32/GP040RideViewportUE.h"
 
@@ -824,6 +825,51 @@ bool APWGv3DynamicPlayground::J3Removal(APWGv3SandboxController& Controller,int6
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
     return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->RequestJ3Removal(Controller,Transaction,Tick,Nonce);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::GP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Request){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&!J3ResetBlocked()&&Physics&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))&&Physics->ValidateGP050Tool(Controller,Request);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request)const{
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!Controller.IsLocalController()||!J3RemovalStamp(Request.Tx,Request.Tick))return false;
+    const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    const auto* Pawn=Controller.GetPawn().Get();
+    const auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+    if(!PS||PS->PawnEpoch<=0||!GS||!FGuid::Parse(GS->SessionId,Request.Session)||!Capsule)return false;
+    pwg::j1::BoundLease Bound;
+    if(HasAuthority()){
+        auto B=Physics->Joint->bundle();if(!B)return false;Bound=B->bound;
+    }else{
+        if(!J3Client||!J3Client->Replica)return false;Bound=J3Client->Replica->Bound();
+    }
+    if(!Bound||!Bound->finalRoot)return false;
+    const auto& Id=Bound->id.content;
+    const auto& Cfg=Bound->finalRoot->config();
+    // Initial Sandbox tool keeps the original F10 underfoot targeting semantics.
+    // Aim two cm below the locally presented capsule foot; never send a list of cells.
+    const auto Pos=Capsule->GetComponentLocation();
+    const double X=Pos.X,Z=Pos.Z-Capsule->GetScaledCapsuleHalfHeight()-2.;
+    const auto Target=pwg::field::a2::addressFromLocalCm(Cfg,Id.origin,X,Z);
+    if(!Target||Cfg.cellCmDenominator!=1)return false;
+    auto RX=pwg::field::relativeAxis(Target->chunk.x,Id.origin.chunk.x,Target->x,Cfg.side,Id.origin.radius);
+    auto RZ=pwg::field::relativeAxis(Target->chunk.z,Id.origin.chunk.z,Target->z,Cfg.side,Id.origin.radius);
+    if(!RX||!RZ)return false;
+    const double Cell=Cfg.cellCmNumerator;
+    Request.World=int64(Id.request.world);Request.FieldEpoch=int64(Id.request.fieldEpoch);Request.DomainEpoch=int64(Id.request.domainEpoch);
+    Request.PawnGeneration=PS->PawnEpoch;Request.ChunkX=Target->chunk.x;Request.ChunkZ=Target->chunk.z;
+    Request.CellX=Target->x;Request.CellZ=Target->z;
+    Request.OffsetXmm=FMath::Clamp(FMath::FloorToInt((X-double(*RX)*Cell)*10.),0,int32(Cell*10)-1);
+    Request.OffsetZmm=FMath::Clamp(FMath::FloorToInt((Z-double(*RZ)*Cell)*10.),0,int32(Cell*10)-1);
+    return true;
 #else
     return false;
 #endif
