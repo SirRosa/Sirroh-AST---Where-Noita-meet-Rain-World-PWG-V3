@@ -1,0 +1,32 @@
+# GP-050-D — A0 / M1 interface handoff
+
+Base: plan pin 1c2548cb2f9deceb2616de383d9dd140d0af0efe; DEC-050-001 e34d2c7830fb1421f1d7335d3fed1c08f6688e68. A0 is a configuration/callsite review, A1 implements; no auth provider decision remains open.
+
+## A0 concrete contract (four named entries)
+| Entry | Selected symbol/configuration and limits |
+|---|---|
+| Flag | Server-only `-PWGv3DeveloperAdmission`, checked by proposed `PWGv3J3UE::IsDeveloperAdmissionEnabled`; default false; compiled out outside UE_BUILD_DEVELOPMENT (including Shipping/Test); requires existing isolated sandbox gate, authoritative active listen-server host, J3 and explicit host role. Not a URL or client toggle. No fallback from failed Developer admission to production. |
+| Source | Proposed `PWGv3J3UE::FDeveloperGrantRegistry::LoadLocalGrants` reads only server-local `FPaths::ProjectSavedDir()/GP050/DeveloperGrants.json` in the already verified isolated host Saved dir, using existing Canonical/NoReparse protections. Operator/launcher writes before startup; no RPC, no travel URL path, no persisted world-WAL grants. Strict bounded input: reject whole file on unknown format, duplicate IDs, invalid/overflow values or epoch/profile mismatch; selector URL `PWGv3GrantId` is non-secret, never a principal. |
+| Limit | Proposed `MaxDeveloperGrants=64` total records per session, including terminal tombstones; `MaxDeveloperGrantFileBytes=65536`; reject rather than evict or partially load. Existing two-role native owner limit unchanged. Grant generations monotonically issued; expiry bounded to session and local server clock. |
+| Actual seam | Existing `APWGv3SandboxGameMode::Login(UPlayer* NewPlayer,...)` in `Private/PWGv3SandboxGameMode.cpp`: immediately before existing remote J3 deny and `Super::Login`, route explicitly selected Developer remote into proposed `TryReserveDeveloperAdmission(Cast<UNetConnection>(NewPlayer), Options, ...)`. PreLogin early reject missing/malformed selector and unauthorized network scope, no reserve there. No LocalPlayer fabricated as remote. Existing ordinary local-host path and default/production remote gate unchanged; new Developer remote needs valid grant even at initial login, including loopback. |
+
+Network scope: default loopback, LAN only through explicit operator `-PWGv3DeveloperAllowLAN` in the same Development-only isolated gate. Address is scope restriction, never identity. Server-only registry binds exact `PWGv3J3UE::FWeakNativeObject` (index+serial via HasSameIndexAndSerialNumber), session/domain epoch, selected negotiated profile, server-assigned principal, grant generation, expiry, JoinNew or ReconnectExisting, Pending/Bound/Consumed/Revoked. One bind, same-callback retry only with exact channel/generation and same reservation; different channel rejected. Failure/timeout/logout revokes exact reservation; stale callback cannot retire newer channel. JoinNew must be a principal never previously admitted in the session; ReconnectExisting must be previously admitted and fully retired, with new grant. No additional JoinOwner.
+
+### Concrete existing constraints
+- GameMode PreLogin/Login currently deny remote once active J3 or PlayerArray >=2. Do not remove the production deny; A2 will route only successful Developer pre-spawn admission through the existing owner's single reserve path.
+- `J3NativeRegistryUE.h` already defines exact `FWeakNativeObject` and `ObserveNativePossession`; the latter is post-possession only, not a pre-spawn grant producer.
+- `J3NativeJoinOwner32.h` uses `reserveVerified` privately; direct reserve fails when capability policy claimed or structuralOccupied. `J3SessionCapability32.h` requires TrustedSessionClaim and calls that same private reservation path. Developer must be explicitly selected server policy at initialization (not switch mid-epoch), with explicit source and narrow owner ingress; do not manufacture VerifierDelivery/TrustedSessionClaim or remove guards. MAIN owns changes to these shared declarations.
+- Bootstrap constructor currently requires existing canonical pair. First Developer remote needs pre-Super::Login server-side grant/channel binding before the initial owner exists, then carry that record through initial owner bootstrap without second logical reservation. A2 must resolve the exact initial/active paths with MAIN rather than pretend initial owner already exists.
+- A0 review only: proposed symbols not yet implemented. Runtime and shipping build tests NOT_RUN.
+
+## M1 baseline inventory / ABI coordination (no edits)
+| Layer | Existing exact selectors |
+|---|---|
+| NP | J3FixedProfile32.h: LegacyNP=3, AttachedNP=5, ScaledNP=6, TraversalLegacyNP=7, TraversalAttachedNP=8, TraversalScaledNP=9, TraversalOwnersScaledNP=10. npProtocol/npTransport/npTraversal + FixedProfile::decodeNP select immutable independently admitted protocol; do not use packet length. |
+| Rejoin | J3VersionedAdmission32.h: RejoinMagic=0x34574350, RejoinVersion=4; compatibleRejoin requires exact supported equality, distinct from NP numbers; no downgrade. RejoinAdmissionGate checks independent world and actor witness prior to allocation. |
+| Field | Public/WorldField/J3FieldWireA.h: j3wire::Version=1 for legacy active set; version(active)=2 otherwise. Magic 0x33465750. identityHash includes world, generatorVersion/hash, seed, schema, rational cell size, side and registry. Decode exact version. |
+| Durable | Public/WorldField/Persistence/F5Journal.h: record magic 0x35465750, envelope v1, nested field version; commit/manifest marker v1, ledger layout embedded. R1 must explicitly version changed record/marker layout and retain exact v1 decode or reject; no reinterpretation. |
+
+M1 needs D1 accepted intent/request identity fields, D3 durable key/outcome/highwater and R1 exact changed envelope/marker fields and version. Do not change NP9/NP10, compact/cutover/field versions unless their actual bytes change. Proposed separate exact-equality handshake tuple for new intent/checkpoint schema/config/generator/registry/action profile, validated against trusted local descriptor, not incoming packet length. MAIN integrates shared declarations after D1/D3/R1 agreement. No claim of M1 implementation or ABI acceptance yet.
+
+Next: inspect actual profile/config admission callsites, send version findings to C/MAIN via this handoff; receive their exact D1/D3/R1 contracts; M1 then A1/A2. Real channel tests via MAIN, no UE/BUILD/D:/PWG writes by D.
