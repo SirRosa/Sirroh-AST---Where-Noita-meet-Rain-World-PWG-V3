@@ -5571,6 +5571,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
+        // Vault5 owns rotation only while its exact committed action is live.
+        // Translation/contact, command ownership and the ordinary Mover commit stay unchanged.
+        if(const auto Action=Solver->traversalAction(Slot->Key);Action&&Action->ticket.active&&Action->definition.asset==5){
+            const auto* Def=Slot->CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Action->definition.id&&X.Definition.revision==Action->definition.revision&&X.Vault5;});
+            const auto Facing=Def&&Slot->CatchOffer?d32::vaultbraced::Facing5(*Def->Vault5,*Action,Slot->CatchOffer->Dependency):std::nullopt;
+            if(!Facing)return Reject(TEXT("vault5_orientation_contract"));
+            R.TargetRotation=*Facing;
+            R.AngularVelocity=FVector(0,0,FMath::FindDeltaAngleDegrees(S->GetOrientation_WorldSpace().Yaw,Facing->Rotator().Yaw)/(Params.TimeStep.StepMs*.001));
+        }
         R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
         if(bHostOnly){
             // Use the ordinary committed pose and submitted next-frame input;
@@ -8234,6 +8243,13 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
             if(Member==Next->members.end())return Result::Rejected;
             if(Member->action&&Member->action->ticket.active){
                 const auto* Def=CatchDefinition(*Member);if(!Def)return Result::AwaitAuthority;
+                if(Member->action->definition.asset==5){
+                    const auto Offer=TraversalDependencies->current->canonicalTerrain(Packet->geometry,*Member,Next->frame,d32::wire::actionStamp(*Member->action));
+                    const auto Facing=Def->Vault5&&Offer?d32::vaultbraced::Facing5(*Def->Vault5,*Member->action,*Offer):std::nullopt;
+                    if(!Facing)return Result::AwaitAuthority;
+                    R.TargetRotation=*Facing;
+                    R.AngularVelocity=FVector(0,0,FMath::FindDeltaAngleDegrees(Sync->GetOrientation_WorldSpace().Yaw,Facing->Rotator().Yaw)/(Params.TimeStep.StepMs*.001));
+                }
                 const bool Drop=CatchReleaseDrop32(*Member->action,Params);
                 if(Drop)UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DROP player=%d frame=%d resim=%d"),Admission.Recipient,int32(Next->frame),int32(Params.TimeStep.bIsResimulating));
                 Seed.PendingAstTransition=Drop||CatchReleaseDirection32(*Member->action,*Def,Params)||
