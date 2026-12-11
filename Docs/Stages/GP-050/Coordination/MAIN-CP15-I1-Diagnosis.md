@@ -1,0 +1,22 @@
+# GP-050 CP15 — I1B/C actual movement diagnosis
+
+2026-12-12 00:33 CET. Same 0e157e4a270e326e2242bd299d049bd0eae98a6d source, DLL cf89afd9d295fc7993746f2d1557c69649961f4c3209e9e50019679f8b3ba71e and 109 source pins. No production code, Mover/GASP, or engine changes.
+
+## Window
+User explicitly confirmed MP99 rollback and allocated next free UE slot. Census 00:22:22 free. Independently verified D:/K8C/Analysis-251/Port-27314101/MP-99/summary.txt: FAIL authoritative merchant link, all peers P3 51984/P2 51576/Host50312 exit0, ROLLBACK_PASS 00:20:57, final RESULT FAIL same time. Exact identical preimage/postimage SHA256 8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8, summary 6f7262ba440fe8246ca2c74fd26a0bb24b31be385aa64334d0adbb236f71379d, receipt aaf0fac76b02b690244b71e6b33c003a4eddcc2ee59fd6321992aba731946af9. MP99 explicit rollback gate implemented and run against actual evidence; denies unlisted UE PID and passes when both exact own I1B PIDs are provided. I1B already launched after operator's explicit allocation and fresh census, old MP1708 gate before both roles; subsequent I1C and negative A2 additionally gate exact MP99 before both roles. This does not reserve future windows.
+
+## I1B
+Runtime PID48928 exit2 194.667s; host28644/client40148 exit0, faults[], protected saves and inputs unchanged, slotReleased. Actual adjacent ordinary F6 host x=-85 removes four cells (not F10 underfoot). Host remains grounded z115.99318, x=-85 immediately after cut; avoids CP14 host wedging.
+- Tx1 NP9 same Showcase digest 67ea1f26fc889e18c6a616e828731d694cb7340faeff75b3d6a1bca31cd704e0, frame2007.
+- Tx2 controlled partial drop offset64, both generation2 serial3, retired serial2 refused; exact digest 16484f1d95ede866d162b2f57a4275c6136ac39886c10109704ac612d8512c4f frame3663, both viewport revision, owner success + WAL record cd6c1d6fb3ea1c77313e4373cc6accacefccdaba7d910c4baf38e7d2b9e6cf96, root 0ecd5572f0f097c4c51c20b6beb96cea0f5dec3758b3abb2ee13ee0e316e6bf2. Prepared0.265s/aligned26.984s/receipt28.906s; packed delta9707B/snapshot11648B. Prior M3 already accepted; no further standalone repetition.
+- Failure bounded ordinary 25ms pulse move host -105. Actual x moved only ~0.38cm, grounded throughout. Result SHA256 077fda68102f577dafc5bc331fcb8644ac9613cf6cce43646b843e3ddb81da61, host1018caf8bd337c0c57affbc3023f50db051169e7c0e5a7ccd79614c673ebd663, client9e57fb802b833eecbe58eef4a21ad62f794ab0c857488c080fb7b8a593a8b425. CP12/20261211-GP050-D1-128-0e157e4a270e-I1-PASSAGE-B.
+- Actual viewport PPM retained; attempted PNG display via ReMCP unavailable, no manual visual PASS.
+
+## I1C
+Changed only test movement to sustained bounded real key with observed feedback; host stays on intact support. No deliberate transport fault repeated. Runner PID38508 exit2 189.646s; host42644/client34848 exit0, faults[], protected saves/inputs unchanged, slotReleased.
+- Tx2 same four-cell F6 mutation and exact field digest, frame3175, owner receipt and WAL record 843e166a32617666d4fe6136c6b716732801b1375755ccc3f2d1c410072562ae, root f85ea7980cb4aa8f6388996eb5fe5734d63622c52f937b11cbf1084fe8202abd; prepared0.297s/aligned15.641s/receipt17.516s; packed delta9707B.
+- Real AP traveled x115 to x-40, z108.358, nearly zero velocity, grounded=true. Overshot aim x3 and physically wedged in first narrow opening; subsequent right inputs did not shift it. Host x-110.218 z115.993; no second mutation or actual passage. Do not claim full I1. New approach required rather than repeating.
+- Result SHA256 6112bb7fad129f5a96882c04e6a12f5ed6b9f933ac7047464e97048607b96b3d, host25a7eb5ad5aecd3de0e4fc794a8034902a9742c35a72986040cd292d038b29e8, client0823029ae97c31a3355d58a7f9923cf7cab735449a85bf0ce9f27657685ad9ae. CP12/20261211-GP050-D1-128-0e157e4a270e-I1-PASSAGE-C.
+
+## Next I1D
+Prepare AP on intact slab before first cut via shorter 85–320ms actual pulses, settle and verify both positions (AP x3±5cm; host x-85±1cm). Both must remain grounded at z>110 before and after first F6. Then ordinary AP F10, exact WAL geometry and actual same-hole local/authority descent proof. No source changes, no injected pose, no duplicate fault. I1-passage-D-gated-128.py SHA256 c78efb184f46091223affbfee7afbd2a584136890d1f313682d82fc95d4754ba; generator committed 432c8c571f7a23af89f80ed1d60048fd3f86d21c. NOT_RUN. Gate and earlier runner generators committed 3ebcda54126dbc752331ddc74f3ef391ec8e2f44, verified branch. Current A2 missing-grant runner PID49188 active; result pending. 
