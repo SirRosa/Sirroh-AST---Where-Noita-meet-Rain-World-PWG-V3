@@ -97,6 +97,11 @@ AST_PWGV3_API int32 InvokeOriginalAstDropCheck(APawn& Pawn);
 // Original parameterless Check Parkour, single bool output. Only invoked
 // on an actual local Space edge when the existing native hang owns it.
 AST_PWGV3_API int32 InvokeOriginalAstHangCheck(APawn& Pawn);
+// Recover the missing native LedgeMovement ingress using the original BPC's
+// own Get Movement Y/X, Aim Input and Weapon State pins. No legacy spline/RPC
+// execution and no synthetic key/motor command. The admitted local producer
+// calls this only with a fresh normal input and an accepted attached grip.
+AST_PWGV3_API int32 ScheduleOriginalAstLedgeInput(APawn& Pawn);
 // Automatic authored Check Beam Walk at the existing admitted local producer.
 AST_PWGV3_API int32 InvokeOriginalAstBeamCheck(APawn& Pawn);
 // Read the actual Get Reach Ledge output (Reach Alpha), without modifying it.
