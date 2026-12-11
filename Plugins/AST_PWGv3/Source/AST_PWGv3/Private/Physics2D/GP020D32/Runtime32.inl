@@ -3662,7 +3662,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             return Reject(G::IntakeCode::NotAlive);
         FGuid IntakeSession;
         const auto& Id=B->bound->id.content;
-        if(!GS||!FGuid::Parse(GS->SessionId,IntakeSession)||!Session.IsValid()||Q.Session!=IntakeSession||
+        if(!GS||!FGuid::Parse(GS->SessionId,IntakeSession)||!IntakeSession.IsValid()||Q.Session!=IntakeSession||
            uint64(Q.World)!=Id.request.world||uint64(Q.FieldEpoch)!=Id.request.fieldEpoch||uint64(Q.DomainEpoch)!=Id.request.domainEpoch||
            Q.Tx<=0||uint64(Q.Tx)!=Before)
             return Reject(G::IntakeCode::WrongEpoch);
