@@ -4,6 +4,7 @@
 #pragma once
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
 #include "J3DeveloperGrantsUE.h"
+#include "Components/CapsuleComponent.h"
 #include "J3DeveloperLoginHandoff32.h"
 #include "J3ScaledFixtureUE.h"
 #include "WorldField/Visual/SceneModeUE.h"
@@ -155,6 +156,27 @@ public:
         auto* Conn=PC.GetNetConnection();
         return Context()&&Pending&&Conn&&!PC.IsLocalController()&&Pending->spawnAllowed(FWeakNativeObject(Conn),FWeakNativeObject(&PC),Dev::Clock::now())&&
             Grants->AdmissionLive(Pending->ticket(),*Conn);
+    }
+    // Initial authorized possession must be spawned on the same trusted
+    // fixture height as the actual host, not the legacy map PlayerStart Z.
+    // Keep the selected PlayerStart X/rotation and the exact reservation;
+    // no teleport, respawn, client coordinate or admission relaxation.
+    std::optional<FTransform> InitialSpawnTransform(APWGv3SandboxController& PC,const FTransform& Proposed){
+        if(!SpawnAllowed(PC)||PC.GetPawn()||!HostMatches())return {};
+        const auto* Host=Cast<APWGv3SandboxController>(HostObjects->controller.Object.Get());
+        const auto* Pawn=Host?Host->GetPawn().Get():nullptr;
+        const auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+        if(!Capsule)return {};
+        const auto Start=Proposed.GetLocation(),Reference=Capsule->GetComponentLocation();
+        const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
+        if(Start.ContainsNaN()||Reference.ContainsNaN()||!FMath::IsFinite(Radius)||!FMath::IsFinite(Half)||
+           Radius<=0||Half<Radius||FMath::Abs(Start.Y)>.01||FMath::Abs(Reference.Y)>.01||
+           FMath::Abs(Start.X-Reference.X)<2*Radius+1||FMath::Abs(Start.X)+Radius>=1280||
+           Reference.Z-Half<30||Reference.Z-Half>130)return {};
+        FTransform Target=Proposed;Target.SetLocation(FVector(Start.X,0,Reference.Z));
+        UE_LOG(LogTemp,Display,TEXT("GP050_DEV_INITIAL_SPAWN x=%.3f old_z=%.3f z=%.3f host_foot=%.3f"),
+            Start.X,Start.Z,Reference.Z,Reference.Z-Half);
+        return Target;
     }
     bool Attach(APWGv3SandboxController& PC){
         if(!SpawnAllowed(PC)||!bIgnoreOwned||!PC.IsMoveInputIgnored()||!PC.IsLookInputIgnored())return false;

@@ -1830,18 +1830,22 @@ AActor* APWGv3SandboxGameMode::ChoosePlayerStart_Implementation(AController* Pla
 APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& Transform)
 {
     if (!bGateOpen || FMath::Abs(Transform.GetLocation().Y) > 0.01 || !DefaultPawnClass) return nullptr;
+    FTransform SpawnTransform=Transform;
     if(GP050DeveloperRequested()){
         const auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
         if(!PC||!PC->IsLocalController()){
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
             auto* Mutable=Cast<APWGv3SandboxController>(NewPlayer);
-            if(!Mutable||Mutable->GetPawn()||!DeveloperInitialLogin||!DeveloperInitialLogin->SpawnAllowed(*Mutable))return nullptr;
+            if(!Mutable||!DeveloperInitialLogin)return nullptr;
+            const auto Approved=DeveloperInitialLogin->InitialSpawnTransform(*Mutable,Transform);
+            if(!Approved)return nullptr;
+            SpawnTransform=*Approved;
 #else
             return nullptr;
 #endif
         }
     }
-    APawn* Pawn = Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, Transform);
+    APawn* Pawn = Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, SpawnTransform);
     ConstrainPawn(Pawn);
     return Pawn;
 }
