@@ -178,12 +178,94 @@ static void jointRecovery(const Q::fs::path& dir,Source& source){
  CHECK(!Q::fs::exists(dir/"5.record"));
  std::cout<<"PASS R2 JOINT historical active recovery: 4 actual J1/Box2D/F5 commits, 30 exact retained outcomes, no dispatch"<<std::endl;
 }
+static void lateIo(const Q::fs::path& dir,Source& source){
+ namespace D=d32;
+ const auto& id=source.id;auto meta=*source.tx[1].metadata;
+ CHECK(!Q::fs::exists(dir)&&Q::fs::create_directory(dir));
+ auto field=A::J1FieldOwner::create(id.config,id.registry,source.anchor->chunks(),id.fieldEpoch,
+    [](std::function<void()> job){std::thread(std::move(job)).detach();return true;},true,{},10000,id.active);
+ CHECK(field);auto initial=field->diagnosticRoot();auto* fieldPtr=field.get();
+ Q::Receipt initialReceipt;
+ {
+   using namespace std::chrono;
+   Q::AsyncCommitGate gate(dir,policy,id,initial,3,milliseconds(1000));
+   CHECK(gate.startNew(serverAccess,initial)==Q::Status::Ok);
+   D::World world(id.domainEpoch);D::Key p1{1,1},p2{1,2};
+   CHECK(world.capsule(p1,{-440,126},30,86,80)&&world.capsule(p2,{-240,126},30,86,80));
+   CHECK(world.setPawn(p1)&&world.setPawn(p2));
+   D::Session session(world,id.domainEpoch,{p1,p2});D::Coordinator clock(session,id.domainEpoch,1);
+   auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),id.active);
+   D::terrain::JointRuntime runtime(std::move(field),std::move(renderer),initial,
+      [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),id.active);},
+      A::scaledfixture::FixtureLimits(id.active),id.active,&gate);
+   auto until=steady_clock::now()+seconds(30);
+   auto pump=[&](){auto s=runtime.pump();CHECK(runtime.healthy()&&(s==J::Code::Ok||s==J::Code::Pending||s==J::Code::NotReady));return s;};
+   CHECK(runtime.begin(id.domainEpoch,id.fieldEpoch,id.origin));
+   while(!runtime.initialReady()){CHECK(steady_clock::now()<until);pump();std::this_thread::sleep_for(milliseconds(1));}
+   CHECK(runtime.attach(clock));
+   while(!runtime.initialStepReady()){CHECK(steady_clock::now()<until);pump();std::this_thread::sleep_for(milliseconds(1));}
+   std::vector<D::Event> events;CHECK(runtime.step(clock.nextNative(),events).stepped);
+   while(!runtime.interactive()){CHECK(steady_clock::now()<until);pump();std::this_thread::sleep_for(milliseconds(1));}
+   auto base=runtime.bundle()->bound->finalRoot;
+   auto receipt=gate.publishedReceipt(runtime.bundle()->bound);CHECK(receipt&&receipt->tx==1);initialReceipt=*receipt;
+   auto adapterOwner=std::make_unique<G::RequestIdentity<>>(id.config.world,id.fieldEpoch,meta.key.scope.sessionEpoch,id.domainEpoch);
+   auto& adapter=*adapterOwner;
+   CHECK(adapter.bind(meta.key.scope));auto a=adapter.admit(meta.key,meta.key.scope,meta.payload,clock.tick());
+   CHECK(a.execute&&a.outcome.j1.id==1&&adapter.beginDurable(meta.key,a.outcome.j1));
+   auto staged=adapter.durableMetadata(meta.key,a.outcome.j1);CHECK(staged);meta=*staged;
+   J::Request req;req.key=meta.request;req.authorityPlayer=meta.key.scope.principal;
+   req.intentTick=meta.acceptedTick;req.baseTransaction=base->transaction();
+   const auto& old=*source.tx[1].bound->source->base;const auto& next=*source.tx[1].bound->finalRoot;
+   for(const auto& [key,ch]:old.chunks()){
+      const auto& after=*next.chunks().at(key);
+      for(uint16_t z=0;z<ch->side();++z)for(uint16_t x=0;x<ch->side();++x)
+         if(ch->at(x,z)!=after.at(x,z)){CHECK(after.at(x,z)==0);req.cells.push_back({{key,x,z},base->chunks().at(key)->stamp(),ch->at(x,z)});}
+   }
+   CHECK(req.cells.size()==41&&gate.setRequestMetadata(meta));
+   CHECK(runtime.submit(req).code==J::Code::Pending);
+   while(pump()!=J::Code::Ok){CHECK(steady_clock::now()<until);std::this_thread::sleep_for(milliseconds(1));}
+   // Give worker time to enter its deliberately slow I/O path, then consume
+   // the reserved lead ticks well before the injected 1 s delay completes.
+   std::this_thread::sleep_for(milliseconds(50));
+   bool poisoned=false;
+   for(int n=0;n<6;++n){
+      auto step=runtime.step(clock.nextNative(),events);
+      if(!runtime.healthy()){CHECK(step.code==J::Code::Poisoned);poisoned=true;break;}
+      CHECK(step.stepped&&!step.committed);
+   }
+   CHECK(poisoned&&fieldPtr->diagnosticRoot()==base&&!runtime.bundle()&&!runtime.interactive()&&!gate.readyForAdmission());
+   CHECK(!adapter.reject(meta.key,meta.request));
+   CHECK(adapter.admit(meta.key,meta.key.scope,meta.payload,clock.tick()).outcome.status==G::RequestStatus::Pending);
+   std::cout<<"R2 late IO missed seal: poisoned, live Tx1 unchanged, no Success/Cancelled"<<std::endl;
+ }
+ // Worker teardown joins the exact existing I/O job. Reopen separately:
+ // the known ACK is Tx1; if the in-flight write reached disk, preserve Tx2.
+ Q::Journal journal(dir,policy,id,initial,true);
+ auto state=journal.recover(serverAccess,&initialReceipt);
+ CHECK(state.status==Q::Status::Ok&&state.root&&state.root->transaction()==2&&!state.tail&&!state.needsManifest);
+ CHECK(state.highestRequest==1&&state.find(meta.key)&&state.find(meta.key)->metadata==meta);
+ auto found=state.find(meta.key);CHECK(found&&found->receipt.tx==2&&found->activation.content.request==meta.request);
+ auto retryOwner=std::make_unique<G::RequestIdentity<>>(id.config.world,id.fieldEpoch,meta.key.scope.sessionEpoch,id.domainEpoch,state.highestRequest);
+ auto& retry=*retryOwner;
+ CHECK(retry.bind(meta.key.scope,state.sequenceHighwater(meta.key.scope)));
+ for(int n=0;n<10;++n)CHECK(!retry.admit(meta.key,meta.key.scope,meta.payload,meta.acceptedTick).execute);
+ CHECK(!Q::fs::exists(dir/"3.record"));
+ std::cout<<"PASS late IO durable Tx2 preserved after poison; no double execution"<<std::endl;
+}
 int main(int argc,char** argv){
  CHECK(argc==4);
  const std::string mode=argv[1];const auto input=Q::fs::absolute(argv[2]).lexically_normal();
  const auto dir=Q::fs::absolute(argv[3]).lexically_normal();CHECK(input!=dir);
  Source source(input);auto& target=source.tx[3];auto& prior=source.tx[2];
  if(mode=="joint-recovery"){prefix(input,dir,4);jointRecovery(dir,source);return 0;}
+ if(mode=="late-io"){lateIo(dir,source);return 0;}
+ if(mode=="missing-ack-head"){
+   prefix(input,dir,3);
+   Q::Journal journal(dir,policy,source.id,source.anchor,true);
+   CHECK(journal.recover(serverAccess,&target.receipt).status==Q::Status::Corrupt);
+   CHECK(Q::fs::exists(dir/"3.commit")&&!Q::fs::exists(dir/"4.record"));
+   std::cout<<"PASS missing acknowledged Tx4: fail closed against independently pinned receipt"<<std::endl;return 0;
+ }
  if(mode=="baseline"){
    Q::Journal j(input,policy,source.id,source.anchor,true);
    auto state=j.recover(serverAccess,&target.receipt);sameHead(state,target);CHECK(!state.tail&&!state.needsManifest);
