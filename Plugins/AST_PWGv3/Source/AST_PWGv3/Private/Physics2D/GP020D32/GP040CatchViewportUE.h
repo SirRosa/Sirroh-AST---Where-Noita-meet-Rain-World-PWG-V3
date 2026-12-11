@@ -12,6 +12,9 @@
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
 #include "Traversal/ActionRuntime.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimInstance.h"
+#include "UObject/UnrealType.h"
 
 class FGP040CatchViewport final {
     TWeakObjectPtr<APawn> Pawn;
@@ -24,7 +27,59 @@ class FGP040CatchViewport final {
     // Capture only when the exact accepted sample is still published at draw.
     uint64 TimelineSequence=0,TimelineLastTick=0,TimelineLastDraw=0;
     uint32 TimelineAttempts=0;
-    bool bTimelineJob=false,bTimelineCurrent=false;
+    bool bTimelineJob=false,bTimelineCurrent=false,bVault5TimelineJob=false;
+    TWeakObjectPtr<USkeletalMeshComponent> WitnessMesh;
+    TWeakObjectPtr<APawn> WitnessPawn;
+    FDelegateHandle WitnessFinalize;
+    uint64 WitnessSequence=0,WitnessTick=0,WitnessFinalFrame=0,WitnessFinalTick=0,WitnessRequestTick=0;
+    double WitnessClip=0.,WitnessIK=0.,WitnessFinalClip=-1.,WitnessFinalIK=-1.;
+    unsigned WitnessPhase=0,WitnessFinalPhase=0;
+    bool bWitnessValid=false;
+    FVector WitnessRear=FVector::ZeroVector;
+    bool Vault5WitnessRequested()const{
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault5TransitionWitness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+    }
+    void DetachWitness(){
+        if(WitnessFinalize.IsValid())if(auto* M=WitnessMesh.Get())M->UnregisterOnBoneTransformsFinalizedDelegate(WitnessFinalize);
+        WitnessFinalize.Reset();WitnessMesh.Reset();WitnessPawn.Reset();bWitnessValid=false;WitnessFinalFrame=0;
+    }
+    void ObserveWitness(){
+        auto* M=WitnessMesh.Get();auto* P=WitnessPawn.Get();
+        if(!IsInGameThread()||!bWitnessValid||!M||!P||M->GetOwner()!=P||M->IsRunningParallelEvaluation())return;
+        if(M->GetBoneIndex(TEXT("root"))==INDEX_NONE||M->GetBoneIndex(TEXT("pelvis"))==INDEX_NONE||
+           M->GetBoneIndex(TEXT("head"))==INDEX_NONE||M->GetBoneIndex(TEXT("hand_l"))==INDEX_NONE||M->GetBoneIndex(TEXT("hand_r"))==INDEX_NONE)return;
+        const auto Root=M->GetSocketTransform(TEXT("root")),Pelvis=M->GetSocketTransform(TEXT("pelvis")),Head=M->GetSocketTransform(TEXT("head"));
+        const auto LH=M->GetSocketLocation(TEXT("hand_l")),RH=M->GetSocketLocation(TEXT("hand_r"));
+        const auto LF=M->GetSocketLocation(TEXT("foot_l")),RF=M->GetSocketLocation(TEXT("foot_r"));
+        WitnessFinalFrame=GFrameCounter;WitnessFinalTick=WitnessTick;WitnessFinalClip=WitnessClip;
+        WitnessFinalPhase=WitnessPhase;WitnessFinalIK=WitnessIK;
+        double Applied=-1.;int32 WeightFields=0;
+        const USkeletalMeshComponent* ReadMesh=M;
+        for(const UAnimInstance* A:ReadMesh->GetLinkedAnimInstances())if(IsValid(A))
+            if(const auto* F=FindFProperty<FNumericProperty>(A->GetClass(),TEXT("PWGv3NativeIKWeight"));F&&F->IsFloatingPoint()){
+                Applied=F->GetFloatingPointPropertyValue(F->ContainerPtrToValuePtr<void>(A));++WeightFields;
+            }
+        if(WeightFields!=1)Applied=-1.;
+        const auto* Anim=M->GetAnimInstance();
+        UE_LOG(LogTemp,Display,TEXT("GP040_VAULT5_FINAL_IK pawn=%s role=%d tick=%llu engine=%llu submitted=%.3f applied=%.3f fields=%d curves=(%.3f,%.3f,%.3f,%.3f)"),
+            *GetNameSafe(P),int32(P->GetLocalRole()),(unsigned long long)WitnessTick,(unsigned long long)WitnessFinalFrame,WitnessIK,Applied,WeightFields,
+            Anim?Anim->GetCurveValue(TEXT("LeftHandIK")):-1.f,Anim?Anim->GetCurveValue(TEXT("RightHandIK")):-1.f,
+            Anim?Anim->GetCurveValue(TEXT("LeftFootIK")):-1.f,Anim?Anim->GetCurveValue(TEXT("RightFootIK")):-1.f);
+        UE_LOG(LogTemp,Display,TEXT("GP040_VAULT5_FINAL_POSE pawn=%s role=%d sequence=%llu tick=%llu engine=%llu clip=%.9f phase=%u ik_weight=%.3f actor=%s mesh=%s root=%s pelvis=%s head=%s rear=%s lh=%s rh=%s lf=%s rf=%s lh_dist=%.3f rh_dist=%.3f"),
+            *GetNameSafe(P),int32(P->GetLocalRole()),(unsigned long long)WitnessSequence,(unsigned long long)WitnessTick,(unsigned long long)WitnessFinalFrame,WitnessClip,WitnessPhase,WitnessIK,
+            *P->GetActorTransform().ToString(),*M->GetComponentTransform().ToString(),*Root.ToString(),*Pelvis.ToString(),*Head.ToString(),*WitnessRear.ToString(),
+            *LH.ToString(),*RH.ToString(),*LF.ToString(),*RF.ToString(),FVector::Dist(LH,WitnessRear),FVector::Dist(RH,WitnessRear));
+    }
+    void UpdateWitness(APawn* P,USkeletalMeshComponent* M,const pwg::traversal::ActionState* State,const FVector& Rear,double IK,bool Valid){
+        if(!P||!M||!State||!Valid||M->GetOwner()!=P){DetachWitness();return;}
+        if(WitnessMesh.Get()!=M||WitnessPawn.Get()!=P||!WitnessFinalize.IsValid()){
+            DetachWitness();WitnessMesh=M;WitnessPawn=P;
+            WitnessFinalize=M->RegisterOnBoneTransformsFinalizedDelegate(FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateLambda([this](){ObserveWitness();}));
+        }
+        WitnessSequence=State->clip.action;WitnessTick=State->clip.simTick;WitnessClip=State->clip.position;
+        WitnessPhase=unsigned(State->ticket.phase);WitnessRear=Rear;WitnessIK=IK;bWitnessValid=true;
+    }
     double TimelineLastClip=-1.;
     uint64 TimelineCurrentTick=0,TimelineCurrentSequence=0;
     double TimelineCurrentClip=0.;
@@ -97,7 +152,16 @@ class FGP040CatchViewport final {
             // A capture request is NOT proof of the rendered accepted sample.
             // If simulation advanced before the actual draw, reject this
             // request rather than assigning old clip coordinates to new pixels.
-            if(!bTimelineCurrent||TimelineCurrentSequence!=Sequence||
+            if(bVault5TimelineJob){
+                // Bind to the actual finalized pose of this draw, never the older request.
+                if(!bTimelineCurrent||!bWitnessValid||TimelineCurrentSequence!=Sequence||WitnessSequence!=Sequence||
+                   WitnessFinalFrame!=GFrameCounter||WitnessFinalTick!=TimelineCurrentTick||WitnessClip!=TimelineCurrentClip||
+                   WitnessFinalClip!=WitnessClip||WitnessFinalPhase!=WitnessPhase||WitnessFinalIK!=WitnessIK)return;
+                SampleTick=TimelineCurrentTick;Clip=TimelineCurrentClip;
+                UE_LOG(LogTemp,Display,TEXT("GP040_VAULT5_DRAW role=%d pawn=%s sequence=%llu request_tick=%llu actual_tick=%llu clip=%.9f phase=%u ik_weight=%.3f draw=%llu file=%s"),
+                    int32(P->GetLocalRole()),*GetNameSafe(P),(unsigned long long)Sequence,(unsigned long long)WitnessRequestTick,
+                    (unsigned long long)SampleTick,Clip,WitnessPhase,WitnessIK,(unsigned long long)GFrameCounter,*Job->File);
+            }else if(!bTimelineCurrent||TimelineCurrentSequence!=Sequence||
                TimelineCurrentTick!=SampleTick||TimelineCurrentClip!=Clip){
                 Q::Cancel(Job);RestoreFocus();return;
             }
@@ -109,13 +173,17 @@ class FGP040CatchViewport final {
         RestoreFocus();
     }
 public:
-    ~FGP040CatchViewport(){Unbind();RestoreFocus();if(Job)PWGv3ViewportReadback::Cancel(Job);}
-    void Pump(APawn* P,const pwg::traversal::ActionState* State,bool Published){
+    ~FGP040CatchViewport(){DetachWitness();Unbind();RestoreFocus();if(Job)PWGv3ViewportReadback::Cancel(Job);}
+    void Pump(APawn* P,const pwg::traversal::ActionState* State,bool Published,
+        USkeletalMeshComponent* Mesh=nullptr,const FVector& Rear=FVector::ZeroVector,double IK=0.,bool VisualValid=false){
         namespace Q=PWGv3ViewportReadback;
         namespace T=pwg::traversal;
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Capture")))return;
         const bool Active=P&&State&&State->ticket.active&&!State->suspended&&Published;
-        const bool Timeline=Active&&(State->definition.asset==11||State->definition.asset==6||State->definition.asset==7||State->definition.asset==8||State->definition.asset==9||State->definition.asset==10||State->definition.asset==12||State->definition.asset==13||State->definition.asset==14||State->definition.asset==15)&&TimelineRequested();
+        const bool Vault5Timeline=Active&&State->definition.asset==5&&Vault5WitnessRequested();
+        if(Vault5Timeline)UpdateWitness(P,Mesh,State,Rear,IK,VisualValid);
+        else if(WitnessFinalize.IsValid())DetachWitness();
+        const bool Timeline=Vault5Timeline||(Active&&(State->definition.asset==11||State->definition.asset==6||State->definition.asset==7||State->definition.asset==8||State->definition.asset==9||State->definition.asset==10||State->definition.asset==12||State->definition.asset==13||State->definition.asset==14||State->definition.asset==15)&&TimelineRequested());
         const bool Attached=Active&&(Timeline||State->ticket.phase==T::Phase::Attached);
         bTimelineCurrent=Timeline;
         if(Timeline){
@@ -127,7 +195,7 @@ public:
             const auto Old=Job->Status();
             if((!Attached&&Old==Q::EPhase::AwaitDraw)||FPlatformTime::Seconds()-Job->RequestedAt>10.)Q::Cancel(Job);
             if(bTimelineJob&&Old==Q::EPhase::AwaitDraw&&(!Timeline||
-                TimelineCurrentSequence!=Sequence||TimelineCurrentTick!=SampleTick||TimelineCurrentClip!=Clip))Q::Cancel(Job);
+                TimelineCurrentSequence!=Sequence||(!bVault5TimelineJob&&(TimelineCurrentTick!=SampleTick||TimelineCurrentClip!=Clip))))Q::Cancel(Job);
             if(Attached&&Old==Q::EPhase::AwaitDraw&&!Focus(*P))Q::Cancel(Job);
             if(!Attached)RestoreFocus();
             Q::Poll(Job);
@@ -142,7 +210,7 @@ public:
                     UE_LOG(LogTemp,Display,TEXT("GP040_VAULT11_TIMELINE sequence=%llu tick=%llu clip=%.6f result=%d requested=%llu actual_draw=%llu map_ms=%.3f archive_ms=%.3f file=%s"),
                         (unsigned long long)Sequence,(unsigned long long)SampleTick,Clip,int32(Ok),
                         (unsigned long long)RequestedFrame,(unsigned long long)Job->DrawFrame,Job->MapMs,Job->ArchiveMs,*Job->File);
-                    bTimelineJob=false;
+                    bTimelineJob=false;bVault5TimelineJob=false;
                 }
                 Job.Reset();
             }
@@ -172,7 +240,7 @@ public:
             *GetNameSafe(P),(unsigned long long)C.scope.pawnEpoch,(unsigned long long)C.action,(unsigned long long)C.simTick);
         if(IFileManager::Get().FileExists(*File)){RestoreFocus();return;}
         Pawn=P;Viewport=VC;Sequence=C.action;SampleTick=C.simTick;Clip=C.position;RequestedFrame=GFrameCounter;
-        bTimelineJob=Timeline;
+        bTimelineJob=Timeline;bVault5TimelineJob=Vault5Timeline;WitnessRequestTick=SampleTick;
         if(Timeline){TimelineLastTick=C.simTick;TimelineLastClip=C.position;++TimelineAttempts;}
         else CapturedSequence=C.action;
         Job=MakeShared<Q::FJob,ESPMode::ThreadSafe>(Size.X,Size.Y,File,FPlatformTime::Seconds(),Q::EArchive::Png);
