@@ -849,7 +849,7 @@ struct FPWGv3DynamicWorld {
     std::unique_ptr<pwg::field::a2::f5::FNativeTerrainDurability> F5; // outlives Joint
     uint64_t F5AckTx=0;
     std::optional<pwg::field::a2::f5::FColdReplaySpec> F5Cold;
-    uint64_t F5ColdHeadTick=0,F5ColdHighWater=0;
+    uint64_t F5ColdHeadTick=0,F5ColdHighWater=0,F5ColdRequestCount=0;
     double F5ColdDeadline=0.;
     bool bF5ColdComplete=false,bF5ColdResume=false,bF5ColdLive=false,bF5ColdOpenPending=false;
     TArray<FVector> F5ColdSpawnPositions;
@@ -1608,7 +1608,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool ColdRequested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Replay="));
         bF5ColdResume=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
         const bool ProductRequested=APWGv3DynamicPlayground::GP050ProductRequested();
-        if(ProductRequested&&(!F5Requested||ColdRequested||bF5ColdResume||!APWGv3DynamicPlayground::TraversalNPRequested()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))))return false;
+        if(ProductRequested&&(!F5Requested||bF5ColdResume||!APWGv3DynamicPlayground::TraversalNPRequested()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))))return false;
+        // R2 only: clean archived terrain replay with no live NP admission.
+        // R3 fresh session mapping and Developer auth remain separate.
+        if(ProductRequested&&ColdRequested&&(APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))))return false;
         if((ColdRequested&&!F5Requested)||(bF5ColdResume&&!ColdRequested))return false;
         if(F5Requested){
             FString Root;
@@ -1632,7 +1636,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 }
                 // Windows UE startup normalizes quotes around non-whitespace
                 // arguments; default FParse::Value stops at commas.
-                F5Cold=Q::FColdReplaySpec::Parse(Value);
+                F5Cold=ProductRequested?Q::FColdReplaySpec::ParseProduct(Value,*Registry):Q::FColdReplaySpec::Parse(Value);
                 if(!F5Cold){
                     UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_receipt_syntax"));
                     return false;
@@ -1670,6 +1674,13 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 Joint->stop();return false;
             }
             F5ColdHeadTick=Recovered->root->tick();F5ColdHighWater=Recovered->highestRequest;
+            if(F5->ProductMode()){
+                if(!Recovered->ledger.isV2()||Recovered->requests.size()!=F5Cold->head.tx-1||
+                   Recovered->requests.empty()||Recovered->requests.back().receipt!=F5Cold->head){
+                    Joint->stop();return false;
+                }
+                F5ColdRequestCount=Recovered->requests.size();
+            }
             bF5ColdOpenPending=false;
             UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_OPEN role=host side=%u head=%llu tick=%llu first=%llu budget=%llu"),
                 unsigned(Recovered->root->config().side),(unsigned long long)F5Cold->head.tx,(unsigned long long)F5ColdHeadTick,
@@ -1686,6 +1697,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 return Allowed;
             });
         }else Joint->pump();
+        // Every observed archived publication must be read-only; do not
+        // infer absence of writes from the final publication alone.
+        if(F5Cold&&F5&&F5->ProductMode()&&(F5->Metrics().flushes||F5->Metrics().renames)){
+            Joint->stop();return false;
+        }
         if(Joint->healthy())J2Viewport->Pump(*Joint);
         if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("host"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(J2SupportFeature&&J2SupportLease&&Joint->interactive()){
@@ -1747,10 +1763,25 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         }else High=Joint->claimRecoveredRemovalHighWater();
         if(!High||*High!=F5ColdHighWater||Joint->claimRecoveredRemovalHighWater())return false;
         const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
-        UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_COMPLETE tx=%llu tick=%llu archived_native=%lld high=%llu record=%s root=%s ledger7=%llu ledger42=%llu runs=%llu writes=0 gameplay=0"),
-            (unsigned long long)R->tx,(unsigned long long)Clock->tick(),(long long)Clock->nextNative()-1,
-            (unsigned long long)*High,*Hex(R->record),*Hex(R->root),(unsigned long long)R->ledger[0],
-            (unsigned long long)R->ledger[1],(unsigned long long)B->features.size());
+        if(F5->ProductMode()){
+            const auto* Ledger=R->ledger.generalized();
+            if(!Ledger||F5ColdRequestCount!=R->tx-1||bF5ColdResume)return false;
+            FString Totals;
+            for(size_t I=0;I<Ledger->count;++I){
+                const auto& Item=Ledger->entries[I];
+                if(I)Totals+=TEXT(",");
+                Totals+=FString::Printf(TEXT("%u:%llu"),uint32(Item.id),(unsigned long long)Item.removed);
+            }
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R2_REPLAY_COMPLETE tx=%llu tick=%llu archived_native=%lld high=%llu record=%s root=%s ledger=%s requests=%llu runs=%llu writes=0 gameplay=0"),
+                (unsigned long long)R->tx,(unsigned long long)Clock->tick(),(long long)Clock->nextNative()-1,
+                (unsigned long long)*High,*Hex(R->record),*Hex(R->root),*Totals,
+                (unsigned long long)F5ColdRequestCount,(unsigned long long)B->features.size());
+        }else{
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_COMPLETE tx=%llu tick=%llu archived_native=%lld high=%llu record=%s root=%s ledger7=%llu ledger42=%llu runs=%llu writes=0 gameplay=0"),
+                (unsigned long long)R->tx,(unsigned long long)Clock->tick(),(long long)Clock->nextNative()-1,
+                (unsigned long long)*High,*Hex(R->record),*Hex(R->root),(unsigned long long)R->ledger[0],
+                (unsigned long long)R->ledger[1],(unsigned long long)B->features.size());
+        }
         bF5ColdComplete=true;return true;
     }
     bool J3NativeMatches(const FPawn32& V)const{

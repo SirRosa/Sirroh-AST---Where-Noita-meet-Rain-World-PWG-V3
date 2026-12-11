@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "WorldField/Persistence/F5AsyncCommitGate.h"
+#include "WorldField/Persistence/F5ProductColdReceipt.h"
 #include <charconv>
 
 namespace pwg::field::a2::f5 {
@@ -13,6 +14,12 @@ namespace pwg::field::a2::f5 {
 struct FColdReplaySpec {
     uint64_t first=0,budget=0;
     Receipt head{};
+    static std::optional<FColdReplaySpec> ParseProduct(const FString& text,const Registry& reg){
+        const FTCHARToUTF8 utf8(*text);
+        auto spec=ProductColdReceipt::Parse(std::string_view(utf8.Get(),size_t(utf8.Length())),reg);
+        if(!spec)return {};
+        return FColdReplaySpec{spec->first,spec->budget,std::move(spec->head)};
+    }
     static std::optional<FColdReplaySpec> Parse(const FString& text){
         TArray<FString> parts;text.ParseIntoArray(parts,TEXT(","),false);
         if(parts.Num()!=7)return {};
