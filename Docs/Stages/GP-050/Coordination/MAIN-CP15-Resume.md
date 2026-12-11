@@ -1,0 +1,16 @@
+# GP-050 MAIN CP15 resume — 2026-12-12 00:34 CET
+
+## Scope and accepted evidence
+CP14 A2C positive initial publication PASS_SCOPED remains accepted. R2 clean native replay and D6/M3 prior scopes unchanged. No production source edits or build this turn; exact source 0e157e4a270e326e2242bd299d049bd0eae98a6d DLL cf89afd9d295fc7993746f2d1557c69649961f4c3209e9e50019679f8b3ba71e, 109 pinned source blobs.
+
+A2 missing grant actual initial denial PASS_SCOPED:
+- Run 20261211-GP050-D1-128-0e157e4a270e-A2-NEG-missing, runner49188 exit0 116.901s, host33476/client47764 exit0 faults[]. Actual host valid isolated Developer scope and local grant file; remote travel WITHOUT grant selector/profile; real native PreLogin denied.
+- Actual AP network failure PendingConnectionFailure Error PWGv3_DEVELOPER_ADMISSION_DENIED. No GP050_DEV_RESERVED, ATTACHED or INITIAL_PUBLISHED; no client C_INPUT_READY; host still sole actual possessed player inactive with unchanged x=-42,z126, epoch2. No live NP activation, no tool mutation. Exact native rejection rather than merely no response.
+- Result SHA256 eb6a470aff99ca3e0aaa5053d82d88b1fa1d158a9c01e51416da8848ef3e8317; host log 9527e792ce3a2aeacabe2747d87cae01416bbcd0c6b7e0255ee593e65b895850; client d4bfca78c992e89e67982928910272454ba3cde83fc7c0b41d24ead12314e76c. Saves/inputs unchanged, slotReleased=true. Evidence D:/0 Sirro/Reports/GP-050-MAIN/CP12/20261211-GP050-D1-128-0e157e4a270e-A2-NEG-missing/. Do not repeat this or A2C positive.
+- Remaining A2 actual wrong-profile, expired, revoked; prebarrier explicit input/RPC proof, cancellation/timeout/old channel and live-domain join remain open. Negative runner A2-negative-MP99-gated-128.py SHA256 26c30ec568de021c253d463ce0e41a05629aa97451641ffad0ae83c0431d22b4. Use new fresh reservation and exact gate, last arg wrong-profile / expired / revoked, one trial per run.
+
+## I1 next
+I1B/C failures and accepted four-cell adjacent cut evidence in MAIN-CP15-I1-Diagnosis.md commit 5d82a8958d8d61cdeee262e17dea0fb0848dfbc2. I1B host grounded after F6; I1C AP real movement overshoots x3 into first 40cm hole at x-40, z108.358, cannot correct. No actual second cut or traversal PASS. No new source flaw asserted beyond observed narrow-aperture wedging. I1D deliberately changes order: reposition both while slab intact, verify both grounded exact targets, then cut. Local CP12 I1-passage-D-gated-128.py SHA256 c78efb184f46091223affbfee7afbd2a584136890d1f313682d82fc95d4754ba syntax PASS only. Existing I1B-aperture-proof.py and exact WAL/NP/actual descent gates. No deliberate M3 fault repeated. Use same five runner args and source/build; do not rerun I1A/B/C.
+ 
+## Slot
+MP99 rollback exact 00:20:57 verified against actual pre/post and all three peer exit0. All runs in this turn took allocated UE window after that rollback. I1C/A2 negative require MP99 + MP1708 gate before both roles. No unrelated process stopped. Last actual free census 00:34:03, no UE/BUILD/Kingdom. Release now; coordinate new reservation before future launch (historical gates alone are not authorization). No new long trial in last ~2.5 minutes. B/C/D branch pins unchanged 5aaab2d2/c326536a/aaf07a99; B J1 capture/tail/lease, C R3/R4, D J2/J3/J4 still open. No manual visual acceptance for I1 (renderer output retained; display unavailable). TIME checkpoint.
