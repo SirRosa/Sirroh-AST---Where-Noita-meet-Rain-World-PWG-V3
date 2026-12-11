@@ -46,6 +46,7 @@ struct FColdReplaySpec {
 // No save path is accepted from a player, packet, or client command.
 class FNativeTerrainDurability final : public ICommitGate {
     TWeakObjectPtr<AGameModeBase> Owner;
+    const bool GeneralizedMaterials;
     AsyncCommitGate Gate;
     static bool IsHost(const AGameModeBase& gm) noexcept {
         if(!IsInGameThread()||!gm.HasAuthority())return false;
@@ -93,7 +94,7 @@ class FNativeTerrainDurability final : public ICommitGate {
         }
     }
     FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor,uint64_t lead):
-        Owner(&gm),Gate(std::move(dir),Physical,std::move(identity),std::move(anchor),lead){}
+        Owner(&gm),GeneralizedMaterials(identity.generalizedMaterials),Gate(std::move(dir),Physical,std::move(identity),std::move(anchor),lead){}
 public:
     FNativeTerrainDurability(const FNativeTerrainDurability&)=delete;
     FNativeTerrainDurability& operator=(const FNativeTerrainDurability&)=delete;
@@ -139,6 +140,13 @@ public:
     void abandoned()noexcept override{Gate.abandoned();} // game thread, even if GM ended
     std::optional<Receipt> ReceiptForPublished(const J::BoundLease& b)const noexcept{
         return Host()?Gate.publishedReceipt(b):std::nullopt;
+    }
+    bool ProductMode()const noexcept{return Host()&&GeneralizedMaterials;}
+    bool SetRequestMetadata(const RequestMetadata& m)noexcept{return ProductMode()&&Gate.setRequestMetadata(m);}
+    bool DiscardRequestMetadata(J::RequestKey key)noexcept{return ProductMode()&&Gate.discardRequestMetadata(key);}
+    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{return ReceiptForPublished(b);}
+    std::optional<RequestMetadata> publishedMetadata(const J::BoundLease& b)const noexcept{
+        return ProductMode()?Gate.publishedMetadata(b):std::nullopt;
     }
     uint64_t IoMicros()const noexcept{return Host()?Gate.ioMicros():0;}
     IoMetrics Metrics()const noexcept{return Host()?Gate.ioMetrics():IoMetrics{};}
