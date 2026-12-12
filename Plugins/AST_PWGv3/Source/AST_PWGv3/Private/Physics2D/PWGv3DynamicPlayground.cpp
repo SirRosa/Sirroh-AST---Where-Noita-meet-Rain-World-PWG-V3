@@ -719,7 +719,7 @@ bool APWGv3DynamicPlayground::J2LiveCancel(PWGv3J3UE::FDeveloperInitialLoginUE& 
     // Cleanup must remain reachable even after the admission gate closes.
     if(!IsInGameThread()||!HasAuthority()||!Physics||Physics->DeveloperLogin.Get()!=&Login)return false;
     const auto Pin=Login.ActivePin();
-    return Pin&&Login.CancelLive(*Pin,Channel,[&](const auto& Exact){return Physics->CancelJ2BeforeBody(Exact)?1:0;});
+    return Pin&&Login.CancelLive(*Pin,Channel,[&](const auto& Exact){return Physics->CancelJ2Owner(Exact);});
 #else
     return false;
 #endif
