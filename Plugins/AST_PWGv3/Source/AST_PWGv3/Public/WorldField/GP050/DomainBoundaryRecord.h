@@ -112,6 +112,23 @@ class VerifiedDomainBoundary final : public catchup::F::DomainBoundaryPolicy {
         uint64_t high,uint64_t tick,FrameMap map):Old(std::move(old)),Next(std::move(next)),Archived(std::move(archived)),
         Live(std::move(live)),Prior(std::move(prior)),High(high),Tick(tick),Map(std::move(map)){}
 public:
+    // The local trusted supervisor supplies the independent archive receipt,
+    // old request high-water, clock anchors and new owner scope. This permits
+    // opening the ONE original worker before decoding the archive, not a
+    // second Journal reader/writer. Journal::recover verifies the actual
+    // archived lease and metadata against every pin before admission.
+    // Never construct these expectations from received packet bytes.
+    static std::shared_ptr<const VerifiedDomainBoundary> createExpected(const Receipt& prior,
+        const Identity& old,const Identity& next,const Domain& archived,const Domain& live,
+        uint64_t archivedTick,uint64_t domainBase,int64_t nativeBase,uint64_t high){
+        if(!DomainBoundaryRecord::compatible(old,next,archived,live)||!high||
+           prior.tx<=1||prior.tx>=catchup::F::MaxTransactions||
+           !catchup::F::encodeWitnessV2(prior,*old.registry))return {};
+        auto map=FrameMap::create(archived,live,archivedTick,domainBase,nativeBase);
+        if(!map)return {};
+        return std::shared_ptr<const VerifiedDomainBoundary>(new VerifiedDomainBoundary(old,next,archived,live,
+            prior,high,archivedTick,*map));
+    }
     static std::shared_ptr<const VerifiedDomainBoundary> create(const Bound& archive,const Receipt& prior,
         const Identity& old,const Identity& next,const Domain& archived,const Domain& live,
         uint64_t domainBase,int64_t nativeBase,uint64_t high){
@@ -119,8 +136,7 @@ public:
            prior.tx<=1||prior.tx>=catchup::F::MaxTransactions)return {};
         auto pin=CheckpointPin::make(archive,prior,old,archived,live,domainBase,nativeBase);
         if(!pin||pin->archivedActivation.content.request.id!=high)return {};
-        return std::shared_ptr<const VerifiedDomainBoundary>(new VerifiedDomainBoundary(old,next,archived,live,
-            prior,high,pin->archivedRoot->tick(),pin->liveMap));
+        return createExpected(prior,old,next,archived,live,pin->archivedRoot->tick(),domainBase,nativeBase,high);
     }
     const Identity& successorIdentity()const noexcept override{return Next;}
     const Receipt& priorReceipt()const noexcept override{return Prior;}

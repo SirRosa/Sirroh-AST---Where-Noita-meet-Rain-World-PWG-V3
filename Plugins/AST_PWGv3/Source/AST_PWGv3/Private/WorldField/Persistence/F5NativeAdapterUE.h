@@ -100,14 +100,17 @@ class FNativeTerrainDurability final : public ICommitGate {
             if(ec||q==q.parent_path())return false;
         }
     }
-    FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor,uint64_t lead):
-        Owner(&gm),GeneralizedMaterials(identity.generalizedMaterials),Gate(std::move(dir),Physical,std::move(identity),std::move(anchor),lead){}
+    FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor,uint64_t lead,
+        std::shared_ptr<const DomainBoundaryPolicy> transition):
+        Owner(&gm),GeneralizedMaterials(identity.generalizedMaterials),Gate(std::move(dir),Physical,std::move(identity),std::move(anchor),lead,{},std::move(transition)){}
 public:
     FNativeTerrainDurability(const FNativeTerrainDurability&)=delete;
     FNativeTerrainDurability& operator=(const FNativeTerrainDurability&)=delete;
     static std::unique_ptr<FNativeTerrainDurability> Open(AGameModeBase& gm,bool explicitlyEnabled,
-            const fs::path& isolatedRoot,W::Identity identity,J::Root anchor,uint64_t leadTicks){
+            const fs::path& isolatedRoot,W::Identity identity,J::Root anchor,uint64_t leadTicks,
+            std::shared_ptr<const DomainBoundaryPolicy> transition={}){
         if(!explicitlyEnabled||!IsHost(gm)||!anchor||!identity.valid()||!leadTicks||
+           (transition&&(!identity.generalizedMaterials||!transition->matchesArchive(identity)))||
            isolatedRoot.filename()!=fs::path("F5-Isolated"))return {};
         try {
             const auto dir=isolatedRoot/"TerrainJournal";
@@ -118,8 +121,22 @@ public:
             const FString project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
             const FString saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
             if(!IsSeparate(dir,fs::path(*project))||!IsSeparate(dir,fs::path(*saved)))return {};
-            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(gm,dir,std::move(identity),std::move(anchor),leadTicks));
+            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(gm,dir,std::move(identity),std::move(anchor),leadTicks,std::move(transition)));
         } catch (...) { return {}; }
+    }
+    // Trusted existing host composition only. No native caller is admitted
+    // by a detached read; it must install and confirm the actual root.
+    bool QueueCheckpoint(const Receipt& witness){
+        return Host()&&Gate.queueCheckpoint(P::Access::ServerInternal,witness);
+    }
+    std::optional<Recovery> PollCheckpoint(){
+        return Host()?Gate.pollCheckpoint():std::optional<Recovery>(Recovery{Status::Denied});
+    }
+    bool QueueCheckpointInstall(const Receipt& witness,const J::Root& actualRoot){
+        return Host()&&Gate.queueCheckpointInstall(P::Access::ServerInternal,witness,actualRoot);
+    }
+    std::optional<Status> PollCheckpointInstall(){
+        return Host()?Gate.pollCheckpointInstall():std::optional<Status>(Status::Denied);
     }
     // Fresh startup only, called before any domain frame is consumed.
     Status StartNew(const J::Root& anchor){

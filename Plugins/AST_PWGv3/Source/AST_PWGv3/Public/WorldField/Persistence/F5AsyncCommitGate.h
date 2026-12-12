@@ -15,6 +15,7 @@ class AsyncCommitGate final : public ICommitGate {
     const std::thread::id thread_=std::this_thread::get_id();
     const uint64_t lead_;
     const bool generalizedMaterials_;
+    const bool checkpointMode_;
     std::optional<RequestMetadata> nextMetadata_;
     const std::chrono::milliseconds faultDelay_;
     std::mutex mutex_;
@@ -41,6 +42,20 @@ class AsyncCommitGate final : public ICommitGate {
         std::atomic<bool> done{false};
     };
     std::shared_ptr<ColdOpen> coldOpen_;
+    // Separate from the historical replay queue. Readiness is false until
+    // the owner has confirmed the actual installed checkpoint root.
+    struct CheckpointOpen {
+        Receipt witness;
+        Recovery recovered{Status::NotReady};
+        std::atomic<bool> done{false};
+    };
+    struct CheckpointInstall {
+        Status status=Status::NotReady;
+        std::atomic<bool> done{false};
+    };
+    std::shared_ptr<CheckpointOpen> checkpointOpen_;
+    std::shared_ptr<CheckpointInstall> checkpointInstall_;
+    std::optional<Receipt> checkpointWitness_;
     std::optional<ReplayRecord> replayNext_;
     bool cachedReplay_=false;
     J::BoundLease last_;
@@ -64,11 +79,12 @@ class AsyncCommitGate final : public ICommitGate {
     }
 public:
     AsyncCommitGate(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,
-                    uint64_t leadTicks,std::chrono::milliseconds testDelay={}):
-        lead_(leadTicks),generalizedMaterials_(identity.generalizedMaterials),faultDelay_(testDelay){
+                    uint64_t leadTicks,std::chrono::milliseconds testDelay={},
+                    std::shared_ptr<const DomainBoundaryPolicy> transition={}):
+        lead_(leadTicks),generalizedMaterials_(identity.generalizedMaterials),checkpointMode_(bool(transition)),faultDelay_(testDelay){
         if(!lead_||lead_>uint64_t(INT32_MAX)||faultDelay_.count()<0)throw std::invalid_argument("F5 lead");
-        worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor)]()mutable{
-            DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true);
+        worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor),transition=std::move(transition)]()mutable{
+            DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true,std::move(transition));
             for(;;){
                 std::function<void(DurableOwner&)> f;
                 {
@@ -85,12 +101,52 @@ public:
         {std::lock_guard lock(mutex_);stopping_=true;}
         cv_.notify_one();if(worker_.joinable())worker_.join(); // teardown only
     }
+    bool queueCheckpoint(P::Access a,Receipt witness){
+        if(!owner()||a!=P::Access::ServerInternal||!checkpointMode_||!generalizedMaterials_||
+           started_||poisoned_||coldOpen_||job_||checkpointOpen_||checkpointInstall_||checkpointWitness_||
+           !witness.ledger.isV2()||witness.tx<=1||witness.tx>=MaxTransactions)return false;
+        auto j=std::make_shared<CheckpointOpen>();j->witness=witness;
+        if(!enqueue([j,a,witness](DurableOwner& o){
+            try{j->recovered=o.inspectCheckpoint(a,witness);}
+            catch(...){j->recovered=Recovery{Status::Io};}
+            if(j->recovered.status!=Status::Ok)o.poison();
+            j->done.store(true,std::memory_order_release);
+        }))return false;
+        checkpointOpen_=std::move(j);return true;
+    }
+    std::optional<Recovery> pollCheckpoint(){
+        if(!owner()||!checkpointOpen_||poisoned_)return Recovery{Status::Denied};
+        if(!checkpointOpen_->done.load(std::memory_order_acquire))return {};
+        auto j=std::move(checkpointOpen_);auto v=std::move(j->recovered);
+        if(v.status!=Status::Ok||!v.root){poisoned_=true;return v;}
+        checkpointWitness_=j->witness; // worker verified this exact head; no GT root hashing
+        return v;
+    }
+    bool queueCheckpointInstall(P::Access a,const Receipt& witness,const J::Root& actualRoot){
+        if(!owner()||a!=P::Access::ServerInternal||!checkpointMode_||started_||poisoned_||
+           checkpointOpen_||checkpointInstall_||!checkpointWitness_||*checkpointWitness_!=witness||!actualRoot)return false;
+        auto j=std::make_shared<CheckpointInstall>();
+        if(!enqueue([j,a,witness,actualRoot](DurableOwner& o){
+            try{j->status=o.confirmCheckpoint(a,witness,actualRoot);}
+            catch(...){j->status=Status::Io;}
+            if(j->status!=Status::Ok)o.poison();
+            j->done.store(true,std::memory_order_release);
+        }))return false;
+        checkpointInstall_=std::move(j);return true;
+    }
+    std::optional<Status> pollCheckpointInstall(){
+        if(!owner()||!checkpointInstall_||poisoned_)return Status::Denied;
+        if(!checkpointInstall_->done.load(std::memory_order_acquire))return {};
+        auto j=std::move(checkpointInstall_);checkpointWitness_.reset();
+        if(j->status!=Status::Ok){poisoned_=true;return j->status;}
+        started_=true;return Status::Ok;
+    }
     Status startNew(P::Access a,const J::Root& anchor){
-        if(!owner()||a!=P::Access::ServerInternal||started_||coldOpen_||poisoned_)return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||poisoned_)return Status::Denied;
         try{auto s=cold([anchor,a](DurableOwner& o){return o.startNew(a,anchor);});started_=s==Status::Ok;return s;}catch(...){return Status::Io;}
     }
     Status beginReplay(P::Access a,const J::Root& anchor,const Receipt* witness,bool knownNoAck=false){
-        if(!owner()||a!=P::Access::ServerInternal||started_||coldOpen_||poisoned_)return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||poisoned_)return Status::Denied;
         try{
             std::optional<Receipt> w;if(witness)w=*witness;
             auto r=cold([=](DurableOwner& o){auto s=o.beginReplay(a,anchor,w?&*w:nullptr,knownNoAck);return std::pair{s,o.replaying()};});
@@ -98,7 +154,7 @@ public:
         }catch(...){return Status::Io;}
     }
     Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
-        if(!owner()||a!=P::Access::ServerInternal||job_||coldOpen_)return {Status::Denied};
+        if(!owner()||a!=P::Access::ServerInternal||job_||coldOpen_||checkpointMode_)return {Status::Denied};
         try{std::optional<Receipt> w;if(witness)w=*witness;
             return cold([=](DurableOwner& o){return o.inspect(a,w?&*w:nullptr);});
         }catch(...){return {Status::Io};}
@@ -107,7 +163,7 @@ public:
     // reads first record and subsequently prefetches the next after publication.
     // The game thread polls; no future.get() while NP is exchanging packets.
     bool queueVerifiedReplay(P::Access a,const J::Root& anchor,Receipt witness,uint64_t first,uint64_t budget){
-        if(!owner()||a!=P::Access::ServerInternal||started_||poisoned_||coldOpen_||job_||!anchor||
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||poisoned_||coldOpen_||job_||!anchor||
            (generalizedMaterials_?(!witness.ledger.isV2()||!witness.tx||witness.tx>MaxTransactions):(witness.ledger.isV2()||witness.tx!=2))||first>=uint64_t(INT32_MAX)||!budget||budget>uint64_t(INT32_MAX)-first)return false;
         auto j=std::make_shared<ColdOpen>();
         if(!enqueue([j,a,anchor,witness,first,budget](DurableOwner& o){

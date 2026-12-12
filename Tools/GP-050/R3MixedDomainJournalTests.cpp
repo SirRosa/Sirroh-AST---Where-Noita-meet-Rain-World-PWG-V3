@@ -4,6 +4,7 @@
 #include "WorldField/GP050/DomainBoundaryRecord.h"
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/Visual/SceneMode.h"
+#include "WorldField/Persistence/F5AsyncCommitGate.h"
 #include <iostream>
 #include <fstream>
 namespace C=pwg::gp050::catchup;
@@ -384,6 +385,106 @@ int main(int argc,char** argv){
             check(reopened.append(Q::P::Access::ServerInternal,bounds[2]->finalRoot,freshNext.first,duplicate,Q::Fault::None,{},freshNext.second)==Q::Status::Duplicate&&duplicate==nextAck);
         }
         std::cout<<"R3_MIXED_JOURNAL_PASS "<<(checks-ioChecks)<<" checks; actual old Tx1-3; seven fault boundaries; new domain synthetic; exclusive original Journal I/O; no native activation\n";
+        const auto workerChecks=checks;
+        const auto access=Q::P::Access::ServerInternal;
+        const auto anchor=bounds[0]->source->base;
+        const auto archivedRoot=bounds[2]->finalRoot;
+        auto expectedPlan=R::VerifiedDomainBoundary::createExpected(receipts[2],id,newId,actualArchived,live,
+            baseTick,domainBase,nativeBase,oldHigh);
+        check(bool(expectedPlan));
+        check(!R::VerifiedDomainBoundary::createExpected(receipts[2],id,newId,actualArchived,live,
+            baseTick,baseTick,nativeBase,oldHigh));
+        check(!R::VerifiedDomainBoundary::createExpected(receipts[2],id,newId,actualArchived,live,
+            baseTick,domainBase,nativeBase,0));
+        check(!R::VerifiedDomainBoundary::createExpected(receipts[1],id,newId,actualArchived,actualArchived,
+            baseTick,domainBase,nativeBase,oldHigh));
+        auto wrongPlan=R::VerifiedDomainBoundary::createExpected(receipts[2],id,newId,archived,live,
+            baseTick,domainBase,nativeBase,oldHigh);
+        check(bool(wrongPlan));
+        auto wrongPlanDir=scratch/"checkpoint-wrong-plan";copyPrefix(wrongPlanDir);
+        {
+            Q::DurableOwner owner(wrongPlanDir,physical,id,anchor,true,wrongPlan);
+            check(owner.inspectCheckpoint(access,receipts[2]).status==Q::Status::Corrupt);
+            check(!owner.readyForAdmission()&&!Q::fs::exists(wrongPlanDir/"4.record"));
+        }
+        auto workerDir=scratch/"checkpoint-worker";copyPrefix(workerDir);
+        {
+            Q::DurableOwner owner(workerDir,physical,id,anchor,true,expectedPlan);
+            check(!owner.readyForAdmission());
+            check(owner.startNew(access,anchor)==Q::Status::NotReady);
+            check(owner.beginReplay(access,anchor,&receipts[2])==Q::Status::NotReady);
+            check(owner.confirmRecovered(access,receipts[2],archivedRoot)==Q::Status::NotReady);
+            check(owner.inspectCheckpoint(access,receipts[1]).status==Q::Status::Conflict);
+            auto view=owner.inspectCheckpoint(access,receipts[2]);
+            check(view.status==Q::Status::Ok&&view.boundaryPrior&&view.root->transaction()==3);
+            check(!owner.readyForAdmission()&&view.root!=archivedRoot);
+            check(owner.confirmCheckpoint(access,receipts[2],bounds[1]->finalRoot)==Q::Status::Conflict);
+            check(!owner.readyForAdmission());
+            check(owner.confirmCheckpoint(access,receipts[2],archivedRoot)==Q::Status::Ok);
+            check(owner.readyForAdmission());
+            Q::Receipt ack;
+            check(owner.persistBound(access,archivedRoot,detached->bound,ack,Q::Fault::None,{},meta)==Q::Status::Ok);
+            check(!owner.readyForAdmission()&&ack==expected);
+            check(owner.observePublished(access,detached->bound,detached->bound->finalRoot,ack)==Q::Status::Ok);
+            check(owner.readyForAdmission()&&owner.matchesPublished(access,detached->bound));
+        }
+        // Reopening an already crossed boundary is not another R3 activation.
+        {
+            Q::DurableOwner owner(workerDir,physical,id,anchor,true,plan);
+            check(owner.inspectCheckpoint(access,receipts[2]).status==Q::Status::Conflict);
+            check(!owner.readyForAdmission());
+        }
+        auto wait=[&](auto poll){
+            auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);
+            for(;;){
+                auto result=poll();if(result)return result;
+                if(std::chrono::steady_clock::now()>=deadline)throw std::runtime_error("worker poll timeout");
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        };
+        auto asyncDir=scratch/"checkpoint-async";copyPrefix(asyncDir);
+        {
+            Q::AsyncCommitGate gate(asyncDir,physical,id,anchor,2,{},expectedPlan);
+            check(!gate.readyForAdmission()&&!gate.schedule(detached->bound));
+            check(gate.startNew(access,anchor)==Q::Status::Denied);
+            check(!gate.queueVerifiedReplay(access,anchor,receipts[2],1,10000));
+            check(gate.queueCheckpoint(access,receipts[2]));
+            check(!gate.queueCheckpoint(access,receipts[2]));
+            auto view=wait([&]{return gate.pollCheckpoint();});
+            check(view&&view->status==Q::Status::Ok&&view->boundaryPrior);
+            check(!gate.readyForAdmission()&&!gate.schedule(detached->bound));
+            check(!gate.queueCheckpointInstall(access,receipts[1],archivedRoot));
+            check(gate.queueCheckpointInstall(access,receipts[2],archivedRoot));
+            check(!gate.readyForAdmission());
+            check(wait([&]{return gate.pollCheckpointInstall();})==Q::Status::Ok);
+            check(gate.readyForAdmission()&&gate.setRequestMetadata(meta));
+            check(gate.schedule(detached->bound));
+            wait([&]()->std::optional<bool>{
+                if(!gate.pollIO())throw std::runtime_error("worker persist");
+                return gate.prepared(detached->bound)?std::optional<bool>(true):std::nullopt;
+            });
+            check(gate.published(detached->bound,detached->bound->finalRoot));
+            wait([&]()->std::optional<bool>{
+                if(!gate.pollIO())throw std::runtime_error("worker publish");
+                return gate.publishedReceipt(detached->bound)?std::optional<bool>(true):std::nullopt;
+            });
+            check(gate.publishedReceipt(detached->bound)==expected);
+        }
+        {
+            Q::Journal reopened(asyncDir,physical,id,anchor,true,plan);
+            auto r=reopened.recover(access,&expected);
+            check(r.status==Q::Status::Ok&&r.root->transaction()==4&&r.lastRecord==expected.record);
+        }
+        auto deniedDir=scratch/"checkpoint-denied";copyPrefix(deniedDir);
+        {
+            Q::AsyncCommitGate gate(deniedDir,physical,id,anchor,2,{},plan);
+            check(gate.queueCheckpoint(access,receipts[2]));
+            check(wait([&]{return gate.pollCheckpoint();})->status==Q::Status::Ok);
+            check(gate.queueCheckpointInstall(access,receipts[2],bounds[1]->finalRoot));
+            check(wait([&]{return gate.pollCheckpointInstall();})==Q::Status::Conflict);
+            check(!gate.readyForAdmission()&&!gate.schedule(detached->bound)&&!Q::fs::exists(deniedDir/"4.record"));
+        }
+        std::cout<<"R3_CHECKPOINT_WORKER_PASS "<<(checks-workerChecks)<<" checks; actual archived prefix, synthetic successor, no native activation\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
 }

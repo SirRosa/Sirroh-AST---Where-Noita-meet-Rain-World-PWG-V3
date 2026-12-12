@@ -7,6 +7,7 @@ namespace pwg::field::a2::f5 {
 // Never call the portable entry points from a client RPC.
 class DurableOwner final {
     const W::Identity identity_;
+    const std::shared_ptr<const DomainBoundaryPolicy> transition_;
     Journal journal_;
     const std::thread::id thread_=std::this_thread::get_id();
     bool allowed(P::Access a)const noexcept{return a==P::Access::ServerInternal&&std::this_thread::get_id()==thread_;}
@@ -21,17 +22,47 @@ class DurableOwner final {
     std::optional<RequestMetadata> pendingMetadata_;
     bool admitted_=false,poisoned_=false;
 public:
-    DurableOwner(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled):
-        identity_(identity),journal_(std::move(dir),std::move(policy),std::move(identity),anchor,enabled),anchor_(std::move(anchor)),replayLedger_(emptyLedger(identity_)){}
+    DurableOwner(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled,
+                 std::shared_ptr<const DomainBoundaryPolicy> transition={}):
+        identity_(identity),transition_(std::move(transition)),
+        journal_(std::move(dir),std::move(policy),std::move(identity),anchor,enabled,transition_),
+        anchor_(std::move(anchor)),replayLedger_(emptyLedger(identity_)){}
     DurableOwner(const DurableOwner&)=delete;
     DurableOwner& operator=(const DurableOwner&)=delete;
     Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
         return allowed(a)?journal_.recover(a,witness):Recovery{Status::Denied};
     }
+    // Explicit R3 first-boundary startup. The independent policy already
+    // pins the archive receipt/session and the fresh owner mapping.
+    // No disk-derived receipt alone may authorize admission. Keep the
+    // original WAL owner; this detached read does not install a world.
+    Recovery inspectCheckpoint(P::Access a,const Receipt& witness)const{
+        if(!allowed(a)||!transition_||admitted_||poisoned_)return {Status::Denied};
+        if(witness!=transition_->priorReceipt())return {Status::Conflict};
+        auto v=journal_.recover(a,&witness);
+        if(v.status!=Status::Ok)return v;
+        if(!v.root||!v.boundaryPrior||v.boundaryPrior->finalRoot!=v.root||v.tail||v.needsManifest||
+           v.highestRequest!=transition_->priorRequestHighwater()||
+           Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger}!=witness)
+            return {Status::Conflict};
+        return v;
+    }
+    // Called only AFTER the existing owner installed the real root plus
+    // native/render/roster state. Receipt matching does not install it.
+    // Retain the caller's exact pointer for the subsequent existing CAS.
+    Status confirmCheckpoint(P::Access a,const Receipt& witness,const J::Root& actualRoot){
+        auto v=inspectCheckpoint(a,witness);
+        if(v.status!=Status::Ok)return v.status;
+        if(!actualRoot||actualRoot->transaction()!=witness.tx||
+           actualRoot->tick()!=v.root->tick()||
+           !W::validPrior(*actualRoot,transition_->successorIdentity())||
+           W::rootHash(*actualRoot)!=witness.root)return Status::Conflict;
+        live_=actualRoot;admitted_=true;return Status::Ok;
+    }
     // Only a genuinely new, empty journal may be admitted without a witness.
     Status startNew(P::Access a,const J::Root& actualAnchor){
         if(!allowed(a))return Status::Denied;
-        if(admitted_||poisoned_)return Status::NotReady;
+        if(admitted_||poisoned_||transition_)return Status::NotReady;
         auto v=journal_.recover(a);
         if(v.status!=Status::Ok)return v.status;
         if(!actualAnchor||v.root!=actualAnchor||v.root->transaction()||v.tail||v.needsManifest)return Status::Conflict;
@@ -62,7 +93,7 @@ public:
     // native restore. This method does NOT install the recovered field/geometry.
     Status confirmRecovered(P::Access a,const Receipt& witness,const J::Root& actualRoot){
         if(!allowed(a))return Status::Denied;
-        if(admitted_||poisoned_)return Status::NotReady;
+        if(admitted_||poisoned_||transition_)return Status::NotReady;
         auto v=journal_.recover(a,&witness);
         if(v.status!=Status::Ok)return v.status;
         if(v.tail||v.needsManifest||!actualRoot||actualRoot->transaction()!=v.root->transaction()||
@@ -75,7 +106,7 @@ public:
     Status beginReplay(P::Access a,const J::Root& actualAnchor,const Receipt* witness,
                        bool independentlyKnownNoAck=false){
         if(!allowed(a))return Status::Denied;
-        if(admitted_||poisoned_)return Status::NotReady;
+        if(admitted_||poisoned_||transition_)return Status::NotReady;
         if(actualAnchor!=anchor_||!actualAnchor||bool(witness)==independentlyKnownNoAck)return Status::Invalid;
         auto v=journal_.recover(a,witness);
         if(v.status!=Status::Ok)return v.status;
