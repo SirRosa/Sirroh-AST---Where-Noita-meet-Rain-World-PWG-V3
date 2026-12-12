@@ -2011,6 +2011,14 @@ bool APWGv3DynamicPlayground::Activate(){
         if(bJ1){
             if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS,First)){Physics.Reset();return false;}}
             if(!Physics->Joint||!Physics->FixtureEpochMatches(*GS)||!Physics->PumpJoint()){Physics.Reset();return false;}
+            if(Physics->R4RestoreHead){
+                if(!Physics->Clock){
+                    if(!Physics->bR4StagePrepared)return true;
+                    if(!Physics->Init(*this,*GS,First)){Physics.Reset();return false;}
+                }
+                if(!Physics->PumpR4Dormant(*GS)){Physics->Joint->stop();return false;}
+                return true;
+            }
             if(Physics->R3Spec){
                 if(!Physics->R3Map)return false;
                 if(!Physics->Clock){
@@ -2336,6 +2344,8 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         const bool NativeContext=NP&&GS&&GS->bFixtureReady&&StepMs==16&&NP->GetFixedTickState().Offset==0&&
             NP->GetFixedTickState().PendingFrame==NativeFrame&&
             FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f);
+        // R4 restore has no gameplay release contract in this scope.
+        if(Physics->R4RestoreHead)return;
         if(Physics->R3Spec&&!Physics->bR3NeutralStarted){
             if(!Physics->R3Map||Physics->bR3HostWitness)return;
             if(NativeFrame<Physics->R3Map->nativeBase())return;
