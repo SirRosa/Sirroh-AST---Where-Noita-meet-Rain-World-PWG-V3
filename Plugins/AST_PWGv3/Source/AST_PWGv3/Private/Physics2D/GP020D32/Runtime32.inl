@@ -10281,7 +10281,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
             Ack.Epoch=Prior.Epoch;Ack.Generation=Member.Generation;Ack.Revision=Prior.Revision;
             Ack.NativeOrigin=Prior.NativeOrigin;Ack.Capsule=Member.Capsule;Ack.Transaction=int64(Packet->geometry.transaction);
             if(!Msg.Valid())return Result::Rejected;
-            J2Readback=FJ2Readback{Msg,Vector32(Pose.p),Vector32(Pose.v),false,Params.TimeStep.bIsResimulating};
+            J2Readback=FJ2Readback{Msg,Vector32(Pose.p),Vector32(Pose.v),false,Params.TimeStep.bIsResimulating!=0};
             (void)Trace(8192u,TEXT("readback_proposed"),Result::Solved);
         }
         return Result::Solved;
