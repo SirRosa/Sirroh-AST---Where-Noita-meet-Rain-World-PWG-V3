@@ -998,7 +998,9 @@ struct FPWGv3DynamicWorld {
         std::optional<d32::terrain::j3::gp050join::Barrier> Barrier;
         std::optional<FPWGv3J3J2Control> BarrierControl;
         bool OfferAcknowledged=false,CancelRequested=false;
-        bool NativeAdmitted=false,RetirementQueued=false,RetirementFinished=false,BarrierSent=false,BarrierCreditObserved=false;
+        bool NativeAdmitted=false,RetirementQueued=false,RetirementFinished=false,BarrierSent=false;
+        double BarrierCreditNext[2]={-1.,-1.};
+        uint64 BarrierSendFrame=MAX_uint64;
         std::deque<FPWGv3J3PreparedPairTag> NativeOutputs;
         std::optional<FPWGv3J3J2Alignment> Aligned;
         bool GameplayReleased=false,ReleaseSent=false;
@@ -4410,7 +4412,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     // Post-publication transport remains on the exact retained B sender.
     // Send Barrier on the reliable owner channel before the first activation
     // fragment; AP has no gameplay/NP alignment grant from this message.
-    bool PumpJ2NativePair(const APWGv3SandboxGameState& GS){
+    bool PumpJ2NativePair(const APWGv3SandboxGameState& GS,bool bAfterFlush=false){
         using namespace d32::terrain::j3;namespace X=gp050join;
         const TCHAR* Reason=TEXT("pair");
         if(!J2ExactNativePair(GS,&Reason)){
@@ -4426,17 +4428,20 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(!D.BarrierSent){
             int64 Measured=0;
             const bool Credit=Conn&&PWGv3J3UE::J2PostPublicationCredit(*Conn,*D.BarrierControl,Measured);
-            if(Conn&&(!D.BarrierCreditObserved||Credit)){
-                D.BarrierCreditObserved=true;
-                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_HOST_BARRIER_CREDIT sent=%d ready=%d queued=%d buffered=%lld measured=%lld bunch=%lld packet=%d overhead=%d"),
-                    int32(Credit),Conn->IsNetReady(),Conn->QueuedBits,(long long)Conn->SendBuffer.GetNumBits(),
-                    (long long)Measured,(long long)Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead);
+            const double Now=FPlatformTime::Seconds();
+            auto& Next=D.BarrierCreditNext[bAfterFlush?1:0];
+            if(Conn&&(Now>=Next||Credit)){
+                Next=Now+1.;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_HOST_BARRIER_CREDIT phase=%s sent=%d ready=%d queued=%d buffered=%lld measured=%lld bunch=%lld packet=%d overhead=%d speed=%d"),
+                    bAfterFlush?TEXT("post"):TEXT("actor"),int32(Credit),Conn->IsNetReady(),Conn->QueuedBits,(long long)Conn->SendBuffer.GetNumBits(),
+                    (long long)Measured,(long long)Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead,Conn->CurrentNetSpeed);
             }
             if(Credit){
-                D.BarrierSent=true;PC->ClientJ3J2Barrier(*D.BarrierControl);
+                D.BarrierSent=true;D.BarrierSendFrame=GFrameCounter;PC->ClientJ3J2Barrier(*D.BarrierControl);
             }
             return true;
         }
+        if(D.BarrierSendFrame==GFrameCounter)return true;
         if(!D.Cursor.Pump(*PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof,
                           C.sender(),[&](const FPWGv3J3J2Fragment& F){PC->ClientJ3J2Fragment(F);},true))return RetireJ2Published();
         return true;
