@@ -120,6 +120,8 @@ public:
     bool GP050R3OutcomeDomainMatches(const APWGv3SandboxController& Controller,int64 DomainEpoch)const;
     bool J3R3Aligned(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
     bool J3R3Activated(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
+    bool J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg);
+    bool J2ClientFragment(APWGv3SandboxController& Controller,const FPWGv3J3J2Fragment& Fragment);
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
     bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly=false)const;

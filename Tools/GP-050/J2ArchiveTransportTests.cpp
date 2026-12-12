@@ -1,4 +1,4 @@
-#include "Physics2D/GP020Terrain/J2OwnerBarrier32.h"
+#include "Physics2D/GP020Terrain/J3J2HostCapture32.h"
 #include "Physics2D/GP020Terrain/J3J2PartBridge32.h"
 #include "WorldField/J3ReplicaOwnerA.h"
 #include "WorldField/ScaledFixtureA.h"
@@ -328,6 +328,68 @@ int main(int argc,char** argv){
         check(cancelled.pumpContent(next,now)==X::Result::Accepted&&cap2.retainedMinTx()==1);
         check(!cancelled.abort(pin)&&cap2.open());
         check(cancelled.abort(next)&&!cap2.open()&&!cancelled.wireCapacity()&&!cancelled.ownerCommitted());
+        // Actual host capture from the CURRENT published Tx2, not Tx1
+        // or bytes from the departed client. Deadline starts at Login.
+        const T::ProductJoinPin product{pin.connection,pin.scope.serial,pin.pawnGeneration,now+seconds(30)};
+        const T::PeerPossession possession{pin.connection,1,2,3};
+        const T::j2owner::Scope scope{pin.scope,possession,pin.player,12,product};
+        auto ownerFence=std::make_shared<Q::RetentionFence>(id);
+        check(!X::HostCapture::open(scope,pin,id,bounds[1],receipts[1],account(1),{},now));
+        auto wrongReceipt=receipts[1];wrongReceipt.root[0]^=1;
+        check(!X::HostCapture::open(scope,pin,id,bounds[1],wrongReceipt,account(1),ownerFence,now));
+        auto badScope=scope;badScope.product->serial++;
+        check(!X::HostCapture::open(badScope,pin,id,bounds[1],receipts[1],account(1),ownerFence,now));
+        check(!X::HostCapture::open(scope,pin,id,bounds[1],receipts[1],account(1),ownerFence,now+seconds(30)));
+        auto holdRotation=ownerFence->freeze();check(bool(holdRotation));
+        check(!X::HostCapture::open(scope,pin,id,bounds[1],receipts[1],account(1),ownerFence,now));
+        holdRotation.reset();
+        auto hc=X::HostCapture::open(scope,pin,id,bounds[1],receipts[1],account(1),ownerFence,now+seconds(5));
+        check(hc&&hc->active()&&hc->latest()==bounds[1]&&hc->capture().retainedMinTx()==2);
+        check(hc->sender().expiresAt()==product.deadline&&!ownerFence->freeze());
+        auto badProduct=product;badProduct.serial++;
+        auto badPossession=possession;badPossession.pawn++;
+        check(!hc->publication(badProduct,possession,bounds[2],receipts[2],now+seconds(5)));
+        check(!hc->publication(product,badPossession,bounds[2],receipts[2],now+seconds(5)));
+        check(hc->active()&&hc->capture().head()==receipts[1]);
+        X::Receiver catchup(pin,id,receipts[1],now+seconds(5));
+        auto sendCurrent=[&](){
+            unsigned parts=0;
+            while(auto part=hc->sender().peek(pin,now+seconds(5))){
+                const auto h=part->header;Q::Bytes b(part->bytes.begin(),part->bytes.end());
+                check(hc->sender().sent(pin,h,now+seconds(5)));
+                check(catchup.part(pin,h,b,verifier,now+seconds(5))==
+                   (h.index+1==h.count?X::Result::Accepted:X::Result::Pending));
+                check(hc->sender().ack(pin,h.id.serial,h.index,now+seconds(5))==
+                   (h.index+1==h.count?T::AckProgress::Complete:T::AckProgress::Progress));
+                ++parts;
+            }
+            check(parts>0);
+        };
+        check(hc->pump(product,possession,now+seconds(5))==X::Result::Accepted);sendCurrent();
+        auto head2=catchup.ready(pin);check(head2&&head2->head==receipts[1]);
+        check(hc->sender().acceptReady(*head2,receipts[1],now+seconds(5))==X::Result::Accepted);
+        auto cut2=hc->ready(*head2,bounds[1],receipts[1],now+seconds(5));check(bool(cut2));
+        check(hc->publication(product,possession,bounds[2],receipts[2],now+seconds(5)));
+        check(!hc->ready(*head2,bounds[1],receipts[1],now+seconds(5)));
+        check(hc->publication(product,possession,bounds[2],receipts[2],now+seconds(5)));
+        check(hc->publication(product,possession,bounds[3],receipts[3],now+seconds(5)));
+        for(unsigned n=0;n<2;++n){
+            check(hc->pump(product,possession,now+seconds(5))==X::Result::Accepted);sendCurrent();
+        }
+        auto head4=catchup.ready(pin);check(head4&&head4->head==receipts[3]);
+        check(hc->sender().acceptReady(*head4,receipts[3],now+seconds(5))==X::Result::Accepted);
+        check(bool(hc->ready(*head4,bounds[3],receipts[3],now+seconds(5))));
+        check(!hc->cancel(badProduct,possession)&&!hc->cancel(product,badPossession));
+        check(hc->pump(product,possession,now+seconds(30))==X::Result::Abort&&!hc->active()&&!hc->capture().open());
+        check(bool(ownerFence->freeze()));
+        // Skipping a published Tx or observing an equal receipt with a
+        // substituted bound invalidates only this exact transfer.
+        auto gapHost=X::HostCapture::open(scope,pin,id,bounds[1],receipts[1],account(1),ownerFence,now);
+        check(gapHost&&!gapHost->publication(product,possession,bounds[3],receipts[3],now)&&!gapHost->active());
+        auto sameHost=X::HostCapture::open(scope,pin,id,bounds[1],receipts[1],account(1),ownerFence,now);
+        check(sameHost&&!sameHost->publication(product,possession,bounds[0],receipts[1],now)&&!sameHost->active());
+        auto cancelHost=X::HostCapture::open(scope,pin,id,bounds[1],receipts[1],account(1),ownerFence,now);
+        check(cancelHost&&cancelHost->cancel(product,possession)&&!cancelHost->active()&&bool(ownerFence->freeze()));
         std::cout<<"J2_ACTUAL_I1K_TRANSPORT_PASS "<<checks<<" checks; actual checkpoint Tx1 tail Tx2-4, exact root/receipt, simulated barrier/native verification only\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}

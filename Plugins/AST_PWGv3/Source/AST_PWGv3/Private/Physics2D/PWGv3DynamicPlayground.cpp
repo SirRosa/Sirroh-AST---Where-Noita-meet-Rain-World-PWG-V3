@@ -643,6 +643,20 @@ bool APWGv3DynamicPlayground::J3R3Activated(APWGv3SandboxController& Controller,
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
+        Controller.GetWorld()==GetWorld()&&Physics->J2HostControl(*GS,Controller,Msg);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2ClientFragment(APWGv3SandboxController& Controller,const FPWGv3J3J2Fragment& Fragment){
+    // No actual AP offer arm is integrated yet. Never route J2 bytes into
+    // ordinary J3, Attached or R3 receiver as a substitute.
+    return false;
+}
 bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol,const FPWGv3J3ProductOffer* Product){
     if(J3ResetBlocked())return false;
     if(R3PairRequested()||J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested()||GP050ProductRequested()!=bool(Product))return false;

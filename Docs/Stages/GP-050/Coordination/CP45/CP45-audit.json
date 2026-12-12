@@ -1,0 +1,50 @@
+{
+  "base": "585addd40daa2b00b58cf173e18129aac009b923",
+  "productionPins": 134,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "pre": "24a3502aba1b6eadb40ff78169a8051f5f5f3215",
+      "post": "c97304fe18016b86d4d039cdccd26b870452ba85",
+      "sha256": "154d73c5ebf29c2f91cdef9eaa3dcc767a36915a42be6fc9ae033144cacc1873"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "pre": "9b94d76f357d09f9605f5fa67ac31ac572076d86",
+      "post": "af79e88c14e6637d869c5d543e9d785865f0d5ba",
+      "sha256": "dc8b7cda6c5f7354c3b5c7b8060ff2058a06b2aae89c68c5dd04cb6f3bc7ab29"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+      "pre": "b30aca75f396ce0fdb954ebde7442ca9ed52960f",
+      "post": "e612097c1415bc707b85f37feb663cbbaa8b4257",
+      "sha256": "a8a60a983b3e2fbe42421fedcf77e6c639cf7231c482857a57e42eac09a41fb9"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "28da926f16fa45a1dd271bc5f5473a6f5c55d490",
+      "post": "b05cb6153058f12bd0cb4dbba489fbf9cb6eafa8",
+      "sha256": "75ea8e946e005cedc2e9249563d4638259055a213bfeff24414986bb552c2060"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h": {
+      "pre": "54156293c9b6ae58fe6361844aceb606d37740ac",
+      "post": "6f411b3d0c52138778fd5951f17b499d61921e63",
+      "sha256": "cd119a6206f88e6d1b9152f14ba2e1428a79638668b377541c6f5850a9f8b887"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
+      "pre": "b536c31b6cd75dd3807668d645b0a60ddc97c199",
+      "post": "8f02f46c1df4d0d0e341327624dc66c163952049",
+      "sha256": "6f7ad14ab0097da23e048bb8cb34f4b0e51a8fd9eb836c6b240b63ec8f315845"
+    },
+    "Tools/GP-050/J2ArchiveTransportTests.cpp": {
+      "pre": "2ef357a76a1ad0450efc9b3131b91cd509650f41",
+      "post": "0f13fe84b17ba75d6f842d512097f8d6644de4a7",
+      "sha256": "e6fac5d550e13f425c8e326a05e1341efedd05c5065cd8bdc91da12473def0ac"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3J2HostCapture32.h": {
+      "pre": null,
+      "post": "2c198ddda60e00db587be94abffc859ba4fdddf6",
+      "sha256": "6b9d22026ac9f5464d08f72f4043dc9cff95a33015deb8222da2cd950b40cbfe"
+    }
+  },
+  "portable": "PASS 1264 actual archive",
+  "native": "SOURCE_CANDIDATE_NOT_COMPILED",
+  "UE": "NOT_RUN",
+  "UBT": "NOT_RUN"
+}

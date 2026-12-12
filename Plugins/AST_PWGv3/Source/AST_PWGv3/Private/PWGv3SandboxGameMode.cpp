@@ -718,6 +718,19 @@ void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Pa
         FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));
     }
 }
+void APWGv3SandboxController::ServerJ3J2Control_Implementation(const FPWGv3J3J2Control& Msg){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!IsInGameThread()||!HasAuthority()||IsLocalController()||!Msg.Valid()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J2HostControl(*this,Msg);
+#endif
+}
+void APWGv3SandboxController::ClientJ3J2Fragment_Implementation(const FPWGv3J3J2Fragment& Fragment){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!IsInGameThread()||HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !Fragment.HeaderValid(Fragment.Payload.Num())||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J2ClientFragment(*this,Fragment);
+#endif
+}
 void APWGv3SandboxController::ClientJ3PreparedContract_Implementation(const FPWGv3J3PreparedContractOffer& Offer)
 {
     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||

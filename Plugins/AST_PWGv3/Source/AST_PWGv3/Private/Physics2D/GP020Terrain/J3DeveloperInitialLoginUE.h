@@ -155,6 +155,15 @@ public:
            PC.GetWorld()!=GM->GetWorld()||(PC.GetNetConnection()&&PC.GetNetConnection()!=&Conn)||
            !Grants->AdmissionLive(Pending->ticket(),Conn)||
            !Pending->recordController(Pending->reservation(),FWeakNativeObject(&Conn),FWeakNativeObject(&PC),Dev::Clock::now()))return false;
+        if(LivePin){
+            // New engine PlayerState starts at epoch zero even when the
+            // principal's previous logical pawn generation is retired.
+            // Use the existing reservation before the one actual OnPossess
+            // increment; never accept a client generation or rewind a PS.
+            auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
+            if(!PS||PS->PawnEpoch!=0||!LivePin->generation||LivePin->generation>uint64_t(MAX_int32))return false;
+            PS->PawnEpoch=int32(LivePin->generation-1);PS->ForceNetUpdate();
+        }
         PC.SetIgnoreMoveInput(true);PC.SetIgnoreLookInput(true);bIgnoreOwned=true;return true;
     }
     bool SpawnAllowed(APWGv3SandboxController& PC){
@@ -231,6 +240,8 @@ public:
     }
     const std::optional<J3DevNative::ProductJoinPin>& ActivePin()const noexcept{return LivePin;}
     const Handoff* ActiveHandoff()const noexcept{return Pending.get();}
+    // Read-only observation by the same native runtime. No second registry.
+    const FNativeRegistry& NativeRegistry()const noexcept{return Native;}
     // ownerFree is freshly observed from JoinAdmission::productSlotFree,
     // never from player count alone. Existing host and epoch are pinned.
     bool PreflightLive(const FString& Options,bool ownerFree)const{

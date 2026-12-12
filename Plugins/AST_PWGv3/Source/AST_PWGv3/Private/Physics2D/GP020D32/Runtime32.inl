@@ -51,6 +51,8 @@
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3ContentCatchupPilotUE.h"
 #include "Physics2D/GP020Terrain/J2OwnerBarrier32.h"
+#include "Physics2D/GP020Terrain/J3J2HostCapture32.h"
+#include "Physics2D/GP020Terrain/J3J2NativeWireUE.h"
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #include "WorldField/Traversal/AuthoredPOISectionUE.h"
 #include "WorldField/Traversal/AuthoredBeamLaneUE.h"
@@ -973,6 +975,23 @@ struct FPWGv3DynamicWorld {
         uint64_t Player,Generation;
     };
     std::optional<FDeveloperRetirement> DeveloperRetirement;
+    // Same existing runtime owns the reservation and transport. Quarantined
+    // actors are not Pawns/Session members before native admission.
+    struct FJ2Pending {
+        d32::terrain::j3::ProductJoinPin Pin;
+        PWGv3J3UE::FWeakNativeObject Channel;
+        std::optional<d32::terrain::j3::PeerPossession> Proof;
+        std::optional<PWGv3J3UE::FNativeObjects> Actual;
+        std::optional<FPawn32> Candidate;
+        TWeakObjectPtr<APWGv3SandboxController> RetiredController;
+        TWeakObjectPtr<APlayerState> RetiredState;
+        std::unique_ptr<d32::terrain::j3::gp050join::HostCapture> Capture;
+        PWGv3J3UE::FJ2PacedCursor Cursor;
+        std::optional<d32::terrain::j3::gp050join::Ready> Ready;
+        std::optional<d32::terrain::j3::j2owner::ContentPin> Cut;
+        bool OfferAcknowledged=false,CancelRequested=false;
+    };
+    std::optional<FJ2Pending> J2Pending;
 #endif
     std::optional<d32::terrain::j3::PeerConnection> VerifiedAttachedHost,VerifiedAttachedInitialRemote;
     bool bVerifiedAttachedBootstrap=false;
@@ -3762,6 +3781,175 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 B?B->bound:pwg::j1::BoundLease{},Clock->tick());
         }
     }
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+    // Existing GameMode adapter can call this only before Super::Login.
+    // Product route remains closed until offer/NP callbacks are complete.
+    bool J2ReservationAvailable(const APWGv3SandboxGameState& GS)const{
+        using namespace d32::terrain::j3;
+        if(!IsInGameThread()||!bJ3||bAttached||R3Spec||J2Pending||DeveloperRetirement||J3Peer||
+           !DeveloperLogin||!DeveloperLogin->Published()||!Joint||!F5||!F5->ProductMode()||
+           !J3Members||!J3RemovalGate||!Clock||!Session||!Solver||
+           !APWGv3DynamicPlayground::GP050ProductRequested()||APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
+           !GS.HasAuthority()||GS.GetNetMode()!=NM_ListenServer||GS.bPersistenceEnabled||!GS.bFixtureReady||
+           !FixtureEpochMatches(GS)||Pawns.Num()!=1||!Pawns[0].bLocal||!J3NativeMatches(Pawns[0])||
+           !PendingRetire.empty()||GS.PlayerArray.Num()!=1||!GS.PlayerArray.Contains(Pawns[0].PlayerState.Get())||
+           !JoinAdmission::productSlotFree(*J3Members,*Joint,*Clock))return false;
+        auto* Host=Cast<APWGv3SandboxController>(Pawns[0].Controller.Get());
+        const auto B=Joint->bundle();
+        return Host&&DeveloperLogin->GameplayIdentity(*Host)&&
+            B&&F5->ReceiptForPublished(B->bound).has_value();
+    }
+    std::optional<d32::terrain::j3::ProductJoinPin> ReserveJ2Product(
+            const APWGv3SandboxGameState& GS,const PWGv3J3UE::FNativeRegistry& Registry,
+            const d32::terrain::j3::PeerConnection& Connection,const PWGv3J3UE::FWeakNativeObject& Channel){
+        using namespace d32::terrain::j3;
+        if(!J2ReservationAvailable(GS)||&Registry!=&DeveloperLogin->NativeRegistry())return {};
+        auto P=JoinAdmission::reserveProductLogin(*J3Members,*Joint,*Clock,Registry,Connection,Channel);
+        if(!P)return {};
+        J2Pending.emplace();J2Pending->Pin=*P;J2Pending->Channel=Channel;return P;
+    }
+    // D AttachLive callback, after exact Native.attach and real possession.
+    // Actual capsule/Mover observation is deferred to the actor pump.
+    bool BindJ2Product(const d32::terrain::j3::ProductJoinPin& Pin,const PWGv3J3UE::FNativeRegistry& Registry,
+            const PWGv3J3UE::FNativeObjects& Actual,const d32::terrain::j3::PeerPossession& Proof){
+        using namespace d32::terrain::j3;
+        if(!J2Pending||J2Pending->Pin!=Pin||J2Pending->Channel!=Actual.connection||J2Pending->Proof||
+           !DeveloperLogin||&Registry!=&DeveloperLogin->NativeRegistry()||!J3Members||
+           !JoinAdmission::bindProductPossession(*J3Members,Pin,Registry,Actual,Proof))return false;
+        J2Pending->Proof=Proof;J2Pending->Actual=Actual;return true;
+    }
+    bool CancelJ2BeforeBody(const d32::terrain::j3::ProductJoinPin& Pin){
+        using namespace d32::terrain::j3;
+        if(!J2Pending||J2Pending->Pin!=Pin||!J3Members||J2Pending->CancelRequested||
+           (J2Pending->Capture&&J2Pending->Capture->ownerCommitted())||
+           !JoinAdmission::cancelProductLogin(*J3Members,Pin))return false;
+        auto& D=*J2Pending;D.Cut.reset();D.Ready.reset();
+        if(const auto* H=DeveloperLogin?DeveloperLogin->ActiveHandoff():nullptr;
+           H&&H->reservation()==Pin.connection&&H->controller()){
+            auto* PC=Cast<APWGv3SandboxController>(H->controller()->Object.Get());
+            D.RetiredController=PC;D.RetiredState=PC?PC->GetPlayerState<APlayerState>():nullptr;
+        }
+        if(D.Capture&&D.Proof)D.Capture->cancel(Pin,*D.Proof);
+        D.Capture.reset();D.CancelRequested=true;return true;
+    }
+    bool J2ExactHostOnly(const APWGv3SandboxGameState& GS)const{
+        using namespace d32::terrain::j3;
+        if(!J2Pending||!DeveloperLogin||!Joint||!Clock||!Session||!Solver||!J3Members||
+           J3Members->phase()!=MembershipPhase::HostOnly||Pawns.Num()!=1||!Pawns[0].bLocal||
+           !J3NativeMatches(Pawns[0])||!Solver->bindingValid(Pawns[0].Key)||
+           !PendingRetire.empty()||Session->members().size()!=1||Session->members().front()!=Pawns[0].Key||
+           !FixtureEpochMatches(GS)||!GS.bFixtureReady||GS.bPersistenceEnabled)return false;
+        const auto& D=*J2Pending;
+        const auto* H=DeveloperLogin->ActiveHandoff();
+        if(!D.CancelRequested&&(!H||H->reservation()!=D.Pin.connection||
+           !H->exactChannel(D.Channel)||DeveloperLogin->ActivePin()!=std::optional<ProductJoinPin>(D.Pin)))return false;
+        auto* W=GS.GetWorld();auto* Net=W?W->GetNetDriver():nullptr;
+        if(!Net||Net->ServerConnection||!GS.PlayerArray.Contains(Pawns[0].PlayerState.Get()))return false;
+        auto* Conn=Cast<UNetConnection>(D.Channel.Object.Get());
+        const auto* PC=H&&H->controller()?Cast<APWGv3SandboxController>(H->controller()->Object.Get()):
+            D.Actual?Cast<APWGv3SandboxController>(D.Actual->controller.Object.Get()):D.RetiredController.Get();
+        const auto* PS=PC?PC->GetPlayerState<APlayerState>():D.RetiredState.Get();
+        // Exact candidate only. No ordinary player count relaxation.
+        for(const auto& C:Net->ClientConnections)
+            if(!C||C.Get()!=Conn||C->GetDriver()!=Net||!C->Children.IsEmpty())return false;
+        for(const auto& P:GS.PlayerArray)
+            if(!P||(P.Get()!=Pawns[0].PlayerState.Get()&&P.Get()!=PS))return false;
+        int Hosts=0;
+        for(auto It=W->GetPlayerControllerIterator();It;++It){
+            if(It->Get()==Pawns[0].Controller.Get())++Hosts;
+            else if(It->Get()!=PC)return false;
+        }
+        if(Hosts!=1)return false;
+        if(PC&&PC->GetPawn()){
+            if(!PC->IsMoveInputIgnored()||!PC->IsLookInputIgnored()||
+               PC->GetPawn()->GetActorEnableCollision())return false;
+        }
+        return true;
+    }
+    // F5's independently observed current published bundle. Called from
+    // existing PumpJ3, including HostOnly, before any early return.
+    bool PumpJ2HostOnly(const APWGv3SandboxGameState& GS){
+        using namespace d32::terrain::j3;namespace X=gp050join;
+        if(!J2Pending)return true;
+        auto& D=*J2Pending;
+        if(!J2ExactHostOnly(GS))return false;
+        if(D.CancelRequested){
+            if(GS.PlayerArray.Num()==1&&GS.GetWorld()->GetNetDriver()->ClientConnections.IsEmpty())J2Pending.reset();
+            return true;
+        }
+        auto Cancel=[&](){
+            auto* Conn=Cast<UNetConnection>(D.Channel.Object.Get());
+            const bool Ok=DeveloperLogin->CancelLive(D.Pin,D.Channel,[&](const ProductJoinPin& P){return CancelJ2BeforeBody(P)?1:0;});
+            if(Ok&&Conn&&!Conn->IsClosingOrClosed())Conn->Close();
+            return Ok;
+        };
+        if(DeveloperLogin->LiveNeedsCancellation()||X::Clock::now()>=D.Pin.deadline)return Cancel();
+        if(!D.Proof||!D.Actual)return true; // Login, no body or field transfer
+        const auto* H=DeveloperLogin->ActiveHandoff();
+        auto* PC=Cast<APWGv3SandboxController>(D.Actual->controller.Object.Get());
+        if(!H||!PC||!DeveloperLogin->LiveExact(D.Pin,*D.Proof))return Cancel();
+        const auto B=Joint->bundle();const auto Published=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!Published)return true; // native commit/F5 worker not yet published
+        if(!D.Capture){
+            FPawn32 Candidate;d32::PawnAdmission Shape;
+            if(!DescribePawn(PC->GetPlayerState<APWGv3SandboxPlayerState>(),Candidate,Shape)||
+               !PreparedPawnQuarantined(Candidate))return true;
+            if(Candidate.bLocal||!Candidate.NativeIdentity||*Candidate.NativeIdentity!=*D.Actual||
+               uint64_t(Candidate.PawnEpoch)!=D.Pin.generation||std::hypot(Shape.velocity.x,Shape.velocity.z)>3||
+               !JoinAdmission::clearProductSpawn(B->bound,Shape))return Cancel();
+            const auto Accounting=Joint->accounting();const auto Root=B->bound->finalRoot;
+            if(!Accounting||!Root)return Cancel();
+            namespace F=pwg::field;
+            std::vector<F::Material> Materials;
+            for(const auto& M:Root->registry().materials())Materials.push_back(M.second);
+            auto Registry=F::Registry::create(std::move(Materials));if(!Registry)return Cancel();
+            const auto& Id=B->bound->id.content;
+            const F::a2::j3wire::Identity Identity{Root->config(),Registry,Id.request.fieldEpoch,Id.request.domainEpoch,Id.origin,J1Active,true};
+            const X::C::TransferScope S{pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),
+                Identity.domainEpoch,Identity.fieldEpoch,D.Pin.serial,D.Pin.serial};
+            const X::Pin P{S,D.Pin.connection,Identity.config.world,uint64_t(Candidate.PlayerId),D.Pin.generation,1};
+            const j2owner::Scope Scope{S,*D.Proof,uint64_t(Candidate.PlayerId),Candidate.Key.id,D.Pin};
+            D.Capture=X::HostCapture::open(Scope,P,Identity,B->bound,*Published,*Accounting,F5->RetentionFenceForCapture());
+            if(!D.Capture)return Cancel();
+            D.Candidate=std::move(Candidate);
+            UE_LOG(LogGP020C,Display,TEXT("GP050_J2_CAPTURE_OWNER serial=%llu base=%llu"),
+                (unsigned long long)D.Pin.serial,(unsigned long long)Published->tx);
+        }else{
+            const bool Changed=D.Capture->latest()!=B->bound;
+            if(!D.Capture->publication(D.Pin,*D.Proof,B->bound,*Published))return Cancel();
+            if(Changed){D.Ready.reset();D.Cut.reset();}
+        }
+        // Offer must be independently armed by the actual AP before sending.
+        // No offer or activation callback is fabricated by this pump.
+        if(!D.OfferAcknowledged)return true;
+        if(D.Capture->pump(D.Pin,*D.Proof)==X::Result::Abort)return Cancel();
+        if(!D.Cursor.Pump(*PC,GS,DeveloperLogin->NativeRegistry(),D.Capture->pin(),*D.Proof,
+                          D.Capture->sender(),[&](const FPWGv3J3J2Fragment& F){PC->ClientJ3J2Fragment(F);}))return Cancel();
+        return true;
+    }
+    // Actual server controller RPC dispatch. READY is only a detached
+    // content witness and never consumes the native grant.
+    bool J2HostControl(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,const FPWGv3J3J2Control& Msg){
+        namespace X=d32::terrain::j3::gp050join;
+        if(!J2Pending||!J2Pending->OfferAcknowledged||J2Pending->CancelRequested||
+           !J2Pending->Capture||!J2Pending->Proof||!J2Pending->Actual||!DeveloperLogin||
+           J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC)||!J2ExactHostOnly(GS)||
+           !DeveloperLogin->LiveExact(J2Pending->Pin,*J2Pending->Proof))return false;
+        auto& D=*J2Pending;const auto B=Joint->bundle();const auto Head=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!Head||D.Capture->latest()!=B->bound)return false;
+        auto& C=*D.Capture;
+        if(!PWGv3J3UE::J2HostControl(PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof,
+                                   C.sender(),C.identity(),*Head,Msg))return false;
+        const auto Ready=X::control::decodeReady(std::span<const uint8_t>(Msg.Payload.GetData(),size_t(Msg.Payload.Num())),
+                                                C.pin(),D.Proof->connection,C.identity());
+        if(Ready){
+            auto Cut=C.ready(*Ready,B->bound,*Head);
+            if(!Cut)return false;
+            D.Ready=*Ready;D.Cut=std::move(*Cut);
+        }
+        return true;
+    }
+#endif
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
         if(!bJ3)return true;
         // Never reconstruct/pump a peer in the cleanup interval. Actor Tick
@@ -3783,6 +3971,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(R3Spec&&bR3NeutralStarted&&!bR3ActivatedSent)return PumpR3Live(GS);
         using Phase=d32::terrain::j3::MembershipPhase;
         if(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+            if(J2Pending&&(bResetProof||!PumpJ2HostOnly(GS)))return false;
+#endif
             if(J1CatchupPilot){J1CatchupPilot->Cancel();J1CatchupPilot.reset();bJ1CatchupPilotRejected=true;}
             return !bResetProof;
         }
@@ -5963,6 +6154,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         using Phase=d32::terrain::j3::MembershipPhase;
         const auto phase=J3Members->phase();
         if(phase==Phase::Closed)return false;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(J2Pending&&phase==Phase::HostOnly)return J2ExactHostOnly(GS);
+#endif
         if(bAttached&&phase==Phase::HostOnly)return Pawns.Num()==1&&PendingRetire.empty()&&AttachedHostContext(GS);
         if(bAttached&&phase==Phase::Joining)
             return AttachedDormant&&AttachedDormant->CancelRequested?JoiningCancellationContext(GS):AttachedDormantMatches(GS);

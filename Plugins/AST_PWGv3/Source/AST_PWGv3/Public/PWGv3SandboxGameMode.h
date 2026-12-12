@@ -171,6 +171,8 @@ public:
     UFUNCTION(Client, Reliable) void ClientJ3R3PermitNeutral(const FPWGv3J3R3Offer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3R3Aligned(const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
     UFUNCTION(Client, Reliable) void ClientJ3R3Activated(const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
+    UFUNCTION(Server, Reliable) void ServerJ3J2Control(const FPWGv3J3J2Control& Msg);
+    UFUNCTION(Client, Reliable) void ClientJ3J2Fragment(const FPWGv3J3J2Fragment& Fragment);
     UFUNCTION(Client, Reliable) void ClientJ3PreparedContract(const FPWGv3J3PreparedContractOffer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3PreparedContractReady(int64 Serial);
     // Peer presentation report on its existing owned channel, not an auth
