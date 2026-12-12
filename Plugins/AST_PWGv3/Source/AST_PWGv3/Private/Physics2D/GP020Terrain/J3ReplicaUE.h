@@ -174,6 +174,35 @@ public:
             return true;
         }catch(...){Close();return false;}
     }
+    const std::optional<C::gp050join::Barrier>& J2BarrierWitness()const noexcept{return J2Barrier;}
+    bool J2LocalFinished()const noexcept{return bJ2LocallyAligned;}
+    // Only the existing AP prediction callback supplies this actual NP
+    // input. Before local readback, advance one neutral frame from a real
+    // authority correction; after readback allow neutral continuation
+    // without enabling ordinary input, tools or traversal.
+    std::optional<C::ClientReplica::ProductNeutralOutput> J2NeutralStep(
+            const C::gp050join::Pin& Actual,std::span<const uint8_t> Bytes,
+            const C::Roster& Roster,bool bAuthority){
+        if(!J2Presented(Actual)||!J2Field||J2Field->expired(Clock::now()))return {};
+        const auto P=Contract.decode(Bytes,Roster);
+        if(!P||P->seed.frame<J2Barrier->domainTick||P->seed.revision!=J2Barrier->rosterRevision||
+           P->geometry.transaction!=J2Barrier->ready.head.tx||P->seed.frame>=INT32_MAX)return {};
+        if(!bJ2LocallyAligned){
+            if(!bAuthority||!AlignJ2NativeAuthority(Actual,Bytes,Roster))return {};
+            return Domain->productNeutralAdvance(*J2Barrier,P->seed.frame,Roster);
+        }
+        // Domain is aligned, but FReplica::Interactive remains false.
+        if(bAuthority){
+            if(!Domain->alignAuthority(Bytes,Roster))return {};
+        }else if(!Domain->alignExact(Bytes,Roster))return {};
+        const auto I=std::find_if(Roster.begin(),Roster.end(),[&](const auto& M){
+            return M.player==Actual.player&&M.generation==Actual.pawnGeneration;
+        });
+        if(I==Roster.end()||!Domain->advance(d32::Input{I->capsule,0,0,false},Roster))return {};
+        const auto* Next=Domain->gameplay(Roster);
+        if(!Next||Next->frame!=P->seed.frame+1||Next->revision!=J2Barrier->rosterRevision)return {};
+        return C::ClientReplica::ProductNeutralOutput{*Next,Domain->ground(I->capsule,Roster)};
+    }
     // After the existing local Mover finalizer has observed the exact NP
     // output; VerifyOutput must be the real native owner's witness, not a
     // control message, client flag or synthetic assertion. No live caller yet.

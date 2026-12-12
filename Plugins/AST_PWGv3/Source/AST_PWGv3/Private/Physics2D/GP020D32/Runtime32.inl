@@ -185,12 +185,14 @@ bool ObservePrimitiveBoxes32(const APWGv3SandboxGameState& GS,const d32::Predict
     return Seen.Num()==int32(G.boxes.size());
 }
 // Same immutable wire hash already used by the J3 part assembler.
-FPWGv3J3PreparedPairTag PreparedBytesTag32(int64 Serial,int32 Frame,std::span<const uint8_t> Bytes){
+template<class Digest> FPWGv3J3PreparedPairTag PreparedDigestTag32(int64 Serial,int32 Frame,const Digest& D){
     FPWGv3J3PreparedPairTag Tag;Tag.Serial=Serial;Tag.Frame=Frame;
-    const auto D=d32::terrain::j3::payloadHash(Bytes);
     auto U=[&](size_t i){return uint32(D[i])|(uint32(D[i+1])<<8)|(uint32(D[i+2])<<16)|(uint32(D[i+3])<<24);};
     Tag.DigestA=FGuid(U(0),U(4),U(8),U(12));Tag.DigestB=FGuid(U(16),U(20),U(24),U(28));
     return Tag;
+}
+FPWGv3J3PreparedPairTag PreparedBytesTag32(int64 Serial,int32 Frame,std::span<const uint8_t> Bytes){
+    return PreparedDigestTag32(Serial,Frame,d32::terrain::j3::payloadHash(Bytes));
 }
 FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
     return PreparedBytesTag32(O.Serial,O.Frame,std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())));
@@ -995,6 +997,9 @@ struct FPWGv3DynamicWorld {
         std::optional<FPWGv3J3J2Control> BarrierControl;
         bool OfferAcknowledged=false,CancelRequested=false;
         bool NativeAdmitted=false,RetirementQueued=false,RetirementFinished=false,BarrierSent=false;
+        std::deque<FPWGv3J3PreparedPairTag> NativeOutputs;
+        std::optional<FPWGv3J3J2Alignment> Aligned;
+        bool GameplayReleased=false,ReleaseSent=false;
     };
     std::optional<FJ2Pending> J2Pending;
 #endif
@@ -1934,6 +1939,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
     }
     bool JointInteractive()const{
         if(R3Spec&&!bR3ActivatedSent)return false;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(J2Pending&&J2Pending->GameplayReleased)return false; // wait for AP native release observation
+#endif
         if(!Joint||!Joint->interactive()||Joint->selectedProfile()!=(bAttached?d32::wire::Profile::Attached:d32::wire::Profile::Legacy))return false;
         if(!bJ3)return true;
         if(!J3Members)return false;
@@ -3930,6 +3938,17 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         return !Exact||(size_t(Seed->J3Topology.Num())==Exact->size()&&
             std::equal(Exact->begin(),Exact->end(),Seed->J3Topology.GetData()));
     }
+    // The host retains only tags of real, read-back native output, never
+    // tags manufactured by RPC or staged activation bytes.
+    std::optional<FPWGv3J3PreparedPairTag> ObserveJ2NativeTag(const FPawn32& V,int64 Serial)const{
+        if(!J2NativeOutput(V,true))return {};
+        auto* P=V.Pawn.Get();auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+        FMoverSyncState Pending;
+        if(!L||!L->ReadPendingSyncState(Pending))return {};
+        const auto* S=Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        if(!S||S->Frame!=int32(Clock->tick()))return {};
+        return PreparedBytesTag32(Serial,S->Frame,std::span<const uint8_t>(S->J3Topology.GetData(),size_t(S->J3Topology.Num())));
+    }
     // Return D's exact cleanup disposition: pre-body, queued native
     // retirement, or refusal. A published owner is retired separately.
     int CancelJ2Owner(const d32::terrain::j3::ProductJoinPin& Pin){
@@ -4011,7 +4030,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         using namespace d32::terrain::j3;namespace X=gp050join;
         if(!J2Pending||!J2Pending->NativeAdmitted||J2Pending->RetirementQueued)return true;
         auto& D=*J2Pending;
-        if(D.Capture->ownerCommitted())return true;
+        if(D.Capture->ownerCommitted())return FinishJ2AtBoundary(GS,NativeFrame);
         if(!J2ExactNativePair(GS)||!D.Cut||!D.Ready)return CancelJ2Exact();
         const auto B=Joint->bundle();const auto Head=B?F5->ReceiptForPublished(B->bound):std::nullopt;
         auto Registry=AuthorityRegistry();auto& C=*D.Capture;
@@ -4026,6 +4045,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         auto Control=PWGv3J3UE::J2Control(X::control::encodeBarrier(Seal->barrier,C.identity()));
         if(!Control)return CancelJ2Exact();
         D.Barrier=Seal->barrier;D.BarrierControl=std::move(*Control);
+        const auto Tag=ObserveJ2NativeTag(*R,int64(D.Pin.serial));
+        if(!Tag||*Tag!=PreparedDigestTag32(int64(D.Pin.serial),int32(Seal->barrier.domainTick),Seal->barrier.nativeDigest))return CancelJ2Exact();
+        D.NativeOutputs.push_back(*Tag);
         const auto Result=DeveloperLogin->ConsumeLiveAtBarrier(D.Pin,*D.Proof,[&](const auto& Pin,const auto& Proof){
             return JoinAdmission::publishProductJoining(*J3Members,*Joint,*Clock,*J3RemovalGate,
                 DeveloperLogin->NativeRegistry(),*D.Actual,Pin,Proof,*D.Cut,C.scope(),*Head,C.capture(),
@@ -4036,6 +4058,96 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         UE_LOG(LogGP020C,Display,TEXT("GP050_J2_NATIVE_BARRIER serial=%llu tick=%llu native=%lld quarantined=1"),
             (unsigned long long)D.Pin.serial,(unsigned long long)D.Barrier->domainTick,(long long)D.Barrier->nativeOutputFrame);
         return true;
+    }
+    // Cooperative alignment report on the exact native owner channel.
+    // The peer's output digest is a report, never a server authority seed.
+    bool J2HostAligned(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,const FPWGv3J3J2Alignment& Msg){
+        if(!J2Pending||!Msg.Valid()||!J2Pending->Actual||!J2Pending->Proof||!J2Pending->Capture||
+           !J2Pending->Barrier||!DeveloperLogin||J2Pending->RetirementQueued||
+           J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC))return false;
+        auto& D=*J2Pending;auto& C=*D.Capture;
+        if(!PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof)||
+           std::chrono::steady_clock::now()>=D.Pin.deadline)return false;
+        if(D.GameplayReleased){
+            const auto* V=Pawns.FindByPredicate([&](const FPawn32& P){return P.Controller.Get()==&PC;});
+            if(!D.ReleaseSent||!D.Aligned||Msg!=*D.Aligned||!V||
+               V->LastCommandFrame<uint64_t(Msg.ReleaseFrame)||!DeveloperLogin->GameplayIdentity(PC)||!J3Peer)return false;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_RELEASE_OBSERVED serial=%lld release=%d"),Msg.Receipt.Offer.Serial,Msg.ReleaseFrame);
+            J2Pending.reset();return true;
+        }
+        if(Msg.ReleaseFrame||!D.BarrierSent||!C.ownerCommitted()||!J2ExactNativePair(GS)||!D.Candidate)return false;
+        const auto& R=Msg.Receipt;const auto& B=*D.Barrier;
+        if(R.Offer!=PreparedDigestTag32(int64(D.Pin.serial),int32(B.domainTick),B.nativeDigest)||
+           R.Epoch!=int32(Epoch)||R.Generation!=D.Candidate->PawnEpoch||R.Capsule!=int64(D.Candidate->Key.id)||
+           R.Revision!=int32(B.rosterRevision)||R.NativeOrigin!=Clock->origin()||
+           R.Transaction!=int64(B.ready.head.tx)||
+           std::find(D.NativeOutputs.begin(),D.NativeOutputs.end(),R.Authority)==D.NativeOutputs.end()||
+           (!R.Output.DigestA.IsValid()&&!R.Output.DigestB.IsValid()))return false;
+        if(D.Aligned)return *D.Aligned==Msg;
+        D.Aligned=Msg;return true;
+    }
+    bool FinishJ2AtBoundary(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+        using namespace d32::terrain::j3;
+        auto& D=*J2Pending;auto& C=*D.Capture;
+        const auto* R=Pawns.FindByPredicate([](const FPawn32& V){return !V.bLocal;});
+        const auto* H=Pawns.FindByPredicate([](const FPawn32& V){return V.bLocal;});
+        if(!R||!H||!D.Barrier||!D.Offer||!J2ExactNativePair(GS))return RetireJ2Published();
+        auto Tag=ObserveJ2NativeTag(*R,int64(D.Pin.serial));
+        if(!Tag||!J2NativeOutput(*H,false))return RetireJ2Published();
+        if(D.NativeOutputs.empty()||D.NativeOutputs.back()!=*Tag){
+            if(D.NativeOutputs.size()>=256)D.NativeOutputs.pop_front();
+            D.NativeOutputs.push_back(*Tag);
+        }
+        if(!D.Aligned)return true;
+        auto* PC=Cast<APWGv3SandboxController>(R->Controller.Get());
+        const auto B=Joint->bundle();
+        if(!PC||!B||!F5||F5->ReceiptForPublished(B->bound)!=D.Barrier->ready.head||
+           B->bound->id!=D.Barrier->ready.content||Clock->tick()>=uint64_t(MAX_int32-1))return RetireJ2Published();
+        namespace M=gp050profile;namespace F=pwg::field;
+        const auto Product=M::make(C.identity(),9,F::a2::f5::format(C.identity()));
+        if(!Product||!DeveloperLogin->MatchesProfile(*Product)||J3Peer)return RetireJ2Published();
+        auto Candidate=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*PC,D.Offer->Admission,d32::wire::Profile::Legacy,
+            std::nullopt,J1Active,d32::wire::TraversalReceipt::Version1,nullptr,Product);
+        bool OwnerFinished=false;
+        const bool Released=DeveloperLogin->ReleaseLiveAtAlignment(D.Pin,*D.Proof,[&](const auto& Pin,const auto& Proof){
+            OwnerFinished=JoinAdmission::finishProductLogin(*J3Members,*Joint,*Clock,*J3RemovalGate,Pin,Proof,
+                C.sender(),C.pin(),*D.Barrier,NativeFrame,[&](const auto& Barrier,const auto& Member,int64_t Frame){
+                    return Barrier==*D.Barrier&&Member.capsule==R->Key&&Frame==Clock->nextNative()&&
+                        J2NativeOutput(*R,true)&&D.Aligned&&
+                        std::find(D.NativeOutputs.begin(),D.NativeOutputs.end(),D.Aligned->Receipt.Authority)!=D.NativeOutputs.end();
+                });
+            if(!OwnerFinished)return false;
+            const auto& Done=C.sender().completed();
+            if(!Done||!Candidate->AdoptJ2Completed(*PC,DeveloperLogin->NativeRegistry(),Proof,*Done,C.pin(),*D.Barrier,C.identity(),B->bound))return false;
+            J3Peer=std::move(Candidate);F5AckTx=D.Barrier->ready.head.tx;return true;
+        });
+        if(!Released){
+            if(!OwnerFinished)return RetireJ2Published();
+            // The common owner has already finished: normal Pair retirement,
+            // not a second product cancellation or rollback of the ledger.
+            J2Pending.reset();QueueLogout(PC);
+            if(auto* Conn=PC->GetNetConnection();Conn&&!Conn->IsClosingOrClosed())Conn->Close();
+            return J3Members->phase()==MembershipPhase::Departing;
+        }
+        D.GameplayReleased=true;D.Aligned->ReleaseFrame=int32(Clock->tick()+1);
+        UE_LOG(LogGP020C,Display,TEXT("GP050_J2_NATIVE_RELEASE serial=%llu next=%d tx=%llu"),
+            (unsigned long long)D.Pin.serial,D.Aligned->ReleaseFrame,(unsigned long long)F5AckTx);
+        return true;
+    }
+    bool PumpJ2Released(const APWGv3SandboxGameState& GS){
+        auto& D=*J2Pending;
+        auto* PC=D.Actual?Cast<APWGv3SandboxController>(D.Actual->controller.Object.Get()):nullptr;
+        if(!PC||!D.Aligned||!D.Proof||!D.Capture||!J3Peer||!DeveloperLogin)return false;
+        auto* Conn=PC->GetNetConnection();
+        if(std::chrono::steady_clock::now()>=D.Pin.deadline||
+           !PWGv3J3UE::J2NativeChannel(*PC,GS,DeveloperLogin->NativeRegistry(),D.Capture->pin(),*D.Proof)){
+            J2Pending.reset();QueueLogout(PC);
+            if(Conn&&!Conn->IsClosingOrClosed())Conn->Close();return true;
+        }
+        if(!D.ReleaseSent&&Conn&&PWGv3J3UE::J2Credit(*Conn,*D.Aligned)){
+            D.ReleaseSent=true;PC->ClientJ3J2Released(*D.Aligned);
+        }
+        return true; // no ordinary transport or tool grant until exact AP echo
     }
     // F5's independently observed current published bundle. Called from
     // existing PumpJ3, including HostOnly, before any early return.
@@ -4213,6 +4325,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         PumpPreparedPairOffer(GS);
         if(!Joint||!Clock||!J3Members)return false;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(J2Pending&&J2Pending->GameplayReleased)return !bResetProof&&PumpJ2Released(GS);
         if(J2Pending&&J2Pending->NativeAdmitted&&!J2Pending->RetirementQueued){
             return !bResetProof&&PumpJ2NativePair(GS);
         }
@@ -5361,10 +5474,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
             if(J2Pending&&J2Pending->Actual&&
                J2Pending->Actual->controller==PWGv3J3UE::FWeakNativeObject(Exiting)){
-                if(!J2Pending->RetirementQueued&&!J2Pending->CancelRequested&&!CancelJ2Exact()){
-                    if(J3Members)J3Members->close();Joint->stop();
+                if(J2Pending->GameplayReleased)J2Pending.reset(); // normal Pair retirement below
+                else{
+                    if(!J2Pending->RetirementQueued&&!J2Pending->CancelRequested&&!CancelJ2Exact()){
+                        if(J3Members)J3Members->close();Joint->stop();
+                    }
+                    return;
                 }
-                return;
             }
 #endif
             if(!V)return; // unrelated controller, no authority to alter membership
@@ -6415,7 +6531,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(phase==Phase::Closed)return false;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
         if(J2Pending&&phase==Phase::HostOnly)return J2ExactHostOnly(GS);
-        if(J2Pending&&J2Pending->NativeAdmitted&&!J2Pending->RetirementQueued&&
+        if(J2Pending&&J2Pending->NativeAdmitted&&!J2Pending->GameplayReleased&&!J2Pending->RetirementQueued&&
            (phase==Phase::Joining||phase==Phase::Pair))return J2ExactNativePair(GS);
 #endif
         if(bAttached&&phase==Phase::HostOnly)return Pawns.Num()==1&&PendingRetire.empty()&&AttachedHostContext(GS);
@@ -6792,9 +6908,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         if(bJ3&&!J3NativeMatches(*Slot))return Reject(TEXT("native_owner_incarnation"));
         const bool bJoining=bAttached&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Joining;
-        bool bProductNeutral=false;
+        bool bProductNeutral=false,bProductReleaseWait=false;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
-        if(J2Pending&&J2Pending->NativeAdmitted&&!J2Pending->RetirementQueued){
+        bProductReleaseWait=J2Pending&&J2Pending->GameplayReleased;
+        if(J2Pending&&J2Pending->NativeAdmitted&&!J2Pending->GameplayReleased&&!J2Pending->RetirementQueued){
             if(!J2ExactNativePair(*CurrentGS))return Reject(TEXT("j2_native_pair"));
             bProductNeutral=true;
         }
@@ -6845,16 +6962,16 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         float Target=float(Intent.X);bool bActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         if(!bActive)Target=0;
         float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
-        if((bProductNeutral&&!Slot->bLocal)||
-           (Joint&&!JointInteractive()&&!((bJoining||bProductNeutral)&&Slot->bLocal))){Target=0;Jump=0;bActive=false;}
+        if(((bProductNeutral||bProductReleaseWait)&&!Slot->bLocal)||
+           (Joint&&!JointInteractive()&&!((bJoining||bProductNeutral||bProductReleaseWait)&&Slot->bLocal))){Target=0;Jump=0;bActive=false;}
         d32::Input In{Slot->Key,Target,Jump,bActive};
-        if(!bProductNeutral||Slot->bLocal)CaptureCatchIngress(*Slot,Params,In,G);
+        if(!(bProductNeutral||bProductReleaseWait)||Slot->bLocal)CaptureCatchIngress(*Slot,Params,In,G);
         // Snapshot the exact current dependency before preparing NEXT tick.
         // On release the existing owner retires CatchOffer immediately, while
         // the committed current action (and its last orientation) is still live.
         const auto Vault5OrientationOffer=Slot->CatchOffer&&Slot->CatchOffer->Dependency.asset==5?
             std::optional(Slot->CatchOffer->Dependency):std::nullopt;
-        if(!bProductNeutral||Slot->bLocal)PrepareCatchMotor(*Slot,M,Params,In,G);
+        if(!(bProductNeutral||bProductReleaseWait)||Slot->bLocal)PrepareCatchMotor(*Slot,M,Params,In,G);
         // Mover sees the already committed current domain tick. Its AST
         // intent is for the next NP output frame, regardless of pawn order.
         // A dormant remote is NOT a command producer. Do not call submit
@@ -7699,7 +7816,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            (!AttachedHostContext(GS)||!AttachedMoverBoundary(false)))return AbortAttachedLogout(TEXT("hostonly_previous_output"));
         if(!Clock||!Clock->healthy()||int64_t(NativeFrame)!=Clock->nextNative()||!GS.bFixtureReady||!FixtureEpochMatches(GS))return false;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
-        if(J2Pending&&J2Pending->NativeAdmitted&&!J2Pending->RetirementQueued){
+        if(J2Pending&&J2Pending->NativeAdmitted&&!J2Pending->GameplayReleased&&!J2Pending->RetirementQueued){
             if(!J2ExactNativePair(GS)||std::chrono::steady_clock::now()>=J2Pending->Pin.deadline){
                 if(!CancelJ2Exact())return false;
             }else if(!PublishJ2AtBoundary(GS,NativeFrame))return false;
@@ -8459,7 +8576,11 @@ struct FPWGv3J3Client {
     TWeakObjectPtr<UNetConnection> J2Server;
     TArray<FPWGv3J3J2Control> J2ControlQueue;
     uint64_t J2ReadySerial=0;
-    bool bJ2OfferAckSent=false;
+    bool bJ2OfferAckSent=false,bJ2AlignedSent=false,bJ2ReleaseObserved=false;
+    std::chrono::steady_clock::time_point J2LocalDeadline{};
+    struct FJ2Readback {FPWGv3J3J2Alignment Message;FVector Position,Velocity;bool MoverCommitted=false;};
+    std::optional<FJ2Readback> J2Readback;
+    std::optional<FPWGv3J3J2Alignment> J2Release;
     std::optional<FPWGv3J3R3Offer> R3Offer;
     std::optional<PWGv3J3UE::R3X::Pin> R3Pin;
     TWeakObjectPtr<UNetConnection> R3Server;
@@ -8704,6 +8825,7 @@ struct FPWGv3J3Client {
                 Channel.world,Channel.player,Channel.pawnGeneration,uint64_t(J2->FirstWireSerial),{++LocalSerial}};
             if(!P.matches(Identity)||!P.clientEndpoint())throw std::invalid_argument("J2 AP pin");
             J2Offer=*J2;J2Pin=P;J2Server=VerifiedServer;
+            J2LocalDeadline=X::Clock::now()+X::Lifetime;
         }else if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Client")))
             throw std::invalid_argument("J2 AP requires exact offer");
         std::optional<C::RecoveredInitialPin> RecoveredPin;
@@ -8786,7 +8908,8 @@ struct FPWGv3J3Client {
             const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
             FGuid Session;
             if(!J2Pin||!J2Pin->clientEndpoint()||!S||!N||N->ServerConnection!=S||S->GetDriver()!=N||
-               S->IsClosingOrClosed()||!GS||!FGuid::Parse(GS->SessionId,Session)||Session!=J2Offer->Session||
+               S->IsClosingOrClosed()||std::chrono::steady_clock::now()>=J2LocalDeadline||
+               !GS||!FGuid::Parse(GS->SessionId,Session)||Session!=J2Offer->Session||
                pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS->SessionId))!=J2Pin->scope.session)return {};
         }
         if(PreparedContract||bPreparedPairCommitted){
@@ -8835,6 +8958,28 @@ struct FPWGv3J3Client {
             *J2Pin,J2Pin->client,Replica->J2Identity());
         return B&&B->ready.wireSerial==J2ReadySerial&&Replica->ExpectJ2Barrier(*J2Pin,*B);
     }
+    bool J2MatchesOutput(UMoverComponent& M,const FMoverSyncState& Actual)const{
+        if(!J2Offer||!J2Pin||!J2Readback||!CurrentRoster()||!Replica||!Replica->J2Presented(*J2Pin))return false;
+        auto* P=LocalPawn.Get();
+        if(!P||M.GetOwner()!=P||!P->IsLocallyControlled()||P->GetLocalRole()!=ROLE_AutonomousProxy||
+           M.IsBackendAsync()||!PWGv3PhysicsRuntime::IsInstalled(M)||M.OnPostMovement.IsBound())return false;
+        const auto* Pose=Actual.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        const auto* S=Actual.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        const auto& W=*J2Readback;const auto& R=W.Message.Receipt;
+        return Pose&&S&&S->Valid()&&S->ProtocolVersion==9&&!S->bAuthorityBundle&&!S->bColdReseed&&
+            !S->LocalResyncTicks&&S->Epoch==R.Epoch&&S->OwnId==R.Capsule&&S->Revision==R.Revision&&
+            S->NativeOrigin==R.NativeOrigin&&S->Frame==R.Output.Frame&&S->J3LastAuthorityFrame==R.Authority.Frame&&
+            !S->bPendingActive&&S->PendingTarget==0&&S->PendingJump==0&&S->PendingAstTransition==FPWGv3D32SyncState::AstNone&&
+            PreparedBytesTag32(R.Offer.Serial,S->Frame,std::span<const uint8_t>(S->J3Topology.GetData(),size_t(S->J3Topology.Num())))==R.Output&&
+            Pose->GetLocation_WorldSpace().Equals(W.Position,.1)&&Pose->GetVelocity_WorldSpace().Equals(W.Velocity,.1)&&
+            P->GetActorLocation().Equals(W.Position,.1);
+    }
+    bool J2Released(APWGv3SandboxController& PC,const FPWGv3J3J2Alignment& Msg){
+        if(!J2Offer||!J2Pin||!bJ2AlignedSent||!J2Readback||Owner.Get()!=&PC||!CurrentRoster()||
+           !Msg.Valid()||!Msg.ReleaseFrame||Msg.Receipt!=J2Readback->Message.Receipt||!Replica->J2LocalFinished())return false;
+        if(J2Release)return *J2Release==Msg;
+        J2Release=Msg;return true; // only permit; real newer NP still required
+    }
     bool PumpJ2(APWGv3SandboxController& PC){
         namespace X=d32::terrain::j3::gp050join;
         auto* Conn=J2Server.Get();
@@ -8849,6 +8994,37 @@ struct FPWGv3J3Client {
             }
             return true; // ACK always precedes READY
         }
+        if(bJ2ReleaseObserved){
+            if(!J2Release||!Replica->Interactive())return false;
+            if(PWGv3J3UE::J2Credit(*Conn,*J2Release)){
+                PC.ServerJ3J2Aligned(*J2Release);
+                AckedSerial=Replica->InstalledSerial();InitialPartSerial=AckedSerial;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_ACTIVE serial=%lld release=%d tx=%lld"),
+                    J2Release->Receipt.Offer.Serial,J2Release->ReleaseFrame,J2Release->Receipt.Transaction);
+                J2Offer.reset();J2Pin.reset();J2Readback.reset();J2Release.reset();J2Server.Reset();
+            }
+            return true;
+        }
+        if(!bJ2AlignedSent&&J2Readback&&J2Readback->MoverCommitted){
+            auto* P=LocalPawn.Get();auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
+            auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+            FMoverSyncState Pending;
+            if(M&&L&&L->ReadPendingSyncState(Pending)&&J2MatchesOutput(*M,Pending)&&
+               PWGv3J3UE::J2Credit(*Conn,J2Readback->Message)){
+                const auto Msg=J2Readback->Message;
+                if(!Replica->FinishJ2LocalAlignment(*J2Pin,[&](const auto& B,uint64_t Frame,const auto& Bytes){
+                    const auto& R=Msg.Receipt;
+                    return R.Offer==PreparedDigestTag32(R.Offer.Serial,int32(B.domainTick),B.nativeDigest)&&
+                        Frame==uint64_t(R.Authority.Frame)&&PreparedBytesTag32(R.Offer.Serial,int32(Frame),Bytes)==R.Authority&&
+                        J2MatchesOutput(*M,Pending);
+                }))return false;
+                bJ2AlignedSent=true;PC.ServerJ3J2Aligned(Msg);
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_NATIVE_ALIGNED serial=%lld authority=%d output=%d"),
+                    Msg.Receipt.Offer.Serial,Msg.Receipt.Authority.Frame,Msg.Receipt.Output.Frame);
+            }
+            return true;
+        }
+        if(bJ2AlignedSent)return true;
         const auto Ready=Replica->J2Ready(*J2Pin);
         if(Ready&&Ready->wireSerial>J2ReadySerial){
             auto Msg=PWGv3J3UE::J2Control(X::control::encodeReady(*Ready,Replica->J2Identity()));
@@ -9122,6 +9298,9 @@ struct FPWGv3J3Client {
     // Called only after real A::Commit and insertion of the actual NP5
     // into the output collection. A proposed Predict result is not enough.
     void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
+        if(J2Offer&&J2Readback&&!bJ2AlignedSent&&
+           int64(NativeFrame)==int64(J2Readback->Message.Receipt.NativeOrigin)+J2Readback->Message.Receipt.Authority.Frame&&
+           J2MatchesOutput(M,Actual))J2Readback->MoverCommitted=true;
         if(R3Offer&&R3Readback&&int64(NativeFrame)==int64(R3Offer->NativeBase)+R3Readback->Authority.Frame&&
            R3MatchesOutput(M,Actual))R3Readback->MoverCommitted=true;
         if(!PendingAlignedOutput)return;
@@ -9162,6 +9341,7 @@ struct FPWGv3J3Client {
         return true;
     }
     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+        if(J2Offer)return false; // J2 owns the only content lane until terminal echo
         if(P.bR3Checkpoint||(R3Offer&&!bR3Activated))return R3Offer&&!bR3Committed&&P.bR3Checkpoint&&R3Part(PC,P);
         using namespace pwg::j3pace;
         const bool Eligible=bool(AttachedOffer)||(Replica&&Replica->ProfileContract().profile()==d32::wire::Profile::Legacy);
@@ -9774,8 +9954,86 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         In={In.pawn,0,0,false,Frame};
         return true;
     }
+    // Real Mover autonomous prediction callback. A reliable barrier alone
+    // cannot enter this path; native StartState must match the canonical
+    // receipt and actual capsule. No second solver or ordinary input.
+    Result PredictJ2(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,
+            const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+        const auto Roster=CurrentRoster();auto* P=LocalPawn.Get();
+        auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+        const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        if(!J2Pin||!J2Offer||!Roster||!Replica||!P||!C||!Sync||M.GetOwner()!=P||
+           P->GetLocalRole()!=ROLE_AutonomousProxy||!P->IsLocallyControlled()||
+           Prior.ProtocolVersion!=9||Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return Result::Rejected;
+        if(Prior.LocalResyncTicks||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
+           Params.TimeStep.bIsResimulating||Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0||
+           Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone)return Result::AwaitAuthority;
+        const auto Bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
+        const d32::terrain::j3::NPStamp Stamp{Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle};
+        const auto Packet=Replica->ProfileContract().decodeNP(Bytes,Prior.ProtocolVersion,Stamp,*Roster);
+        if(!Packet)return Result::AwaitAuthority;
+        const auto& Member=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+        const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
+        if(Own.id!=uint64_t(Member.Capsule))return Result::Rejected;
+        const auto Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace();
+        const auto Body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
+        const auto Mbr=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& B){return B.capsule==Own&&B.player==uint64_t(Member.Player)&&B.generation==uint64_t(Member.Generation);});
+        if(Pos.ContainsNaN()||Vel.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1)||
+           Body==Packet->seed.bodies.end()||Mbr==Packet->seed.members.end()||
+           !Vector32(Body->pose.p).Equals(Pos,.1)||!Vector32(Body->pose.v).Equals(Vel,.1)||
+           Mbr->action||Mbr->last!=d32::Input{Own,0,0,false})return Result::AwaitAuthority;
+        // A release RPC is not native evidence. The real server packet
+        // must independently contain the new actual consumed command
+        // ledger entry from after the existing Coordinator activation.
+        if(!bJ2ReleaseObserved&&J2Release&&Prior.bAuthorityBundle&&
+           Prior.Frame>=J2Release->ReleaseFrame&&Mbr->lastCommand>=uint64_t(J2Release->ReleaseFrame)){
+            if(!Replica->ReleaseJ2Product(*J2Pin,Bytes,*Roster,[&](const auto& B,uint64_t Aligned,std::span<const uint8_t> Actual){
+                return Prior.Frame>int32(Aligned)&&uint64_t(Prior.Frame)>=B.domainTick&&
+                    Prior.Revision==int32(B.rosterRevision)&&Packet->geometry.transaction==B.ready.head.tx&&
+                    Actual.data()==Bytes.data()&&Actual.size()==Bytes.size()&&
+                    J2Release->Receipt.Offer==PreparedDigestTag32(J2Release->Receipt.Offer.Serial,int32(B.domainTick),B.nativeDigest);
+            }))return Result::AwaitAuthority;
+            bJ2ReleaseObserved=true;
+        }
+        std::optional<d32::terrain::j3::ClientReplica::ProductNeutralOutput> Next;
+        if(bJ2ReleaseObserved){
+            if(!Replica->Align(Bytes,*Roster,Prior.bAuthorityBundle)||!Replica->Advance(d32::Input{Own,0,0,false},*Roster))return Result::AwaitAuthority;
+            const auto* S=Replica->Gameplay(*Roster);if(!S)return Result::Rejected;
+            Next.emplace(d32::terrain::j3::ClientReplica::ProductNeutralOutput{*S,Replica->Ground(Own,*Roster)});
+        }else{
+            if(!bJ2AlignedSent&&(!Prior.bAuthorityBundle||Mbr->lastCommand))return Result::AwaitAuthority;
+            Next=Replica->J2NeutralStep(*J2Pin,Bytes,*Roster,Prior.bAuthorityBundle);
+        }
+        if(!Next||Next->seed.frame!=uint64_t(Prior.Frame)+1)return Result::AwaitAuthority;
+        const auto& S=Next->seed;const auto& G=Next->ground;
+        const auto Out=std::find_if(S.bodies.begin(),S.bodies.end(),[&](const auto& B){return B.key==Own;});
+        if(Out==S.bodies.end())return Result::Rejected;
+        const auto Pose=Out->pose;
+        R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
+        if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(S.revision)};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.bodyVelocity.x,G.bodyVelocity.z};}
+        R.AngularVelocity=FVector::ZeroVector;R.TargetRotation=Sync->GetOrientation_WorldSpace().Quaternion();
+        R.Substeps=4;R.Revision=int32(S.revision);R.bReady=true;
+        const auto Encoded=Replica->ProfileContract().prediction(*Packet,S,*Roster);if(!Encoded)return Result::Rejected;
+        Seed=Prior;Seed.Frame=int32(S.frame);Seed.bAuthorityBundle=false;Seed.LocalResyncTicks=0;Seed.bColdReseed=false;
+        Seed.J3LastAuthorityFrame=int32(Replica->ConfirmedFrame());Seed.J3ExactInbox=ExactInbox;
+        Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));
+        Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;Seed.PendingAstTransition=FPWGv3D32SyncState::AstNone;
+        if(!Seed.Valid())return Result::Rejected;
+        if(!bJ2AlignedSent&&Prior.bAuthorityBundle&&Seed.J3LastAuthorityFrame==Prior.Frame){
+            const auto& B=Replica->J2BarrierWitness();if(!B)return Result::Rejected;
+            FPWGv3J3J2Alignment Msg;auto& Ack=Msg.Receipt;
+            Ack.Offer=PreparedDigestTag32(J2Offer->Serial,int32(B->domainTick),B->nativeDigest);
+            Ack.Authority=PreparedBytesTag32(J2Offer->Serial,Prior.Frame,Bytes);
+            Ack.Output=PreparedBytesTag32(J2Offer->Serial,Seed.Frame,*Encoded);
+            Ack.Epoch=Prior.Epoch;Ack.Generation=Member.Generation;Ack.Revision=Prior.Revision;
+            Ack.NativeOrigin=Prior.NativeOrigin;Ack.Capsule=Member.Capsule;Ack.Transaction=int64(Packet->geometry.transaction);
+            if(!Msg.Valid())return Result::Rejected;
+            J2Readback=FJ2Readback{Msg,Vector32(Pose.p),Vector32(Pose.v)};
+        }
+        return Result::Solved;
+    }
     Result Predict(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
-        if(J2Offer)return Result::AwaitAuthority; // actual native J2 alignment still open
+        if(J2Offer)return PredictJ2(M,Params,MinGroundNormal,Prior,R,Seed);
         if(ResetId.IsValid())return Result::AwaitAuthority;
         if(ResetContinuation.IsSet()){
             const auto& Point=ResetContinuation.GetValue();

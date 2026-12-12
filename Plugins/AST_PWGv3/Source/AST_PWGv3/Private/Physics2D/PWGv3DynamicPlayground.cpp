@@ -771,6 +771,23 @@ bool APWGv3DynamicPlayground::J2ClientBarrier(APWGv3SandboxController& Controlle
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::J2HostAligned(APWGv3SandboxController& Controller,const FPWGv3J3J2Alignment& Alignment){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
+        Controller.GetWorld()==GetWorld()&&Physics->J2HostAligned(*GS,Controller,Alignment);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2ClientReleased(APWGv3SandboxController& Controller,const FPWGv3J3J2Alignment& Alignment){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    return IsInGameThread()&&!HasAuthority()&&GetNetMode()==NM_Client&&!J3ResetBlocked()&&J3Client&&
+        Controller.GetWorld()==GetWorld()&&J3Client->J2Released(Controller,Alignment);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg){
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;

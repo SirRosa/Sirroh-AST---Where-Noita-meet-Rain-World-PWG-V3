@@ -548,6 +548,32 @@ public:
            !active_->alignExact(bytes,roster,installed()))return false;
         return !requireNP_||resume_.alignedAuthority(p->geometry.transaction,p->seed.frame);
     }
+    // One scoped neutral prediction while the product join is still
+    // quarantined. No ordinary npAuthorized()/interactive() relaxation,
+    // command, traversal or tool admission. Actual authority alignment
+    // and the exact installed barrier must already be observed.
+    struct ProductNeutralOutput {topology::Seed seed;ContactView ground;};
+    std::optional<ProductNeutralOutput> productNeutralAdvance(const gp050join::Barrier& authorized,
+            uint64_t frame,const Roster& roster){
+        if(!productJoin_||productJoin_->barrier!=authorized||Clock::now()>=productJoin_->deadline||
+           !presentationReady()||!closure_||closure_->bound()->id!=authorized.ready.content||
+           !resume_.allows(authorized.ready.head.tx))return {};
+        const auto* receipt=active_->authority();
+        if(!receipt||receipt->seed.frame!=frame||receipt->seed.revision!=authorized.rosterRevision||
+           receipt->seed.epoch!=authorized.ready.pin.scope.domain||receipt->seed.ownPlayer!=recipient_||
+           receipt->geometry.transaction!=authorized.ready.head.tx)return {};
+        const auto it=std::find_if(roster.begin(),roster.end(),[&](const auto& member){
+            return member.player==recipient_&&member.generation==authorized.ready.pin.pawnGeneration;
+        });
+        if(it==roster.end()||frame<authorized.domainTick||frame>=INT32_MAX)return {};
+        const auto key=it->capsule;
+        const auto before=active_->gameplay(roster,installed());
+        if(!before||before->frame!=frame)return {};
+        if(!active_->advance(Input{key,0,0,false},roster,installed()))return {};
+        const auto* next=active_->gameplay(roster,installed());
+        if(!next||next->frame!=frame+1||next->revision!=authorized.rosterRevision)return {};
+        return ProductNeutralOutput{*next,active_->ground(key,roster,installed())};
+    }
     const topology::Seed* gameplay(const Roster& roster){
         if(!healthy()||busy()||!npAuthorized())return nullptr;
         return active_->gameplay(roster,installed());

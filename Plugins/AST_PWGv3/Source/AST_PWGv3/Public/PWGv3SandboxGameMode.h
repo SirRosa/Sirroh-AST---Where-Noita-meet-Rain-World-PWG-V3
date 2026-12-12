@@ -61,6 +61,25 @@ struct FPWGv3J3J2Offer {
     }
 };
 template<> struct TStructOpsTypeTraits<FPWGv3J3J2Offer>:TStructOpsTypeTraitsBase2<FPWGv3J3J2Offer>{enum{WithNetSerializer=true,WithCopy=true};};
+// Same cooperative actual NP readback schema, separately typed J2 lane.
+// ReleaseFrame is zero for initial AP alignment, positive only for the
+// server's subsequent native release and AP's final observation echo.
+USTRUCT()
+struct FPWGv3J3J2Alignment {
+    GENERATED_BODY()
+    UPROPERTY() FPWGv3J3PreparedAlignedReceipt Receipt;
+    UPROPERTY() int32 ReleaseFrame=0;
+    bool Valid()const{return Receipt.Valid()&&(ReleaseFrame==0||ReleaseFrame>Receipt.Authority.Frame);}
+    bool operator==(const FPWGv3J3J2Alignment& X)const{return Receipt==X.Receipt&&ReleaseFrame==X.ReleaseFrame;}
+    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+        bOutSuccess=false;if(Ar.IsSaving()&&!Valid())return false;
+        auto& R=Receipt;
+        for(auto* T:{&R.Offer,&R.Authority,&R.Output})Ar<<T->Serial<<T->Frame<<T->DigestA<<T->DigestB;
+        Ar<<R.Epoch<<R.Generation<<R.Revision<<R.NativeOrigin<<R.Capsule<<R.Transaction<<ReleaseFrame;
+        if(Ar.IsError()||!Valid()){Ar.SetError();return false;}bOutSuccess=true;return true;
+    }
+};
+template<> struct TStructOpsTypeTraits<FPWGv3J3J2Alignment>:TStructOpsTypeTraitsBase2<FPWGv3J3J2Alignment>{enum{WithNetSerializer=true,WithCopy=true};};
 
 UCLASS()
 class AST_PWGV3_API UPWGv3ProbeSaveGame : public USaveGame
@@ -204,6 +223,8 @@ public:
     UFUNCTION(Client, Reliable) void ClientJ3J2Offer(const FPWGv3J3J2Offer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3J2OfferAck(const FPWGv3J3J2Offer& Offer);
     UFUNCTION(Client, Reliable) void ClientJ3J2Barrier(const FPWGv3J3J2Control& Msg);
+    UFUNCTION(Server, Reliable) void ServerJ3J2Aligned(const FPWGv3J3J2Alignment& Alignment);
+    UFUNCTION(Client, Reliable) void ClientJ3J2Released(const FPWGv3J3J2Alignment& Alignment);
     UFUNCTION(Server, Reliable) void ServerJ3J2Control(const FPWGv3J3J2Control& Msg);
     UFUNCTION(Client, Reliable) void ClientJ3J2Fragment(const FPWGv3J3J2Fragment& Fragment);
     UFUNCTION(Client, Reliable) void ClientJ3PreparedContract(const FPWGv3J3PreparedContractOffer& Offer);

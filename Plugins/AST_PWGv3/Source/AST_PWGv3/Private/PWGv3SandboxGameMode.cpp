@@ -730,6 +730,18 @@ void APWGv3SandboxController::ServerJ3J2OfferAck_Implementation(const FPWGv3J3J2
     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J2HostOfferAck(*this,Offer);
 #endif
 }
+void APWGv3SandboxController::ServerJ3J2Aligned_Implementation(const FPWGv3J3J2Alignment& Alignment){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!IsInGameThread()||!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!Alignment.Valid()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J2HostAligned(*this,Alignment);
+#endif
+}
+void APWGv3SandboxController::ClientJ3J2Released_Implementation(const FPWGv3J3J2Alignment& Alignment){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!IsInGameThread()||HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||!Alignment.Valid()||!Alignment.ReleaseFrame||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J2ClientReleased(*this,Alignment);
+#endif
+}
 void APWGv3SandboxController::ClientJ3J2Barrier_Implementation(const FPWGv3J3J2Control& Msg){
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     if(!IsInGameThread()||HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||!Msg.Valid()||!CanRunController(GetWorld()))return;
