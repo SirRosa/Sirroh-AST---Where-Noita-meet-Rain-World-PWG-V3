@@ -38,6 +38,7 @@ class JointRuntime final {
     std::optional<j::ActivationId> replayExpected_;
     std::optional<pwg::gp050::fresh::CheckpointPin> checkpoint_;
     j::BoundLease checkpointBound_;
+    std::optional<field::a2::f5::Receipt> compactedReceipt_;
     struct CheckpointEmission {uint64_t frame,recipient;j::Digest digest;};
     mutable std::deque<CheckpointEmission> checkpointEmissions_; // bounded actual emitted authority history
     static constexpr size_t CheckpointEmissionCap=256;
@@ -108,12 +109,59 @@ public:
     bool healthy()const noexcept{return !failed_&&(!boundary_||boundary_->healthy());}
     j::Code status()const noexcept{return last_;}
     std::optional<j::FieldAccounting> accounting()const noexcept{return field_->accounting();}
+    // R4 same-domain dormant restore. No FrameMap or release path is
+    // created: an explicit native owner must separately establish admission.
+    j::Code stageCompacted(const j::BoundLease& actual,const field::a2::f5::Receipt& witness,
+                           const field::a2::j3wire::Identity& id){
+        if(!healthy()||boundary_||request_||token_||checkpoint_||compactedReceipt_||!durability_||
+           !durability_->compactedReady(actual,witness))return j::Code::NotReady;
+        try{
+            if(!pwg::gp050::catchup::receiptMatches(actual,witness,id)||!id.generalizedMaterials||
+               !verify_(*actual->source))return j::Code::Invalid;
+            auto staged=renderer_->stageCheckpoint(actual,initial_);
+            if(staged.code!=j::Code::Ok)return staged.code;
+            if(!staged.token||staged.token->owner()!=renderer_.get()||staged.token->source()!=actual->source)return j::Code::Invalid;
+            compactedReceipt_=witness;checkpointBound_=actual;token_=std::move(staged.token);
+            return j::Code::Pending;
+        }catch(...){fail();return last_;}
+    }
+    j::Code compactedStageReady(){
+        if(!healthy()||!compactedReceipt_||!checkpointBound_||!token_||boundary_||clock_||
+           !durability_->compactedReady(checkpointBound_,*compactedReceipt_))return j::Code::NotReady;
+        try{return renderer_->pollReady(*token_);}catch(...){fail();return last_;}
+    }
+    j::Code installCompacted(Coordinator& clock,bool inject=false){
+        if(!healthy()||!compactedReceipt_||!checkpointBound_||!token_||boundary_||clock_||
+           clock.tick()||clock.jointRuntimeClaimed_||clock.structuralOccupied()||
+           !durability_->compactedReady(checkpointBound_,*compactedReceipt_))return j::Code::NotReady;
+        const auto& id=checkpointBound_->id;
+        if(clock.epoch!=id.content.request.domainEpoch||id.activationTick==UINT64_MAX||
+           clock.nextNative()<0||clock.nextNative()>=INT32_MAX)return j::Code::Invalid;
+        try{
+            auto code=renderer_->pollReady(*token_);
+            if(code==j::Code::Pending||code==j::Code::NotReady)return j::Code::Pending;
+            if(code!=j::Code::Ok){fail();return last_;}
+            boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);
+            clock_=&clock;clock.jointRuntimeClaimed_=true;
+            code=boundary_->installCheckpoint(checkpointBound_,*token_,{clock.epoch,id.activationTick+1,clock.nextNative(),true},inject);
+            if(code!=j::Code::Ok){durability_->abandoned();fail();return code;}
+            token_.reset();last_=j::Code::Ok;return last_;
+        }catch(...){fail();return last_;}
+    }
+    j::BoundLease compactedDisplayedBound()const noexcept{
+        if(!healthy()||!compactedReceipt_||!boundary_||!durability_)return {};
+        if(!durability_->compactedReady(checkpointBound_,*compactedReceipt_)&&
+           (!durability_->recoveredHead(checkpointBound_)||
+            durability_->publishedReceipt(checkpointBound_)!=*compactedReceipt_))return {};
+        auto active=boundary_->displayedBundle();
+        return active&&active->checkpoint&&active->checkpoint->sameDomainCompacted&&active->bound==checkpointBound_?active->bound:j::BoundLease{};
+    }
     // Explicit R3 path. Exact worker-verified archived pointer + independent
     // supervisor receipt/identity/map. No legacy replay or new Tx.
     j::Code stageCheckpoint(const j::BoundLease& archived,const field::a2::f5::Receipt& receipt,
         const field::a2::j3wire::Identity& old,const pwg::gp050::fresh::Domain& oldDomain,
         const pwg::gp050::fresh::Domain& live,uint64_t domainBase,int64_t nativeBase){
-        if(!healthy()||boundary_||request_||token_||checkpoint_||!durability_||
+        if(!healthy()||boundary_||request_||token_||checkpoint_||compactedReceipt_||!durability_||
            !durability_->checkpointReady(archived,receipt))return j::Code::NotReady;
         if(!durability_->checkpointScope(oldDomain.session,oldDomain.epoch,live.session,live.epoch,domainBase,nativeBase))
             return j::Code::Invalid;
@@ -210,7 +258,7 @@ public:
         boundary_->checkpointPairPending_=false;checkpointEmissions_.clear();return true;
     }
     bool begin(uint64_t domainEpoch,uint64_t fieldEpoch,j::Origin origin){
-        if(failed_||checkpoint_||request_||boundary_||!domainEpoch||!fieldEpoch)return false;
+        if(failed_||checkpoint_||compactedReceipt_||request_||boundary_||!domainEpoch||!fieldEpoch)return false;
         try{
             if(durability_&&durability_->replaying()){
                 if(!stageNextReplay()||replayExpected_->content.request.domainEpoch!=domainEpoch||
@@ -274,7 +322,7 @@ public:
     j::ContentLease initialContent()const noexcept{return initialReady()?content_:j::ContentLease{};}
     bool initialReady()const noexcept{return healthy()&&!boundary_&&renderReady_&&request_&&request_->id==0&&content_&&token_;}
     bool attach(Coordinator& clock){
-        if(checkpoint_||!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
+        if(checkpoint_||compactedReceipt_||!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
         if(replayExpected_&&replayExpected_->nativeOutputFrame!=clock.nextNative()){fail();return false;}
         try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;
             if(durability_&&durability_->deferred()&&!boundary_->reserveDurable(content_,replayExpected_)){fail();return false;}
@@ -284,7 +332,7 @@ public:
     // External fixed-step owner must gate STARTUP only, before consuming
     // native frame one. Never pauses already active simulation for disk.
     bool initialStepReady()const noexcept{
-        if(checkpoint_||!healthy()||!boundary_)return false;
+        if(checkpoint_||compactedReceipt_||!healthy()||!boundary_)return false;
         if(!durability_||!durability_->deferred())return true;
         if(!boundary_->committed())return boundary_->reservationPrepared();
         // Cold replay has no live player, native NP admission or exposed root.
@@ -297,7 +345,7 @@ public:
         }
         return true;
     }
-    std::shared_ptr<const ActiveBundle> bundle()const noexcept{return !checkpoint_&&boundary_&&(!durability_||durability_->readyForAdmission())?boundary_->committed():nullptr;}
+    std::shared_ptr<const ActiveBundle> bundle()const noexcept{return !checkpoint_&&!compactedReceipt_&&boundary_&&(!durability_||durability_->readyForAdmission())?boundary_->committed():nullptr;}
     bool interactive()const noexcept{return !pendingAttached_&&boundary_&&(!durability_||durability_->readyForAdmission())&&bool(boundary_->activeForGameplay());}
     // Read-only versioned feature lookup; same gameplay gate as the boundary.
     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
@@ -346,7 +394,7 @@ public:
     // J3 authority gate reads the actual already-owned native world; never
     // accepts a second world supplied by a network caller.
     bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}
-    const World* authorityWorld()const noexcept{return !checkpoint_&&healthy()&&boundary_&&(!durability_||durability_->readyForAdmission())?&boundary_->w:nullptr;}
+    const World* authorityWorld()const noexcept{return !checkpoint_&&!compactedReceipt_&&healthy()&&boundary_&&(!durability_||durability_->readyForAdmission())?&boundary_->w:nullptr;}
     bool busy()const noexcept{return request_.has_value()||(durability_&&durability_->publicationPending());}
     // One recovered authority can seed the removal high-water from the exact
     // observed WAL head, not a received nonce or an arbitrary active root.
@@ -439,7 +487,7 @@ public:
     JointStep step(int64_t native,std::vector<Event>& events,
                    std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,
                    const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={}){
-        if(checkpoint_)return {j::Code::NotReady};
+        if(checkpoint_||compactedReceipt_)return {j::Code::NotReady};
         if(!healthy()||!boundary_)return {j::Code::Poisoned};
         if(attachedProfile_&&(!clock_->session.attachedOccupied()||
            clock_->session.rigOccupation_->attachedOwner!=this||
@@ -560,7 +608,7 @@ public:
     // No cold replay, pending reservation, attached, or foreign clock/frame.
     std::optional<wire::Packet> captureForNativeFrame(const Coordinator& owner,int64_t native,
                          topology::Registry registry,uint64_t player,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
-        if(checkpoint_||!healthy()||!boundary_||clock_!=&owner||!clock_->tick()||
+        if(checkpoint_||compactedReceipt_||!healthy()||!boundary_||clock_!=&owner||!clock_->tick()||
            native!=clock_->nextNative()-1||pendingAttached_||attachedProfile_)return {};
         if(!durability_||durability_->readyForAdmission())return capture(std::move(registry),player,traversal);
         if(!durability_->deferred()||durability_->replaying()||
