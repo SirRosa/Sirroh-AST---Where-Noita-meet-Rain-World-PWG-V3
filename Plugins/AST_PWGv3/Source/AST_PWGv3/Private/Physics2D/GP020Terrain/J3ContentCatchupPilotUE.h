@@ -35,9 +35,10 @@ class FContentCatchupPilot final {
         UE_LOG(LogTemp,Error,TEXT("GP050_J1_PILOT_FAIL reason=%s last=%llu"),Why,(unsigned long long)LastObserved);
     }
 public:
-    FContentCatchupPilot(Identity I,Scope S,pwg::gp050::ExactIdentity Conn,uint64 NativePlayer):Id(std::move(I)),Key(std::move(S)),
-        Connection(Conn),Player(NativePlayer),Capture(Id,Budget{32*1024*1024,512*1024,3}){
-        if(!Connection.valid()||!Player)throw std::invalid_argument("J1 pilot native identity");
+    FContentCatchupPilot(Identity I,Scope S,pwg::gp050::ExactIdentity Conn,uint64 NativePlayer,
+            std::shared_ptr<pwg::field::a2::f5::RetentionFence> Fence):Id(std::move(I)),Key(std::move(S)),
+        Connection(Conn),Player(NativePlayer),Capture(Id,Budget{32*1024*1024,512*1024,3},Fence){
+        if(!Connection.valid()||!Player||!Fence)throw std::invalid_argument("J1 pilot native identity/fence");
     }
     bool Matches(const Scope& S,const pwg::gp050::ExactIdentity& Conn,uint64 NativePlayer)const noexcept{
         return Key==S&&Connection==Conn&&Player==NativePlayer;
@@ -88,8 +89,12 @@ public:
             if(Capture.tail().size()!=3)return;
             // Keep only immutable canonical bytes/receipts in the job. The
             // owner's base lease stays retained until the result is consumed.
+            auto Hold=Capture.retentionHold();
+            if(!Hold){Fail(TEXT("retention-hold"));return;}
             Work=Async(EAsyncExecution::ThreadPool,[I=Id,S=Key,Base=Capture.baseReceipt(),
-                        Head=Capture.head(),Snapshot=Capture.snapshotBytes(),Tail=Capture.tail()](){
+                        Head=Capture.head(),Snapshot=Capture.snapshotBytes(),Tail=Capture.tail(),Hold=std::move(Hold)](){
+                // Keep the gate-issued hold until this detached consumer exits.
+                if(!Hold||Hold->minimum()!=Base.tx)return FStaged{};
                 FStaged Out;const auto Begin=FPlatformTime::Seconds();
                 try{
                     Stage Staging(I);

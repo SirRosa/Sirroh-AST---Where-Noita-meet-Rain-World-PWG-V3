@@ -173,6 +173,10 @@ public:
         return Host()?Gate.publishedReceipt(b):std::nullopt;
     }
     bool ProductMode()const noexcept{return Host()&&GeneralizedMaterials;}
+    // Existing native F5 owner only. No rotation is initiated here.
+    std::shared_ptr<RetentionFence> RetentionFenceForCapture()const noexcept{
+        return ProductMode()?Gate.retentionFence():nullptr;
+    }
     bool productViewport()const noexcept override{return ProductMode();}
     bool SetRequestMetadata(const RequestMetadata& m)noexcept{return ProductMode()&&Gate.setRequestMetadata(m);}
     bool DiscardRequestMetadata(J::RequestKey key)noexcept{return ProductMode()&&Gate.discardRequestMetadata(key);}

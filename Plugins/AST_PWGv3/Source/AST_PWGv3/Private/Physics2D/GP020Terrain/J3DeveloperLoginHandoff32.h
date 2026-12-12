@@ -37,7 +37,7 @@ public:
            reservation_.principal!=ticket_.principal||!logicalSerial_||!generation_||
            (mode_==LoginMode::InitialPair&&(ticket_.kind!=Kind::JoinNew||
               logicalSerial_!=reservation_.incarnation))||
-           (ticket_.kind==Kind::ReconnectExisting&&generation_<=ticket_.previousPawnGeneration))
+           (ticket_.kind==Kind::ReconnectExisting&&mode_!=LoginMode::LiveDomain))
             throw std::invalid_argument("GP050 A2 exact owner reservation");
     }
     LoginHandoff(const LoginHandoff&)=delete;
@@ -70,7 +70,8 @@ public:
     bool recordAttachment(const PeerConnection& reservation,const NativeObjects<Handle>& actual,
                           const PeerPossession& proof,Clock::time_point now)noexcept{
         if(!spawnAllowed(actual.connection,actual.controller,now)||!same(reservation,actual.connection)||
-           !actual.valid()||!proof.valid()||proof.connection!=reservation_)return false;
+           !actual.valid()||!proof.valid()||proof.connection!=reservation_||
+           (ticket_.kind==Kind::ReconnectExisting&&proof.pawn<=ticket_.previousPawnGeneration))return false;
         objects_=actual;possession_=proof;stage_=LoginStage::Attached;return true;
     }
     // The sole existing runtime adopts the same row and generation. No

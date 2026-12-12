@@ -964,6 +964,15 @@ struct FPWGv3DynamicWorld {
     std::shared_ptr<PWGv3J3UE::FNativeRegistry> VerifiedAttachedRegistry;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
     TSharedPtr<PWGv3J3UE::FDeveloperInitialLoginUE> DeveloperLogin;
+    // Exact already-published remote awaiting the existing physics owner
+    // retirement. No native principal becomes reusable merely on Logout.
+    struct FDeveloperRetirement {
+        d32::terrain::j3::PeerConnection Id;
+        PWGv3J3UE::FWeakNativeObject Channel;
+        d32::Key Capsule;
+        uint64_t Player,Generation;
+    };
+    std::optional<FDeveloperRetirement> DeveloperRetirement;
 #endif
     std::optional<d32::terrain::j3::PeerConnection> VerifiedAttachedHost,VerifiedAttachedInitialRemote;
     bool bVerifiedAttachedBootstrap=false;
@@ -3867,7 +3876,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     for(const auto& Entry:Root->registry().materials())Materials.push_back(Entry.second);
                     auto Registry=F::Registry::create(std::move(Materials));
                     F::a2::j3wire::Identity Identity{Root->config(),Registry,C.request.fieldEpoch,C.request.domainEpoch,C.origin,J1Active,true};
-                    J1CatchupPilot=std::make_unique<PWGv3J3UE::FContentCatchupPilot>(std::move(Identity),Scope,Conn,uint64_t(PS->GetPlayerId()));
+                    J1CatchupPilot=std::make_unique<PWGv3J3UE::FContentCatchupPilot>(std::move(Identity),Scope,Conn,uint64_t(PS->GetPlayerId()),F5->RetentionFenceForCapture());
                 }
                 if(!J1CatchupPilot->Matches(Scope,Conn,uint64_t(PS->GetPlayerId()))){
                     J1CatchupPilot->Cancel();J1CatchupPilot.reset();bJ1CatchupPilotRejected=true;
@@ -4916,6 +4925,18 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!J3Members->begin(*Clock,*Joint,uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key)){
                 J3Members->close();Joint->stop();return;
             }
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+            if(DeveloperLogin){
+                const auto* Handoff=DeveloperLogin->ActiveHandoff();
+                if(Handoff&&Handoff->stage()==d32::terrain::j3::developer::LoginStage::Published&&
+                   Handoff->controller()&&*Handoff->controller()==PWGv3J3UE::FWeakNativeObject(Exiting)&&
+                   Handoff->objects()&&V->NativeIdentity&&*Handoff->objects()==*V->NativeIdentity&&
+                   Handoff->possession()&&Handoff->possession()->connection==Handoff->reservation()&&
+                   Handoff->ticket().channel==V->NativeIdentity->connection)
+                    DeveloperRetirement.emplace(FDeveloperRetirement{Handoff->reservation(),Handoff->ticket().channel,
+                        V->Key,uint64_t(V->PlayerId),uint64_t(V->PawnEpoch)});
+            }
+#endif
             J3DepartedState=V->PlayerState;
             if(J3Peer){J3Peer->Close();J3Peer.reset();}
             PendingRetire.push_back(V->Key);
@@ -7551,6 +7572,20 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     d32::terrain::j3::Roster{J3Members->host(),J3Members->remote()},J1FloorBottom,J1FloorThickness,J1RemovalHalf);
                 auto Registry=AuthorityRegistry();
                 if(!Registry||!J3RemovalGate->retire({Remote.player,Remote.generation,Remote.capsule},std::move(*Registry)))return false;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+                if(DeveloperLogin&&DeveloperRetirement){
+                    const auto& D=*DeveloperRetirement;
+                    const bool Exact=J3Members->phase()==Phase::HostOnly&&D.Capsule==Remote.capsule&&
+                        D.Player==Remote.player&&D.Generation==Remote.generation&&!Solver->valid(D.Capsule)&&
+                        Session->members().size()==1&&!Clock->admissionPending();
+                    const bool Retired=Exact&&DeveloperLogin->ConfirmPublishedRetirement(D.Id,D.Channel);
+                    // A missing/stale lifecycle witness must not reopen Login
+                    // or destroy the healthy host; keep registry occupied.
+                    UE_LOG(LogGP020C,Display,TEXT("GP050_J2_DEVELOPER_RETIREMENT confirmed=%d connection=%llu frame=%llu"),
+                        int32(Retired),(unsigned long long)D.Id.incarnation,(unsigned long long)Session->tick());
+                    DeveloperRetirement.reset();
+                }
+#endif
             }
             UE_LOG(LogGP020C,Display,TEXT("J3_MEMBERSHIP_HOST_ONLY frame=%llu revision=%llu tx=%llu retired=%llu"),
                 (unsigned long long)Next,(unsigned long long)Session->rev(),

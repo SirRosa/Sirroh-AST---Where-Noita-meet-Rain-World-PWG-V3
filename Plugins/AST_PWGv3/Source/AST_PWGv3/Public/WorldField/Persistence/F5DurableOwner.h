@@ -23,9 +23,9 @@ class DurableOwner final {
     bool admitted_=false,poisoned_=false;
 public:
     DurableOwner(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled,
-                 std::shared_ptr<const DomainBoundaryPolicy> transition={}):
+                 std::shared_ptr<const DomainBoundaryPolicy> transition={},RotationTrust rotations={}):
         identity_(identity),transition_(std::move(transition)),
-        journal_(std::move(dir),std::move(policy),std::move(identity),anchor,enabled,transition_),
+        journal_(std::move(dir),std::move(policy),std::move(identity),anchor,enabled,transition_,std::move(rotations)),
         anchor_(std::move(anchor)),replayLedger_(emptyLedger(identity_)){}
     DurableOwner(const DurableOwner&)=delete;
     DurableOwner& operator=(const DurableOwner&)=delete;
@@ -58,6 +58,39 @@ public:
            !W::validPrior(*actualRoot,transition_->successorIdentity())||
            W::rootHash(*actualRoot)!=witness.root)return Status::Conflict;
         live_=actualRoot;admitted_=true;return Status::Ok;
+    }
+    // Explicit R4 restore is not historical replay, and never installs a
+    // native world. Caller must have confirmed actual field/physics/render
+    // activation through the existing native owner before this call.
+    Status confirmCompacted(P::Access a,const Receipt& witness,const J::BoundLease& actual){
+        if(!allowed(a)||admitted_||poisoned_||transition_)return Status::Denied;
+        auto v=journal_.recover(a,&witness);
+        if(v.status!=Status::Ok)return v.status;
+        if(!v.rotation||v.tail||v.needsManifest||!actual||!actual->finalRoot||
+           !v.root||v.root->transaction()!=witness.tx||actual->finalRoot->transaction()!=witness.tx||
+           W::rootHash(*actual->finalRoot)!=witness.root||v.requests.empty()||
+           actual->id!=v.requests.back().activation||
+           !W::validPrior(*actual->finalRoot,identity_))return Status::Conflict;
+        live_=actual->finalRoot;published_=actual;admitted_=true;return Status::Ok;
+    }
+    std::optional<RotationPin> prepareRotation(P::Access a,const J::BoundLease& actual,const Receipt& witness,
+                                               const RetentionLease& lease){
+        if(!lease||!lease->matches(identity_)||!matchesPublished(a,actual)||transition_)return {};
+        return journal_.prepareRotation(a,actual,witness);
+    }
+    // Exact pin is independently persisted by the trusted server caller.
+    Status commitRotation(P::Access a,const J::BoundLease& actual,const RotationPin& pinned,
+                          const RetentionLease& lease,RotationFault fault=RotationFault::None,const RotationStop& stop={}){
+        if(!lease||!lease->matches(identity_)||!matchesPublished(a,actual)||transition_)return Status::Denied;
+        auto s=journal_.commitRotation(a,actual,pinned,fault,stop);
+        if(s==Status::Io||s==Status::Interrupted||s==Status::Corrupt)poisoned_=true;
+        return s;
+    }
+    Status pruneRotation(P::Access a,const J::BoundLease& actual,const Receipt& witness,const RetentionLease& lease){
+        if(!lease||!lease->matches(identity_)||!matchesPublished(a,actual)||transition_)return Status::Denied;
+        auto s=journal_.pruneRotation(a,witness,RotationFault::None,{});
+        if(s==Status::Io||s==Status::Corrupt)poisoned_=true;
+        return s;
     }
     // Only a genuinely new, empty journal may be admitted without a witness.
     Status startNew(P::Access a,const J::Root& actualAnchor){
@@ -96,7 +129,7 @@ public:
         if(admitted_||poisoned_||transition_)return Status::NotReady;
         auto v=journal_.recover(a,&witness);
         if(v.status!=Status::Ok)return v.status;
-        if(v.tail||v.needsManifest||!actualRoot||actualRoot->transaction()!=v.root->transaction()||
+        if(v.rotation||v.tail||v.needsManifest||!actualRoot||actualRoot->transaction()!=v.root->transaction()||
            !W::validPrior(*actualRoot,identity_)||W::rootHash(*actualRoot)!=W::rootHash(*v.root))return Status::Conflict;
         live_=actualRoot;admitted_=true;return Status::Ok;
     }
@@ -119,6 +152,7 @@ public:
         v=journal_.recover(a,witness);
         if(v.status!=Status::Ok)return v.status;
         if(!v.root||v.tail||v.needsManifest)return Status::Corrupt;
+        if(v.rotation)return Status::NotReady; // explicit native checkpoint install required
         if(v.root->transaction())replayHead_=Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger};
         live_=actualAnchor;admitted_=true;return Status::Ok;
     }

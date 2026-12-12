@@ -4,6 +4,7 @@
 // Coordinator, canonical field, geometry lease and clock survive.
 #pragma once
 #include "J3ClientDomain32.h"
+#include "J3ProductJoinPin32.h"
 #include "JointRuntime32.h"
 #include <chrono>
 namespace d32::terrain::j3 {
@@ -31,6 +32,8 @@ class Membership final{
     };
     std::optional<PendingJoin> joining_;
     std::optional<PreparedAdmission> prepared_;
+    std::optional<ProductJoinPin> productReserved_;
+    std::optional<PeerPossession> productPossession_;
     uint64_t preparedSerial_=0,preparedGeneration_=0;
     bool preparedConfirmed_=false;
     MembershipPhase phase_=MembershipPhase::Closed;
@@ -85,6 +88,6 @@ public:
         }
         phase_=MembershipPhase::HostOnly;return true;
     }
-    void close()noexcept{phase_=MembershipPhase::Closed;joining_.reset();prepared_.reset();preparedConfirmed_=false;}
+    void close()noexcept{phase_=MembershipPhase::Closed;joining_.reset();prepared_.reset();productReserved_.reset();productPossession_.reset();preparedConfirmed_=false;}
 };
 }

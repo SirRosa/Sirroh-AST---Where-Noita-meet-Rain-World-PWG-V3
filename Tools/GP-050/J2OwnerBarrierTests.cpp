@@ -140,6 +140,18 @@ int main(int argc,char** argv){
         };
         check(cut->matches(actualScope,bounds[0],receipts[0]));
         check(T::matchesCapsuleMembers(packet.seed,roster,41));
+        if(!closure->matches(packet)){
+            const auto& a=bounds[0]->id;
+            std::cerr<<"CP39 closure mismatch epoch="<<packet.seed.epoch
+                <<" expected="<<a.content.request.domainEpoch<<" native="<<packet.seed.nativeOrigin
+                <<" activation="<<a.activationTick<<" output="<<a.nativeOutputFrame
+                <<" geometry="<<packet.seed.geometryRevision<<" expected="<<a.content.geometryRevision
+                <<" origin="<<packet.seed.originId<<" expected="<<a.content.origin.revision
+                <<" segments="<<packet.seed.segments.size()<<" static="<<terrain->segments.size()
+                <<" profile="<<int(packet.seed.transportProfile)<<" expected="<<int(closure->transportProfile())<<'\n';
+            for(const auto& row:packet.seed.segments)
+                std::cerr<<"CP39 native shape "<<row.key.id<<' '<<row.a.x<<' '<<row.a.z<<' '<<row.b.x<<' '<<row.b.z<<'\n';
+        }
         check(closure->matches(packet));
         check(bool(D::wire::encode(packet,D::wire::Profile::Legacy,closure->transportProfile())));
         auto sealed=seal(actualScope,bounds[0],bounds[0]->id,roster,packet,clock.nextNative());

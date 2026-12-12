@@ -6,6 +6,7 @@
 #include "J3DeveloperGrantsUE.h"
 #include "Components/CapsuleComponent.h"
 #include "J3DeveloperLoginHandoff32.h"
+#include "J3ProductJoinPin32.h"
 #include "J3ScaledFixtureUE.h"
 #include "WorldField/Visual/SceneModeUE.h"
 #include "WorldField/Visual/ShowcaseField.h"
@@ -53,6 +54,9 @@ class FDeveloperInitialLoginUE final {
     std::optional<FNativeObjects> HostObjects;
     std::unique_ptr<Handoff> Pending; // carries existing native row, no new allocation of identity
     bool bIgnoreOwned=false,bEverPublished=false,bAdopted=false,bClosed=false;
+    // This is the existing Membership's exact pin, not a second reservation.
+    std::optional<J3DevNative::ProductJoinPin> LivePin;
+    bool bLiveRetiring=false,bLiveGrantConsumed=false;
     FDeveloperInitialLoginUE(APWGv3SandboxGameMode& Owner,Dev::Scope S,TSharedPtr<FDeveloperGrantRegistry> G):
         GM(&Owner),Grants(MoveTemp(G)),Native(S.domainEpoch,64,J3DevNative::DeveloperNativePolicy{}),Scope(std::move(S)){}
     bool Context()const{
@@ -90,6 +94,7 @@ class FDeveloperInitialLoginUE final {
     // Before publication failure consumes the exact row. Once the sole
     // runtime adopted it, no reuse of the initial path in this epoch.
     bool CancelExact(const FWeakNativeObject& Channel){
+        if(LivePin)return false; // active-domain cancellation must visit existing owner first
         if(!Pending||!Pending->exactChannel(Channel)||Pending->stage()==Dev::LoginStage::Cancelled||
            Pending->stage()==Dev::LoginStage::Published)return false;
         const auto& T=Pending->ticket();const auto& R=Pending->reservation();
@@ -154,7 +159,7 @@ public:
     }
     bool SpawnAllowed(APWGv3SandboxController& PC){
         auto* Conn=PC.GetNetConnection();
-        return Context()&&Pending&&Conn&&!PC.IsLocalController()&&Pending->spawnAllowed(FWeakNativeObject(Conn),FWeakNativeObject(&PC),Dev::Clock::now())&&
+        return Context()&&Pending&&Conn&&(!LivePin||Dev::Clock::now()<LivePin->deadline)&&!PC.IsLocalController()&&Pending->spawnAllowed(FWeakNativeObject(Conn),FWeakNativeObject(&PC),Dev::Clock::now())&&
             Grants->AdmissionLive(Pending->ticket(),*Conn);
     }
     // Initial authorized possession must be spawned on the same trusted
@@ -162,7 +167,7 @@ public:
     // Keep the selected PlayerStart X/rotation and the exact reservation;
     // no teleport, respawn, client coordinate or admission relaxation.
     std::optional<FTransform> InitialSpawnTransform(APWGv3SandboxController& PC,const FTransform& Proposed){
-        if(!SpawnAllowed(PC)||PC.GetPawn()||!HostMatches())return {};
+        if(LivePin||!SpawnAllowed(PC)||PC.GetPawn()||!HostMatches())return {};
         const auto* Host=Cast<APWGv3SandboxController>(HostObjects->controller.Object.Get());
         const auto* Pawn=Host?Host->GetPawn().Get():nullptr;
         const auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
@@ -179,7 +184,7 @@ public:
         return Target;
     }
     bool Attach(APWGv3SandboxController& PC){
-        if(!SpawnAllowed(PC)||!bIgnoreOwned||!PC.IsMoveInputIgnored()||!PC.IsLookInputIgnored())return false;
+        if(LivePin||!SpawnAllowed(PC)||!bIgnoreOwned||!PC.IsMoveInputIgnored()||!PC.IsLookInputIgnored())return false;
         const auto Actual=ObserveNativePossession(PC);auto* Conn=PC.GetNetConnection();
         if(!Actual||!Conn)return false;
         const auto Proof=Native.attach(Pending->reservation(),*Actual);
@@ -207,12 +212,123 @@ public:
         if(bEverPublished)return true;
         if(!bAdopted||!PairReady())return false;
         const auto Actual=RemoteActual();auto* Conn=Connection();
-        if(!Actual||!Conn||!Grants->AdmissionLive(Pending->ticket(),*Conn)||!Pending->published(Pending->reservation(),*Actual))return false;
+        if(!Actual||!Conn||!Grants->AdmissionLive(Pending->ticket(),*Conn)||
+           !Native.canPublishDeveloper(Pending->reservation(),*Actual)||
+           !Pending->published(Pending->reservation(),*Actual)||
+           !Native.publishDeveloper(Pending->reservation(),*Actual))return false;
         bEverPublished=true;ReleaseIgnore();
         UE_LOG(LogTemp,Display,TEXT("GP050_DEV_INITIAL_PUBLISHED connection=%llu"),(unsigned long long)Pending->reservation().incarnation);
         return true;
     }
     bool Published()const noexcept{return bEverPublished&&!bClosed;}
+    // MAIN calls this only from its existing HostOnly owner, after actual
+    // Membership::finish. A closed network row is not a retired principal.
+    bool ConfirmPublishedRetirement(const J3DevNative::PeerConnection& Id,const FWeakNativeObject& Channel){
+        if(!Pending||Pending->reservation()!=Id||!Pending->exactChannel(Channel)||
+           Pending->stage()!=Dev::LoginStage::Published||
+           !Native.confirmDeveloperRetired(Id,Channel))return false;
+        Pending.reset();LivePin.reset();bLiveRetiring=false;bLiveGrantConsumed=false;return true;
+    }
+    const std::optional<J3DevNative::ProductJoinPin>& ActivePin()const noexcept{return LivePin;}
+    const Handoff* ActiveHandoff()const noexcept{return Pending.get();}
+    // ownerFree is freshly observed from JoinAdmission::productSlotFree,
+    // never from player count alone. Existing host and epoch are pinned.
+    bool PreflightLive(const FString& Options,bool ownerFree)const{
+        if(!ownerFree||!Published()||!Context()||!HostMatches()||Pending||LivePin||bLiveRetiring)return false;
+        auto S=ParseDeveloperOptions(Options);return S&&S->profile==Scope.profile;
+    }
+    template<class Reserve,class Cancel>
+    bool TryReserveLive(UNetConnection& Conn,const FString& Options,bool ownerFree,Reserve&& reserve,Cancel&& cancel){
+        if(!PreflightLive(Options,ownerFree))return false;
+        auto B=Grants->TryBind(Conn,Options,Scope,[&](const J3DevNative::PeerPrincipal& P){
+            return Native.developerLifecycle<Dev::Lifecycle>(P,ownerFree);
+        });
+        if(B.code!=Dev::BindCode::Fresh||!B.ticket)return false;
+        auto Id=Grants->ReserveNative(Native,*B.ticket,Conn);
+        if(!Id){Grants->Revoke(*B.ticket,B.ticket->channel);return false;}
+        auto Pin=reserve(Native,*Id,B.ticket->channel); // actual existing Membership pre-Super::Login
+        if(!Pin||Pin->connection!=*Id||!Pin->serial||!Pin->generation){
+            if(Pin)cancel(*Pin);
+            Native.close(*Id,B.ticket->channel);Grants->Revoke(*B.ticket,B.ticket->channel);return false;
+        }
+        try{
+            Pending=std::make_unique<Handoff>(*B.ticket,*Id,Dev::LoginMode::LiveDomain,
+                Pin->serial,Pin->generation,Dev::Clock::now());
+        }catch(...){cancel(*Pin);Native.close(*Id,B.ticket->channel);Grants->Revoke(*B.ticket,B.ticket->channel);return false;}
+        LivePin=*Pin;bLiveRetiring=false;bLiveGrantConsumed=false;
+        UE_LOG(LogTemp,Display,TEXT("GP050_J2_LOGIN_RESERVED serial=%llu generation=%llu connection=%llu kind=%d"),
+            (unsigned long long)Pin->serial,(unsigned long long)Pin->generation,(unsigned long long)Id->incarnation,int(B.ticket->kind));
+        return true;
+    }
+    template<class Bind>
+    bool AttachLive(APWGv3SandboxController& PC,Bind&& bind){
+        if(!LivePin||bLiveRetiring||!SpawnAllowed(PC)||!bIgnoreOwned||!PC.IsMoveInputIgnored()||!PC.IsLookInputIgnored())return false;
+        const auto Actual=ObserveNativePossession(PC);auto* Conn=PC.GetNetConnection();
+        auto* Pawn=PC.GetPawn().Get();
+        if(!Actual||!Conn||!Pawn||!Pawn->GetActorEnableCollision())return false;
+        // Transfer the exact quarantine to MAIN's existing Attached-style
+        // owner; only it restores collision at the common native boundary.
+        Pawn->SetActorEnableCollision(false);
+        const auto Proof=Native.attach(Pending->reservation(),*Actual);
+        if(!Proof||!Pending->recordAttachment(Pending->reservation(),*Actual,*Proof,Dev::Clock::now())||
+           !Grants->AdmissionLive(Pending->ticket(),*Conn)||
+           !bind(*LivePin,Native,*Actual,*Proof)||
+           !Pending->handToOwner(Pending->reservation(),*Actual))return false;
+        return true; // grant still Bound, not consumed, no gameplay rights
+    }
+    bool LiveExact(const J3DevNative::ProductJoinPin& Pin,const J3DevNative::PeerPossession& Proof)const{
+        if(!LivePin||*LivePin!=Pin||bLiveRetiring||!Pending||!Context()||!HostMatches()||
+           Dev::Clock::now()>=Pin.deadline)return false;
+        const auto Actual=RemoteActual();auto* Conn=Connection();
+        return Actual&&Conn&&Pending->pendingActivation(Pin.connection,*Actual)&&
+            Native.observe(Pin.connection,*Actual)==Proof&&
+            Grants->LiveWithoutReload(Pending->ticket(),*Conn);
+    }
+    // MAIN first verifies B staged head, exact common roster/body/action/NP
+    // output and calls its existing owner activation at this SAME boundary.
+    // No RPC READY can invoke this directly. All fallible owner preparation
+    // precedes the call; a false commit leaves input quarantined.
+    template<class Commit>
+    bool ConsumeLiveAtBarrier(const J3DevNative::ProductJoinPin& Pin,const J3DevNative::PeerPossession& Proof,Commit&& commitOwner){
+        if(bLiveGrantConsumed||!LiveExact(Pin,Proof))return false;
+        const auto Actual=RemoteActual();auto* Conn=Connection();
+        if(!Actual||!Conn||!Native.canPublishDeveloper(Pin.connection,*Actual)||
+           !Grants->AdmissionLive(Pending->ticket(),*Conn)||
+           !Grants->Consume(Pending->ticket(),*Conn))return false;
+        bLiveGrantConsumed=true;
+        if(!commitOwner(Pin,Proof))return false; // exact retirement/abort by owner
+        if(!Native.publishDeveloper(Pin.connection,*Actual)||!Pending->published(Pin.connection,*Actual)){
+            bClosed=true;return false; // invariant violation, fail closed
+        }
+        ReleaseIgnore();
+        UE_LOG(LogTemp,Display,TEXT("GP050_J2_LOGIN_PUBLISHED serial=%llu connection=%llu"),(unsigned long long)Pin.serial,(unsigned long long)Pin.connection.incarnation);
+        return true;
+    }
+    // Owner returns true only after exact pre-body cancel or after queueing
+    // native retirement. If deferred, keep the same pin until verified finish.
+    template<class Cancel>
+    bool CancelLive(const J3DevNative::ProductJoinPin& Pin,const FWeakNativeObject& Channel,Cancel&& cancelOwner){
+        if(!LivePin||*LivePin!=Pin||!Pending||!Pending->exactChannel(Channel)||
+           Pending->stage()==Dev::LoginStage::Published||bLiveRetiring)return false;
+        // 0=refused, 1=pre-body cleaned, 2=retirement queued.
+        const int Result=cancelOwner(Pin);
+        if(Result!=1&&Result!=2)return false;
+        Native.close(Pin.connection,Channel);Grants->Revoke(Pending->ticket(),Channel);
+        Pending->cancel(Pin.connection,Channel);bIgnoreOwned=false;
+        bLiveRetiring=Result==2;
+        if(!bLiveRetiring){Pending.reset();LivePin.reset();bLiveGrantConsumed=false;}
+        return true;
+    }
+    bool FinishCancelledLive(const J3DevNative::ProductJoinPin& Pin){
+        if(!bLiveRetiring||!LivePin||*LivePin!=Pin||!Pending||Pending->stage()!=Dev::LoginStage::Cancelled)return false;
+        Pending.reset();LivePin.reset();bLiveRetiring=false;bLiveGrantConsumed=false;return true;
+    }
+    bool LiveNeedsCancellation()const{
+        if(!LivePin||bLiveRetiring||!Pending||Pending->stage()==Dev::LoginStage::Published)return false;
+        auto* Conn=Connection();
+        return !Conn||Conn->IsClosingOrClosed()||!Context()||!HostMatches()||
+            Dev::Clock::now()>=LivePin->deadline||!Grants->LiveWithoutReload(Pending->ticket(),*Conn);
+    }
     std::optional<J3DevNative::PeerPossession> GameplayIdentity(APWGv3SandboxController& PC)const{
         if(!Published()||!Context())return {};
         const auto Actual=ObserveNativePossession(PC);if(!Actual)return {};
@@ -235,13 +351,13 @@ public:
                 // The existing GameMode logout event still performs actual
                 // solver/member retirement; this only revokes exact identity.
                 Native.close(Pending->reservation(),Ch);Grants->Revoke(Pending->ticket(),Ch);
-            }else CancelExact(Ch);
+            }else if(!LivePin)CancelExact(Ch); // live owner handles exact cancel/retirement
         }else if(HostObjects&&HostObjects->controller==FWeakNativeObject(&PC)){
             if(HostId)Native.close(*HostId,HostObjects->connection);bClosed=true;Grants->Close();
         }
     }
     void Poll(){
-        if(!Pending||Pending->stage()==Dev::LoginStage::Published)return;
+        if(LivePin||!Pending||Pending->stage()==Dev::LoginStage::Published)return;
         auto* Conn=Connection();
         if(!Conn||Conn->IsClosingOrClosed()||!Context()||!HostMatches()||
            Pending->spawnExpired(Dev::Clock::now())||!Grants->LiveWithoutReload(Pending->ticket(),*Conn)){

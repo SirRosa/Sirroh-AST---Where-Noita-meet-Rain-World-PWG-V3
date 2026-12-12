@@ -5,6 +5,8 @@
 // Only portable changed-risk tests invoke this candidate.
 #pragma once
 #include "J3Membership32.h"
+#include "J3NativeRegistry32.h"
+#include "WorldField/ScaledFixtureA.h"
 #include "J3RemovalAuthority32.h"
 #include "J3AdmissionProjection32.h"
 #include "WorldField/J3FieldWireA.h"
@@ -86,6 +88,136 @@ class JoinAdmission final{
     }
 public:
     static constexpr auto budget()noexcept{return JoinBudget;}
+#if (defined(UE_BUILD_DEVELOPMENT) && UE_BUILD_DEVELOPMENT && defined(PWGV3_WITH_BOX2D32) && PWGV3_WITH_BOX2D32 && defined(PLATFORM_WINDOWS) && PLATFORM_WINDOWS) || defined(PWG_GP050_PORTABLE_TEST)
+    // The existing owner calls this on its actual HostOnly boundary.
+    // Product NP9/10 uses scaled Legacy wire, NOT the NP5 Attached wire.
+    // No relaxation of the native structural gate or legacy provider path.
+    static bool productSlotFree(const Membership& m,const JointRuntime& rt,const Coordinator& clock)noexcept{
+        const auto* w=rt.authorityWorld();
+        return m.phase_==MembershipPhase::HostOnly&&!m.joining_&&!m.prepared_&&!m.productReserved_&&
+            rt.healthy()&&rt.interactive()&&!rt.busy()&&rt.ownsClock(clock)&&clock.healthy()&&
+            !clock.structuralOccupied()&&!clock.attachedPending()&&!clock.admissionPending()&&
+            !clock.nativeOwnerClaimed&&!clock.peerOwnerClaimed_&&clock.topologyStable()&&
+            rt.selectedProfile()==wire::Profile::Legacy&&rt.transportProfile()==wire::transport::Profile::Scaled&&
+            w&&w->tick()==clock.tick()&&w->bindingValid(m.host_.capsule)&&!w->valid(m.remote_.capsule);
+    }
+    template<class Handle> static std::optional<ProductJoinPin> reserveProductLogin(
+            Membership& m,const JointRuntime& rt,const Coordinator& clock,
+            const NativePeerRegistry<Handle>& native,const PeerConnection& connection,
+            const Handle& channel,Clock::time_point now=Clock::now()){
+        if(!productSlotFree(m,rt,clock)||!connection.valid()||!channel.valid()||
+           connection.epoch!=m.host_.capsule.epoch||
+           native.source(connection,channel)!=NativeConnectionSource::DeveloperGrant||
+           native.attachment(connection,channel)!=false||m.preparedSerial_>=ProjectionIdMax||
+           std::max(m.preparedGeneration_,m.remote_.generation)>=ProjectionIdMax)return {};
+        // Burn serial and logical generation now, even on failure before pawn.
+        ProductJoinPin pin{connection,++m.preparedSerial_,std::max(m.preparedGeneration_,m.remote_.generation)+1,now+JoinBudget};
+        m.preparedGeneration_=pin.generation;m.productReserved_=pin;return pin;
+    }
+    static bool productReserved(const Membership& m,const ProductJoinPin& p,Clock::time_point now=Clock::now())noexcept{
+        return m.productReserved_&&*m.productReserved_==p&&now<p.deadline&&now>=p.deadline-JoinBudget&&
+            (m.phase_==MembershipPhase::HostOnly||m.phase_==MembershipPhase::Joining);
+    }
+    // Bind actual native possession to the SAME reservation. No second
+    // reserveAttached call; no snapshot, body, roster or input mutation.
+    template<class Handle> static bool bindProductPossession(Membership& m,const ProductJoinPin& pin,
+            const NativePeerRegistry<Handle>& native,const NativeObjects<Handle>& actual,
+            const PeerPossession& proof,Clock::time_point now=Clock::now()){
+        if(!productReserved(m,pin,now)||m.phase_!=MembershipPhase::HostOnly||m.productPossession_||
+           proof.connection!=pin.connection||native.observe(pin.connection,actual)!=proof||
+           native.source(pin.connection,actual.connection)!=NativeConnectionSource::DeveloperGrant)return false;
+        m.productPossession_=proof;return true;
+    }
+    static bool productPossessionMatches(const Membership& m,const ProductJoinPin& p,const PeerPossession& proof,
+            Clock::time_point now=Clock::now())noexcept{
+        return productReserved(m,p,now)&&m.productPossession_&&*m.productPossession_==proof;
+    }
+    // The existing Attached-style prepared owner materializes the same
+    // pin from actual validated shape/clearance at its current boundary.
+    // A new PreparedAdmission is NOT a second reservation: serial and
+    // generation are allocated above, deadline unchanged. Content may
+    // advance while staging; final owner must independently verify it.
+    static bool clearProductSpawn(const j::BoundLease& bound,const PawnAdmission& a){
+        if(!bound||!bound->finalRoot||!bound->source||
+           !topology::bounded(a.position)||!topology::bounded(a.velocity))return false;
+        const auto& root=bound->finalRoot;const auto& cfg=root->config();
+        auto fixture=cfg;const auto active=f::a2::scaledfixture::SelectFixture(fixture,cfg.side);
+        if(!active||!GeometryClosure::deriveVerified(bound,*active))return false;
+        if(cfg.cellCmDenominator!=1||!((cfg.side==128&&cfg.cellCmNumerator==10)||
+            (cfg.side==256&&cfg.cellCmNumerator==5)))return false;
+        const auto origin=bound->id.content.origin;const double cm=cfg.cellCmNumerator;
+        const double x=a.position.x,z=a.position.z,h=double(a.halfHeight)-a.radius,r=double(a.radius)+.5;
+        if(!std::isfinite(r)||!std::isfinite(h)||h<1||r<1||r+h>1001)return false;
+        const int64_t loX=int64_t(std::floor((x-r)/cm)),hiX=int64_t(std::floor((x+r)/cm));
+        const int64_t loZ=int64_t(std::floor((z-h-r)/cm)),hiZ=int64_t(std::floor((z+h+r)/cm));
+        if(hiX-loX>401||hiZ-loZ>401)return false;
+        auto split=[&](int64_t n){int64_t q=n/cfg.side,v=n%cfg.side;if(v<0){--q;v+=cfg.side;}return std::pair{q,uint16_t(v)};};
+        // Fixture has a bounded local origin. Require actual derived owner
+        // membership and matching stamp for every touched solid/air cell.
+        for(int64_t iz=loZ;iz<=hiZ;++iz)for(int64_t ix=loX;ix<=hiX;++ix){
+            const double dx=std::max({cm*double(ix)-x,0.0,x-cm*double(ix+1)});
+            const double dz=std::max({cm*double(iz)-(z+h),0.0,(z-h)-cm*double(iz+1)});
+            if(dx*dx+dz*dz>r*r)continue;
+            const auto [cx,lx]=split(ix);const auto [cz,lz]=split(iz);
+            // Bound before adding to origin to avoid signed overflow.
+            if(std::abs(cx)>origin.radius||std::abs(cz)>origin.radius||
+               origin.chunk.x>INT64_MAX-origin.radius||origin.chunk.x<INT64_MIN+origin.radius||
+               origin.chunk.z>INT64_MAX-origin.radius||origin.chunk.z<INT64_MIN+origin.radius)return false;
+            const f::Key k{origin.chunk.x+cx,origin.chunk.z+cz};
+            const auto it=root->chunks().find(k);
+            if(it==root->chunks().end()||!root->derivedReady(k)||
+               std::none_of(bound->source->owners.begin(),bound->source->owners.end(),
+                   [&](const auto& owner){return owner.key==k&&owner.owner==it->second->stamp();}))return false;
+            const auto* material=root->registry().find(it->second->at(lx,lz));
+            if(!material||material->solid)return false;
+        }
+        return true;
+    }
+    static std::optional<PreparedAdmission> stageProductPrepared(Membership& m,const JointRuntime& rt,
+            const Coordinator& clock,const ProductJoinPin& p,const PeerPossession& proof,
+            const JoinExpectation& expected,const Participant& observed,const PawnAdmission& actual,Clock::time_point now=Clock::now()){
+        const auto* w=rt.authorityWorld();const auto bundle=rt.bundle();
+        if(!productPossessionMatches(m,p,proof,now)||m.phase_!=MembershipPhase::HostOnly||m.prepared_||m.joining_||
+           !rt.healthy()||!rt.interactive()||rt.busy()||!rt.ownsClock(clock)||!clock.healthy()||
+           clock.structuralOccupied()||clock.attachedPending()||clock.admissionPending()||
+           !clock.topologyStable()||!w||!bundle||!expected.bound||expected.bound!=bundle->bound||
+           expected.frame!=w->tick()||expected.frame!=clock.tick()||expected.revision!=w->rev()||
+           expected.high!=w->highWater()||expected.high>=ProjectionCapsuleMax||
+           !w->bindingValid(m.host_.capsule)||w->valid(m.remote_.capsule)||
+           !observed.player||observed.player==m.host_.player||observed.player>ProjectionIdMax||
+           observed.generation!=p.generation||observed.capsule!=Key{p.connection.epoch,expected.high+1}||
+           !std::isfinite(observed.radius)||!std::isfinite(observed.half)||!std::isfinite(observed.mass)||
+           observed.radius<1||observed.half-observed.radius<1||observed.half>1000||observed.mass<=0||observed.mass>500||
+           actual.key!=observed.capsule||actual.radius!=observed.radius||actual.halfHeight!=observed.half||actual.mass!=observed.mass||
+           !clearProductSpawn(expected.bound,actual))return {};
+        m.prepared_=PreparedAdmission{observed,expected.bound,p.serial,expected.revision,expected.high,p.deadline};
+        m.preparedConfirmed_=false;return m.prepared_;
+    }
+    // Before native dormant body creation only. If owner already entered
+    // Joining use its existing exact retirement, never erase a live body.
+    static bool cancelProductLogin(Membership& m,const ProductJoinPin& p)noexcept{
+        if(!m.productReserved_||*m.productReserved_!=p||m.phase_!=MembershipPhase::HostOnly||
+           m.joining_||(m.prepared_&&m.prepared_->serial!=p.serial))return false;
+        if(m.prepared_)cancelPrepared(m,p.serial);
+        m.productPossession_.reset();m.productReserved_.reset();return true;
+    }
+    // Sole owner invokes AFTER actual common barrier or completed retirement,
+    // with exact prior pin. Never from peer READY or transport completion.
+    static bool finishProductLogin(Membership& m,const ProductJoinPin& p,const PeerPossession& proof,
+            const Participant& published)noexcept{
+        if(!m.productReserved_||*m.productReserved_!=p||!m.productPossession_||
+           *m.productPossession_!=proof||m.phase_!=MembershipPhase::Pair||m.joining_||
+           !m.isRemote(published.player,p.generation,published.capsule)||
+           published.generation!=p.generation||!published.capsule.id||published.capsule.epoch!=p.connection.epoch||
+           (m.prepared_&&m.prepared_->serial!=p.serial))return false;
+        m.prepared_.reset();m.preparedConfirmed_=false;m.productPossession_.reset();m.productReserved_.reset();return true;
+    }
+    static bool finishProductRetirement(Membership& m,const ProductJoinPin& p)noexcept{
+        if(!m.productReserved_||*m.productReserved_!=p||m.phase_!=MembershipPhase::HostOnly||m.joining_||
+           (m.prepared_&&m.prepared_->serial!=p.serial))return false;
+        return cancelProductLogin(m,p);
+    }
+#endif
     // The authoritative caller supplies exact actual actor identity/pose,
     // never a client-asserted transform. This prerequisite has no UE caller.
     static std::optional<JoinExpectation> expect(const JointRuntime& runtime){
@@ -154,7 +286,7 @@ public:
     static std::optional<PreparedAdmission> reserveAttached(Membership& m,const JointRuntime& runtime,
             const Coordinator& clock,topology::Registry registry,const JoinExpectation& expected,
             uint64_t actualPlayer,const PawnAdmission& a,Clock::time_point now=Clock::now()){
-        if(m.prepared_||m.preparedSerial_>=ProjectionIdMax)return {};
+        if(m.prepared_||m.productReserved_||m.preparedSerial_>=ProjectionIdMax)return {};
         auto fresh=prepareAttachedIdentity(m,runtime,clock,std::move(registry),expected,actualPlayer,a);
         if(!fresh)return {};
         m.prepared_=PreparedAdmission{*fresh,expected.bound,++m.preparedSerial_,expected.revision,expected.high,now+JoinBudget};
@@ -362,7 +494,7 @@ public:
     static JoinResult admitNativeBoundary(Membership& membership,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
             topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a,
             std::vector<Event>& events,Clock::time_point now=Clock::now()){
-        if(&removal.runtime_!=&runtime||!verifyNativeExpectation(membership,runtime,clock,registry,expected,incoming,a)||
+        if(membership.productReserved_||&removal.runtime_!=&runtime||!verifyNativeExpectation(membership,runtime,clock,registry,expected,incoming,a)||
            !removal.reserveJoin(incoming,std::move(registry)))return JoinResult::Rejected;
         const auto* w=runtime.authorityWorld();
         if(!w)return JoinResult::Rejected;

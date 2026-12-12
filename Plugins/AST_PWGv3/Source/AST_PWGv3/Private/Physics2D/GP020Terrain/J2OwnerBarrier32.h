@@ -5,6 +5,8 @@
 // actual quarantine, current world/roster and performs its one membership commit.
 #include "J3ClientDomain32.h"
 #include "J3PeerIdentity32.h"
+#include "J3ProductJoinPin32.h"
+#include "J3GP050JoinTransport32.h"
 #include "WorldField/GP050/CatchupCheckpoint.h"
 namespace d32::terrain::j3::j2owner {
 namespace C=pwg::gp050::catchup;
@@ -13,8 +15,13 @@ struct Scope {
     C::TransferScope transfer;
     PeerPossession possession; // server-only; never sent on wire
     uint64_t player=0,capsule=0;
+    // Legacy CP38 fixture leaves product empty; product binds the independent
+    // Membership serial/generation, not the subscription's numeric fields.
+    std::optional<ProductJoinPin> product;
+    uint64_t generation()const noexcept{return product?product->generation:transfer.generation;}
     bool valid()const noexcept{
-        return transfer.valid()&&possession.valid()&&possession.connection.epoch==transfer.domain&&player&&capsule;
+        return transfer.valid()&&possession.valid()&&possession.connection.epoch==transfer.domain&&player&&capsule&&
+            (!product||(product->connection==possession.connection&&product->serial&&product->generation));
     }
     bool operator==(const Scope&)const=default;
 };
@@ -50,7 +57,7 @@ public:
     // has no generalized durable receipt. This is NOT a product J1B pass.
     static std::optional<ContentPin> legacy(const Scope& s,const j::BoundLease& b,
             const f::a2::ActiveSet& active,Clock::time_point deadline,Clock::time_point now=Clock::now()){
-        if(!active.isLegacy()||!valid(s,b,deadline,now)||b->id.content.nextTx!=1||b->id.content.baseTx)return {};
+        if(s.product||!active.isLegacy()||!valid(s,b,deadline,now)||b->id.content.nextTx!=1||b->id.content.baseTx)return {};
         return ContentPin(s,b,{},deadline);
     }
     // Called after the existing J1 capture/tail transport reports READY.
@@ -61,6 +68,7 @@ public:
             const C::F::Receipt& ready,const j::BoundLease& actual,const C::F::Receipt& published,
             const C::W::Identity& identity,Clock::time_point deadline,Clock::time_point now=Clock::now()){
         if(!valid(s,actual,deadline,now)||!identity.generalizedMaterials||!identity.valid()||
+           (s.product&&(deadline!=s.product->deadline||now<deadline-std::chrono::seconds(30)))||
            !capture.open()||capture.scope()!=s.transfer||!capture.snapshotBytes()||!capture.retainedMinTx()||
            capture.head()!=published||ready!=published||!C::receiptMatches(actual,published,identity)||
            !C::F::encodeWitnessV2(published,*identity.registry))return {};
@@ -71,6 +79,17 @@ public:
             if(tail.after!=published||tail.activation!=actual->id)return {};
         }
         return ContentPin(s,actual,published,deadline);
+    }
+    // Bridge B's exact READY to the existing owner pin. This is a read-only
+    // prerequisite: no native admission or authority is inferred from READY.
+    static std::optional<ContentPin> ready(const Scope& s,const C::Capture& capture,
+            const gp050join::Sender& sender,const gp050join::Ready& ready,const j::BoundLease& actual,const C::F::Receipt& published,
+            const C::W::Identity& identity,Clock::time_point now=Clock::now()){
+        if(!actual||!s.product||!sender.usesCapture(capture)||!sender.readyAccepted(ready,published,now)||!ready.pin.matches(identity)||ready.pin.scope!=s.transfer||
+           ready.pin.connection!=s.possession.connection||ready.pin.player!=s.player||
+           ready.pin.pawnGeneration!=s.generation()||ready.content!=actual->id||
+           ready.wireSerial<ready.pin.firstWireSerial)return {};
+        return captured(s,capture,ready.head,actual,published,identity,s.product->deadline,now);
     }
     const Scope& scope()const noexcept{return scope_;}
     const j::BoundLease& bound()const noexcept{return bound_;}
@@ -111,12 +130,19 @@ public:
             for(const auto& r:roster){
                 if(!world.bindingValid(r.capsule))return {};
                 if(r.player==scope_.player){
-                    if(r.generation!=scope_.transfer.generation||r.capsule.id!=scope_.capsule||
+                    if(r.generation!=scope_.generation()||r.capsule.id!=scope_.capsule||
                        r.capsule.epoch!=scope_.transfer.domain)return {};
                     ++remote;
                 }
             }
             if(remote!=1||!matchesCapsuleMembers(packet.seed,roster,scope_.player))return {};
+            if(scope_.product){
+                const Key pending{scope_.transfer.domain,scope_.capsule};
+                const auto& used=clock.lastUsed();
+                const auto it=std::find_if(used.begin(),used.end(),[&](const auto& u){return u.input.pawn==pending;});
+                if(!clock.admissionPending(pending)||used.size()!=2||it==used.end()||
+                   !it->missing||it->input!=Input{pending,0,0,false})return {};
+            }
             auto closure=GeometryClosure::deriveVerified(bound_,active);
             if(!closure||!closure->matches(packet))return {};
             auto bytes=wire::encode(packet,profile,closure->transportProfile(),traversal);

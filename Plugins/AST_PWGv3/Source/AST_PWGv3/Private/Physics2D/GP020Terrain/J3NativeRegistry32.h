@@ -12,7 +12,7 @@ namespace d32::terrain::j3 {
 enum class NativeConnectionSource:uint8_t {VerifiedProvider,DeveloperLocalHost,DeveloperGrant};
 #if (defined(UE_BUILD_DEVELOPMENT) && UE_BUILD_DEVELOPMENT && defined(PWGV3_WITH_BOX2D32) && PWGV3_WITH_BOX2D32 && defined(PLATFORM_WINDOWS) && PLATFORM_WINDOWS) || defined(PWG_GP050_PORTABLE_TEST)
 struct DeveloperNativePolicy {};
-namespace developer {template<class Handle>class GrantRegistry;template<class Handle>struct Ticket;struct Time;}
+namespace developer {template<class Handle>class GrantRegistry;template<class Handle>struct Ticket;struct Time;struct Lifecycle;enum class Life:uint8_t;enum class Kind:uint8_t;}
 #define PWG_GP050_NATIVE_DEV_GATE 1
 #endif
 template<class Handle> struct NativeObjects {
@@ -45,6 +45,9 @@ template<class Handle> class NativePeerRegistry final {
         NativeConnectionSource source=NativeConnectionSource::VerifiedProvider;
         std::optional<NativeObjects<Handle>> objects;
         std::optional<PeerPossession> possession;
+#if defined(PWG_GP050_NATIVE_DEV_GATE)
+        bool published=false,retired=false;
+#endif
     };
     const uint64_t epoch_;
     const size_t limit_;
@@ -104,7 +107,59 @@ public:
         if(!developer_||rows_.empty()||!rows_.front().open||
            rows_.front().source!=NativeConnectionSource::DeveloperLocalHost||
            grants.scope().domainEpoch!=epoch_||!grants.pending(ticket,actual,now))return {};
+        if(!developerTicketLifecycle(ticket))return {};
         return reserveRow(ticket.principal,actual,NativeConnectionSource::DeveloperGrant);
+    }
+    // Publication is witnessed ONLY after the existing common activation.
+    // close() alone is not retirement. No grant/lifecycle inference from UE IDs.
+    template<class LifeRecord> LifeRecord developerLifecycle(PeerPrincipal principal,bool ownerFree)const noexcept{
+        using Life=decltype(LifeRecord{}.state);
+        LifeRecord out{principal,Life::Unknown,0,false};
+        if(!developer_||!principal.valid()||rows_.empty()||!rows_.front().open||
+           principal==rows_.front().id.principal)return out;
+        const Row* last=nullptr;
+        bool occupied=false;
+        for(const auto& r:rows_){
+            if(r.id.principal!=principal||r.source!=NativeConnectionSource::DeveloperGrant)continue;
+            if(r.open)occupied=true;
+            if(r.published)last=&r;
+        }
+        if(last&&last->possession)out.lastPawnGeneration=last->possession->pawn;
+        if(occupied||(last&&!last->retired)){out.state=Life::Occupied;return out;}
+        out.state=last?Life::Retired:Life::NeverAdmitted;out.slotAvailable=ownerFree;
+        return out;
+    }
+    template<class GrantTicket> bool developerTicketLifecycle(const GrantTicket& t)const noexcept{
+        // Kind values are from the independently parsed trusted grant.
+        // Dependent type avoids requiring the full developer header here.
+        using Kind=decltype(t.kind);
+        bool hasPublished=false;
+        uint64_t previous=0;
+        for(const auto& r:rows_)if(r.id.principal==t.principal){
+            if(r.open||(r.published&&!r.retired))return false;
+            if(r.published){if(!r.possession)return false;hasPublished=true;previous=r.possession->pawn;}
+        }
+        return t.kind==Kind::JoinNew?(!hasPublished&&!t.previousPawnGeneration):
+            (t.kind==Kind::ReconnectExisting&&hasPublished&&previous==t.previousPawnGeneration);
+    }
+    bool canPublishDeveloper(const PeerConnection& id,const NativeObjects<Handle>& actual)const noexcept{
+        const auto* r=row(id);
+        return developer_&&r&&r->source==NativeConnectionSource::DeveloperGrant&&!r->published&&
+            r->possession&&r->objects&&actual.valid()&&*r->objects==actual;
+    }
+    bool publishDeveloper(const PeerConnection& id,const NativeObjects<Handle>& actual)noexcept{
+        if(!canPublishDeveloper(id,actual))return false;
+        row(id)->published=true;return true;
+    }
+    // Called after the existing Membership::finish or equivalent verified
+    // owner retirement boundary. Old callback cannot touch another row.
+    bool confirmDeveloperRetired(const PeerConnection& id,const Handle& exactChannel)noexcept{
+        if(!developer_)return false;
+        for(auto& r:rows_)if(r.id==id&&r.connection==exactChannel){
+            if(r.open||r.source!=NativeConnectionSource::DeveloperGrant||!r.published||r.retired)return false;
+            r.retired=true;return true;
+        }
+        return false;
     }
 #endif
     NativePeerRegistry(const NativePeerRegistry&)=delete;
