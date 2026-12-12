@@ -182,7 +182,7 @@ public:
     void Observe(FJsonObject& State) const;
     bool IsPendingD32Pawn(UMoverComponent& M) const;
     // Local Mover post-commit witness only; no RPC or authority grant.
-    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
+    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame,bool bResim);
     // Standalone RIG: actual mode commit, followed by the supported Mover finalizer.
     void ObserveDesignedSPCommit64(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
     bool IsDesignedRigActive66()const;
