@@ -16,6 +16,7 @@ class AsyncCommitGate final : public ICommitGate {
     const uint64_t lead_;
     const bool generalizedMaterials_;
     const bool checkpointMode_;
+    const std::shared_ptr<const DomainBoundaryPolicy> checkpointPlan_;
     std::optional<RequestMetadata> nextMetadata_;
     const std::chrono::milliseconds faultDelay_;
     std::mutex mutex_;
@@ -36,24 +37,6 @@ class AsyncCommitGate final : public ICommitGate {
         explicit Job(J::BoundLease b):bound(std::move(b)){}
     };
     std::shared_ptr<Job> job_;
-    struct RotationWork {
-        J::BoundLease bound;
-        Receipt witness;
-        RetentionLease lease;
-        std::optional<RotationPin> pin;
-        Status status=Status::NotReady;
-        // 0 prepare running, 1 prepared, 2 commit running, 3 complete.
-        std::atomic<int> phase{0};
-    };
-    std::shared_ptr<RotationWork> rotation_;
-    struct CompactedInstall {
-        J::BoundLease bound;
-        Receipt witness;
-        std::optional<RequestMetadata> metadata;
-        Status status=Status::NotReady;
-        std::atomic<bool> done{false};
-    };
-    std::shared_ptr<CompactedInstall> compactedInstall_;
     struct ColdOpen {
         Recovery recovered{Status::NotReady};
         std::optional<ReplayRecord> next;
@@ -74,6 +57,7 @@ class AsyncCommitGate final : public ICommitGate {
     std::shared_ptr<CheckpointOpen> checkpointOpen_;
     std::shared_ptr<CheckpointInstall> checkpointInstall_;
     std::optional<Receipt> checkpointWitness_;
+    J::BoundLease checkpointBound_;
     std::optional<ReplayRecord> replayNext_;
     bool cachedReplay_=false;
     J::BoundLease last_;
@@ -98,11 +82,11 @@ class AsyncCommitGate final : public ICommitGate {
 public:
     AsyncCommitGate(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,
                     uint64_t leadTicks,std::chrono::milliseconds testDelay={},
-                    std::shared_ptr<const DomainBoundaryPolicy> transition={},RotationTrust rotations={}):
-        lead_(leadTicks),generalizedMaterials_(identity.generalizedMaterials),checkpointMode_(bool(transition)),faultDelay_(testDelay){
+                    std::shared_ptr<const DomainBoundaryPolicy> transition={}):
+        lead_(leadTicks),generalizedMaterials_(identity.generalizedMaterials),checkpointMode_(bool(transition)),checkpointPlan_(transition),faultDelay_(testDelay){
         if(!lead_||lead_>uint64_t(INT32_MAX)||faultDelay_.count()<0)throw std::invalid_argument("F5 lead");
-        worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor),transition=std::move(transition),rotations=std::move(rotations)]()mutable{
-            DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true,std::move(transition),std::move(rotations));
+        worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor),transition=std::move(transition)]()mutable{
+            DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true,std::move(transition));
             for(;;){
                 std::function<void(DurableOwner&)> f;
                 {
@@ -118,91 +102,6 @@ public:
         abandoned();
         {std::lock_guard lock(mutex_);stopping_=true;}
         cv_.notify_one();if(worker_.joinable())worker_.join(); // teardown only
-    }
-    // R4 maintenance is queued on the ONE existing F5 worker.
-    // MAIN must gate new mutation admission while rotationPending() is true;
-    // ordinary movement and the already-published receipt remain available.
-    bool rotationPending()const noexcept{return owner()&&bool(rotation_);}
-    bool queueRotationPrepare(P::Access a,const J::BoundLease& active,const Receipt& witness,RetentionLease lease){
-        if(!owner()||a!=P::Access::ServerInternal||!generalizedMaterials_||checkpointMode_||
-           !readyForAdmission()||job_||rotation_||nextMetadata_||!lease||
-           !active||last_!=active||lastReceipt_!=witness)return false;
-        auto work=std::make_shared<RotationWork>();work->bound=active;work->witness=witness;work->lease=std::move(lease);
-        if(!enqueue([work,a](DurableOwner& o){
-            try{work->pin=o.prepareRotation(a,work->bound,work->witness,work->lease);
-                work->status=work->pin?Status::Ok:Status::NotReady;}
-            catch(...){work->status=Status::Io;}
-            work->phase.store(1,std::memory_order_release);
-        }))return false;
-        rotation_=std::move(work);return true;
-    }
-    struct RotationPrepared {Status status;std::optional<RotationPin> pin;};
-    std::optional<RotationPrepared> pollRotationPrepared()const{
-        if(!owner()||!rotation_||rotation_->phase.load(std::memory_order_acquire)!=1)return {};
-        return RotationPrepared{rotation_->status,rotation_->pin};
-    }
-    // Cancel ONLY before the replacement marker may become durable.
-    bool cancelRotation()noexcept{
-        if(!owner()||!rotation_||rotation_->phase.load(std::memory_order_acquire)!=1)return false;
-        rotation_->lease.reset();rotation_.reset();return true;
-    }
-    bool queueRotationCommit(P::Access a,const RotationPin& independentlyPersisted){
-        if(!owner()||a!=P::Access::ServerInternal||poisoned_||!rotation_||
-           rotation_->phase.load(std::memory_order_acquire)!=1||!rotation_->pin||
-           *rotation_->pin!=independentlyPersisted)return false;
-        auto work=rotation_;
-        work->phase.store(2,std::memory_order_release);
-        if(!enqueue([work,a,independentlyPersisted](DurableOwner& o){
-            try{work->status=o.commitRotation(a,work->bound,independentlyPersisted,work->lease);}
-            catch(...){o.poison();work->status=Status::Io;}
-            work->phase.store(3,std::memory_order_release);
-        })){work->phase.store(1,std::memory_order_release);return false;}
-        return true;
-    }
-    bool queueRotationPrune(P::Access a,const J::BoundLease& active,const Receipt& witness,RetentionLease lease){
-        if(!owner()||a!=P::Access::ServerInternal||!generalizedMaterials_||checkpointMode_||
-           !readyForAdmission()||job_||rotation_||nextMetadata_||!lease||
-           !active||last_!=active||lastReceipt_!=witness)return false;
-        auto work=std::make_shared<RotationWork>();work->bound=active;work->witness=witness;work->lease=std::move(lease);
-        work->phase.store(2,std::memory_order_release);
-        if(!enqueue([work,a](DurableOwner& o){
-            try{work->status=o.pruneRotation(a,work->bound,work->witness,work->lease);}
-            catch(...){o.poison();work->status=Status::Io;}
-            work->phase.store(3,std::memory_order_release);
-        }))return false;
-        rotation_=std::move(work);return true;
-    }
-    std::optional<Status> pollRotationCommit(){
-        if(!owner()||!rotation_||rotation_->phase.load(std::memory_order_acquire)!=3)return {};
-        auto status=rotation_->status;
-        if(status==Status::Io||status==Status::Interrupted||status==Status::Corrupt)poisoned_=true;
-        rotation_->lease.reset();rotation_.reset();return status;
-    }
-    // Explicit R4 same-domain checkpoint activation seam: only after the
-    // existing native owner has installed actual field/physics/render state.
-    // This does not substitute for R3 fresh domain installation.
-    bool queueCompactedInstall(P::Access a,const Receipt& witness,const J::BoundLease& actual){
-        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||!generalizedMaterials_||
-           started_||poisoned_||coldOpen_||checkpointOpen_||checkpointInstall_||compactedInstall_||job_||rotation_||!actual)return false;
-        auto work=std::make_shared<CompactedInstall>();work->bound=actual;work->witness=witness;
-        if(!enqueue([work,a](DurableOwner& o){
-            try{auto v=o.inspect(a,&work->witness);
-                if(v.status==Status::Ok&&v.rotation&&!v.requests.empty()){
-                    work->metadata=v.requests.back().metadata;
-                    work->status=o.confirmCompacted(a,work->witness,work->bound);
-                }else work->status=Status::Conflict;
-            }catch(...){work->status=Status::Io;}
-            if(work->status!=Status::Ok)o.poison();
-            work->done.store(true,std::memory_order_release);
-        }))return false;
-        compactedInstall_=std::move(work);return true;
-    }
-    std::optional<Status> pollCompactedInstall(){
-        if(!owner()||!compactedInstall_||!compactedInstall_->done.load(std::memory_order_acquire))return {};
-        auto work=std::move(compactedInstall_);
-        if(work->status!=Status::Ok){poisoned_=true;return work->status;}
-        last_=work->bound;lastReceipt_=work->witness;lastMetadata_=work->metadata;
-        started_=recoveredHead_=true;return Status::Ok;
     }
     bool queueCheckpoint(P::Access a,Receipt witness){
         if(!owner()||a!=P::Access::ServerInternal||!checkpointMode_||!generalizedMaterials_||
@@ -223,11 +122,22 @@ public:
         auto j=std::move(checkpointOpen_);auto v=std::move(j->recovered);
         if(v.status!=Status::Ok||!v.root){poisoned_=true;return v;}
         checkpointWitness_=j->witness; // worker verified this exact head; no GT root hashing
+        checkpointBound_=v.boundaryPrior;
         return v;
+    }
+    bool checkpointScope(const gp050::ExactIdentity& archived,uint64_t oldEpoch,const gp050::ExactIdentity& live,
+                         uint64_t newEpoch,uint64_t base,int64_t native)const noexcept override{
+        return owner()&&!started_&&!poisoned_&&checkpointPlan_&&
+            checkpointPlan_->matchesCheckpoint(archived,oldEpoch,live,newEpoch,base,native);
+    }
+    bool checkpointReady(const J::BoundLease& bound,const Receipt& witness)const noexcept override{
+        return owner()&&checkpointMode_&&!started_&&!poisoned_&&!checkpointOpen_&&!checkpointInstall_&&
+            checkpointWitness_&&*checkpointWitness_==witness&&bound&&bound==checkpointBound_;
     }
     bool queueCheckpointInstall(P::Access a,const Receipt& witness,const J::Root& actualRoot){
         if(!owner()||a!=P::Access::ServerInternal||!checkpointMode_||started_||poisoned_||
-           checkpointOpen_||checkpointInstall_||!checkpointWitness_||*checkpointWitness_!=witness||!actualRoot)return false;
+           checkpointOpen_||checkpointInstall_||!checkpointWitness_||*checkpointWitness_!=witness||
+           !checkpointBound_||!actualRoot||actualRoot!=checkpointBound_->finalRoot)return false;
         auto j=std::make_shared<CheckpointInstall>();
         if(!enqueue([j,a,witness,actualRoot](DurableOwner& o){
             try{j->status=o.confirmCheckpoint(a,witness,actualRoot);}
@@ -240,16 +150,23 @@ public:
     std::optional<Status> pollCheckpointInstall(){
         if(!owner()||!checkpointInstall_||poisoned_)return Status::Denied;
         if(!checkpointInstall_->done.load(std::memory_order_acquire))return {};
-        auto j=std::move(checkpointInstall_);checkpointWitness_.reset();
-        if(j->status!=Status::Ok){poisoned_=true;return j->status;}
+        auto j=std::move(checkpointInstall_);
+        if(j->status!=Status::Ok||!checkpointWitness_||!checkpointBound_){
+            checkpointWitness_.reset();checkpointBound_.reset();poisoned_=true;
+            return j->status==Status::Ok?Status::Conflict:j->status;
+        }
+        // Exact worker-verified and actually installed historical head.
+        // No new transaction, request outcome, WAL write or gameplay grant.
+        last_=std::move(checkpointBound_);lastReceipt_=*checkpointWitness_;checkpointWitness_.reset();
+        lastMetadata_.reset();lastMicros_=0;lastMetrics_={};recoveredHead_=true;
         started_=true;return Status::Ok;
     }
     Status startNew(P::Access a,const J::Root& anchor){
-        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||compactedInstall_||poisoned_)return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||poisoned_)return Status::Denied;
         try{auto s=cold([anchor,a](DurableOwner& o){return o.startNew(a,anchor);});started_=s==Status::Ok;return s;}catch(...){return Status::Io;}
     }
     Status beginReplay(P::Access a,const J::Root& anchor,const Receipt* witness,bool knownNoAck=false){
-        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||compactedInstall_||poisoned_)return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||poisoned_)return Status::Denied;
         try{
             std::optional<Receipt> w;if(witness)w=*witness;
             auto r=cold([=](DurableOwner& o){auto s=o.beginReplay(a,anchor,w?&*w:nullptr,knownNoAck);return std::pair{s,o.replaying()};});
@@ -257,7 +174,7 @@ public:
         }catch(...){return Status::Io;}
     }
     Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
-        if(!owner()||a!=P::Access::ServerInternal||job_||rotation_||compactedInstall_||coldOpen_||checkpointMode_)return {Status::Denied};
+        if(!owner()||a!=P::Access::ServerInternal||job_||coldOpen_||checkpointMode_)return {Status::Denied};
         try{std::optional<Receipt> w;if(witness)w=*witness;
             return cold([=](DurableOwner& o){return o.inspect(a,w?&*w:nullptr);});
         }catch(...){return {Status::Io};}
@@ -266,7 +183,7 @@ public:
     // reads first record and subsequently prefetches the next after publication.
     // The game thread polls; no future.get() while NP is exchanging packets.
     bool queueVerifiedReplay(P::Access a,const J::Root& anchor,Receipt witness,uint64_t first,uint64_t budget){
-        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||poisoned_||coldOpen_||compactedInstall_||job_||!anchor||
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||poisoned_||coldOpen_||job_||!anchor||
            (generalizedMaterials_?(!witness.ledger.isV2()||!witness.tx||witness.tx>MaxTransactions):(witness.ledger.isV2()||witness.tx!=2))||first>=uint64_t(INT32_MAX)||!budget||budget>uint64_t(INT32_MAX)-first)return false;
         auto j=std::make_shared<ColdOpen>();
         if(!enqueue([j,a,anchor,witness,first,budget](DurableOwner& o){
@@ -300,7 +217,7 @@ public:
     // MAIN calls once for the admitted request, before sealing/schedule.
     // The metadata must originate from the trusted D3 entry, never from RPC.
     bool setRequestMetadata(const RequestMetadata& metadata)noexcept{
-        if(!owner()||!generalizedMaterials_||!started_||poisoned_||job_||rotation_||replay_||nextMetadata_||
+        if(!owner()||!generalizedMaterials_||!started_||poisoned_||job_||replay_||nextMetadata_||
            !metadata.request.id)return false;
         nextMetadata_=metadata;return true;
     }
@@ -310,7 +227,7 @@ public:
         nextMetadata_.reset();return true;
     }
     bool schedule(const J::BoundLease& bound)override{
-        if(!owner()||!started_||poisoned_||job_||rotation_||!bound||!bound->source||!bound->finalRoot)return false;
+        if(!owner()||!started_||poisoned_||job_||!bound||!bound->source||!bound->finalRoot)return false;
         if(generalizedMaterials_&&!replay_){
             if(bool(nextMetadata_)!=bool(bound->id.content.request.id)||
                (nextMetadata_&&!validMetadata(*nextMetadata_,bound->id)))return false;

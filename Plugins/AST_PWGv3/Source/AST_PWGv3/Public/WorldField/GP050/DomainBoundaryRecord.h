@@ -77,7 +77,7 @@ public:
             if(r.u(4)!=Magic||r.u(2)!=Version||r.u(2)!=0)return {};
             auto n=r.u(4);
             if(!r.ok||!n||n>ActivationLimit||n>r.bytes.size()-r.pos)return {};
-            auto pin=ActivationEnvelope::verify(r.bytes.subspan(r.pos,size_t(n)),archivedBound,prior,old,archived,live,domainBase,nativeBase);
+            auto pin=(ActivationEnvelope::verify)(r.bytes.subspan(r.pos,size_t(n)),archivedBound,prior,old,archived,live,domainBase,nativeBase);
             if(!pin)return {};
             r.pos+=size_t(n);n=r.u(4);
             if(!r.ok||!n||n>catchup::F::MaxRecord||n!=r.bytes.size()-r.pos)return {};
@@ -141,6 +141,11 @@ public:
     const Identity& successorIdentity()const noexcept override{return Next;}
     const Receipt& priorReceipt()const noexcept override{return Prior;}
     uint64_t priorRequestHighwater()const noexcept override{return High;}
+    bool matchesCheckpoint(const ExactIdentity& archived,uint64_t oldEpoch,const ExactIdentity& live,
+                           uint64_t newEpoch,uint64_t base,int64_t native)const noexcept override{
+        return Archived.session==archived&&Archived.epoch==oldEpoch&&Live.session==live&&Live.epoch==newEpoch&&
+            Map.domainBase()==base&&Map.nativeBase()==native;
+    }
     bool matchesArchive(const Identity& id)const noexcept override{
         return DomainBoundaryRecord::compatible(id,Next,Archived,Live)&&id.domainEpoch==Old.domainEpoch&&
             catchup::W::identityHash(id.config,*id.registry)==catchup::W::identityHash(Old.config,*Old.registry);

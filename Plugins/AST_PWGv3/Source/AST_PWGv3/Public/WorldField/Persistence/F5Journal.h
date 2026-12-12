@@ -29,7 +29,6 @@
 #include <sys/stat.h>
 #endif
 
-namespace pwg::gp050::catchup {class Capture;}
 namespace pwg::field::a2::f5 {
 namespace W=j3wire;
 namespace J=pwg::j1;
@@ -276,6 +275,8 @@ public:
     virtual const W::Identity& successorIdentity()const noexcept=0;
     virtual const Receipt& priorReceipt()const noexcept=0;
     virtual uint64_t priorRequestHighwater()const noexcept=0;
+    virtual bool matchesCheckpoint(const gp050::ExactIdentity&,uint64_t,const gp050::ExactIdentity&,
+                                   uint64_t,uint64_t,int64_t)const noexcept{return false;}
     virtual bool matchesArchive(const W::Identity&)const noexcept=0;
     virtual bool validateArchive(const J::BoundLease&,const Receipt&,
         const std::optional<RequestMetadata>&,uint64_t)const=0;
@@ -284,36 +285,6 @@ public:
         const RequestMetadata&)const=0;
     virtual std::optional<Envelope> decodeBoundary(std::span<const uint8_t>,const J::BoundLease&)const=0;
 };
-// The existing J1 capture owns this exclusive retention fence. Its shared
-// lifetime freezes new capture on the owner thread; a worker never reads
-// mutable Capture state or accepts a peer-supplied minimum.
-class RetentionPermit final {
-    friend class pwg::gp050::catchup::Capture;
-    const Digest identity_;
-    const uint64_t field_,domain_;
-    explicit RetentionPermit(const W::Identity& id):
-        identity_(W::identityHash(id.config,*id.registry)),field_(id.fieldEpoch),domain_(id.domainEpoch){}
-public:
-    RetentionPermit(const RetentionPermit&)=delete;
-    RetentionPermit& operator=(const RetentionPermit&)=delete;
-    bool matches(const W::Identity& id)const noexcept{
-        return id.valid()&&id.generalizedMaterials&&field_==id.fieldEpoch&&domain_==id.domainEpoch&&
-            identity_==W::identityHash(id.config,*id.registry);
-    }
-};
-using RetentionLease=std::shared_ptr<const RetentionPermit>;
-// Independently persisted by the trusted local supervisor BEFORE publishing
-// the rotation marker. Original ACK Receipt remains unchanged.
-struct RotationPin {
-    Receipt head;
-    Digest checkpoint{};
-    bool operator==(const RotationPin&)const=default;
-};
-struct RotationTrust {
-    std::optional<RotationPin> active,prepared;
-};
-enum class RotationFault { None, BeforeMarker, AfterMarker, DuringPrune };
-using RotationStop=std::function<void(RotationFault)>;
 struct Recovery {
     Status status=Status::Corrupt;
     J::Root root;Ledger ledger{};
@@ -323,12 +294,6 @@ struct Recovery {
     // Only the explicit mixed-domain recovery needs this immutable prior
     // lease. The default v1/v2 path retains no additional bound root.
     J::BoundLease boundaryPrior;
-    // All exact ACK witnesses in this bounded pilot, including initial Tx1.
-    // Once compacted, these are read from the same sealed checkpoint,
-    // not from a separate gameplay ledger.
-    std::vector<Receipt> witnesses;
-    std::optional<RotationPin> rotation;
-    J::BoundLease compactedBound;
     uint64_t sequenceHighwater(const gp050::RequestScope& s)const noexcept{
         uint64_t high=0;
         for(const auto& r:requests)if(r.metadata.key.scope==s)high=std::max(high,r.metadata.key.sequence);
@@ -339,105 +304,6 @@ struct Recovery {
         return nullptr;
     }
 };
-// Canonical R4 checkpoint: the existing J3 snapshot of the exact last
-// activation, original receipt chain and bounded dedup metadata. The
-// independently pinned digest authenticates historical summaries after
-// their full WAL records have been retired. No change to root/ACK hashes.
-inline constexpr uint32_t RotationCheckpointMagic=0x34504350u,RotationManifestMagic=0x344d5250u;
-inline constexpr size_t RotationLimit=MaxRecord+MaxTransactions*(ProductMarkerBytes+MaxMetadata+256)+256;
-inline constexpr size_t RotationMarkerLimit=ProductMarkerBytes+80;
-inline bool validRotationPin(const RotationPin& pin,const W::Identity& id){
-    return id.valid()&&id.generalizedMaterials&&pin.head.tx>1&&pin.checkpoint!=Digest{}&&
-        bool(encodeWitnessV2(pin.head,*id.registry));
-}
-inline std::optional<Bytes> rotationMarker(const RotationPin& pin,const W::Identity& id){
-    if(!validRotationPin(pin,id))return {};
-    auto witness=encodeWitnessV2(pin.head,*id.registry);
-    W::Writer w;w.u(RotationManifestMagic,4);w.u(1,2);w.digest(pin.checkpoint);
-    w.u(witness->size(),2);w.bytes.insert(w.bytes.end(),witness->begin(),witness->end());seal(w);
-    return std::move(w.bytes);
-}
-inline std::optional<Bytes> encodeRotation(const Recovery& state,const J::BoundLease& bound,const W::Identity& id){
-    if(state.status!=Status::Ok||state.tail||state.needsManifest||!id.valid()||!id.generalizedMaterials||
-       !state.root||!bound||!bound->source||!bound->finalRoot||!W::validPrior(*bound->finalRoot,id))return {};
-    const auto tx=state.root->transaction();
-    if(tx<=1||tx>MaxTransactions||state.witnesses.size()!=tx||state.requests.size()!=tx-1||
-       bound->finalRoot->transaction()!=tx||W::rootHash(*bound->finalRoot)!=W::rootHash(*state.root)||
-       state.requests.back().activation!=bound->id||state.requests.back().metadata.request.id!=state.highestRequest||
-       state.witnesses.back()!=Receipt{tx,state.lastRecord,W::rootHash(*state.root),state.ledger})return {};
-    auto snapshot=Codec::encode(bound,W::Kind::Snapshot,id.active,true);
-    if(!snapshot||snapshot->size()>W::messageLimit(id.active))return {};
-    W::Writer w;w.u(RotationCheckpointMagic,4);w.u(1,2);w.u(0,2);
-    w.digest(W::identityHash(id.config,*id.registry));w.u(id.fieldEpoch,8);w.u(id.domainEpoch,8);
-    w.u(tx,8);w.u(state.highestRequest,8);
-    w.u(snapshot->size(),4);w.bytes.insert(w.bytes.end(),snapshot->begin(),snapshot->end());
-    for(size_t n=0;n<state.witnesses.size();++n){
-        const auto& receipt=state.witnesses[n];
-        auto bytes=encodeWitnessV2(receipt,*id.registry);
-        if(!bytes||receipt.tx!=n+1)return {};
-        w.u(bytes->size(),2);w.bytes.insert(w.bytes.end(),bytes->begin(),bytes->end());
-        if(n){
-            const auto& item=state.requests[n-1];
-            if(item.receipt!=receipt||!validMetadata(item.metadata,item.activation))return {};
-            W::activation(w,item.activation);auto meta=metadataBytes(item.metadata);
-            w.u(meta.size(),2);w.bytes.insert(w.bytes.end(),meta.begin(),meta.end());
-        }
-    }
-    seal(w);if(w.bytes.size()>RotationLimit)return {};
-    return std::move(w.bytes);
-}
-inline std::optional<Recovery> decodeRotation(std::span<const uint8_t> bytes,const RotationPin& pin,const W::Identity& id){
-    if(!id.valid()||!validRotationPin(pin,id)||bytes.size()>RotationLimit||
-       !sealed(bytes)||W::hash(bytes)!=pin.checkpoint)return {};
-    W::Reader r{bytes.first(bytes.size()-32)};
-    if(r.u(4)!=RotationCheckpointMagic||r.u(2)!=1||r.u(2)||
-       r.digest()!=W::identityHash(id.config,*id.registry)||r.u(8)!=id.fieldEpoch||r.u(8)!=id.domainEpoch||
-       r.u(8)!=pin.head.tx)return {};
-    auto high=r.u(8),n=r.u(4);
-    if(!r.ok||!high||!n||n>W::messageLimit(id.active)||n>r.bytes.size()-r.pos)return {};
-    auto decoded=Codec::decode(r.bytes.subspan(r.pos,size_t(n)),id,{},true);r.pos+=size_t(n);
-    if(decoded.status!=W::Status::Ok||!decoded.value)return {};
-    auto bound=decoded.value->bound();
-    if(!bound||!bound->finalRoot||bound->finalRoot->transaction()!=pin.head.tx||
-       W::rootHash(*bound->finalRoot)!=pin.head.root)return {};
-    Recovery out{Status::Ok,bound->finalRoot,pin.head.ledger,pin.head.record};
-    out.rotation=pin;out.compactedBound=bound;
-    uint64_t tick=1;
-    for(uint64_t tx=1;tx<=pin.head.tx;++tx){
-        auto len=r.u(2);
-        if(!r.ok||!len||len>ProductMarkerBytes||len>r.bytes.size()-r.pos)return {};
-        auto receipt=decodeWitnessV2(r.bytes.subspan(r.pos,size_t(len)),*id.registry);r.pos+=size_t(len);
-        if(!receipt||receipt->tx!=tx)return {};
-        if(tx==1){
-            if(receipt->ledger!=emptyLedger(id))return {};
-        }else{
-            auto activation=W::activation(r);auto size=r.u(2);
-            if(!r.ok||!size||size>MaxMetadata||size>r.bytes.size()-r.pos)return {};
-            auto metadata=readMetadata(r.bytes.subspan(r.pos,size_t(size)),activation);r.pos+=size_t(size);
-            if(!metadata||!W::validId(activation,id,tick)||activation.content.nextTx!=tx||
-               metadata->request.id<=out.highestRequest||
-               metadata->key.sequence<=out.sequenceHighwater(metadata->key.scope))return {};
-            // Material totals cannot decrease in a removal-only history.
-            auto previous=out.witnesses.back().ledger.generalized();auto current=receipt->ledger.generalized();
-            if(!previous||!current)return {};
-            for(size_t i=0;i<previous->count;++i){
-                const auto& item=previous->entries[i];bool found=false;
-                for(size_t j=0;j<current->count;++j)if(current->entries[j].id==item.id&&current->entries[j].removed>=item.removed)found=true;
-                if(!found)return {};
-            }
-            tick=activation.activationTick;out.highestRequest=metadata->request.id;
-            out.requests.push_back({*metadata,activation,*receipt});
-        }
-        out.witnesses.push_back(*receipt);
-    }
-    if(!r.ok||r.pos!=r.bytes.size()||out.highestRequest!=high||out.witnesses.back()!=pin.head||
-       out.requests.back().activation!=bound->id||out.root->tick()!=tick)return {};
-    auto ledger=accumulate(out.witnesses[out.witnesses.size()-2].ledger,bound->source->sink,id);
-    if(!ledger||*ledger!=pin.head.ledger)return {};
-    auto canonical=encodeRotation(out,bound,id);
-    if(!canonical||!equal(*canonical,bytes))return {};
-    return out;
-}
 // Persistent empty lock file; OS lock is released on process termination.
 // No deleting a lock inode, no second writer even across cooperating processes.
 class ExclusiveWriter {
@@ -479,7 +345,6 @@ class Journal {
     bool enabled_;
     const std::shared_ptr<const DomainBoundaryPolicy> transition_;
     mutable ExclusiveWriter writer_;
-    RotationTrust rotations_;
     const std::thread::id ownerThread_=std::this_thread::get_id();
     fs::path path(uint64_t tx,const char* suffix)const{return dir_/(std::to_string(tx)+suffix);}
     bool safe(const fs::path& p)const{return P::SafePhysical(p,policy_);}
@@ -526,39 +391,11 @@ class Journal {
     bool matches(const fs::path& p,const Bytes& expected)const{
         auto b=read(p,markerLimit(identity_));return b&&equal(*b,expected);
     }
-    bool trustValid()const{
-        if(rotations_.active&&!validRotationPin(*rotations_.active,identity_))return false;
-        if(rotations_.prepared&&!validRotationPin(*rotations_.prepared,identity_))return false;
-        return !rotations_.active||!rotations_.prepared||rotations_.active->head.tx<rotations_.prepared->head.tx;
-    }
-    // A prepared checkpoint without a published manifest has no authority.
-    // A published marker MUST match an independently supplied pin; never
-    // fall back to a convenient older chain on a missing/corrupt newest pin.
-    std::optional<Recovery> rotated()const{
-        if(!trustValid())return {};
-        uint64_t selected=0;
-        for(uint64_t tx=1;tx<=MaxTransactions;++tx)if(!absent(path(tx,".rotation")))selected=tx;
-        if(!selected){
-            if(rotations_.active)return {};
-            return Recovery{Status::Ok,anchor_,emptyLedger(identity_)};
-        }
-        const RotationPin* pin=nullptr;
-        if(rotations_.active&&rotations_.active->head.tx==selected)pin=&*rotations_.active;
-        if(rotations_.prepared&&rotations_.prepared->head.tx==selected)pin=&*rotations_.prepared;
-        if(!pin||(rotations_.active&&selected<rotations_.active->head.tx)||
-           (transition_&&selected>=boundaryTx()))return {};
-        auto expected=rotationMarker(*pin,identity_);
-        auto markerBytes=read(path(selected,".rotation"),RotationMarkerLimit);
-        auto checkpoint=read(path(selected,".checkpoint"),RotationLimit);
-        if(!expected||!markerBytes||!equal(*expected,*markerBytes)||!checkpoint||
-           !absent(path(selected,".rotation.pending"))||!absent(path(selected,".checkpoint.pending")))return {};
-        return decodeRotation(*checkpoint,*pin,identity_);
-    }
     bool filesKnown()const{
         std::error_code ec;size_t count=0;
         fs::directory_iterator it(dir_,ec),end;
         for(;!ec&&it!=end;it.increment(ec)){
-            if(++count>(identity_.generalizedMaterials?10:6)*MaxTransactions+1)return false;
+            if(++count>6*MaxTransactions+1)return false;
             const auto p=it->path();
             // The held lock's inode is intentionally not reopened under Windows deny sharing.
             if(p==dir_/".writer.lock")continue;
@@ -566,41 +403,26 @@ class Journal {
             for(uint64_t tx=1;tx<=MaxTransactions;++tx)
                 for(auto s:{".record",".record.pending",".commit",".commit.pending",".manifest",".manifest.pending"})
                     if(p==path(tx,s))known=true;
-            if(identity_.generalizedMaterials)for(uint64_t tx=2;tx<=MaxTransactions;++tx)
-                for(auto s:{".checkpoint",".checkpoint.pending",".rotation",".rotation.pending"})
-                    if(p==path(tx,s))known=true;
             if(!known||!safe(p)||!fs::is_regular_file(p,ec)||ec)return false;
             const auto size=fs::file_size(p,ec);
             const auto name=p.filename().string();
-            const auto limit=name.find(".checkpoint")!=std::string::npos?RotationLimit:
-                (name.find(".rotation")!=std::string::npos?RotationMarkerLimit:
-                (name.find(".record")!=std::string::npos?recordLimit():markerLimit(identity_)));
+            const auto limit=name.find(".record")!=std::string::npos?recordLimit():markerLimit(identity_);
             if(ec||size>limit)return false;
         }
         return !ec;
     }
 public:
     Journal(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled,
-            std::shared_ptr<const DomainBoundaryPolicy> transition={},RotationTrust rotations={}):
+            std::shared_ptr<const DomainBoundaryPolicy> transition={}):
         dir_(std::move(dir)),policy_(std::move(policy)),identity_(std::move(identity)),anchor_(std::move(anchor)),enabled_(enabled),
-        transition_(std::move(transition)),rotations_(std::move(rotations)){}
+        transition_(std::move(transition)){}
     Journal(const Journal&)=delete;Journal& operator=(const Journal&)=delete;
     Recovery recover(P::Access a,const Receipt* expected=nullptr)const{
         if(!gate(a))return {Status::Denied};
         if(!filesKnown())return {Status::Corrupt};
-        auto initial=rotated();if(!initial)return {Status::Corrupt};
-        Recovery out=std::move(*initial);bool ended=false,seenExpected=!expected;
-        if(expected&&expected->tx<=out.root->transaction()){
-            if(!expected->tx||out.witnesses[size_t(expected->tx-1)]!=*expected)return {Status::Corrupt};
-            seenExpected=true;
-        }
-        if(transition_&&out.rotation&&out.root->transaction()+1==boundaryTx()){
-            const auto& last=out.requests.back();
-            if(!transition_->validateArchive(out.compactedBound,out.rotation->head,last.metadata,out.highestRequest))return {Status::Corrupt};
-            out.boundaryPrior=out.compactedBound;
-        }
+        Recovery out{Status::Ok,anchor_,emptyLedger(identity_)};bool ended=false,seenExpected=!expected;
         if(expected&&(!expected->tx||expected->tx>MaxTransactions||expected->ledger.isV2()!=identity_.generalizedMaterials))return {Status::Corrupt};
-        for(uint64_t tx=out.root->transaction()+1;tx<=MaxTransactions;++tx){
+        for(uint64_t tx=1;tx<=MaxTransactions;++tx){
             auto rp=path(tx,".record"),cp=path(tx,".commit"),mp=path(tx,".manifest");
             bool rec=!absent(rp),com=!absent(cp),man=!absent(mp);
             bool rpnd=!absent(path(tx,".record.pending")),cpnd=!absent(path(tx,".commit.pending")),
@@ -623,7 +445,6 @@ public:
             if(man&&!matches(mp,marker(ManifestMagic,tx,*e,next)))return {Status::Corrupt};
             out.root=e->bound->finalRoot;out.ledger=next;out.lastRecord=e->recordHash;
             out.highestRequest=request;
-            out.witnesses.push_back({tx,out.lastRecord,W::rootHash(*out.root),out.ledger});
             if(transition_&&tx+1==boundaryTx()){
                 const Receipt prior{tx,out.lastRecord,W::rootHash(*out.root),out.ledger};
                 if(!transition_->validateArchive(e->bound,prior,e->metadata,out.highestRequest))return {Status::Corrupt};
@@ -646,7 +467,7 @@ public:
                                     Ledger priorLedger,const Receipt& pinnedHead,Digest priorRecord={})const{
         auto head=recover(a,&pinnedHead);
         if(head.status!=Status::Ok||head.tail||head.needsManifest||!head.root||
-           head.root->transaction()!=pinnedHead.tx||!prior||head.rotation||
+           head.root->transaction()!=pinnedHead.tx||!prior||
            prior->transaction()>=pinnedHead.tx)return {};
         const auto tx=prior->transaction()+1;
         if(transition_&&tx>=boundaryTx())return {}; // requires explicit fresh activation
@@ -682,21 +503,9 @@ public:
         auto v=recover(a);if(v.status!=Status::Ok)return v.status;
         if(!livePrior||!bound||!bound->source||bound->source->base!=livePrior||!bound->finalRoot)return Status::Invalid;
         auto tx=bound->finalRoot->transaction();Digest previous=v.lastRecord;
-        if(v.rotation&&tx<=v.rotation->head.tx){
-            // Exact historic metadata/activation proof is retained. Never
-            // execute a retired request even with a new J1 identifier.
-            if(!metadata||tx<=1)return Status::Conflict;
-            const auto* old=v.find(metadata->key);
-            if(!old||old->metadata!=*metadata||old->activation!=bound->id||
-               old->receipt.tx!=tx||W::rootHash(*bound->finalRoot)!=old->receipt.root)return Status::Conflict;
-            auto canonical=encode(bound,identityFor(tx),metadata,v.witnesses[size_t(tx-2)].record);
-            if(!canonical||W::hash(*canonical)!=old->receipt.record)return Status::Conflict;
-            receipt=old->receipt;return Status::Duplicate;
-        }
         if(identity_.generalizedMaterials&&tx<=v.root->transaction()){
             if(!tx)return Status::Conflict;
             if(tx==1)previous={};
-            else if(v.rotation&&tx-1==v.rotation->head.tx)previous=v.rotation->head.record;
             else {auto prior=read(path(tx-1,".record"),recordLimit());if(!prior)return Status::Corrupt;previous=W::hash(*prior);}
         }
         std::optional<Bytes> bytes;
@@ -750,73 +559,6 @@ public:
         if(hit(Fault::AfterManifest))return Status::Interrupted;
         receipt={tx,e->recordHash,W::rootHash(*e->bound->finalRoot),next};return Status::Ok;
     }
-private:
-    friend class DurableOwner;
-    bool removeKnown(const fs::path& p)const{
-        if(absent(p))return true;
-        std::error_code ec;return safe(p)&&fs::remove(p,ec)&&!ec&&syncDirectory(dir_);
-    }
-    std::optional<RotationPin> prepareRotation(P::Access a,const J::BoundLease& bound,const Receipt& witness){
-        if(transition_||!identity_.generalizedMaterials)return {};
-        auto v=recover(a,&witness);
-        if(v.status!=Status::Ok||!v.root||v.root->transaction()!=witness.tx||
-           (v.rotation&&v.rotation->head.tx>=witness.tx))return {};
-        auto bytes=encodeRotation(v,bound,identity_);if(!bytes)return {};
-        RotationPin pin{witness,W::hash(*bytes)};
-        auto tx=witness.tx;
-        if(!absent(path(tx,".rotation")))return {};
-        // Only scratch files of an unpublished rotation may be cleared;
-        // never touch a record/commit/manifest on this path.
-        if(!removeKnown(path(tx,".checkpoint.pending"))||!removeKnown(path(tx,".rotation.pending")))return {};
-        auto existing=read(path(tx,".checkpoint"),RotationLimit);
-        if(existing){if(!equal(*existing,*bytes))return {};}
-        else if(!put(path(tx,".checkpoint.pending"),path(tx,".checkpoint"),*bytes))return {};
-        return pin;
-    }
-    Status commitRotation(P::Access a,const J::BoundLease& bound,const RotationPin& pin,
-                          RotationFault fault,const RotationStop& stop){
-        if(transition_||!identity_.generalizedMaterials||!validRotationPin(pin,identity_))return Status::Denied;
-        auto v=recover(a,&pin.head);
-        if(v.status!=Status::Ok||!v.root||v.root->transaction()!=pin.head.tx||
-           (v.rotation&&v.rotation->head.tx>=pin.head.tx))return Status::Conflict;
-        auto expected=encodeRotation(v,bound,identity_);
-        auto disk=read(path(pin.head.tx,".checkpoint"),RotationLimit);
-        if(!expected||!disk||!equal(*expected,*disk)||W::hash(*disk)!=pin.checkpoint||
-           !decodeRotation(*disk,pin,identity_))return Status::Corrupt;
-        auto markerBytes=rotationMarker(pin,identity_);
-        if(!markerBytes)return Status::Invalid;
-        auto hit=[&](RotationFault point){if(fault!=point)return false;if(stop)stop(point);return true;};
-        if(hit(RotationFault::BeforeMarker))return Status::Interrupted;
-        // Caller persisted the exact pin independently before this call.
-        if(!put(path(pin.head.tx,".rotation.pending"),path(pin.head.tx,".rotation"),*markerBytes))return Status::Io;
-        rotations_={pin,{}};
-        if(hit(RotationFault::AfterMarker))return Status::Interrupted;
-        return pruneRotation(a,pin.head,fault,stop);
-    }
-    Status pruneRotation(P::Access a,const Receipt& witness,RotationFault fault,const RotationStop& stop){
-        if(transition_)return Status::Denied;
-        auto v=recover(a,&witness);
-        if(v.status!=Status::Ok)return v.status;
-        if(!v.rotation||v.tail||v.needsManifest||!v.root||v.root->transaction()!=witness.tx)return Status::NotReady;
-        const auto base=v.rotation->head.tx;
-        // The validated replacement is durable and still protected by the
-        // independently pinned manifest. Only the exact obsolete prefix
-        // and older rotation generations are eligible.
-        bool hit=false;
-        for(uint64_t tx=1;tx<=base;++tx){
-            for(auto suffix:{".record",".commit",".manifest",".record.pending",".commit.pending",".manifest.pending"}){
-                auto p=path(tx,suffix);if(absent(p))continue;
-                if(!removeKnown(p))return Status::Io;
-                if(!hit&&fault==RotationFault::DuringPrune){hit=true;if(stop)stop(fault);return Status::Interrupted;}
-            }
-            if(tx<base)for(auto suffix:{".checkpoint",".checkpoint.pending",".rotation",".rotation.pending"})
-                if(!removeKnown(path(tx,suffix)))return Status::Io;
-        }
-        auto after=recover(a,&witness);
-        return after.status==Status::Ok&&after.rotation==v.rotation&&after.witnesses==v.witnesses&&
-            after.highestRequest==v.highestRequest?Status::Ok:Status::Corrupt;
-    }
-public:
     // Missing terminal manifest is recoverable only after validating the durable
     // commit and its full predecessor chain. Pending manifest is never trusted.
     Status finishCheckpoint(P::Access a){

@@ -53,6 +53,8 @@ public:
     virtual bool prepared(const J::BoundLease&)const noexcept{return false;}
     virtual bool publicationPending()const noexcept{return false;}
     virtual bool recoveredHead(const J::BoundLease&)const noexcept{return false;}
+    virtual bool checkpointReady(const J::BoundLease&,const Receipt&)const noexcept{return false;}
+    virtual bool checkpointScope(const gp050::ExactIdentity&,uint64_t,const gp050::ExactIdentity&,uint64_t,uint64_t,int64_t)const noexcept{return false;}
     virtual J::Code before(const J::CommitPermit&,const J::BoundLease&)noexcept=0;
     virtual bool published(const J::BoundLease&,const J::Root&)noexcept=0;
     // A successful durable write cannot be undone. After a later failure

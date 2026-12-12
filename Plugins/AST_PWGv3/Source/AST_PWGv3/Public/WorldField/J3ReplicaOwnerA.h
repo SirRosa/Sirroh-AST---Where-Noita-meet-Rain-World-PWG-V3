@@ -189,6 +189,39 @@ public:
         packet_=pending_->verified->packetHash();initial_.reset();pending_.reset();
         return Code::Ok;
     }
+    // Separate first R3 dormant CAS. The verified historical lease stays
+    // immutable; the actual fresh-domain terrain proof is not an ordinary
+    // old-domain mutation ReadySet. Only ReplicaDomain mints this permit.
+    Code commitCheckpoint(const j1::CheckpointPermit& p,const j1::ReadySet& ready)noexcept{
+        if(!healthy())return Code::Poisoned;
+        if(!pending_||expired()||pending_->attempted||pending_->serial||owner_->active_||
+           !p.live()||!p.serial()||p.serial()<=lastSerial_||p.oldRoot()!=pending_->expected||
+           p.oldRoot()!=owner_->field_->read()||p.archived()!=pending_->verified->bound()||
+           pending_->verified!=initial_.lock()||pending_->verified->expectedLocal()||
+           pending_->verified->kind()!=j3wire::Kind::Snapshot)return Code::NotReady;
+        const auto& b=p.archived();const auto& live=p.stamp();
+        if(!b||!b->source||!b->finalRoot||b->id.content.nextTx<=2||
+           live.domainEpoch<=owner_->domainEpoch_||live.domainTick<=b->finalRoot->tick()||
+           live.nativeFrame<0||live.nativeFrame>=INT32_MAX)return Code::Invalid;
+        const auto& c=*b->source;const auto& r=ready.render();const auto& ph=ready.physics();const auto& tr=ready.traversal();
+        const bool evidence=r.evidence==j1::RenderEvidence::ResourcesReady||
+            (owner_->portableMock_&&r.evidence==j1::RenderEvidence::PortableMock);
+        if(!ready.preparedForCAS()||ready.bound()!=b||r.bound!=b||ph.bound!=b||tr.bound!=b||
+           r.permitSerial!=p.serial()||ph.permitSerial!=p.serial()||tr.permitSerial!=p.serial()||
+           !evidence||!r.resourceGeneration||r.ownerCount!=c.owners.size()||
+           ph.worldEpoch!=live.domainEpoch||!ph.topologyRevision||ph.colliderCount!=c.totalRuns||
+           ph.recordCount!=ph.colliderCount||tr.supportCount!=c.totalRuns||tr.invalidatedCount)return Code::NotReady;
+        pending_->attempted=true;
+        const auto result=owner_->field_->store_->commit(pending_->prepared,b->finalRoot->tick());
+        if(result!=PublishError::None){
+            if(owner_->field_->read()!=pending_->expected)poisoned_=true;
+            return Code::Conflict;
+        }
+        owner_->field_->entries_.swap(pending_->entries);
+        owner_->active_=b;owner_->domainEpoch_=live.domainEpoch;
+        packet_=pending_->verified->packetHash();lastSerial_=p.serial();initial_.reset();pending_.reset();
+        return Code::Ok;
+    }
     void discard()noexcept{if(healthy())pending_.reset();}
     // Read the verified pending canonical feature, never a published
     // gameplay root. The current base and pending lease must still agree.

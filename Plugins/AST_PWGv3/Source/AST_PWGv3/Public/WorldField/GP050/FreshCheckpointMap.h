@@ -33,6 +33,32 @@ public:
         if(offset>uint64_t(INT32_MAX-nativeBase_))return {};
         return int32_t(uint64_t(nativeBase_)+offset);
     }
+    // Local solver/NP ordinals start at zero even when durable history
+    // starts above the archive. Check the actual next native output, never
+    // synthesize a negative origin or a local tick from an archived receipt.
+    std::optional<uint64_t> localCompleted(const Domain& d,uint64_t localTick,int64_t nextNative)const noexcept{
+        if(d!=domain_||localTick>UINT64_MAX-domainBase_)return {};
+        const auto tick=domainBase_+localTick;
+        auto frame=native(d,tick);
+        return frame&&int64_t(*frame)==nextNative?std::optional<uint64_t>(tick):std::nullopt;
+    }
+    std::optional<catchup::J::ActivationId> reserve(const Domain& d,const catchup::J::ContentId& content,
+              uint64_t localTick,int64_t nextNative,uint64_t lead)const noexcept{
+        const auto completed=localCompleted(d,localTick,nextNative);
+        if(!completed||content.request.domainEpoch!=d.epoch||lead>=UINT64_MAX-*completed)return {};
+        const auto at=*completed+lead;auto frame=native(d,at);
+        if(!frame||*frame>=INT32_MAX)return {};
+        return catchup::J::ActivationId{content,at,at+1,*frame};
+    }
+    // Inverse of reserve: durable activation tick is NOT the local
+    // physics/NP frame. Check the original immutable native output stamp.
+    std::optional<uint64_t> localActivation(const catchup::J::ActivationId& a)const noexcept{
+        if(a.content.request.domainEpoch!=domain_.epoch||a.completedDomainTick<domainBase_||
+           a.completedDomainTick==UINT64_MAX||a.activationTick!=a.completedDomainTick+1)return {};
+        const auto frame=native(domain_,a.completedDomainTick);
+        if(!frame||*frame>=INT32_MAX||a.nativeOutputFrame!=*frame)return {};
+        return a.activationTick-domainBase_;
+    }
     std::optional<uint64_t> logical(const Domain& d,int64_t frame)const noexcept{
         if(d!=domain_||frame<nativeBase_||frame>INT32_MAX)return {};
         const auto offset=uint64_t(frame-nativeBase_);
@@ -48,6 +74,21 @@ struct CheckpointPin {
     catchup::J::ActivationId archivedActivation;
     catchup::F::Receipt archivedReceipt;
     FrameMap liveMap;
+    // A distinct topology projection: the verified archived root first
+    // appears in local frame 1. Its archived ActivationId stays unchanged.
+    // Successors must belong to this exact fresh domain and durable mapping.
+    std::optional<uint64_t> localActivation(const catchup::J::ActivationId& a)const noexcept{
+        if(!archivedRoot||archivedRoot->tick()!=archivedActivation.activationTick||
+           archivedRoot->transaction()!=archivedActivation.content.nextTx||
+           archivedReceipt.tx!=archivedRoot->transaction())return {};
+        if(a==archivedActivation)return uint64_t(1);
+        const auto& c=a.content;const auto& old=archivedActivation.content;
+        if(c.request.world!=old.request.world||c.request.fieldEpoch!=old.request.fieldEpoch||
+           c.origin!=old.origin||c.request.id<=old.request.id||c.nextTx<=old.nextTx||
+           c.baseTx<old.nextTx||c.baseTx==UINT64_MAX||c.nextTx!=c.baseTx+1||
+           c.job<=old.job||c.geometryRevision<=old.geometryRevision)return {};
+        return liveMap.localActivation(a);
+    }
     static std::optional<CheckpointPin> make(const catchup::J::BoundLease& bound,
         const catchup::F::Receipt& receipt,const catchup::W::Identity& id,
         const Domain& archived,const Domain& live,uint64_t domainBase,int64_t nativeBase){
