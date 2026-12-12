@@ -50,6 +50,8 @@ class Capture final {
     const std::thread::id owner_=std::this_thread::get_id();
     const W::Identity identity_;
     const Budget budget_;
+    const std::shared_ptr<F::RetentionFence> retention_;
+    F::CaptureRetention hold_;
     TransferScope scope_{};
     J::BoundLease base_;
     F::Receipt baseReceipt_{},head_{};
@@ -58,11 +60,13 @@ class Capture final {
     size_t leaseBytes_=0,tailBytes_=0;
     bool open_=false;
     bool owner()const noexcept{return std::this_thread::get_id()==owner_;}
-    void clear()noexcept{base_.reset();snapshot_.reset();tail_.clear();leaseBytes_=tailBytes_=0;open_=false;}
+    void clear()noexcept{base_.reset();snapshot_.reset();tail_.clear();leaseBytes_=tailBytes_=0;open_=false;hold_.reset();}
     Result restart()noexcept{clear();return Result::Restart;}
 public:
-    Capture(W::Identity identity,Budget budget):identity_(std::move(identity)),budget_(budget){
-        if(!identity_.valid()||!identity_.generalizedMaterials||!budget_.retainedBytes||!budget_.tailBytes||
+    Capture(W::Identity identity,Budget budget,std::shared_ptr<F::RetentionFence> retention={}):
+        identity_(std::move(identity)),budget_(budget),
+        retention_(retention?std::move(retention):std::make_shared<F::RetentionFence>(identity_)){
+        if(!identity_.valid()||!identity_.generalizedMaterials||!retention_->matches(identity_)||!budget_.retainedBytes||!budget_.tailBytes||
            !budget_.tailRecords||budget_.tailRecords>F::MaxTransactions||
            budget_.tailBytes>budget_.retainedBytes)throw std::invalid_argument("J1 capture budget");
         tail_.reserve(budget_.tailRecords);
@@ -85,7 +89,8 @@ public:
         const auto charge=accounting.rootChargeBytes+accounting.contentChargeBytes;
         const auto fixed=sizeof(Capture)+tail_.capacity()*sizeof(Record);
         if(charge<bound->source->chargedBytes||fixed>budget_.retainedBytes-charge)return Result::Rejected;
-        scope_=s;base_=bound;baseReceipt_=head_=receipt;leaseBytes_=charge+fixed;open_=true;
+        auto hold=retention_->retain(receipt.tx);if(!hold)return Result::Rejected;
+        hold_=std::move(hold);scope_=s;base_=bound;baseReceipt_=head_=receipt;leaseBytes_=charge+fixed;open_=true;
         return Result::Accepted;
     }
     // Existing owner hands off immutable canonical snapshot produced from
@@ -128,6 +133,14 @@ public:
     size_t chargedBytes()const noexcept{return leaseBytes_+tailBytes_;}
     // Existing F5 retention owner must honor this minimum until release;
     // this seam never rotates or deletes a WAL segment.
+    // Owner-thread fence: no new capture while the sole persistence worker
+    // holds the permit. An active base/tail cannot be rotated underneath.
+    F::RetentionLease freezeRetention(){
+        return owner()?retention_->freeze():F::RetentionLease{};
+    }
+    // Carry this immutable handle into any detached task that still needs
+    // the WAL base/tail. Cancel may clear Capture, not the consumer's hold.
+    F::CaptureRetention retentionHold()const noexcept{return owner()?hold_:F::CaptureRetention{};}
     std::optional<uint64_t> retainedMinTx()const noexcept{return open_?std::optional<uint64_t>(baseReceipt_.tx):std::nullopt;}
     bool release(const TransferScope& s)noexcept{if(!owner()||s!=scope_||!open_)return false;clear();return true;}
 };
