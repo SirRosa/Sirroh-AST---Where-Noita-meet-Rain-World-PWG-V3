@@ -1,0 +1,1 @@
+CP30 UBT exit6: C2280 at R3NativeTransferUE.h lines 72/109, optional Sender move assignment deleted. CP30B uses move construction via emplace at both handoffs. Runtime not run; rebuild required. MP103 rollback 04:20:12 verified.

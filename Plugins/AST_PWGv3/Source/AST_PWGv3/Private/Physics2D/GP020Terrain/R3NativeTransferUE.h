@@ -69,7 +69,7 @@ public:
             try{
                 auto Snap=pwg::gp050::catchup::Codec::encode(B,R3X::W::Kind::Snapshot,Archive.active,true);
                 auto Env=R3F::ActivationEnvelope::encode(B,Spec.head,Archive,Spec.archived(),Map.domain(),Map.domainBase(),Map.nativeBase());
-                if(Snap&&Env)Mail->sender=R3X::Sender::start(P,*Snap,*Env,Limit);
+                if(Snap&&Env){auto Built=R3X::Sender::start(P,*Snap,*Env,Limit);if(Built)Mail->sender.emplace(std::move(*Built));}
             }catch(...){}
             Mail->done.store(true,std::memory_order_release);
         }))return {};
@@ -106,7 +106,7 @@ public:
         if(Time::now()>=Deadline)return false;
         if(Work){
             if(!Work->done.load(std::memory_order_acquire))return true;
-            Sender=std::move(Work->sender);Work.reset();if(!Sender)return false;
+            if(Work->sender)Sender.emplace(std::move(*Work->sender));Work.reset();if(!Sender)return false;
         }
         if(!bReady||!Sender||LastFrame==GFrameCounter)return true;
         if(Sender->expired())return false;
