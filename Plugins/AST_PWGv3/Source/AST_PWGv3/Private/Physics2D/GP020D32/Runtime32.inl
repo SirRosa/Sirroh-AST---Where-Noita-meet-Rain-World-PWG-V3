@@ -858,6 +858,12 @@ struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
     std::unique_ptr<pwg::field::a2::f5::FNativeTerrainDurability> F5; // outlives Joint
     uint64_t F5AckTx=0;
+    // R4 compacted restore remains dormant; no R3 map or NP release.
+    std::optional<pwg::field::a2::f5::Receipt> R4RestoreHead;
+    std::optional<pwg::field::a2::j3wire::Identity> R4RestoreIdentity;
+    pwg::j1::BoundLease R4RecoveredBound;
+    bool bR4OpenPending=false,bR4StagePrepared=false,bR4InstallQueued=false,bR4InstallConfirmed=false;
+    double R4RestoreDeadline=0.;
     // Explicit R3 host dormant preparation; never treated as legacy
     // replay, regular startup or a production admission.
     std::optional<pwg::gp050::fresh::R3StartupSpec> R3Spec;
@@ -1714,6 +1720,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool ColdRequested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Replay="));
         bF5ColdResume=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
         const bool ProductRequested=APWGv3DynamicPlayground::GP050ProductRequested();
+        const bool bR4RestoreRequested=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R4Restore"));
+        if(bR4RestoreRequested&&(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R4"))||
+           R3Spec||ColdRequested||bF5ColdResume||!Showcase||ActualNext<0))return false;
         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R4"))&&(!F5Requested||!ProductRequested))return false;
         if(ProductRequested&&(!F5Requested||bF5ColdResume||!APWGv3DynamicPlayground::TraversalNPRequested()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))))return false;
         if(R3Spec&&(!R3Map||!F5Requested||ColdRequested||bF5ColdResume||!Showcase||!ProductRequested))return false;
@@ -1753,10 +1762,19 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 return false;
 #endif
             }
+            if(bR4RestoreRequested)R4RestoreIdentity=Identity;
             F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial,
                 uint64_t(d32::terrain::f5start::Lead),std::move(Transition),std::move(RotationSupervisor));
             if(!F5)return false;
-            if(R3Spec){
+            if(bR4RestoreRequested){
+                const auto* Trust=F5->RotationTrustObserved();
+                if(!Trust||!Trust->pins.active||Trust->pins.prepared)return false;
+                R4RestoreHead=Trust->pins.active->head;
+                if(!F5->QueueCompactedOpen(*R4RestoreHead))return false;
+                bR4OpenPending=true;R4RestoreDeadline=FPlatformTime::Seconds()+120.;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R4_OPEN_QUEUED tx=%llu generation=%llu"),
+                    (unsigned long long)R4RestoreHead->tx,(unsigned long long)Trust->generation);
+            }else if(R3Spec){
                 if(!F5->QueueCheckpoint(R3Spec->head))return false;
                 bR3OpenPending=true;Epoch=R3Map->domain().epoch; // independent fresh domain
                 UE_LOG(LogGP020C,Display,TEXT("GP050_R3_OPEN_QUEUED field_epoch=%llu archived_epoch=%llu fresh_epoch=%llu tx=%llu field_tick=%llu domain_base=%llu native_now=%d native_base=%d"),
@@ -1795,11 +1813,43 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
-        return bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
+        return bR4OpenPending||bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
     bool PumpJoint(){
         if(!Joint||!J2Viewport)return false;
+        if(R4RestoreHead){
+            using Q=pwg::field::a2::f5::Status;
+            if(!F5||!R4RestoreIdentity||!Joint->healthy()||
+               (!bR4InstallConfirmed&&FPlatformTime::Seconds()>=R4RestoreDeadline))return false;
+            if(bR4OpenPending){
+                auto Recovered=F5->PollCompactedOpen();
+                if(!Recovered)return true;
+                if(Recovered->status!=Q::Ok||!Recovered->root||!Recovered->compactedBound||
+                   Recovered->requests.size()!=R4RestoreHead->tx-1||Recovered->requests.empty()||
+                   Recovered->requests.back().receipt!=*R4RestoreHead||
+                   Joint->stageCompacted(Recovered->compactedBound,*R4RestoreHead,*R4RestoreIdentity)!=pwg::j1::Code::Pending)return false;
+                R4RecoveredBound=Recovered->compactedBound;bR4OpenPending=false;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R4_ARCHIVE_VERIFIED tx=%llu"),(unsigned long long)R4RestoreHead->tx);
+            }
+            if(!Clock){
+                auto C=Joint->compactedStageReady();
+                bR4StagePrepared=C==pwg::j1::Code::Ok;
+                return bR4StagePrepared||C==pwg::j1::Code::Pending||C==pwg::j1::Code::NotReady;
+            }
+            Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);
+            if(bR4InstallQueued&&!bR4InstallConfirmed){
+                if(auto S=F5->PollCompactedInstall()){
+                    if(*S!=Q::Ok||!F5->recoveredHead(R4RecoveredBound)||
+                       F5->ReceiptForPublished(R4RecoveredBound)!=*R4RestoreHead)return false;
+                    bR4InstallConfirmed=true;
+                    UE_LOG(LogGP020C,Display,TEXT("GP050_R4_F5_INSTALL_CONFIRMED tx=%llu writes=0 gameplay=0"),
+                        (unsigned long long)R4RestoreHead->tx);
+                }
+            }
+            return Joint->healthy()&&!Joint->interactive()&&!Joint->bundle()&&!Clock->tick()&&
+                F5->readyForAdmission()==bR4InstallConfirmed&&!F5->Metrics().flushes&&!F5->Metrics().renames;
+        }
         if(R3Spec&&!bR3NeutralStarted){
             if(!F5||!R3Map||!R3ArchiveIdentity||!Joint->healthy()||
                (!bR3HostWitness&&FPlatformTime::Seconds()>=R3Deadline))return false;
@@ -5171,7 +5221,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }else Epoch=uint64_t(GS.ReadyEpoch)+1;
         Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
         if(Joint){
-            if((R3Spec?!bR3StagePrepared:!Joint->initialReady())||GS.bPersistenceEnabled||
+            if((R4RestoreHead?!bR4StagePrepared:(R3Spec?!bR3StagePrepared:!Joint->initialReady()))||GS.bPersistenceEnabled||
                (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1)))return false;
             // No legacy segments, startup ball, boxes or duplicate floor.
         }else{
@@ -5199,7 +5249,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
                 UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
             }else ++NextId;
-            if(bF5ColdResume||R3Spec){
+            if(bF5ColdResume||R3Spec||R4RestoreHead){
                 // Fresh spawn on intact terrain, not a restored player save.
                 if(std::abs(Admission.position.x)<=double(J1RemovalHalf)*10./J1Scale+V.HX+1.)return false;
                 F5ColdSpawnPositions.Add(Vector32(Admission.position));
@@ -5287,7 +5337,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
         Clock=MakeUnique<d32::Coordinator>(*Session,Epoch,FirstNative);
         if(Joint){
-            if(R3Spec){
+            if(R4RestoreHead){
+                if(Joint->installCompacted(*Clock)!=pwg::j1::Code::Ok)return false;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R4_DORMANT_INSTALLED tx=%llu epoch=%llu"),
+                    (unsigned long long)R4RestoreHead->tx,(unsigned long long)Epoch);
+            }else if(R3Spec){
                 if(Joint->installCheckpoint(*Clock)!=pwg::j1::Code::Ok)return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP050_R3_NATIVE_DORMANT_INSTALLED epoch=%llu tx=%llu native_base=%d"),
                     (unsigned long long)Epoch,(unsigned long long)R3Spec->head.tx,FirstNative);
@@ -5309,6 +5363,41 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
 #endif
         }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
+        return true;
+    }
+    // Exact real pair, solver keys and observed native viewport. R4 is
+    // terrain-only, with the original domain stamp; never publish an AP
+    // install, gameplay grant or new mutation here.
+    bool PumpR4Dormant(const APWGv3SandboxGameState& GS){
+        if(!R4RestoreHead||!R4RecoveredBound||!F5||!Joint||!Clock||!Solver||
+           !Joint->healthy()||!Clock->healthy()||Clock->tick()||Solver->tick()||
+           !FixtureEpochMatches(GS)||GS.bPersistenceEnabled||!GS.bFixtureReady||
+           !bJ3||bAttached||Pawns.Num()!=2||!J3Members||!J3KnownPlayers(GS)||
+           J3Peer||F5AckTx||Joint->interactive()||Joint->bundle()||
+           F5->readyForAdmission()!=bR4InstallConfirmed)return false;
+        auto Bound=Joint->compactedDisplayedBound();
+        if(!Bound)return !bR4InstallConfirmed;
+        if(Bound!=R4RecoveredBound)return false;
+        const auto* Keys=Joint->nativeCommittedKeys();
+        if(!Keys||Keys->empty()||!std::all_of(Keys->begin(),Keys->end(),[&](auto K){return K.epoch==Epoch&&Solver->bindingValid(K);}))return false;
+        for(const auto& P:Pawns){
+            FPawn32 Now;d32::PawnAdmission A;
+            if(!DescribePawn(P.PlayerState.Get(),Now,A)||Now.Pawn!=P.Pawn||
+               Now.PlayerState!=P.PlayerState||Now.Controller!=P.Controller||Now.bLocal!=P.bLocal||
+               Now.PlayerId!=P.PlayerId||Now.PawnEpoch!=P.PawnEpoch||
+               !P.NativeIdentity||Now.NativeIdentity!=P.NativeIdentity||
+               !FMath::IsNearlyEqual(Now.HX,P.HX,.01f)||!FMath::IsNearlyEqual(Now.HZ,P.HZ,.01f)||
+               !Solver->bindingValid(P.Key))return false;
+            const auto Pose=Solver->pose(P.Key);
+            if(!Vector32(Pose.p).Equals(Vector32(A.position),.1)||
+               !Vector32(Pose.v).Equals(Vector32(A.velocity),.1))return false;
+        }
+        if(!bR4InstallQueued){
+            if(!F5->QueueCompactedInstall(*R4RestoreHead,Bound))return false;
+            bR4InstallQueued=true;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R4_HOST_DORMANT_WITNESS tx=%llu epoch=%llu colliders=%llu viewport=1 steps=0 gameplay=0"),
+                (unsigned long long)R4RestoreHead->tx,(unsigned long long)Epoch,(unsigned long long)Keys->size());
+        }
         return true;
     }
     // Existing native fixed pair stays dormant. Revalidate real engine
