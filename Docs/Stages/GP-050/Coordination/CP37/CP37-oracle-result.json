@@ -1,0 +1,293 @@
+{
+  "archive": {
+    "status": "WAL_GEOMETRY_PASS_SCOPED",
+    "records": [
+      {
+        "tx": 1,
+        "tick": 1,
+        "request": 0,
+        "domain": 1,
+        "field": 1,
+        "native": 3439,
+        "record": "e6e631d2acc47a81a1322d4a197a7a1ebe49b5d23064b44b8d3826db510b5e4d",
+        "root": "c6e8b0ff47dc28ce0eac56aa5416765cc2adec1969c067b8d12552bd4fd429f0",
+        "removed": 0,
+        "ledger": {},
+        "content": "67ea1f26fc889e18c6a616e828731d694cb7340faeff75b3d6a1bca31cd704e0"
+      },
+      {
+        "tx": 2,
+        "tick": 2292,
+        "request": 1,
+        "domain": 1,
+        "field": 1,
+        "native": 5730,
+        "record": "86cf7b5e37944f82626940cf8d5012f19e74c1e93261e17473be6f985706cd26",
+        "root": "35309459b875c3ebb35a1610fa680504bd5f3961fa9a6134e7f3644872c53036",
+        "removed": 4,
+        "ledger": {
+          "7": 4
+        },
+        "content": "16484f1d95ede866d162b2f57a4275c6136ac39886c10109704ac612d8512c4f"
+      },
+      {
+        "tx": 3,
+        "tick": 3339,
+        "request": 2,
+        "domain": 1,
+        "field": 1,
+        "native": 6777,
+        "record": "324fe38fab06eed76ce83b9cc86cd866af52b7547f7b6e661aa24d9dc69f134b",
+        "root": "54b12452e8a167883e408abf5b01de6f8a3130d0574697903e6f8302d8e4e569",
+        "removed": 4,
+        "ledger": {
+          "7": 6,
+          "42": 2
+        },
+        "content": "f916df7d5866cf7c57dfb7881c85916029510dd697032244d62664af4a3c716f"
+      },
+      {
+        "tx": 4,
+        "tick": 5497,
+        "request": 3,
+        "domain": 1,
+        "field": 1,
+        "native": 8935,
+        "record": "0a1c7cd4fdc0bd52f5b32d24b59239d34d6a561b4a5df32c6150eb2eac013294",
+        "root": "1e5790be477d378a325e30988119538cf211626278cd5c42428526d4217d0523",
+        "removed": 11,
+        "ledger": {
+          "7": 17,
+          "42": 2
+        },
+        "content": "d65eb80610aa00e1866ca54aae1cd6c0ca8b5ccb78203da5b23e849b81ac466e"
+      }
+    ],
+    "aperture": {
+      "apertureCm": [
+        -60,
+        20
+      ],
+      "safeCenterCm": [
+        -29,
+        -11
+      ],
+      "airCells": [
+        -6,
+        -5,
+        -4,
+        -3,
+        -2,
+        -1,
+        0,
+        1
+      ]
+    },
+    "archiveUnchanged": true,
+    "innerHash": null,
+    "nativeGameplayNotProven": true
+  },
+  "successor": {
+    "status": "WAL_GEOMETRY_PASS_SCOPED",
+    "records": [
+      {
+        "tx": 1,
+        "tick": 1,
+        "request": 0,
+        "domain": 1,
+        "field": 1,
+        "native": 3439,
+        "record": "e6e631d2acc47a81a1322d4a197a7a1ebe49b5d23064b44b8d3826db510b5e4d",
+        "root": "c6e8b0ff47dc28ce0eac56aa5416765cc2adec1969c067b8d12552bd4fd429f0",
+        "removed": 0,
+        "ledger": {},
+        "content": "67ea1f26fc889e18c6a616e828731d694cb7340faeff75b3d6a1bca31cd704e0"
+      },
+      {
+        "tx": 2,
+        "tick": 2292,
+        "request": 1,
+        "domain": 1,
+        "field": 1,
+        "native": 5730,
+        "record": "86cf7b5e37944f82626940cf8d5012f19e74c1e93261e17473be6f985706cd26",
+        "root": "35309459b875c3ebb35a1610fa680504bd5f3961fa9a6134e7f3644872c53036",
+        "removed": 4,
+        "ledger": {
+          "7": 4
+        },
+        "content": "16484f1d95ede866d162b2f57a4275c6136ac39886c10109704ac612d8512c4f"
+      },
+      {
+        "tx": 3,
+        "tick": 3339,
+        "request": 2,
+        "domain": 1,
+        "field": 1,
+        "native": 6777,
+        "record": "324fe38fab06eed76ce83b9cc86cd866af52b7547f7b6e661aa24d9dc69f134b",
+        "root": "54b12452e8a167883e408abf5b01de6f8a3130d0574697903e6f8302d8e4e569",
+        "removed": 4,
+        "ledger": {
+          "7": 6,
+          "42": 2
+        },
+        "content": "f916df7d5866cf7c57dfb7881c85916029510dd697032244d62664af4a3c716f"
+      },
+      {
+        "tx": 4,
+        "tick": 5497,
+        "request": 3,
+        "domain": 1,
+        "field": 1,
+        "native": 8935,
+        "record": "0a1c7cd4fdc0bd52f5b32d24b59239d34d6a561b4a5df32c6150eb2eac013294",
+        "root": "1e5790be477d378a325e30988119538cf211626278cd5c42428526d4217d0523",
+        "removed": 11,
+        "ledger": {
+          "7": 17,
+          "42": 2
+        },
+        "content": "d65eb80610aa00e1866ca54aae1cd6c0ca8b5ccb78203da5b23e849b81ac466e"
+      },
+      {
+        "tx": 5,
+        "tick": 5709,
+        "request": 4,
+        "domain": 2,
+        "field": 1,
+        "native": 5493,
+        "record": "053b2011da345777b1454ed66ed5d62177707affa2beb97a6c7bc369b5ba620d",
+        "root": "421bb6a64d8fcf35b87c95726b20b85cab5e08e50c2d7eb9b4bfef94fefd771b",
+        "removed": 13,
+        "ledger": {
+          "7": 30,
+          "42": 2
+        },
+        "content": "74ba071aff2cc7ba7b514ab9f8ce064875e33128fb2f1d226793b0adf1dc6c3e"
+      }
+    ],
+    "aperture": {
+      "apertureCm": [
+        -60,
+        20
+      ],
+      "safeCenterCm": [
+        -29,
+        -11
+      ],
+      "airCells": [
+        -6,
+        -5,
+        -4,
+        -3,
+        -2,
+        -1,
+        0,
+        1
+      ]
+    },
+    "archiveUnchanged": true,
+    "innerHash": "02547611df0adc4e55daa6808ed6baeb33b6f21a13a3d36e805a44152f241721",
+    "nativeGameplayNotProven": true
+  },
+  "negative": [
+    {
+      "case": "missing record",
+      "reason": "exact evidence set"
+    },
+    {
+      "case": "extra successor",
+      "reason": "exact evidence set"
+    },
+    {
+      "case": "prefix corruption",
+      "reason": "immutable prefix 3.record"
+    },
+    {
+      "case": "outer corruption",
+      "reason": "outer boundary seal"
+    },
+    {
+      "case": "marker corruption",
+      "reason": "marker seal"
+    },
+    {
+      "case": "wrong independent session",
+      "reason": "independently observed map"
+    },
+    {
+      "case": "wrong independent nativeBase",
+      "reason": "independently observed map"
+    },
+    {
+      "case": "wrong independent localAccepted",
+      "reason": "actual acceptance mapping"
+    },
+    {
+      "case": "wrong independent principal",
+      "reason": "actual owner scope"
+    },
+    {
+      "case": "wrong independent pawn",
+      "reason": "actual owner scope"
+    },
+    {
+      "case": "wrong independent sequence",
+      "reason": "actual owner scope"
+    },
+    {
+      "case": "wrong independent activation",
+      "reason": "actual activation witness"
+    },
+    {
+      "case": "wrong independent nativeOutput",
+      "reason": "actual activation witness"
+    },
+    {
+      "case": "wrong independent root",
+      "reason": "outer owner ACK"
+    },
+    {
+      "case": "wrong independent record",
+      "reason": "outer owner ACK"
+    },
+    {
+      "case": "wrong independent cells",
+      "reason": "actual raster count"
+    },
+    {
+      "case": "resealed outer only",
+      "reason": "activation envelope seal"
+    },
+    {
+      "case": "resealed forged archive identity",
+      "reason": "archived identity"
+    },
+    {
+      "case": "domain mismatch",
+      "reason": "record/payload identity"
+    },
+    {
+      "case": "inner chain",
+      "reason": "previous record chain"
+    },
+    {
+      "case": "prior root mismatch",
+      "reason": "payload prior"
+    },
+    {
+      "case": "untrusted final root",
+      "reason": "outer owner ACK"
+    },
+    {
+      "case": "resealed wrong removal",
+      "reason": "canonical removal order"
+    },
+    {
+      "case": "matching forged material totals",
+      "reason": "exact ledger accounting"
+    }
+  ],
+  "scope": "actual I1K archive + CP36 detached successor; offline only"
+}

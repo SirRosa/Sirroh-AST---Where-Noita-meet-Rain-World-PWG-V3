@@ -1,0 +1,45 @@
+{
+  "base": "c818e0e018068adedf9b27f34cb25f8ebbb1eb68",
+  "productionPins": 125,
+  "dllSHA256": "f02a1d18c3ca52e3b094dde4fe204af0eb9db4755f98bb641de6efa207d0f18c",
+  "oracleNegative": 24,
+  "nativeHelperChecks": 34,
+  "fullNative": "NOT_RUN",
+  "mp106": {
+    "result": "FAIL",
+    "rollback": "05:42:32",
+    "closed": [
+      [
+        "P3",
+        "19116",
+        "0"
+      ],
+      [
+        "P2",
+        "14028",
+        "0"
+      ],
+      [
+        "Host",
+        "50492",
+        "0"
+      ]
+    ],
+    "evidenceSHA256": {
+      "summary.txt": "210026f7aa69366125365c247ab225a06279f5251b8593f0226de18123ec4776",
+      "receipt.json": "c773a77623f3a59bdef898a859620044efadf6787d6a129a44eb7cf78555d7b2",
+      "preimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8",
+      "postimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8"
+    }
+  },
+  "artifacts": {
+    "R3MixedWalOracle.py": "b0f4f1bfd8d6d12d2badb65caebd58f4a24b7bc4c2f7337352ee85db986af8d5",
+    "test-R3MixedWalOracle.py": "071a7e1e8d9c6ab9d1c97f1e791cf23b68b216483f63f5bcfeb69b457901ca93",
+    "R3NativeEvidence.py": "f86f6088b71285027fc5d3eaf9d3c0f354c884091c9b3e61f89a7c31055a676c",
+    "test-R3NativeEvidence.py": "4097b0e2ae0fabf941713b252dce2e149e8c9c50f8a2e209d18fb513cbd753eb",
+    "CP37-oracle-result.json": "ca55ce84a3b3561f93ff4e3bc85fdb94beb7fedc0153b8a69ea664ecd7235c97",
+    "CP37-native-unit-result.json": "b091cb3ac0ae6a3cb1c759fa2928c215faf8ae47034739b5e852fc82f98ec72a",
+    "I1-native-identity.py": "c3147f72a92f15ee9e5002512a78d66c927ef200808ef2a99828de0a83ec69fa",
+    "I1-capsule-section-proof.py": "3f22749ddee6c860aec71ebcce01be47f5c5288907f04e31af4da1bfe58c4b21"
+  }
+}
