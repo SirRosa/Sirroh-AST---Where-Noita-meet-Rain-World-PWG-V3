@@ -998,7 +998,7 @@ struct FPWGv3DynamicWorld {
         std::optional<d32::terrain::j3::gp050join::Barrier> Barrier;
         std::optional<FPWGv3J3J2Control> BarrierControl;
         bool OfferAcknowledged=false,CancelRequested=false;
-        bool NativeAdmitted=false,RetirementQueued=false,RetirementFinished=false,BarrierSent=false;
+        bool NativeAdmitted=false,RetirementQueued=false,RetirementFinished=false,BarrierSent=false,BarrierCreditObserved=false;
         std::deque<FPWGv3J3PreparedPairTag> NativeOutputs;
         std::optional<FPWGv3J3J2Alignment> Aligned;
         bool GameplayReleased=false,ReleaseSent=false;
@@ -4300,8 +4300,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             J2Pending.reset();QueueLogout(PC);
             if(Conn&&!Conn->IsClosingOrClosed())Conn->Close();return true;
         }
-        if(!D.ReleaseSent&&Conn&&PWGv3J3UE::J2Credit(*Conn,*D.Aligned)){
+        int64 Measured=0;
+        if(!D.ReleaseSent&&Conn&&PWGv3J3UE::J2PostPublicationCredit(*Conn,*D.Aligned,Measured)){
             D.ReleaseSent=true;PC->ClientJ3J2Released(*D.Aligned);
+            UE_LOG(LogGP020C,Display,TEXT("GP050_J2_HOST_RELEASE_SENT serial=%llu bits=%lld"),
+                (unsigned long long)D.Pin.serial,(long long)Measured);
         }
         return true; // no ordinary transport or tool grant until exact AP echo
     }
@@ -4421,13 +4424,21 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(!PC||!D.Barrier||!D.BarrierControl||!Head||!C.publication(D.Pin,*D.Proof,B->bound,*Head))return RetireJ2Published();
         auto* Conn=PC->GetNetConnection();
         if(!D.BarrierSent){
-            if(Conn&&PWGv3J3UE::J2Credit(*Conn,*D.BarrierControl)){
+            int64 Measured=0;
+            const bool Credit=Conn&&PWGv3J3UE::J2PostPublicationCredit(*Conn,*D.BarrierControl,Measured);
+            if(Conn&&(!D.BarrierCreditObserved||Credit)){
+                D.BarrierCreditObserved=true;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_HOST_BARRIER_CREDIT sent=%d ready=%d queued=%d buffered=%lld measured=%lld bunch=%lld packet=%d overhead=%d"),
+                    int32(Credit),Conn->IsNetReady(),Conn->QueuedBits,(long long)Conn->SendBuffer.GetNumBits(),
+                    (long long)Measured,(long long)Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead);
+            }
+            if(Credit){
                 D.BarrierSent=true;PC->ClientJ3J2Barrier(*D.BarrierControl);
             }
             return true;
         }
         if(!D.Cursor.Pump(*PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof,
-                          C.sender(),[&](const FPWGv3J3J2Fragment& F){PC->ClientJ3J2Fragment(F);}))return RetireJ2Published();
+                          C.sender(),[&](const FPWGv3J3J2Fragment& F){PC->ClientJ3J2Fragment(F);},true))return RetireJ2Published();
         return true;
     }
     bool J2HostOfferAck(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,const FPWGv3J3J2Offer& Offer){
