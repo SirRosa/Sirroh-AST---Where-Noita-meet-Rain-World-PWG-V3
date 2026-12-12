@@ -1,0 +1,58 @@
+{
+  "status": "R3_HOST_DORMANT_PASS_SCOPED_POST_CLOSE_AUDIT",
+  "originalRunnerStatus": "FAIL_RUNTIME",
+  "originalRunnerReason": "[Errno 13] Permission denied: 'D:\\\\PWGT\\\\20261211-GP050-D1-128-422919bbd417-R3-DORMANT-A\\\\F5-Isolated\\\\TerrainJournal\\\\.writer.lock'",
+  "runtimeResultSHA256": "39e12df9bb81c873c5a6f6ac6722e12c16a5dd498e1220c4883912825d4cf56e",
+  "run": "20261211-GP050-D1-128-422919bbd417-R3-DORMANT-A",
+  "source": "422919bbd4178f1548a31fdf51314dc9c94ea2f8",
+  "headBefore": "2e79f4f44167f851979afca3b1fd2c770b8b1afd",
+  "roles": {
+    "host": {
+      "pid": 23704,
+      "exit": 0,
+      "logSHA256": "aeb7c41fff49b53e146114ea146cdc800470d86bf86b58f1a1f90054b1ed57fd",
+      "faults": []
+    },
+    "client": {
+      "pid": 39188,
+      "exit": 0,
+      "logSHA256": "933823a72f60606f6a57e684db9a0ebcd40b4d8c4a57828bd6a1fc5f3de4c6cb",
+      "faults": []
+    }
+  },
+  "witnesses": {
+    "activate": "GP040_NP9_NATIVE_TEST_ACTIVATE accepted=1",
+    "queued": "GP050_R3_OPEN_QUEUED field_epoch=1 archived_epoch=1 fresh_epoch=2 tx=4 field_tick=5497 domain_base=5498 native_now=4458 native_base=5058",
+    "recovered": "GP050_R3_ARCHIVE_VERIFIED tx=4 tick=5497 request_high=3",
+    "installed": "GP050_R3_NATIVE_DORMANT_INSTALLED epoch=2 tx=4 native_base=5058",
+    "viewport": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=4 geometry=4 job=4 activation=5497 submitted=7632 requested=7656 captured=7656 serial=2 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261211-GP050-D1-128-422919bbd417-R3-DORMANT-A/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-C7BB4ABC4FD3A3BE4E6E8592CC9E5A36-4-2.ppm",
+    "hostWitness": "GP050_R3_HOST_DORMANT_WITNESS tx=4 archived_tick=5497 domain_base=5498 native=5058 fresh_epoch=2 roster=2 colliders=83 viewport=1 steps=0 ap_install=0 gameplay=0"
+  },
+  "archivePrePostSHA256": {
+    "1.record": "e6e631d2acc47a81a1322d4a197a7a1ebe49b5d23064b44b8d3826db510b5e4d",
+    "1.commit": "0a71831a974d0247175000bf329b8c9ebb1f2f69296f82bb58ed4cdeef582282",
+    "1.manifest": "6e3d548da295a3339af7c0687f65f99f427d1979ff6d36d74d9aa40ed24cc1ed",
+    "2.record": "86cf7b5e37944f82626940cf8d5012f19e74c1e93261e17473be6f985706cd26",
+    "2.commit": "ba1884829b3920839e284958341b27151b4f3dfc5325bda3863a2472aa53daf6",
+    "2.manifest": "cb34ee6f5b455ded3aad77d5b8e4ee6071501bb5f93a2dd28f2aaa8e25ee98a2",
+    "3.record": "324fe38fab06eed76ce83b9cc86cd866af52b7547f7b6e661aa24d9dc69f134b",
+    "3.commit": "57beb6a223a2a1767895efc5b4364dc2ff7077f1e61d6d2cf6f95bf1bf616a6e",
+    "3.manifest": "f2d5163a42700c35e96c2b336f727b2c2471d921c0e1339c1f2e43718fbd6734",
+    "4.record": "0a1c7cd4fdc0bd52f5b32d24b59239d34d6a561b4a5df32c6150eb2eac013294",
+    "4.commit": "76607beed88a7d8a3111942767451356edee0fede72d79e99bb0a6b2981a116b",
+    "4.manifest": "4c3582961b833a071545b0f314575bb31a047d2f5c1d262fcb67ff8038c59337"
+  },
+  "writerLockPresent": true,
+  "viewportSHA256": "7d9f12b9de1d8f618525c69f4242512c73190b9ac95ba7abc78cf5fc96e6264b",
+  "viewportBytes": 1425615,
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "census": [],
+  "limits": [
+    "host dormant only",
+    "AP install NOT_RUN",
+    "no gameplay or Tx5",
+    "original runner FAIL preserved"
+  ]
+}
