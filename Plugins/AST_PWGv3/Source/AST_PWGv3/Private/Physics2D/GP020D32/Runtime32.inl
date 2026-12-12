@@ -1753,8 +1753,15 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 auto* Sandbox=Cast<APWGv3SandboxGameMode>(GM);
                 if(!Sandbox||!ProductRequested||R3Spec||ColdRequested||bF5ColdResume||
                    APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
-                   !FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))||
-                   !(RotationSupervisor=Sandbox->TakeR4Supervisor())){
+                   !FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))){
+                    UE_LOG(LogGP020C,Error,TEXT("GP050_R4_OPEN_DENIED reason=independent_supervisor_or_scope"));
+                    return false;
+                }
+                // Explicit isolated R4 opt-in, exact server C++ ingress.
+                // No local file provider or fallback when the independent
+                // authenticated authority is absent.
+                (void)Sandbox->BindR4Supervisor(MakeShared<Q::supervisorwin::PipeRotationTrustSupervisor>());
+                if(!(RotationSupervisor=Sandbox->TakeR4Supervisor())){
                     UE_LOG(LogGP020C,Error,TEXT("GP050_R4_OPEN_DENIED reason=independent_supervisor_or_scope"));
                     return false;
                 }
