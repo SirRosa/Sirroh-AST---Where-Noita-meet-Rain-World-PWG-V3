@@ -125,7 +125,7 @@ int main(int argc,char** argv){
        active=row->bound;
      }
      CHECK(gate.publishedReceipt(active)==last&&gate.recoveredHead(active));
-     C::Capture cap(src.id,{32*1024*1024,512*1024,3});
+     C::Capture cap(src.id,{32*1024*1024,512*1024,3},gate.retentionFence());
      C::TransferScope scope{pwg::gp050::ExactIdentity("worker-R4"),1,1,1,1};
      J::FieldAccounting accounting{};accounting.rootCount=3;accounting.contentCount=1;
      accounting.rootChargeBytes=3*16*128*128*sizeof(F::MaterialId);accounting.contentChargeBytes=active->source->chargedBytes;
@@ -137,23 +137,25 @@ int main(int argc,char** argv){
      std::optional<Q::AsyncCommitGate::RotationPrepared> prepared;
      while(!(prepared=gate.pollRotationPrepared()))pause();
      CHECK(prepared->status==Q::Status::Ok&&prepared->pin);pin=*prepared->pin;
-     auto wrong=pin;wrong.checkpoint[0]^=1;CHECK(!gate.queueRotationCommit(server,wrong));
+     auto wrong=pin;wrong.checkpoint[0]^=1;CHECK(!gate.queueRotationCommit(server,Q::RotationTrustRecord{1,{{},wrong}}));
      savePin(dir,pin);
-     CHECK(gate.queueRotationCommit(server,pin)&&!gate.cancelRotation());
+     CHECK(gate.queueRotationCommit(server,Q::RotationTrustRecord{1,{{},pin}})&&!gate.cancelRotation());
      std::optional<Q::Status> status;while(!(status=gate.pollRotationCommit()))pause();
-     CHECK(*status==Q::Status::Ok&&!gate.rotationPending()&&gate.publishedReceipt(active)==last);
+     CHECK(*status==Q::Status::Ok&&gate.rotationPending());
+     CHECK(gate.confirmRotationActive(server,Q::RotationTrustRecord{2,{pin,{}}}));
+     CHECK(!gate.rotationPending()&&gate.publishedReceipt(active)==last);
      CHECK(cap.capture(scope,active,last,accounting)==C::Result::Accepted);
      CHECK(cap.release(scope)&&files(dir)==2);
    }
    {
-     Q::AsyncCommitGate gate(dir,policy,src.id,src.anchor,90,{}, {},Q::RotationTrust{pin,{}});
+     Q::AsyncCommitGate gate(dir,policy,src.id,src.anchor,90,{}, {},Q::RotationTrustRecord{2,{pin,{}}});
      auto state=gate.inspect(server,&last);verify(state,src,4,true);
      CHECK(!gate.readyForAdmission()&&state.compactedBound);
      CHECK(gate.queueCompactedInstall(server,last,state.compactedBound));
      CHECK(!gate.readyForAdmission());
      std::optional<Q::Status> result;while(!(result=gate.pollCompactedInstall()))pause();
      CHECK(*result==Q::Status::Ok&&gate.publishedReceipt(state.compactedBound)==last&&gate.recoveredHead(state.compactedBound));
-     C::Capture cap(src.id,{32*1024*1024,512*1024,3});
+     C::Capture cap(src.id,{32*1024*1024,512*1024,3},gate.retentionFence());
      CHECK(gate.queueRotationPrune(server,state.compactedBound,last,cap.freezeRetention()));
      result.reset();while(!(result=gate.pollRotationCommit()))pause();
      CHECK(*result==Q::Status::Ok&&files(dir)==2);
