@@ -37,12 +37,12 @@ inline bool serverTrusted(HANDLE pipe){
     ULONG pid=0,session=0;
     if(!::GetNamedPipeServerProcessId(pipe,&pid)||!pid||
        !::GetNamedPipeServerSessionId(pipe,&session)||session!=0)return false;
-    Handle process(::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid));
+    Handle process(::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,0,pid));
     return process.valid()&&systemProcess(process);
 }
 inline bool clientTrusted(HANDLE pipe,PSID expected){
     if(!expected||!::IsValidSid(expected)||!::ImpersonateNamedPipeClient(pipe))return false;
-    HANDLE t=nullptr;const BOOL opened=::OpenThreadToken(::GetCurrentThread(),TOKEN_QUERY,TRUE,&t);
+    HANDLE t=nullptr;const BOOL opened=::OpenThreadToken(::GetCurrentThread(),TOKEN_QUERY,1,&t);
     // Always revert before any storage access. Refuse on failure.
     if(!::RevertToSelf()){if(opened)::CloseHandle(t);std::terminate();}
     if(!opened)return false;
@@ -51,15 +51,15 @@ inline bool clientTrusted(HANDLE pipe,PSID expected){
 }
 inline bool complete(HANDLE pipe,OVERLAPPED& o,DWORD timeout,DWORD& transferred){
     if(::WaitForSingleObject(o.hEvent,timeout)==WAIT_OBJECT_0)
-        return ::GetOverlappedResult(pipe,&o,&transferred,FALSE)!=FALSE;
+        return ::GetOverlappedResult(pipe,&o,&transferred,0)!=0;
     ::CancelIoEx(pipe,&o);
     // Drain cancellation before releasing the OVERLAPPED and buffer.
-    (void)::GetOverlappedResult(pipe,&o,&transferred,TRUE);
+    (void)::GetOverlappedResult(pipe,&o,&transferred,1);
     return false;
 }
 inline bool send(HANDLE pipe,const Bytes& bytes,DWORD timeout){
     if(bytes.empty()||bytes.size()>supervisorwire::Limit)return false;
-    Handle event(::CreateEventW(nullptr,TRUE,FALSE,nullptr));
+    Handle event(::CreateEventW(nullptr,1,0,nullptr));
     if(!event.valid())return false;
     OVERLAPPED o{};o.hEvent=event;DWORD n=0;
     const auto len=DWORD(bytes.size());
@@ -69,7 +69,7 @@ inline bool send(HANDLE pipe,const Bytes& bytes,DWORD timeout){
     return n==len;
 }
 inline std::optional<Bytes> receive(HANDLE pipe,DWORD timeout){
-    Handle event(::CreateEventW(nullptr,TRUE,FALSE,nullptr));
+    Handle event(::CreateEventW(nullptr,1,0,nullptr));
     if(!event.valid())return {};
     Bytes b(supervisorwire::Limit);OVERLAPPED o{};o.hEvent=event;DWORD n=0;
     if(!::ReadFile(pipe,b.data(),DWORD(b.size()),&n,&o)){
@@ -148,8 +148,8 @@ public:
            !::AddAccessAllowedAce(acl,ACL_REVISION,GENERIC_ALL,system)||
            !::AddAccessAllowedAce(acl,ACL_REVISION,ClientRights,authorized_.data())||
            !::InitializeSecurityDescriptor(&sd,SECURITY_DESCRIPTOR_REVISION)||
-           !::SetSecurityDescriptorDacl(&sd,TRUE,acl,FALSE))return false;
-        SECURITY_ATTRIBUTES sa{sizeof(sa),&sd,FALSE};
+           !::SetSecurityDescriptorDacl(&sd,1,acl,0))return false;
+        SECURITY_ATTRIBUTES sa{sizeof(sa),&sd,0};
         pipe_.value=::CreateNamedPipeW(PipeName,
             PIPE_ACCESS_DUPLEX|FILE_FLAG_FIRST_PIPE_INSTANCE|FILE_FLAG_OVERLAPPED,
             PIPE_TYPE_MESSAGE|PIPE_READMODE_MESSAGE|PIPE_WAIT|PIPE_REJECT_REMOTE_CLIENTS,
@@ -158,7 +158,7 @@ public:
     }
     bool serveOne(const W::Identity& configured,IRotationTrustSupervisor& store,DWORD waitMs=1000){
         if(!pipe_.valid()||authorized_.empty()||!configured.valid()||!configured.generalizedMaterials)return false;
-        Handle event(::CreateEventW(nullptr,TRUE,FALSE,nullptr));if(!event.valid())return false;
+        Handle event(::CreateEventW(nullptr,1,0,nullptr));if(!event.valid())return false;
         OVERLAPPED o{};o.hEvent=event;DWORD n=0;
         if(!::ConnectNamedPipe(pipe_,&o)){
             const auto err=::GetLastError();
