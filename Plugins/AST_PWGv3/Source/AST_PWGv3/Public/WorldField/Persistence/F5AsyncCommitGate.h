@@ -136,7 +136,8 @@ public:
     }
     bool queueCheckpointInstall(P::Access a,const Receipt& witness,const J::Root& actualRoot){
         if(!owner()||a!=P::Access::ServerInternal||!checkpointMode_||started_||poisoned_||
-           checkpointOpen_||checkpointInstall_||!checkpointWitness_||*checkpointWitness_!=witness||!actualRoot)return false;
+           checkpointOpen_||checkpointInstall_||!checkpointWitness_||*checkpointWitness_!=witness||
+           !checkpointBound_||!actualRoot||actualRoot!=checkpointBound_->finalRoot)return false;
         auto j=std::make_shared<CheckpointInstall>();
         if(!enqueue([j,a,witness,actualRoot](DurableOwner& o){
             try{j->status=o.confirmCheckpoint(a,witness,actualRoot);}
@@ -149,8 +150,15 @@ public:
     std::optional<Status> pollCheckpointInstall(){
         if(!owner()||!checkpointInstall_||poisoned_)return Status::Denied;
         if(!checkpointInstall_->done.load(std::memory_order_acquire))return {};
-        auto j=std::move(checkpointInstall_);checkpointWitness_.reset();checkpointBound_.reset();
-        if(j->status!=Status::Ok){poisoned_=true;return j->status;}
+        auto j=std::move(checkpointInstall_);
+        if(j->status!=Status::Ok||!checkpointWitness_||!checkpointBound_){
+            checkpointWitness_.reset();checkpointBound_.reset();poisoned_=true;
+            return j->status==Status::Ok?Status::Conflict:j->status;
+        }
+        // Exact worker-verified and actually installed historical head.
+        // No new transaction, request outcome, WAL write or gameplay grant.
+        last_=std::move(checkpointBound_);lastReceipt_=*checkpointWitness_;checkpointWitness_.reset();
+        lastMetadata_.reset();lastMicros_=0;lastMetrics_={};recoveredHead_=true;
         started_=true;return Status::Ok;
     }
     Status startNew(P::Access a,const J::Root& anchor){

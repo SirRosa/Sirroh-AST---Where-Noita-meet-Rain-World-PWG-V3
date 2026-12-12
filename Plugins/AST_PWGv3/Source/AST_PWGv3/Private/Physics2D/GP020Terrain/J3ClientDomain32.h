@@ -25,6 +25,7 @@ class GeometryClosure final {
     j::BoundLease bound_;
     f::a2::ActiveSet active_=f::a2::ActiveSet::legacy();
     wire::GeometryStamp stamp_{};
+    std::optional<pwg::gp050::fresh::CheckpointPin> projection_;
     std::vector<topology::Segment> runs_;
     std::vector<j::FeatureKey> features_;
     std::vector<f::Run> descriptors_;
@@ -35,7 +36,8 @@ class GeometryClosure final {
             wire::eq(a.ghostBefore,b.ghostBefore)&&wire::eq(a.ghostAfter,b.ghostAfter);
     }
 public:
-    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy()){
+    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy(),
+            const pwg::gp050::fresh::CheckpointPin* projection=nullptr){
         try{
             if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview)return {};
             const auto& c=*b->source;const auto& id=b->id.content;
@@ -80,8 +82,11 @@ public:
             }
             if(owner!=c.owners.size()||cells!=c.totalCells||out->runs_.size()!=c.totalRuns||
                !digest::validateContent(c,active))return {};
+            const auto local=projection?projection->localActivation(b->id):std::optional<uint64_t>(b->id.activationTick);
+            if(!local||(projection&&b->id==projection->archivedActivation&&b->finalRoot!=projection->archivedRoot))return {};
+            if(projection)out->projection_=*projection;
             out->active_=active;out->bound_=b;
-            out->stamp_={id.request.world,id.request.fieldEpoch,id.nextTx,id.job,b->id.activationTick,
+            out->stamp_={id.request.world,id.request.fieldEpoch,id.nextTx,id.job,*local,
                 id.origin.chunk.x,id.origin.chunk.z,id.digest};
             return out;
         }catch(...){return {};}
@@ -206,10 +211,15 @@ public:
     bool matches(const wire::Packet& p)const{
         if(p.seed.transportProfile!=transportProfile())return false;
         const auto& id=bound_->id;
-        if(p.geometry!=stamp_||p.seed.epoch!=id.content.request.domainEpoch||
-           p.seed.geometryRevision!=id.content.geometryRevision||p.seed.originId!=id.content.origin.revision||
-           uint64_t(p.seed.nativeOrigin)+id.activationTick-1!=uint64_t(id.nativeOutputFrame)||
+        if(p.geometry!=stamp_||p.seed.geometryRevision!=id.content.geometryRevision||p.seed.originId!=id.content.origin.revision||
            p.seed.segments.size()!=runs_.size())return false;
+        if(projection_){
+            const auto local=projection_->localActivation(id);
+            if(!local||p.seed.epoch!=projection_->liveMap.domain().epoch||
+               p.seed.nativeOrigin!=projection_->liveMap.nativeBase()||p.seed.frame<*local||
+               p.geometry.activationTick!=*local)return false;
+        }else if(p.seed.epoch!=id.content.request.domainEpoch||
+            uint64_t(p.seed.nativeOrigin)+id.activationTick-1!=uint64_t(id.nativeOutputFrame))return false;
         // Exact geometry bijection independent of received app IDs. Stable ID
         // transitions are separately checked by existing wire::Gate.
         std::array<bool,512> seen{};

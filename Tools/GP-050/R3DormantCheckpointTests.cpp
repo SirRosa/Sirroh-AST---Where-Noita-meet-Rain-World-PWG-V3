@@ -158,6 +158,34 @@ int main(int argc,char** argv){
                 J::Request denied;denied.key={17,1,2,b->id.content.request.id+1};
                 check(runtime.submit(denied).code==J::Code::NotReady);
                 check(b->id==bounds[3]->id&&W::rootHash(*b->finalRoot)==head.root);
+                const auto pin=R::CheckpointPin::make(b,head,id,archived,live,base,native);
+                check(bool(pin));
+                check(pin->localActivation(b->id)==std::optional<uint64_t>(1));
+                auto next=b->id.content;next.request.domainEpoch=live.epoch;next.request.id++;
+                next.baseTx=next.nextTx;next.nextTx++;next.job++;next.geometryRevision++;
+                const auto mapped=pin->liveMap.reserve(live,next,10,native+10,90);
+                check(mapped&&mapped->completedDomainTick==base+100&&mapped->activationTick==base+101&&mapped->nativeOutputFrame==native+100);
+                check(pin->localActivation(*mapped)==std::optional<uint64_t>(101));
+                auto forged=*mapped;forged.nativeOutputFrame++;check(!pin->localActivation(forged));
+                forged=*mapped;forged.content.request.fieldEpoch++;check(!pin->localActivation(forged));
+                forged=*mapped;forged.content.request.domainEpoch=archived.epoch;check(!pin->localActivation(forged));
+                forged=*mapped;forged.content.request.id=b->id.content.request.id;check(!pin->localActivation(forged));
+                auto projected=D::terrain::j3::GeometryClosure::deriveVerified(b,*active,&*pin);
+                check(projected&&projected->bound()==b&&projected->stamp().activationTick==1&&b->id.activationTick==oldTick);
+                check(!durable.queueCheckpointInstall(access,head,bounds[3]->finalRoot)); // equal bytes, different owner pointer
+                check(durable.queueCheckpointInstall(access,head,runtime.checkpointDisplayedRoot()));
+                std::optional<Q::Status> confirmed;
+                auto limit=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+                while(!(confirmed=durable.pollCheckpointInstall())){
+                    check(std::chrono::steady_clock::now()<limit);std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+                check(*confirmed==Q::Status::Ok&&durable.readyForAdmission()&&durable.recoveredHead(b));
+                check(durable.publishedReceipt(b)==std::optional<Q::Receipt>(head)&&!durable.publishedMetadata(b));
+                check(!durable.publishedReceipt(fake)&&!durable.recoveredHead(fake));
+                check(!durable.ioMetrics().flushes&&!durable.ioMetrics().renames);
+                // Durable readiness alone still cannot open either gameplay or NP.
+                check(!runtime.interactive()&&!runtime.bundle()&&!runtime.authorityWorld()&&!runtime.initialStepReady());
+                check(!runtime.step(clock.nextNative(),events).stepped&&clock.tick()==0&&world.tick()==0);
             }
             check(!Q::fs::exists(dest/"5.record"));
             for(int n=1;n<=4;++n)for(auto suffix:{".record",".commit",".manifest"}){

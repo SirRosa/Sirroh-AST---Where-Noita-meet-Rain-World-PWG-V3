@@ -149,6 +149,7 @@ public:
             clock_=&clock;clock.jointRuntimeClaimed_=true;
             code=boundary_->installCheckpoint(checkpointBound_,*token_,{map.domain().epoch,map.domainBase(),map.nativeBase()},inject);
             if(code!=j::Code::Ok){durability_->abandoned();fail();return code;}
+            boundary_->checkpointMap_=checkpoint_; // distinct field/native clock, not a release
             token_.reset();last_=j::Code::Ok;return last_;
         }catch(...){fail();return last_;}
     }
@@ -326,7 +327,7 @@ public:
     bool readyForCommit()const noexcept{
         if(!renderReady_||!content_||!token_)return false;
         if(!durability_||!durability_->deferred())return true;
-        return boundary_&&boundary_->reserved_&&clock_->tick()==boundary_->reserved_->id.completedDomainTick&&boundary_->reservationPrepared();
+        return boundary_&&boundary_->reserved_&&boundary_->completedFieldTick()==std::optional<uint64_t>(boundary_->reserved_->id.completedDomainTick)&&boundary_->reservationPrepared();
     }
     // Internal solver bookkeeping only. Does not expose a bound lease or
     // authorize replication, support, gameplay, or acknowledgement.
@@ -411,9 +412,10 @@ public:
             if(!initialStepReady())return {j::Code::NotReady};
             if(boundary_->hasReservation()){
                 const auto& id=boundary_->reserved_->id;
-                if(clock_->tick()>id.completedDomainTick||clock_->structuralOccupied()||
+                const auto completed=boundary_->completedFieldTick();
+                if(!completed||*completed>id.completedDomainTick||clock_->structuralOccupied()||
                    clock_->admissionPending()||!clock_->departures.empty()){fail();return {j::Code::Poisoned};}
-                if(clock_->tick()<id.completedDomainTick)candidate=false;
+                if(*completed<id.completedDomainTick)candidate=false;
                 else if(!candidate||native!=id.nativeOutputFrame||!boundary_->reservationPrepared()){
                     fail();return {j::Code::Poisoned};
                 }

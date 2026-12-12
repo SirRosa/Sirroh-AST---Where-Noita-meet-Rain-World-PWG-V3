@@ -454,21 +454,26 @@ int main(int argc,char** argv){
             check(view&&view->status==Q::Status::Ok&&view->boundaryPrior);
             check(!gate.readyForAdmission()&&!gate.schedule(detached->bound));
             check(!gate.queueCheckpointInstall(access,receipts[1],archivedRoot));
-            check(gate.queueCheckpointInstall(access,receipts[2],archivedRoot));
+            check(!gate.queueCheckpointInstall(access,receipts[2],archivedRoot)); // distinct worker pointer
+            check(gate.queueCheckpointInstall(access,receipts[2],view->root));
             check(!gate.readyForAdmission());
             check(wait([&]{return gate.pollCheckpointInstall();})==Q::Status::Ok);
+            check(gate.recoveredHead(view->boundaryPrior)&&gate.publishedReceipt(view->boundaryPrior)==receipts[2]);
+            check(!gate.publishedMetadata(view->boundaryPrior)&&!gate.ioMetrics().flushes&&!gate.ioMetrics().renames);
+            auto actual=Q::decode(*inner,newId,view->root,receipts[2].record);
+            check(actual&&actual->bound->source->base==view->root);
             check(gate.readyForAdmission()&&gate.setRequestMetadata(meta));
-            check(gate.schedule(detached->bound));
+            check(gate.schedule(actual->bound));
             wait([&]()->std::optional<bool>{
                 if(!gate.pollIO())throw std::runtime_error("worker persist");
-                return gate.prepared(detached->bound)?std::optional<bool>(true):std::nullopt;
+                return gate.prepared(actual->bound)?std::optional<bool>(true):std::nullopt;
             });
-            check(gate.published(detached->bound,detached->bound->finalRoot));
+            check(gate.published(actual->bound,actual->bound->finalRoot));
             wait([&]()->std::optional<bool>{
                 if(!gate.pollIO())throw std::runtime_error("worker publish");
-                return gate.publishedReceipt(detached->bound)?std::optional<bool>(true):std::nullopt;
+                return gate.publishedReceipt(actual->bound)?std::optional<bool>(true):std::nullopt;
             });
-            check(gate.publishedReceipt(detached->bound)==expected);
+            check(gate.publishedReceipt(actual->bound)==expected);
         }
         {
             Q::Journal reopened(asyncDir,physical,id,anchor,true,plan);
@@ -480,8 +485,8 @@ int main(int argc,char** argv){
             Q::AsyncCommitGate gate(deniedDir,physical,id,anchor,2,{},plan);
             check(gate.queueCheckpoint(access,receipts[2]));
             check(wait([&]{return gate.pollCheckpoint();})->status==Q::Status::Ok);
-            check(gate.queueCheckpointInstall(access,receipts[2],bounds[1]->finalRoot));
-            check(wait([&]{return gate.pollCheckpointInstall();})==Q::Status::Conflict);
+            check(!gate.queueCheckpointInstall(access,receipts[2],bounds[1]->finalRoot));
+            check(gate.pollCheckpointInstall()==Q::Status::Denied);
             check(!gate.readyForAdmission()&&!gate.schedule(detached->bound)&&!Q::fs::exists(deniedDir/"4.record"));
         }
         std::cout<<"R3_CHECKPOINT_WORKER_PASS "<<(checks-workerChecks)<<" checks; actual archived prefix, synthetic successor, no native activation\n";

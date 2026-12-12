@@ -1,0 +1,45 @@
+{
+  "base": "b77318c355116af2fbca46bdee9470aee713a236",
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/GP050/FreshCheckpointMap.h": {
+      "pre": "8d50a044ec19744c3dd522c9bcc75794e22aaab2",
+      "post": "d4c1f08338255cb31d88a80ec22e92680d99e465",
+      "sha256": "05b5e94c8f28ad77237f9475c56f98e9df8993036cc389113df68b20c7f4f96a"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5AsyncCommitGate.h": {
+      "pre": "6b53c735ffe83d60fcdfb966cb98df62a5bc2c6f",
+      "post": "bb34fca48fac3767b006745f1ac68cc21c61586e",
+      "sha256": "c318bbed3a62856f58e99d2da0fd5dd82c9b54abb53c7beee1fc68061d514f1b"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h": {
+      "pre": "7d5169a29cc370a2d33057e60311fbd3cfd2780d",
+      "post": "63e7629b0d6ef3b746851cb64c2a2a7ee155e46a",
+      "sha256": "ac550bd2d6992f10a54ebcf219a627b00ff689b916f01ccf033f222931fc3eb5"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h": {
+      "pre": "d9c10f78aad179af1ed66a54e0c006f0e8be2fdb",
+      "post": "d57463a1e4a5f5c0e43e4b5652ade7d6c61a2d42",
+      "sha256": "309ab13b95adb98ec5843a4008ff86e5aac9423b47e1ab730cc1f40a1acaae7f"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h": {
+      "pre": "5575a2dff77cd0d6d265fcea2227f71779e76a93",
+      "post": "17a52155385c664a6c6df485d17653a8ca334608",
+      "sha256": "697609c989c82e68959955fd3f8d543bd563a5d1cada716b17875429e520a073"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": {
+      "pre": "8b6bb4bba5d7445549f98ca192d0156216ff22b6",
+      "post": "893fb329311713c6769b8aede1f49787047d6fd2",
+      "sha256": "8967ef1bf3fbb3bbdf490b4a5856b438593223d96272f4dced973faa3e7b1526"
+    },
+    "Tools/GP-050/R3DormantCheckpointTests.cpp": {
+      "pre": "cfeeffdd99339fbe5fa9148e3a1581cb463cd64f",
+      "post": "5cccf4563531b5737bc7d2248d203583aa7d159a",
+      "sha256": "809e1d2266892cafec28b4a63b8f2fbc3973ccf425c9a4e90333f4790d626703"
+    },
+    "Tools/GP-050/R3MixedDomainJournalTests.cpp": {
+      "pre": "77d1af1673e85cb9817a158a27b23ecdf007764d",
+      "post": "0ec4f23464d5a2706494f8651ebf0a96e4e5de18",
+      "sha256": "13629b137054587bd0252de043328703070b3bca1989eb2d031640d45a5f4db9"
+    }
+  }
+}

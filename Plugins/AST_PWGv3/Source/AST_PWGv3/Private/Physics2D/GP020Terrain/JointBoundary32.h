@@ -6,6 +6,7 @@
 #include "Integration/GP020GP030J1.h"
 #include "WorldField/ActiveSetA.h"
 #include "WorldField/Persistence/F5CommitContract.h"
+#include "WorldField/GP050/FreshCheckpointMap.h"
 #include "../GP020Wire/TopologyWire32.h"
 #include "Traversal/BoundFieldTraversal.h"
 #include "J3TraversalDependency32.h"
@@ -62,6 +63,19 @@ class JointBoundary final {
     field::a2::f5::ICommitGate* durability=nullptr;
     uint64_t serial=0;
     j::BoundLease reserved_;
+    // Immutable fresh-clock map retained separately from historical field IDs.
+    // Dormant startup still blocks all steps until the native barrier exists.
+    std::optional<pwg::gp050::fresh::CheckpointPin> checkpointMap_;
+    std::optional<uint64_t> completedFieldTick()const noexcept{
+        return checkpointMap_?checkpointMap_->liveMap.localCompleted(checkpointMap_->liveMap.domain(),w.frame,clock.nextNative()):
+            std::optional<uint64_t>(w.frame);
+    }
+    std::optional<j::ActivationId> activationFor(const j::ContentId& c,uint64_t lead)const noexcept{
+        if(checkpointMap_)return checkpointMap_->liveMap.reserve(checkpointMap_->liveMap.domain(),c,w.frame,clock.nextNative(),lead);
+        if(w.frame>=UINT64_MAX-lead-1||clock.nextNative()<0||
+           lead>uint64_t(INT32_MAX)||uint64_t(clock.nextNative())>uint64_t(INT32_MAX)-lead)return {};
+        return j::ActivationId{c,w.frame+lead,w.frame+lead+1,clock.nextNative()+int64_t(lead)};
+    }
     bool hasReservation()const noexcept{return bool(reserved_);}
     bool reservationPrepared()const noexcept{return reserved_&&durability&&durability->prepared(reserved_);}
     bool reserveDurable(const j::ContentLease& c,const std::optional<j::ActivationId>& replay){
@@ -71,10 +85,10 @@ class JointBoundary final {
         std::vector<Planned> planned;std::vector<Key> retired;
         if(!plan(c,planned,retired))return false;
         const auto lead=active_?durability->leadTicks():0;
-        if(w.frame>=UINT64_MAX-lead-1||clock.nextNative()<0||
-           uint64_t(clock.nextNative())>uint64_t(INT32_MAX)-lead)return false;
-        j::ActivationId id{c->id,w.frame+lead,w.frame+lead+1,clock.nextNative()+int64_t(lead)};
+        auto mapped=activationFor(c->id,lead);if(!mapped)return false;
+        j::ActivationId id=*mapped;
         if(replay){
+            if(checkpointMap_)return false; // no old replay in a fresh domain
             if(replay->content!=c->id||replay->completedDomainTick<w.frame||
                replay->completedDomainTick-w.frame>uint64_t(INT32_MAX)-uint64_t(clock.nextNative())||
                replay->nativeOutputFrame!=clock.nextNative()+int64_t(replay->completedDomainTick-w.frame))return false;
@@ -516,10 +530,12 @@ class JointBoundary final {
             return j::Code::Invalid;
         auto before=snapshot();if(!before)return j::Code::Backpressure;
         const bool deferred=durability&&durability->deferred();
+        const auto activation=activationFor(candidate->id,0);
+        if(!activation||activation->nativeOutputFrame!=native)return j::Code::Invalid;
         if(deferred&&(!reserved_||reserved_->source!=candidate||
-           reserved_->id!=j::ActivationId{candidate->id,w.frame,w.frame+1,native}||!reservationPrepared()))
+           reserved_->id!=*activation||!reservationPrepared()))
             return j::Code::Poisoned;
-        auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),deferred?serial:++serial);
+        auto permit=j::CoordinatorAccess::permit(*activation,oldRoot(),deferred?serial:++serial);
         std::unique_ptr<j::FieldCommitToken> token;
         staging=true;
         bool mutated=false,committed=false,durableArmed=false;
@@ -765,7 +781,9 @@ public:
     std::optional<wire::GeometryStamp> geometryStamp()const{
         if(!committed())return {};
         const auto& id=active_->bound->id;const auto& c=id.content;
-        return wire::GeometryStamp{c.request.world,c.request.fieldEpoch,c.nextTx,c.job,id.activationTick,c.origin.chunk.x,c.origin.chunk.z,c.digest};
+        const auto tick=checkpointMap_?checkpointMap_->localActivation(id):std::optional<uint64_t>(id.activationTick);
+        if(!tick)return {};
+        return wire::GeometryStamp{c.request.world,c.request.fieldEpoch,c.nextTx,c.job,*tick,c.origin.chunk.x,c.origin.chunk.z,c.digest};
     }
     private:
     bool exactOwnerForLoss(const AnchorLoss& loss)const noexcept{

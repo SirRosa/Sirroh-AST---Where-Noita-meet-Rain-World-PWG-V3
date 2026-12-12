@@ -107,7 +107,7 @@ public:
            checkpoint->recipient()!=recipient_||checkpoint->scope()!=actualScope)return j::Code::Invalid;
         try{
             const auto& v=checkpoint->field();const auto& pin=checkpoint->pin();
-            auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
+            auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_,&pin);
             if(!next)return j::Code::Invalid;
             auto terrain=next->prepareCheckpointTerrain(pin);if(!terrain)return j::Code::Invalid;
             field_=ReplicaOwner::create(v,allowMock_,{},activeSet_);

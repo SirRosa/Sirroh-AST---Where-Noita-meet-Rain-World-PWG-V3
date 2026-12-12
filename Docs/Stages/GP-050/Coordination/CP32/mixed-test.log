@@ -1,0 +1,7 @@
+R3MixedDomainJournalTests.cpp
+J1_ACTUAL_I1K_PORTABLE_PASS 91 checks; exact head Tx4; logical fixture charge 2821799 bytes
+R3_ACTUAL_I1K_FRAME_MAP_PASS 24 checks; archived Tx4/tick5497 unchanged; no live activation
+R3_CHECKPOINT_ENVELOPE_PASS 1293 checks; exact immutable archived identity and independent live anchors; bytes 439
+R3_BOUNDARY_RECORD_PASS 44 checks; actual archived Tx3 plus detached synthetic fresh-domain successor; outer hash chained; no journal I/O or native activation; bytes 26451
+R3_MIXED_JOURNAL_PASS 271 checks; actual old Tx1-3; seven fault boundaries; new domain synthetic; exclusive original Journal I/O; no native activation
+R3_CHECKPOINT_WORKER_PASS 89 checks; actual archived prefix, synthetic successor, no native activation
