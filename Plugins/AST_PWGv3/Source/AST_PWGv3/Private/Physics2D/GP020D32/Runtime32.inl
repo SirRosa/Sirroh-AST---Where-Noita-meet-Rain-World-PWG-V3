@@ -8767,7 +8767,7 @@ struct FPWGv3J3Client {
     double J2AckDiagnosticTime=-1.;
     uint32 J2PredictTraceMask=0;
     std::chrono::steady_clock::time_point J2LocalDeadline{};
-    struct FJ2Readback {FPWGv3J3J2Alignment Message;FVector Position,Velocity;bool MoverCommitted=false;};
+    struct FJ2Readback {FPWGv3J3J2Alignment Message;FVector Position,Velocity;bool MoverCommitted=false;bool ReplayCandidate=false;};
     std::optional<FJ2Readback> J2Readback;
     std::optional<FPWGv3J3J2Alignment> J2Release;
     std::optional<FPWGv3J3R3Offer> R3Offer;
@@ -9223,6 +9223,19 @@ struct FPWGv3J3Client {
                 J2Offer.reset();J2Pin.reset();J2Readback.reset();J2Release.reset();J2Server.Reset();
             }
             return true;
+        }
+        // Replay proposals are not completion. The normal actor pump must
+        // see the exact real pending Mover seed and actual pawn pose before
+        // the same local alignment/readback and paced ACK path can proceed.
+        if(!bJ2AlignedSent&&J2Readback&&J2Readback->ReplayCandidate&&!J2Readback->MoverCommitted){
+            auto* P=LocalPawn.Get();auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
+            auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+            FMoverSyncState Pending;
+            if(M&&L&&L->ReadPendingSyncState(Pending)&&J2MatchesOutput(*M,Pending)){
+                J2Readback->MoverCommitted=true;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_REPLAY_PENDING_MATCH authority=%d output=%d"),
+                    J2Readback->Message.Receipt.Authority.Frame,J2Readback->Message.Receipt.Output.Frame);
+            }
         }
         if(!bJ2AlignedSent&&J2Readback&&J2Readback->MoverCommitted){
             auto* P=LocalPawn.Get();auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
@@ -10191,10 +10204,17 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
            Prior.ProtocolVersion!=9||Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return Trace(1u,TEXT("identity"),Result::Rejected);
         if(Prior.LocalResyncTicks)return Trace(2u,TEXT("held"),Result::AwaitAuthority);
         if(int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)return Trace(4u,TEXT("clock"),Result::AwaitAuthority);
-        if(Params.TimeStep.bIsResimulating)return Trace(8u,TEXT("resim"),Result::AwaitAuthority);
+        // The first real NP correction can be replayed by NetworkPrediction.
+        // Only the exact presented authority seed may produce one neutral
+        // proposal in replay; no local finish, ACK or release in that callback.
+        if(Params.TimeStep.bIsResimulating){
+            if(Replica->J2LocalFinished()||!Prior.bAuthorityBundle||!Replica->J2Presented(*J2Pin))
+                return Trace(8u,TEXT("resim_not_presented_authority"),Result::AwaitAuthority);
+            (void)Trace(16384u,TEXT("resim_presented_authority"),Result::Solved);
+        }
         if(Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0||
            Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone)return Trace(16u,TEXT("pending_input"),Result::AwaitAuthority);
-        if(!Replica->J2LocalFinished()&&J2Readback&&J2Readback->MoverCommitted)
+        if(!Params.TimeStep.bIsResimulating&&!Replica->J2LocalFinished()&&J2Readback&&J2Readback->MoverCommitted)
             (void)TryFinishJ2LocalReadback(M,&Params.StartState.SyncState);
         if(!Replica->Healthy())return Result::Rejected;
         const auto Bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
@@ -10261,7 +10281,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
             Ack.Epoch=Prior.Epoch;Ack.Generation=Member.Generation;Ack.Revision=Prior.Revision;
             Ack.NativeOrigin=Prior.NativeOrigin;Ack.Capsule=Member.Capsule;Ack.Transaction=int64(Packet->geometry.transaction);
             if(!Msg.Valid())return Result::Rejected;
-            J2Readback=FJ2Readback{Msg,Vector32(Pose.p),Vector32(Pose.v)};
+            J2Readback=FJ2Readback{Msg,Vector32(Pose.p),Vector32(Pose.v),false,Params.TimeStep.bIsResimulating};
             (void)Trace(8192u,TEXT("readback_proposed"),Result::Solved);
         }
         return Result::Solved;
