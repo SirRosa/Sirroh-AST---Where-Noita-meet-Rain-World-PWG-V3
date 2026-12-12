@@ -124,6 +124,17 @@ public:
             return j::Code::Pending;
         }catch(...){fail();return last_;}
     }
+    // Poll hidden renderer upload before creating the actual native world.
+    // No steps and no exposed lease, even when resources are ready.
+    j::Code checkpointStageReady(){
+        if(!healthy()||!checkpoint_||!checkpointBound_||!token_||boundary_||clock_||
+           !durability_->checkpointReady(checkpointBound_,checkpoint_->archivedReceipt))return j::Code::NotReady;
+        try{
+            const auto code=renderer_->pollReady(*token_);
+            if(code==j::Code::Ok||code==j::Code::Pending||code==j::Code::NotReady)return code;
+            fail();return last_;
+        }catch(...){fail();return last_;}
+    }
     j::Code installCheckpoint(Coordinator& clock,bool inject=false){
         if(!healthy()||!checkpoint_||!checkpointBound_||!token_||boundary_||clock_||
            clock.tick()||clock.jointRuntimeClaimed_||clock.structuralOccupied()||

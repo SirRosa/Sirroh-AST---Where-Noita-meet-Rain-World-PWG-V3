@@ -1656,8 +1656,18 @@ bool APWGv3DynamicPlayground::Activate(){
     const int32 First=NP->GetFixedTickState().GetNextTimeStep().Frame;
     try{
         if(bJ1){
-            if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS)){Physics.Reset();return false;}}
-            if(!Physics->Joint||Physics->Epoch!=uint64_t(GS->ReadyEpoch)+1||!Physics->PumpJoint()){Physics.Reset();return false;}
+            if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS,First)){Physics.Reset();return false;}}
+            if(!Physics->Joint||!Physics->FixtureEpochMatches(*GS)||!Physics->PumpJoint()){Physics.Reset();return false;}
+            if(Physics->R3Spec){
+                if(!Physics->R3Map)return false;
+                if(!Physics->Clock){
+                    if(First>=Physics->R3Map->nativeBase()){Physics->Joint->stop();return false;}
+                    if(!Physics->bR3StagePrepared)return true;
+                    if(!Physics->Init(*this,*GS,Physics->R3Map->nativeBase())){Physics.Reset();return false;}
+                }
+                if(!Physics->bR3HostWitness&&First>Physics->R3Map->nativeBase()){Physics->Joint->stop();return false;}
+                return true; // explicit dormant path never activates regular startup
+            }
             if(Physics->F5Cold&&Physics->Clock){
                 if(!Physics->PumpColdReplay(*GS))return false;
                 if(Physics->bF5ColdResume&&First>Physics->F5Cold->first+Physics->F5ColdHeadTick){
@@ -1967,6 +1977,18 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         const bool NativeContext=NP&&GS&&GS->bFixtureReady&&StepMs==16&&NP->GetFixedTickState().Offset==0&&
             NP->GetFixedTickState().PendingFrame==NativeFrame&&
             FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f);
+        if(Physics->R3Spec){
+            if(!Physics->R3Map||Physics->bR3HostWitness)return;
+            if(NativeFrame<Physics->R3Map->nativeBase())return;
+            const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+            if(!NativeContext||!GM||!GM->IsGateOpen()||NativeFrame!=Physics->R3Map->nativeBase()||
+               !Physics->R3DormantContext(*GS,NativeFrame)){
+                UE_LOG(LogGP020C,Error,TEXT("GP050_R3_DORMANT_DENY native=%d"),NativeFrame);
+                if(Physics->Joint)Physics->Joint->stop();
+                FPlatformMisc::RequestExitWithStatus(false,43,TEXT("R3Dormant"));
+            }
+            return; // no ordinary F5 release, no native solver advance
+        }
         if(!bActive){
             if(!Physics->F5||!Physics->Clock)return;
             const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();

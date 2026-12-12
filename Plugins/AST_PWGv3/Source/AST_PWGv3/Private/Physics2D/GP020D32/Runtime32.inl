@@ -37,6 +37,7 @@
 #include "Physics2D/GP020P3/RigPrepareUE.h"
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/GP050/R3StartupSpec.h"
 #include "WorldField/Traversal/NativeStandingSupport32.h"
 #include "Components/SceneComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -849,6 +850,19 @@ struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
     std::unique_ptr<pwg::field::a2::f5::FNativeTerrainDurability> F5; // outlives Joint
     uint64_t F5AckTx=0;
+    // Explicit R3 host dormant preparation; never treated as legacy
+    // replay, regular startup or a production admission.
+    std::optional<pwg::gp050::fresh::R3StartupSpec> R3Spec;
+    std::optional<pwg::gp050::fresh::FrameMap> R3Map;
+    std::optional<pwg::field::a2::j3wire::Identity> R3ArchiveIdentity;
+    pwg::j1::Root R3RecoveredRoot;
+    int32 R3FixtureEpoch=INDEX_NONE;
+    double R3Deadline=0.;
+    bool bR3OpenPending=false,bR3StagePrepared=false,bR3HostWitness=false;
+    bool FixtureEpochMatches(const APWGv3SandboxGameState& GS)const{
+        return GS.ReadyEpoch>=0&&(R3Spec?GS.ReadyEpoch==R3FixtureEpoch:
+            uint64_t(GS.ReadyEpoch)+1==Epoch);
+    }
     std::unique_ptr<PWGv3J3UE::FContentCatchupPilot> J1CatchupPilot;
     bool bJ1CatchupPilotRejected=false;
     std::optional<pwg::field::a2::f5::FColdReplaySpec> F5Cold;
@@ -1337,7 +1351,7 @@ struct FPWGv3DynamicWorld {
     bool bNativeRequested=false;uint64_t PoseSequence=0;FVector RodScale=FVector::OneVector,PayloadScale=FVector::OneVector;
     ~FPWGv3DynamicWorld(){if(HPresentation)HPresentation->Shutdown();if(auto* A=Pendulum.Get();IsValid(A)&&A->HasAuthority())A->Destroy();if(auto* A=Payload.Get();IsValid(A)&&A->HasAuthority())A->Destroy();}
     d32::Key NewKey(){return {Epoch,Joint?Solver->highWater()+1:++NextId};}
-    bool PrepareJoint(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS){
+    bool PrepareJoint(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS,int32 ActualNext=INDEX_NONE){
         namespace F=pwg::field;namespace J=pwg::j1;
         bJ3=APWGv3DynamicPlayground::J3Requested();bAttached=APWGv3DynamicPlayground::J3AttachedRequested();
         if(Joint||Solver||!Owner.HasAuthority()||
@@ -1365,6 +1379,29 @@ struct FPWGv3DynamicWorld {
         Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         if(!Registry)return false;
+        const bool R3Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP050R3Dormant="));
+        if(R3Requested){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+            FString Value,Role;
+            if(ActualNext<0||!bJ3||bAttached||!*Scaled||!APWGv3DynamicPlayground::GP050ProductRequested()||
+               APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("host")||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP050R3Dormant="),Value,false))return false;
+            FGuid SessionGuid;
+            if(!FGuid::Parse(GS.SessionId,SessionGuid)||!SessionGuid.IsValid())return false;
+            R3Spec=pwg::gp050::fresh::R3StartupSpec::parse(TCHAR_TO_UTF8(*Value),*Registry);
+            if(!R3Spec)return false;
+            R3Map=R3Spec->map(pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),ActualNext);
+            if(!R3Map)return false;
+            R3FixtureEpoch=GS.ReadyEpoch;
+            Epoch=R3Spec->fieldEpoch; // generation/anchor uses preserved field epoch only
+            R3Deadline=FPlatformTime::Seconds()+double(pwg::gp050::fresh::R3StartupSpec::Lead)/60.+5.;
+#else
+            return false;
+#endif
+        }
         d32::terrain::j3::AttachedFixtureSpec Spec;Spec.floorBottom=uint16_t(Bottom);Spec.floorThickness=uint16_t(Thickness);
         const bool Showcase=PWGv3Visual::ShowcaseRequested();
         if(Showcase&&(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(C,J1Active)))return false;
@@ -1612,6 +1649,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         bF5ColdResume=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
         const bool ProductRequested=APWGv3DynamicPlayground::GP050ProductRequested();
         if(ProductRequested&&(!F5Requested||bF5ColdResume||!APWGv3DynamicPlayground::TraversalNPRequested()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))))return false;
+        if(R3Spec&&(!R3Map||!F5Requested||ColdRequested||bF5ColdResume||!Showcase||!ProductRequested))return false;
         // R2 only: clean archived terrain replay with no live NP admission.
         // R3 fresh session mapping and Developer auth remain separate.
         if(ProductRequested&&ColdRequested&&(APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
@@ -1626,11 +1664,24 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Root="),Root)||Root.IsEmpty())return false;
             namespace Q=F::a2::f5;
-            F::a2::j3wire::Identity Identity{C,Registry,Epoch,Epoch,{{0,0},1,2},J1Active,ProductRequested};
+            F::a2::j3wire::Identity Identity{C,Registry,Epoch,R3Spec?R3Spec->archivedEpoch:Epoch,{{0,0},1,2},J1Active,ProductRequested};
+            std::shared_ptr<const Q::DomainBoundaryPolicy> Transition;
+            if(R3Spec){
+                Transition=R3Spec->plan(Identity,*R3Map);
+                if(!Transition)return false;
+                R3ArchiveIdentity=Identity;
+            }
             F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial,
-                uint64_t(d32::terrain::f5start::Lead));
+                uint64_t(d32::terrain::f5start::Lead),std::move(Transition));
             if(!F5)return false;
-            if(ColdRequested){
+            if(R3Spec){
+                if(!F5->QueueCheckpoint(R3Spec->head))return false;
+                bR3OpenPending=true;Epoch=R3Map->domain().epoch; // independent fresh domain
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R3_OPEN_QUEUED field_epoch=%llu archived_epoch=%llu fresh_epoch=%llu tx=%llu field_tick=%llu domain_base=%llu native_now=%d native_base=%d"),
+                    (unsigned long long)R3Spec->fieldEpoch,(unsigned long long)R3Spec->archivedEpoch,(unsigned long long)Epoch,
+                    (unsigned long long)R3Spec->head.tx,(unsigned long long)R3Spec->archivedTick,
+                    (unsigned long long)R3Map->domainBase(),ActualNext,R3Map->nativeBase());
+            }else if(ColdRequested){
                 FString Value,Role;
                 if(!Showcase||!FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("host")||
                    !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Replay="),Value,false)){
@@ -1662,11 +1713,42 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
-        return bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
+        return bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
     bool PumpJoint(){
         if(!Joint||!J2Viewport)return false;
+        if(R3Spec){
+            if(!F5||!R3Map||!R3ArchiveIdentity||!Joint->healthy()||
+               (!bR3HostWitness&&FPlatformTime::Seconds()>=R3Deadline))return false;
+            if(bR3OpenPending){
+                const auto Recovered=F5->PollCheckpoint();
+                if(!Recovered)return true;
+                using Q=pwg::field::a2::f5::Status;
+                if(Recovered->status!=Q::Ok||!Recovered->root||!Recovered->boundaryPrior||
+                   Recovered->root->tick()!=R3Spec->archivedTick||Recovered->root->transaction()!=R3Spec->head.tx||
+                   Recovered->highestRequest!=R3Spec->requestHighWater||Recovered->ledger!=R3Spec->head.ledger||
+                   Recovered->requests.size()!=R3Spec->head.tx-1||Recovered->requests.empty()||
+                   Recovered->requests.back().receipt!=R3Spec->head||
+                   Joint->stageCheckpoint(Recovered->boundaryPrior,R3Spec->head,*R3ArchiveIdentity,R3Spec->archived(),
+                       R3Map->domain(),R3Map->domainBase(),R3Map->nativeBase())!=pwg::j1::Code::Pending){
+                    Joint->stop();return false;
+                }
+                R3RecoveredRoot=Recovered->root;bR3OpenPending=false;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R3_ARCHIVE_VERIFIED tx=%llu tick=%llu request_high=%llu"),
+                    (unsigned long long)R3Spec->head.tx,(unsigned long long)R3Spec->archivedTick,(unsigned long long)R3Spec->requestHighWater);
+            }
+            if(!Clock){
+                const auto C=Joint->checkpointStageReady();
+                if(C!=pwg::j1::Code::Pending&&C!=pwg::j1::Code::NotReady&&C!=pwg::j1::Code::Ok)return false;
+                bR3StagePrepared=C==pwg::j1::Code::Ok;return true;
+            }
+            Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);
+            // A displayed dormant checkpoint is not permission to publish
+            // a wire seed or to confirm F5 install. AP barrier is still open.
+            return Joint->healthy()&&!Joint->interactive()&&!Joint->bundle()&&
+                !F5->readyForAdmission()&&!F5->Metrics().flushes&&!F5->Metrics().renames;
+        }
         if(bF5ColdOpenPending){
             if(!F5||!F5Cold||FPlatformTime::Seconds()>=F5ColdDeadline)return false;
             const auto Recovered=F5->PollColdReplay();
@@ -4229,9 +4311,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         return true;
     }
     bool Init(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS,int32 FirstNative){
-        Epoch=uint64_t(GS.ReadyEpoch)+1;Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
+        if(R3Spec){
+            if(!R3Map||!FixtureEpochMatches(GS)||FirstNative!=R3Map->nativeBase()||
+               Epoch!=R3Map->domain().epoch||!bR3StagePrepared||!R3RecoveredRoot)return false;
+        }else Epoch=uint64_t(GS.ReadyEpoch)+1;
+        Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
         if(Joint){
-            if(!Joint->initialReady()||GS.bPersistenceEnabled||
+            if((R3Spec?!bR3StagePrepared:!Joint->initialReady())||GS.bPersistenceEnabled||
                (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1)))return false;
             // No legacy segments, startup ball, boxes or duplicate floor.
         }else{
@@ -4259,7 +4345,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
                 UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
             }else ++NextId;
-            if(bF5ColdResume){
+            if(bF5ColdResume||R3Spec){
                 // Fresh spawn on intact terrain, not a restored player save.
                 if(std::abs(Admission.position.x)<=double(J1RemovalHalf)*10./J1Scale+V.HX+1.)return false;
                 F5ColdSpawnPositions.Add(Vector32(Admission.position));
@@ -4346,7 +4432,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
         Clock=MakeUnique<d32::Coordinator>(*Session,Epoch,FirstNative);
-        if(Joint&&!Joint->attach(*Clock))return false;
+        if(Joint){
+            if(R3Spec){
+                if(Joint->installCheckpoint(*Clock)!=pwg::j1::Code::Ok)return false;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R3_NATIVE_DORMANT_INSTALLED epoch=%llu tx=%llu native_base=%d"),
+                    (unsigned long long)Epoch,(unsigned long long)R3Spec->head.tx,FirstNative);
+            }else if(!Joint->attach(*Clock))return false;
+        }
         if(bAttached&&(!AttachedFixture||!Joint->reserveAttached(AttachedFixture->unbound,J3Roster(),
                d32::wire::Profile::Attached,d32::wire::Profile::Attached)))return false;
         if(bJ3){
@@ -4368,6 +4460,37 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     // No domain frame has been consumed while the initial WAL is in flight.
     // Revalidate the exact originally described real pair and actual pose
     // at the reserved NP callback. Never adopt a different pawn or retime.
+    // Actual fixed NP callback at the reserved anchor, real host pair
+    // and real viewport, but NO local solver step or AP install claim.
+    bool R3DormantContext(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+        if(!R3Spec||!R3Map||!R3RecoveredRoot||!F5||!Joint||!Clock||!Session||!Solver||
+           bR3HostWitness||!Clock->healthy()||!Joint->healthy()||Clock->tick()||Solver->tick()||
+           !FixtureEpochMatches(GS)||GS.bPersistenceEnabled||!GS.bFixtureReady||!bJ3||bAttached||
+           Pawns.Num()!=2||!J3Members||!J3KnownPlayers(GS)||J3Peer||F5AckTx||
+           pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId))!=R3Map->domain().session||
+           R3Map->localCompleted(R3Map->domain(),Clock->tick(),NativeFrame)!=std::optional<uint64_t>(R3Map->domainBase())||
+           Clock->nextNative()!=NativeFrame||Joint->checkpointDisplayedRoot()!=R3RecoveredRoot||
+           Joint->interactive()||Joint->bundle()||F5->readyForAdmission()||F5->Metrics().flushes||F5->Metrics().renames)return false;
+        const auto* Keys=Joint->nativeCommittedKeys();
+        if(!Keys||Keys->empty()||!std::all_of(Keys->begin(),Keys->end(),[&](auto K){return K.epoch==Epoch&&Solver->bindingValid(K);}))return false;
+        for(const auto& P:Pawns){
+            FPawn32 Now;d32::PawnAdmission A;
+            if(!DescribePawn(P.PlayerState.Get(),Now,A)||Now.Pawn!=P.Pawn||
+               Now.PlayerState!=P.PlayerState||Now.Controller!=P.Controller||Now.bLocal!=P.bLocal||
+               Now.PlayerId!=P.PlayerId||Now.PawnEpoch!=P.PawnEpoch||
+               !P.NativeIdentity||Now.NativeIdentity!=P.NativeIdentity||
+               !FMath::IsNearlyEqual(Now.HX,P.HX,.01f)||!FMath::IsNearlyEqual(Now.HZ,P.HZ,.01f)||
+               !Solver->bindingValid(P.Key))return false;
+            const auto Pose=Solver->pose(P.Key);
+            if(!Vector32(Pose.p).Equals(Vector32(A.position),.1)||
+               !Vector32(Pose.v).Equals(Vector32(A.velocity),.1))return false;
+        }
+        bR3HostWitness=true;
+        UE_LOG(LogGP020C,Display,TEXT("GP050_R3_HOST_DORMANT_WITNESS tx=%llu archived_tick=%llu domain_base=%llu native=%d fresh_epoch=%llu roster=2 colliders=%llu viewport=1 steps=0 ap_install=0 gameplay=0"),
+            (unsigned long long)R3Spec->head.tx,(unsigned long long)R3Spec->archivedTick,(unsigned long long)R3Map->domainBase(),
+            NativeFrame,(unsigned long long)Epoch,(unsigned long long)Keys->size());
+        return true;
+    }
     bool F5FreshContext(const APWGv3SandboxGameState& GS){
         if(!F5||!Joint||!Clock||!Session||!Solver||!Clock->healthy()||!Joint->healthy()||
            Session->tick()!=0||!bJ3||bAttached||!PendingRetire.empty()||Pawns.Num()!=2||

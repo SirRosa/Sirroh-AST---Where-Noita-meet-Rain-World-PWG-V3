@@ -33,6 +33,23 @@ public:
         if(offset>uint64_t(INT32_MAX-nativeBase_))return {};
         return int32_t(uint64_t(nativeBase_)+offset);
     }
+    // Local solver/NP ordinals start at zero even when durable history
+    // starts above the archive. Check the actual next native output, never
+    // synthesize a negative origin or a local tick from an archived receipt.
+    std::optional<uint64_t> localCompleted(const Domain& d,uint64_t localTick,int64_t nextNative)const noexcept{
+        if(d!=domain_||localTick>UINT64_MAX-domainBase_)return {};
+        const auto tick=domainBase_+localTick;
+        auto frame=native(d,tick);
+        return frame&&int64_t(*frame)==nextNative?std::optional<uint64_t>(tick):std::nullopt;
+    }
+    std::optional<catchup::J::ActivationId> reserve(const Domain& d,const catchup::J::ContentId& content,
+              uint64_t localTick,int64_t nextNative,uint64_t lead)const noexcept{
+        const auto completed=localCompleted(d,localTick,nextNative);
+        if(!completed||content.request.domainEpoch!=d.epoch||lead>=UINT64_MAX-*completed)return {};
+        const auto at=*completed+lead;auto frame=native(d,at);
+        if(!frame||*frame>=INT32_MAX)return {};
+        return catchup::J::ActivationId{content,at,at+1,*frame};
+    }
     std::optional<uint64_t> logical(const Domain& d,int64_t frame)const noexcept{
         if(d!=domain_||frame<nativeBase_||frame>INT32_MAX)return {};
         const auto offset=uint64_t(frame-nativeBase_);
