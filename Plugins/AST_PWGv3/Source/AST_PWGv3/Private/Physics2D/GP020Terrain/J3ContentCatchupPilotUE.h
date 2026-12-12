@@ -40,8 +40,9 @@ public:
         Connection(Conn),Player(NativePlayer),Capture(Id,Budget{32*1024*1024,512*1024,3},Fence){
         if(!Connection.valid()||!Player||!Fence)throw std::invalid_argument("J1 pilot native identity/fence");
     }
-    bool Matches(const Scope& S,const pwg::gp050::ExactIdentity& Conn,uint64 NativePlayer)const noexcept{
-        return Key==S&&Connection==Conn&&Player==NativePlayer;
+    bool Matches(const Scope& S,const pwg::gp050::ExactIdentity& Conn,uint64 NativePlayer,
+                 const std::shared_ptr<pwg::field::a2::f5::RetentionFence>& Fence)const noexcept{
+        return Key==S&&Connection==Conn&&Player==NativePlayer&&Capture.usesRetentionFence(Fence);
     }
     void Cancel(){Fail(TEXT("owner-retired"));}
     void Publication(const Bound& B,const Receipt& R,const std::optional<pwg::j1::FieldAccounting>& Accounting){

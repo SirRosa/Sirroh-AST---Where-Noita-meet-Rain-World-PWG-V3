@@ -141,6 +141,11 @@ public:
     // Carry this immutable handle into any detached task that still needs
     // the WAL base/tail. Cancel may clear Capture, not the consumer's hold.
     F::CaptureRetention retentionHold()const noexcept{return owner()?hold_:F::CaptureRetention{};}
+    // Same identity is not the same maintenance fence. A replacement
+    // F5 owner cannot inherit a capture retained by a previous gate.
+    bool usesRetentionFence(const std::shared_ptr<F::RetentionFence>& expected)const noexcept{
+        return owner()&&expected&&retention_==expected;
+    }
     std::optional<uint64_t> retainedMinTx()const noexcept{return open_?std::optional<uint64_t>(baseReceipt_.tx):std::nullopt;}
     bool release(const TransferScope& s)noexcept{if(!owner()||s!=scope_||!open_)return false;clear();return true;}
 };

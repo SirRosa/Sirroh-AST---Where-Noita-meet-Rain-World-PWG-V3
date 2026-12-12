@@ -58,6 +58,9 @@ public:
     const j2owner::Scope& scope()const noexcept{return scope_;}
     const W::Identity& identity()const noexcept{return identity_;}
     const C::Capture& capture()const noexcept{return capture_;}
+    bool usesRetentionFence(const std::shared_ptr<F::RetentionFence>& expected)const noexcept{
+        return capture_.usesRetentionFence(expected);
+    }
     Sender& sender()noexcept{return *sender_;}
     const J::BoundLease& latest()const noexcept{return latest_;}
     bool ownerCommitted()const noexcept{return sender_&&sender_->ownerCommitted();}

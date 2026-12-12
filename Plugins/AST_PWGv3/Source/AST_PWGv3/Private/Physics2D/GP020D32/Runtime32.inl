@@ -3991,6 +3991,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            Pawns.Num()!=2||!PendingRetire.empty()||GS.PlayerArray.Num()!=2||
            Session->members().size()!=2)return Fail(TEXT("pair_domain"));
         const auto& D=*J2Pending;const auto Phase=J3Members->phase();
+        if(!F5||!D.Capture->usesRetentionFence(F5->RetentionFenceForCapture()))return Fail(TEXT("pair_retention_owner"));
         if((Phase!=MembershipPhase::Joining&&Phase!=MembershipPhase::Pair)||
            !Clock->admissionPending(D.Candidate->Key))return Fail(TEXT("pair_phase_or_pending"));
         const auto* Host=Pawns.FindByPredicate([](const FPawn32& V){return V.bLocal;});
@@ -4131,6 +4132,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const auto Head=E?F5->ReceiptForPublished(E->bound):std::nullopt;
         if(!E||!Registry||!Head||Joint->busy()||!J2NativeOutput(Pawns[0],false))return true;
         auto& C=*D.Capture;
+        if(!C.usesRetentionFence(F5->RetentionFenceForCapture()))return CancelJ2Exact();
         if(!D.Cut->productReady(C.scope(),E->bound,*Head,C.capture(),C.sender(),X::Clock::now())){
             D.Cut.reset();D.Ready.reset();return true;
         }
@@ -4218,7 +4220,8 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            !J2Pending->Barrier||!DeveloperLogin||J2Pending->RetirementQueued||
            J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC))return false;
         auto& D=*J2Pending;auto& C=*D.Capture;
-        if(!PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof)||
+        if(!F5||!C.usesRetentionFence(F5->RetentionFenceForCapture())||
+           !PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof)||
            std::chrono::steady_clock::now()>=D.Pin.deadline)return false;
         if(D.GameplayReleased){
             const auto* V=Pawns.FindByPredicate([&](const FPawn32& P){return P.Controller.Get()==&PC;});
@@ -4291,7 +4294,8 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         auto* PC=D.Actual?Cast<APWGv3SandboxController>(D.Actual->controller.Object.Get()):nullptr;
         if(!PC||!D.Aligned||!D.Proof||!D.Capture||!J3Peer||!DeveloperLogin)return false;
         auto* Conn=PC->GetNetConnection();
-        if(std::chrono::steady_clock::now()>=D.Pin.deadline||
+        if(!F5||!D.Capture->usesRetentionFence(F5->RetentionFenceForCapture())||
+           std::chrono::steady_clock::now()>=D.Pin.deadline||
            !PWGv3J3UE::J2NativeChannel(*PC,GS,DeveloperLogin->NativeRegistry(),D.Capture->pin(),*D.Proof)){
             J2Pending.reset();QueueLogout(PC);
             if(Conn&&!Conn->IsClosingOrClosed())Conn->Close();return true;
@@ -4378,6 +4382,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             UE_LOG(LogGP020C,Display,TEXT("GP050_J2_CAPTURE_OWNER serial=%llu base=%llu"),
                 (unsigned long long)D.Pin.serial,(unsigned long long)Published->tx);
         }else{
+            if(!D.Capture->usesRetentionFence(F5->RetentionFenceForCapture())){
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_CAPTURE_DENY reason=retention_owner"));return Cancel();
+            }
             const bool Changed=D.Capture->latest()!=B->bound;
             if(!D.Capture->publication(D.Pin,*D.Proof,B->bound,*Published))return Cancel();
             if(Changed){D.Ready.reset();D.Cut.reset();}
@@ -4431,6 +4438,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const TCHAR* Reason=TEXT("hostonly");
         if(!J2ExactHostOnly(GS,&Reason))return Fail(Reason);
         if(!DeveloperLogin->LiveExact(J2Pending->Pin,*J2Pending->Proof))return Fail(TEXT("grant_liveness"));
+        if(!F5||!J2Pending->Capture->usesRetentionFence(F5->RetentionFenceForCapture()))return Fail(TEXT("retention_owner"));
         if(!PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),J2Pending->Capture->pin(),*J2Pending->Proof))return Fail(TEXT("native_channel"));
         if(!J2Pending->OfferAcknowledged)UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_OFFER_ACK serial=%lld base=%lld"),Offer.Serial,Offer.BaseTx);
         J2Pending->OfferAcknowledged=true;return true;
@@ -4443,8 +4451,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            !J2Pending->Capture||!J2Pending->Proof||!J2Pending->Actual||!DeveloperLogin||
            J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC))return false;
         auto& D=*J2Pending;auto& C=*D.Capture;
-        if(D.NativeAdmitted?!J2ExactNativePair(GS):
-           (!J2ExactHostOnly(GS)||!DeveloperLogin->LiveExact(D.Pin,*D.Proof)))return false;
+        if(!F5||!C.usesRetentionFence(F5->RetentionFenceForCapture())||
+           (D.NativeAdmitted?!J2ExactNativePair(GS):
+           (!J2ExactHostOnly(GS)||!DeveloperLogin->LiveExact(D.Pin,*D.Proof))))return false;
         // Byte ACK is independent of head advancement; READY is not.
         const std::span<const uint8_t> Bytes(Msg.Payload.GetData(),size_t(Msg.Payload.Num()));
         if(!PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof)||!Msg.Valid())return false;
@@ -4591,7 +4600,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     F::a2::j3wire::Identity Identity{Root->config(),Registry,C.request.fieldEpoch,C.request.domainEpoch,C.origin,J1Active,true};
                     J1CatchupPilot=std::make_unique<PWGv3J3UE::FContentCatchupPilot>(std::move(Identity),Scope,Conn,uint64_t(PS->GetPlayerId()),F5->RetentionFenceForCapture());
                 }
-                if(!J1CatchupPilot->Matches(Scope,Conn,uint64_t(PS->GetPlayerId()))){
+                if(!J1CatchupPilot->Matches(Scope,Conn,uint64_t(PS->GetPlayerId()),F5->RetentionFenceForCapture())){
                     J1CatchupPilot->Cancel();J1CatchupPilot.reset();bJ1CatchupPilotRejected=true;
                 }else J1CatchupPilot->Publication(Active->bound,*Durable,Joint->accounting());
             }catch(...){
