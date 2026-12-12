@@ -37,6 +37,33 @@ template<class T> inline bool J2APCredit(UNetConnection& Conn,T Msg){
     return J2::apControlCredit(Conn.IsNetReady(),Conn.QueuedBits,Conn.SendBuffer.GetNumBits(),
         Measure.GetNumBits(),Conn.GetMaxSingleBunchSizeBits(),Conn.MaxPacket,Conn.PacketOverhead);
 }
+// Post-publication J2 shares the existing host NP packet only when its
+// complete measured payload plus reserve fits the original pacing limits.
+// No forced flush, debt, packet-size or ordinary J3 pacing changes.
+inline bool J2PostPublicationBudget(bool ready,int64 queued,int64 buffered,int64 measured,
+        int64 maxBunch,int64 maxPacket,int64 overhead)noexcept{
+    if(buffered<0||buffered>8192||measured<=0||measured>8192-buffered)return false;
+    return pwg::j3pace::budget(ready,queued,0,buffered+measured,maxBunch,maxPacket,overhead);
+}
+template<class T> inline bool J2PostPublicationCredit(UNetConnection& Conn,T Msg,int64& Measured){
+    FBitWriter Measure(0,true);bool Ok=false;Measured=0;
+    if(!Msg.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError())return false;
+    Measured=Measure.GetNumBits();
+    return J2PostPublicationBudget(Conn.IsNetReady(),Conn.QueuedBits,Conn.SendBuffer.GetNumBits(),
+        Measured,Conn.GetMaxSingleBunchSizeBits(),Conn.MaxPacket,Conn.PacketOverhead);
+}
+inline int32 J2PostPublicationSlice(int32 total,int32 offset,bool ready,int64 queued,int64 buffered,
+        int64 maxBunch,int64 maxPacket,int64 overhead,int64 header)noexcept{
+    using namespace pwg::j3pace;
+    if(header<=0||header>MaxFragmentHeaderBits+128||total<LogicalHeader||
+       total>transport::logical(J2::Profile)||offset<0||offset>=total||offset%Quantum)return 0;
+    const int32 remaining=total-offset;
+    for(int32 n=std::min(Slice,remaining);n>0;n=((n-1)/Quantum)*Quantum){
+        if(shape(total,offset,n,J2::Profile)&&
+           J2PostPublicationBudget(ready,queued,buffered,header+int64(n)*8,maxBunch,maxPacket,overhead))return n;
+    }
+    return 0;
+}
 inline std::optional<std::array<uint64_t,4>> J2BaseDigest(const J2::F::Receipt& Receipt,const J2::W::Identity& Identity){
     if(!Identity.valid()||!Receipt.tx||Receipt.tx>J2::F::MaxTransactions)return {};
     const auto Raw=J2::F::encodeWitnessV2(Receipt,*Identity.registry);
@@ -121,7 +148,7 @@ class FJ2PacedCursor final{
 public:
     template<class Send> bool Pump(APWGv3SandboxController& PC,const APWGv3SandboxGameState& GS,
             const FNativeRegistry& Registry,const J2::Pin& Pin,const d32::terrain::j3::PeerPossession& Proof,
-            J2::Sender& Sender,Send&& SendFragment){
+            J2::Sender& Sender,Send&& SendFragment,bool bPostPublication=false){
         if(!J2NativeChannel(PC,GS,Registry,Pin,Proof)||Sender.expired(J2::Clock::now()))return false;
         if(LastFrame==GFrameCounter)return true;
         const auto V=Sender.peek(Pin);
@@ -141,14 +168,17 @@ public:
         if(!F.NetSerialize(Header,nullptr,Ok)||!Ok||Header.IsError())return false;
         const int64 Bits=Header.GetNumBits()-int64(Probe)*8;
         const int64 Queued=Conn->QueuedBits,Buffered=Conn->SendBuffer.GetNumBits();
-        const int32 N=chooseSlice(Total,Offset,Conn->IsNetReady(),Queued,Buffered,
-            Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead,Bits,J2::Profile);
+        const int32 N=bPostPublication?
+            J2PostPublicationSlice(Total,Offset,Conn->IsNetReady(),Queued,Buffered,Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead,Bits):
+            chooseSlice(Total,Offset,Conn->IsNetReady(),Queued,Buffered,Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead,Bits,J2::Profile);
         if(!N)return true;
         F.Payload.Reset();F.Payload.Append(Wire.data()+Offset,N);
         FBitWriter Measure(0,true);Ok=false;
         if(!F.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError()||Measure.GetNumBits()!=Bits+int64(N)*8)return false;
-        if(!budget(Conn->IsNetReady(),Queued,Buffered,Measure.GetNumBits(),Conn->GetMaxSingleBunchSizeBits(),
-                   Conn->MaxPacket,Conn->PacketOverhead))return true;
+        const bool Fits=bPostPublication?
+            J2PostPublicationBudget(Conn->IsNetReady(),Queued,Buffered,Measure.GetNumBits(),Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead):
+            budget(Conn->IsNetReady(),Queued,Buffered,Measure.GetNumBits(),Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead);
+        if(!Fits)return true;
         if(!J2NativeChannel(PC,GS,Registry,Pin,Proof))return false;
         const bool Last=Offset+N==Total;
         if(Last&&!Sender.sent(Pin,V->header))return false;
