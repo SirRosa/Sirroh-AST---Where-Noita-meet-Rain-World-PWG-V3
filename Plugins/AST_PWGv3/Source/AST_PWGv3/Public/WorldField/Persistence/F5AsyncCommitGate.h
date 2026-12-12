@@ -218,6 +218,11 @@ public:
         rotationTrust_=independentlyPersisted;
         rotation_->lease.reset();rotation_.reset();return true;
     }
+    bool compactedReady(const J::BoundLease& actual,const Receipt& witness)const noexcept override{
+        return owner()&&!started_&&!poisoned_&&!checkpointMode_&&generalizedMaterials_&&
+            !rotationTrustUnresolved()&&!coldOpen_&&!checkpointOpen_&&!checkpointInstall_&&!compactedInstall_&&
+            !job_&&!rotation_&&actual&&actual==compactedCandidate_&&compactedWitness_&&*compactedWitness_==witness;
+    }
     // Explicit R4 same-domain checkpoint activation seam: only after the
     // existing native owner has installed actual field/physics/render state.
     // This does not substitute for R3 fresh domain installation.
