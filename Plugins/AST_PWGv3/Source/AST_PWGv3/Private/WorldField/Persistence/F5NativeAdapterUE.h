@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "WorldField/Persistence/F5DurableRotationSupervisor.h"
+#include "WorldField/Persistence/F5RotationSupervisorWin32.h"
 #include "WorldField/Persistence/F5ProductColdReceipt.h"
 #include <charconv>
 
