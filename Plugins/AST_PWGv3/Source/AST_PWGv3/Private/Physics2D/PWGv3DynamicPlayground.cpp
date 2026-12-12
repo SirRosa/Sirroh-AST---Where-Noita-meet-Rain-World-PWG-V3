@@ -1363,10 +1363,30 @@ void APWGv3DynamicPlayground::BeginPlay(){
 #if PWGV3_WITH_BOX2D32
     if(HasAuthority()&&Requested()&&!NativeOnly()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))){
         D32LogoutHandle=FGameModeEvents::OnGameModeLogoutEvent().AddUObject(this,&APWGv3DynamicPlayground::OnD32Logout);
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Host")))
+            J2PostFlushHandle=FWorldDelegates::OnWorldTickEnd.AddUObject(this,&APWGv3DynamicPlayground::PumpJ2AfterNetwork);
+#endif
         D32Clock=MakeShared<FPWGv3D32Clock>();D32Clock->Owner=this;
         D32Clock->Proxy.Init<FPWGv3D32ClockDef>(GetWorld(),FReplicationProxySet{},D32Clock.Get(),this);
         D32Clock->Proxy.InitForNetworkRole(ROLE_Authority,false);
     }
+#endif
+}
+void APWGv3DynamicPlayground::PumpJ2AfterNetwork(UWorld* World,ELevelTick,float){
+#if PWGV3_WITH_BOX2D32 && UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+    if(!IsInGameThread()||World!=GetWorld()||!HasAuthority()||!bActive||!Physics||J3ResetBlocked()||!Physics->J2Pending)return;
+    const auto& D=*Physics->J2Pending;
+    if(!D.GameplayReleased&&(!D.NativeAdmitted||D.RetirementQueued))return;
+    const auto* GS=World->GetGameState<APWGv3SandboxGameState>();
+    const auto* NP=World->GetSubsystem<UNetworkPredictionWorldManager>();
+    bool Ok=false;
+    try{
+        Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&
+            Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame&&
+            (D.GameplayReleased?Physics->PumpJ2Released(*GS):Physics->PumpJ2NativePair(*GS,true));
+    }catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP050_J2_POSTFLUSH %s"),UTF8_TO_TCHAR(E.what()));}
+    if(!Ok){UE_LOG(LogGP020C,Error,TEXT("GP050_J2_POSTFLUSH_DENY"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP050J2"));}
 #endif
 }
 void APWGv3DynamicPlayground::OnD32Logout(AGameModeBase* Mode,AController* Exiting){
@@ -2812,6 +2832,7 @@ void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
     UnbindDesignedSPFinalize64();
 #if PWGV3_WITH_BOX2D32
     if(D32LogoutHandle.IsValid())FGameModeEvents::OnGameModeLogoutEvent().Remove(D32LogoutHandle);
+    if(J2PostFlushHandle.IsValid())FWorldDelegates::OnWorldTickEnd.Remove(J2PostFlushHandle);
     if(D32Clock){D32Clock->Owner=nullptr;D32Clock->Proxy.EndPlay();D32Clock.Reset();}
     J3Client.Reset();D32Prediction.Reset();
 #endif
