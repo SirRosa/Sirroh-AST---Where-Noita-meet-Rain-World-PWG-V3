@@ -326,7 +326,7 @@ public:
             const auto& a=b->id;const auto& c=*b->source;const auto& id=a.content;
             const auto& root=*b->finalRoot;const auto& old=*p.oldRoot();
             if(id!=c.id||id.request.fieldEpoch!=fieldEpoch_||!id.request.domainEpoch||
-               live.domainEpoch<=id.request.domainEpoch||live.domainTick<=root.tick()||
+               (live.sameDomainCompacted?live.domainEpoch!=id.request.domainEpoch:live.domainEpoch<=id.request.domainEpoch)||live.domainTick<=root.tick()||
                live.nativeFrame<0||live.nativeFrame>=INT32_MAX||!id.request.id||
                !id.job||!id.geometryRevision||id.nextTx<=1||root.transaction()!=id.nextTx||
                a.activationTick!=root.tick()||!a.activationTick||a.completedDomainTick!=a.activationTick-1||
