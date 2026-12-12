@@ -1,0 +1,31 @@
+{
+  "base": "ab606905d1c12bafa424f70d3e8220a7bbdfa3a2",
+  "productionPins": 126,
+  "mp107": {
+    "summary.txt": "7f8b1447c801e0c8e38190b7c1faea101e75099eef112b32e70f45bb9c506203",
+    "receipt.json": "518ea2d35182980bf56f470065e273792856aaad4ae3c82aec889f27183ff907",
+    "preimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8",
+    "postimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8"
+  },
+  "closed": [
+    [
+      "P3",
+      "46900",
+      "0"
+    ],
+    [
+      "P2",
+      "51160",
+      "0"
+    ],
+    [
+      "Host",
+      "30428",
+      "0"
+    ]
+  ],
+  "content": "PASS 67",
+  "nativeSeal": "FAIL check80 line141",
+  "ubt": "NOT_RUN",
+  "runtime": "NOT_RUN"
+}

@@ -50,6 +50,7 @@
 #include "WorldField/Visual/ShowcaseUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3ContentCatchupPilotUE.h"
+#include "Physics2D/GP020Terrain/J2OwnerBarrier32.h"
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #include "WorldField/Traversal/AuthoredPOISectionUE.h"
 #include "WorldField/Traversal/AuthoredBeamLaneUE.h"
@@ -927,6 +928,7 @@ struct FPWGv3DynamicWorld {
         // from the reservation before destroying its preparation owner.
         std::optional<PWGv3J3UE::FPreparedClientContract> OriginalPreparedOffer;
         bool OwnsQuarantine=false;
+        std::optional<d32::terrain::j3::j2owner::ContentPin> J2Cut;
     };
     std::optional<FAttachedDormant> AttachedDormant;
     // The verified registry has a 64-row lifetime budget. Retain only
@@ -954,6 +956,7 @@ struct FPWGv3DynamicWorld {
         // One increment of this controller's ignore stack and original
         // enabled actor collision, acquired only at verified ingress.
         bool OwnsQuarantine=false;
+        std::optional<d32::terrain::j3::j2owner::ContentPin> J2Cut;
     };
     std::optional<FAttachedPrepared> AttachedPrepared;
     // One ledger for this actual domain lifetime, using the existing native
@@ -5037,6 +5040,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         // quarantined object is tolerated only for native cleanup.
         if(D.Cancelled)return true;
         auto RP=D.Registry->observe(D.Remote.connection,D.RemoteObjects);
+        const auto& A=D.Pin.bound->id;
+        const d32::terrain::j3::j2owner::Scope Scope{
+            {pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),Epoch,A.content.request.fieldEpoch,
+             D.Pin.participant.generation,D.Pin.serial},D.Remote,D.Pin.participant.player,D.Pin.participant.capsule.id};
+        // Legacy fixture uses the exact existing Tx1 pin. Product capture
+        // is supplied by the B/D J1/J2 handoff, not invented here.
+        if(!D.J2Cut||!D.J2Cut->matchesIdentity(Scope,Joint->bundle()->bound,{}))return false;
         // Expiry is handled by PollAttachedPrepared; the host must not fail
         // merely because the deadline elapses between domain and Mover ticks.
         return RP&&*RP==D.Remote;
@@ -5086,7 +5096,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         auto& D=*AttachedPrepared;
         if(J3Members)d32::terrain::j3::JoinAdmission::cancelPrepared(*J3Members,D.Pin.serial);
         D.Registry->close(D.Remote.connection,D.RemoteObjects.connection);
-        D.Transfer.reset();D.OfferedContract.reset();D.ContractReady=false;
+        D.J2Cut.reset();D.Transfer.reset();D.OfferedContract.reset();D.ContractReady=false;
         D.Presented.reset();D.BoundaryConfirmed=false;D.PairOffer.reset();D.PairStaged=false;D.PairOfferSent=false;
         D.Cancelled=true; // no body to destroy, no host clock reset
     }
@@ -5169,10 +5179,19 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(Pin)JoinAdmission::cancelPrepared(*J3Members,Pin->serial);
             Registry->close(RemoteConnection,R->connection);return false;
         }
+        const auto& C=Pin->bound->id.content;
+        const j2owner::Scope Scope{{pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),Epoch,
+            C.request.fieldEpoch,Pin->participant.generation,Pin->serial},*RP,Pin->participant.player,Pin->participant.capsule.id};
+        auto Cut=j2owner::ContentPin::legacy(Scope,Pin->bound,J1Active,Pin->deadline,Now);
+        if(!Cut||(F5&&F5->ProductMode())){
+            JoinAdmission::cancelPrepared(*J3Members,Pin->serial);
+            Registry->close(RemoteConnection,R->connection);return false;
+        }
         // Server-owned reserved generation only. No Pawns.Add, World::join,
         // native membership, final ACK or input authorization at this stage.
         PS->PawnEpoch=int32(Pin->participant.generation);V.PawnEpoch=PS->PawnEpoch;
         AttachedPrepared.emplace(FAttachedPrepared{std::move(Registry),*HP,*RP,*H,*R,Net,V,*Pin,false});
+        AttachedPrepared->J2Cut.emplace(std::move(*Cut));
         // Existing verified registry and exact reserved actor, never a
         // client request. We own exactly this single ignore increment and
         // this originally enabled collision flag until commit or teardown.
@@ -5473,7 +5492,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     d32::terrain::j3::JoinResult AdmitPresentedAtBoundary(const APWGv3SandboxGameState& GS,int32 NativeFrame){
         using namespace d32::terrain::j3;
         if(!AttachedPrepared||!AttachedPrepared->BoundaryConfirmed||!AttachedPrepared->PairStaged||
-           !AttachedPrepared->PairOffer||!AttachedPrepared->OfferedContract||!AttachedPrepared->OwnsQuarantine)return JoinResult::Rejected;
+           !AttachedPrepared->PairOffer||!AttachedPrepared->OfferedContract||!AttachedPrepared->OwnsQuarantine||!AttachedPrepared->J2Cut)return JoinResult::Rejected;
         FPawn32 V;d32::PawnAdmission A;
         if(!CheckPresentedBoundary(GS,NativeFrame,V,A)){CancelAttachedPrepared();return JoinResult::Rejected;}
         auto Expected=JoinAdmission::expect(*Joint);auto Topology=AuthorityRegistry();auto Bundle=Joint->bundle();
@@ -5509,6 +5528,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         AttachedDormant->PairTag=SavedTag;
         AttachedDormant->OriginalPreparedOffer=std::move(SavedOffer);
         AttachedDormant->OwnsQuarantine=D.OwnsQuarantine;
+        AttachedDormant->J2Cut.emplace(std::move(*D.J2Cut));
         AttachedPrepared.reset();
         return JoinResult::Admitted; // still Joining, never Pair/NP activation
     }
@@ -5594,7 +5614,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         // Exact registry row was retained at admission; revoke just this
         // incarnation once. Reject all subsequent stage/commit/ACK use.
         if(!D.Registry->close(D.Remote.connection,D.RemoteObjects.connection))return false;
-        D.CancelRequested=true;D.LiveRemote.reset();D.Offer.reset();D.Installed.reset();
+        D.CancelRequested=true;D.J2Cut.reset();D.LiveRemote.reset();D.Offer.reset();D.Installed.reset();
         D.AlignedReceipt.reset();D.AlignedAuthorityWitnesses.clear();
         // Keep only the already captured HOST receipt for the current
         // completed frame, if Logout arrived before its Mover writer.
@@ -5830,7 +5850,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         using namespace d32::terrain::j3;
         if(!PreparedAlignedForAdoption(GS,NativeFrame))return false;
         auto& D=*AttachedDormant;
-        if(!D.OriginalPreparedOffer||!D.OwnsQuarantine||!D.LiveRemote||
+        if(!D.OriginalPreparedOffer||!D.OwnsQuarantine||!D.LiveRemote||!D.J2Cut||
            !VerifiedAttachedRegistry||D.Registry!=VerifiedAttachedRegistry||!VerifiedAttachedHost||
            *VerifiedAttachedHost!=D.Host.connection||VerifiedAttachedInitialRemote)return false;
         const auto* H=AttachedHost();const auto* R=Pawns.FindByPredicate([](const FPawn32& V){return !V.bLocal;});
@@ -5845,12 +5865,23 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             *D.OriginalPreparedOffer,*D.AlignedReceipt,*D.PairTag,D.Bundle->bound,*D.LiveRemote,J3Roster(),
             Session->tick(),Clock->origin(),D.Deadline);
         if(!Peer||!PreparedAlignedForAdoption(GS,NativeFrame)||!OwnedJoiningQuarantine(*R))return false;
+        const auto RP=D.Registry->observe(D.Remote.connection,D.RemoteObjects);
+        const auto& A=D.Bundle->bound->id;
+        if(!RP||*RP!=D.Remote)return false;
+        const j2owner::Scope Scope{{pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),Epoch,
+            A.content.request.fieldEpoch,D.Fresh.generation,uint64_t(D.PairTag->Serial)},*RP,D.Fresh.player,D.Fresh.capsule.id};
+        const auto Checkpoint=D.J2Cut->seal(Scope,Joint->bundle()->bound,{},D.OriginalPreparedOffer->Field.activation,
+            J1Active,*Clock,*Solver,NativeFrame,J3Roster(),*D.LiveRemote,d32::wire::Profile::Attached);
+        if(!Checkpoint||!PreparedAlignedForAdoption(GS,NativeFrame))return false;
         // Exact owner, immutable offer, genuine ACK, fresh LIVE packet.
         // Consume pending membership only on the real common boundary.
         if(!JoinAdmission::finalizeAttachedPrepared(*J3Members,*Joint,*Clock,std::move(*Registry),
             {D.Fresh.player,D.Fresh.generation,D.Fresh.capsule},uint64_t(D.PairTag->Serial),
             D.Bundle->bound,D.Revision,D.High,*D.LiveRemote,NativeFrame))return false;
         const auto Serial=D.PairTag->Serial;
+        UE_LOG(LogGP020C,Display,TEXT("GP050_J2_OWNER_CHECKPOINT serial=%lld tx=%llu frame=%llu output_native=%lld barrier_native=%lld bytes=%llu"),
+            Serial,(unsigned long long)Checkpoint->field.content.nextTx,(unsigned long long)Checkpoint->frame,
+            (long long)Checkpoint->nativeOutput,(long long)Checkpoint->nextNative,(unsigned long long)Checkpoint->authority.size());
         VerifiedAttachedInitialRemote=D.Remote.connection; // existing Pair logout ledger owner
         J3Peer=std::move(Peer);
         // Membership and peer are published before native callbacks. Only
