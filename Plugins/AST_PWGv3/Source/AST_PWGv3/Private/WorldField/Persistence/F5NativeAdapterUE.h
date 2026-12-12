@@ -207,6 +207,21 @@ public:
     const RotationTrustRecord* RotationTrustObserved()const noexcept{
         return RotationEnabled()?&Maintenance->trust():nullptr;
     }
+    // Cold exact-head inspection only. No gameplay or native installation.
+    Recovery InspectCompacted(const Receipt& witness){
+        const auto* trust=RotationTrustObserved();
+        if(!trust||trust->pins.prepared||!trust->pins.active||trust->pins.active->head!=witness)return {Status::Denied};
+        return Gate.inspect(P::Access::ServerInternal,&witness);
+    }
+    bool compactedReady(const J::BoundLease& actual,const Receipt& witness)const noexcept override{
+        return RotationEnabled()&&Gate.compactedReady(actual,witness);
+    }
+    bool QueueCompactedInstall(const Receipt& witness,const J::BoundLease& displayed){
+        return RotationEnabled()&&Gate.queueCompactedInstall(P::Access::ServerInternal,witness,displayed);
+    }
+    std::optional<Status> PollCompactedInstall(){
+        return RotationEnabled()?Gate.pollCompactedInstall():std::optional<Status>(Status::Denied);
+    }
     std::shared_ptr<RetentionFence> RetentionFenceForCapture()const noexcept{
         return ProductMode()?Gate.retentionFence():nullptr;
     }
