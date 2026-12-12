@@ -247,6 +247,18 @@ int main(int argc,char** argv){
         check(!product->productReady(productScope,actualBound,receipts[0],oneCapture,liveSender,deadline));
         // Release is tested only after the independent AP fixture below.
 #if !defined(PWG_GP050_PRODUCT_REPLICA_TEST)
+        // B can pre-encode valid bytes even for a fixture that is not
+        // actually Joining. Exact prepared bytes alone MUST NOT publish.
+        P::Barrier fakeBarrier{readyPin,sealed->frame,sealed->revision,sealed->nativeOutput,sealed->authorityDigest};
+        O::ContentPin::ProductSeal fakeSeal{*sealed,fakeBarrier};
+        check(liveSender.prepareBarrier(fakeBarrier,sealed->authority,receipts[0],now));
+        check(liveSender.barrierPrepared(livePin,fakeBarrier,receipts[0],now));
+        check(!liveSender.peek(livePin,now)&&!liveSender.ownerCommitted());
+        check(!product->preparedProduct(productScope,actualBound,receipts[0],oneCapture,liveSender,
+              livePin,fakeSeal,*active,clock,*world,clock.nextNative(),roster,regNative,D::wire::TraversalReceipt::Disabled,now));
+        check(!product->preparedProduct(changedScope,actualBound,receipts[0],oneCapture,liveSender,
+              livePin,fakeSeal,*active,clock,*world,clock.nextNative(),roster,regNative,D::wire::TraversalReceipt::Disabled,now));
+        check(!liveSender.ownerCommitted()&&clock.tick()==1);
         check(liveSender.abort(livePin));
         check(!product->productReady(productScope,actualBound,receipts[0],oneCapture,liveSender,now));
 #endif

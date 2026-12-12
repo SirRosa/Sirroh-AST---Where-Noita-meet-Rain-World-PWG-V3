@@ -5,6 +5,7 @@
 #pragma once
 #include "J3ClientDomain32.h"
 #include "J3ProductJoinPin32.h"
+#include "J3GP050JoinTransport32.h"
 #include "JointRuntime32.h"
 #include <chrono>
 namespace d32::terrain::j3 {
@@ -34,6 +35,15 @@ class Membership final{
     std::optional<PreparedAdmission> prepared_;
     std::optional<ProductJoinPin> productReserved_;
     std::optional<PeerPossession> productPossession_;
+    // Same owner, same pair. After irreversible roster publication the
+    // remote is still neutral in Coordinator until actual AP NP alignment.
+    struct ProductPublication {
+        gp050join::Pin transport;
+        gp050join::Barrier barrier;
+        const gp050join::Sender* sender=nullptr; // owned by existing runtime, retained until retirement or finish
+        bool transmitted=false;
+    };
+    std::optional<ProductPublication> productPublication_;
     uint64_t preparedSerial_=0,preparedGeneration_=0;
     bool preparedConfirmed_=false;
     MembershipPhase phase_=MembershipPhase::Closed;
@@ -47,6 +57,7 @@ public:
         phase_=MembershipPhase::Pair;
     }
     MembershipPhase phase()const noexcept{return phase_;}
+    bool productPublishedPending()const noexcept{return productPublication_.has_value();}
     std::optional<uint64_t> departureFrame()const noexcept{
         return phase_==MembershipPhase::Departing?std::optional<uint64_t>(before_):std::nullopt;
     }
@@ -88,6 +99,6 @@ public:
         }
         phase_=MembershipPhase::HostOnly;return true;
     }
-    void close()noexcept{phase_=MembershipPhase::Closed;joining_.reset();prepared_.reset();productReserved_.reset();productPossession_.reset();preparedConfirmed_=false;}
+    void close()noexcept{phase_=MembershipPhase::Closed;joining_.reset();prepared_.reset();productReserved_.reset();productPossession_.reset();productPublication_.reset();preparedConfirmed_=false;}
 };
 }

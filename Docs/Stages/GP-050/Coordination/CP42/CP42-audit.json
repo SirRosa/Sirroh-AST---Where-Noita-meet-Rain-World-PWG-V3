@@ -1,0 +1,52 @@
+{
+  "base": "3cb34fa74266bd5e0ae9ae7704bb36675d3cc3b9",
+  "productionPins": 130,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2OwnerBarrier32.h": {
+      "pre": "7a726adba4c17cf4f0f65630f27bd1ca5411d06c",
+      "post": "e80cf68cd05ce5c091155eced5519f412ec17782",
+      "sha256": "65ca54f0c96ebd7393c4f84ea14cb868ea2ece0f618c056e9614a3800e7ff664"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h": {
+      "pre": "095c9817cee76815e0f0ff91c939e1df9133758c",
+      "post": "54156293c9b6ae58fe6361844aceb606d37740ac",
+      "sha256": "da08524e6c02185ba848583d32e054c8639cb6825b15e5b03dac6a44e36d6cc7"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h": {
+      "pre": "5357f58889d73a77d182cfcba11ce2dfc69d7db1",
+      "post": "c5c3077fb9ea52a57a3510afc71e4530121398fe",
+      "sha256": "fdcaa852bb14c1407971a642d1d41eb1d1c5b5efee4704217e8dfdacb08140ee"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h": {
+      "pre": "88da451840d51981f0c3a71a60fd9126fda2ef45",
+      "post": "4d530cac1be585294875166cf88dd7ba92a86a7d",
+      "sha256": "969971e402b2bfb59a9f71f5e1da26e4d0462bb80c2dd6dcaf3fcbce8a1cd436"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ProductJoinPin32.h": {
+      "pre": "839a3316698cf8b647bd4691c53cc93d27800315",
+      "post": "8f98c6cf849418066adf0fb25591776d8bf4012f",
+      "sha256": "f3472d34b7f646dff8f60ed0e8d3817671fed2c6371cffdf8bdb01a85c69a272"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h": {
+      "pre": "07bc2d0459965ebe555d9252c5701cc8e4d535c3",
+      "post": "3e1a48477eb345fefff0e8f7e2c52fbcf22a79c2",
+      "sha256": "2f1bbec3746a400f257f89607d73c1198c18349af7002d7795ccf2eedc27b24f"
+    },
+    "Tools/GP-050/J2OwnerBarrierTests.cpp": {
+      "pre": "fc93b6756c913bd5e309292e128dd76799febe60",
+      "post": "0107a288a933656d9bf20f4acc442f39602c7998",
+      "sha256": "c75f2dbc776181737357976425d249aae6285df60bfdda68224184f1f139ca86"
+    },
+    "Tools/GP-050/J2ProductJoiningTests.cpp": {
+      "pre": "26e03fb15bf2dd6d0b8e9cb31c06270ac9bccbc3",
+      "post": "34e7669839c0c1e3ae586bc6e985eba2f9fe0fc9",
+      "sha256": "9f630e1d2836c07973696bad57ef8f2f405eca8b424cae430b35c9bc823da972"
+    }
+  },
+  "mp109RollbackSHA256": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8",
+  "mp109": "FAIL / ROLLBACK_PASS all3 exit0",
+  "ownerSeal": "PASS 130 portable actual JointBoundary",
+  "productPublication": "SOURCE_CANDIDATE_NOT_COMPILED",
+  "UE": "NOT_RUN",
+  "UBT": "NOT_RUN"
+}

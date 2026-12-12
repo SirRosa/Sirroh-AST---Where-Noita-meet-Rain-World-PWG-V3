@@ -27,7 +27,7 @@ struct Backend:A::J1RenderOwner::Backend {
 };
 static unsigned checks=0;
 #define CHECK(x) do{++checks;if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<" "<<#x<<"\n";std::exit(1);}}while(false)
-static void run(uint16_t side){
+static void run(uint16_t side,bool publish){
  F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=42;cfg.seed=847;
  auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
  auto materials=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
@@ -124,7 +124,7 @@ static void run(uint16_t side){
  CHECK(admit(scope)==J::JoinResult::Admitted&&member.phase()==J::MembershipPhase::Joining);
  CHECK(world.bindingValid(incoming.capsule)&&clock.admissionPending(incoming.capsule));
  CHECK(clock.submit(clock.nextNative(),{incoming.capsule,100,0,true})==D::SubmitResult::Unknown);
- CHECK(!J::JoinAdmission::finishProductLogin(member,*pin,*proof,incoming));
+ CHECK(!member.productPublishedPending());
  step();
  auto sealed=J::JoinAdmission::sealProductJoining(member,rt,clock,ledger,native,objects,*pin,*proof,*cut,scope,
      head,capture,sender,*active,registry({host,incoming}),clock.nextNative(),D::wire::TraversalReceipt::Version1);
@@ -133,13 +133,46 @@ static void run(uint16_t side){
  CHECK(!J::JoinAdmission::cancel(member,rt,clock,{incoming.player,incoming.generation,incoming.capsule}));
  auto bad=*pin;bad.serial++;
  CHECK(!J::JoinAdmission::cancelProductJoining(member,rt,clock,ledger,bad,*proof));
- CHECK(J::JoinAdmission::cancelProductJoining(member,rt,clock,ledger,*pin,*proof));
- step();CHECK(member.finish(clock,rt)&&!world.valid(incoming.capsule));
- CHECK(!J::JoinAdmission::finishCancelledProductJoining(member,rt,clock,ledger,bad,registry({host})));
- CHECK(J::JoinAdmission::finishCancelledProductJoining(member,rt,clock,ledger,*pin,registry({host})));
- CHECK(!J::JoinAdmission::finishCancelledProductJoining(member,rt,clock,ledger,*pin,registry({host})));
- CHECK(sender.abort(transfer)&&native.close(*connection,{30,1,false})&&grants.revoke(*grant.ticket,{30,1,false}));
+ if(publish){
+   auto reg=registry({host,incoming});
+   auto candidate=J::JoinAdmission::prepareProductPublication(member,rt,clock,ledger,native,objects,*pin,*proof,*cut,scope,
+     head,capture,sender,transfer,*active,reg,clock.nextNative(),D::wire::TraversalReceipt::Version1);
+   CHECK(candidate&&!sender.peek(transfer)&&!sender.ownerCommitted());
+   auto doPublish=[&](const O::ContentPin::ProductSeal& exact){
+     return J::JoinAdmission::publishProductJoining(member,rt,clock,ledger,native,objects,*pin,*proof,*cut,scope,
+       head,capture,sender,transfer,exact,*active,reg,clock.nextNative(),D::wire::TraversalReceipt::Version1);
+   };
+   auto forged=*candidate;forged.checkpoint.authority.back()^=1;
+   CHECK(doPublish(forged)==J::ProductPublishResult::Rejected&&!sender.ownerCommitted());
+   CHECK(grants.consume(*grant.ticket,H{30,1},grantTime));
+   CHECK(doPublish(*candidate)==J::ProductPublishResult::Published);
+   CHECK(native.publishDeveloper(*connection,objects));
+   CHECK(sender.ownerCommitted()&&member.productPublishedPending()&&member.phase()==J::MembershipPhase::Pair);
+   CHECK(clock.admissionPending(incoming.capsule)&&clock.submit(clock.nextNative(),{incoming.capsule,100,0,true})==D::SubmitResult::Unknown);
+   CHECK(!J::JoinAdmission::cancelProductJoining(member,rt,clock,ledger,*pin,*proof));
+   CHECK(!J::JoinAdmission::finishProductLogin(member,rt,clock,ledger,*pin,*proof,sender,transfer,candidate->barrier,
+       clock.nextNative(),[](const auto&,const auto&,auto){return false;}));
+   // Post-publication failure uses ordinary retirement even before AP ACK.
+   CHECK(sender.abort(transfer));
+   CHECK(!J::JoinAdmission::retirePublishedProduct(member,rt,clock,bad,*proof));
+   CHECK(J::JoinAdmission::retirePublishedProduct(member,rt,clock,*pin,*proof));
+   step();CHECK(member.finish(clock,rt)&&!world.valid(incoming.capsule));
+   CHECK(!J::JoinAdmission::finishCancelledProductJoining(member,rt,clock,ledger,*pin,registry({host})));
+   CHECK(!J::JoinAdmission::finishPublishedProductRetirement(member,rt,clock,ledger,bad,registry({host})));
+   CHECK(J::JoinAdmission::finishPublishedProductRetirement(member,rt,clock,ledger,*pin,registry({host})));
+   CHECK(!member.productPublishedPending());
+   CHECK(native.close(*connection,{30,1,false})&&native.confirmDeveloperRetired(*connection,{30,1,false}));
+ }else{
+   CHECK(J::JoinAdmission::cancelProductJoining(member,rt,clock,ledger,*pin,*proof));
+   step();CHECK(member.finish(clock,rt)&&!world.valid(incoming.capsule));
+   CHECK(!J::JoinAdmission::finishCancelledProductJoining(member,rt,clock,ledger,bad,registry({host})));
+   CHECK(J::JoinAdmission::finishCancelledProductJoining(member,rt,clock,ledger,*pin,registry({host})));
+   CHECK(!J::JoinAdmission::finishCancelledProductJoining(member,rt,clock,ledger,*pin,registry({host})));
+   CHECK(sender.abort(transfer)&&native.close(*connection,{30,1,false}));
+ }
+ CHECK(grants.revoke(*grant.ticket,{30,1,false}));
  CHECK(ledger.requestHighWater()==std::optional<uint64_t>(0)&&world.bindingValid(host.capsule));
+ if(publish)return; // same subject now requires exact ReconnectExisting, not JoinNew
  auto retry=bind("retry",40);CHECK(retry.ticket);
  auto next=native.reserveDeveloper(grants,*retry.ticket,{40,1},grantTime);CHECK(next);
  auto fresh=J::JoinAdmission::reserveProductLogin(member,rt,clock,native,*next,H{40,1});
@@ -147,4 +180,4 @@ static void run(uint16_t side){
  CHECK(J::JoinAdmission::cancelProductLogin(member,*fresh)&&native.close(*next,{40,1,false})&&grants.revoke(*retry.ticket,{40,1,false}));
  std::cout<<"CP41 product Joining/cancel "<<side<<" scoped PASS\n";
 }
-int main(){run(128);run(256);std::cout<<"PASS "<<checks<<" checks; NO real UE/F5/NP activation\n";}
+int main(){run(128,false);run(256,false);run(128,true);run(256,true);std::cout<<"PASS "<<checks<<" checks; NO real UE/F5/NP activation\n";}

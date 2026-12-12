@@ -87,6 +87,26 @@ class RemovalAuthority final {
         refresh();if(closed_)return false;
         joining_.reset();joiningProduct_.reset();return true;
     }
+    // Product ledger preflight. Existing owner has just captured the
+    // independent exact canonical native pair. Keep host ledger/high-water.
+    bool canPublishProduct(const Participant& incoming,const ProductJoinPin& p){
+        if(objects_||closed_||!retired_||!joining_||!joiningPin(&p)||
+           joining_->player!=incoming.player||joining_->generation!=incoming.generation||
+           joining_->capsule!=incoming.capsule||!runtime_.healthy()||
+           !runtime_.interactive()||runtime_.busy())return false;
+        const auto& old=roster_[*retired_];const auto* w=runtime_.authorityWorld();
+        if(!w||incoming.generation<=old.generation||incoming.capsule.epoch!=old.capsule.epoch||
+           incoming.capsule.id<=old.capsule.id||w->valid(old.capsule)||!w->bindingValid(incoming.capsule))return false;
+        refresh();
+        return !closed_&&(!entries_[*retired_]||entries_[*retired_]->reply.status!=RemovalStatus::Pending);
+    }
+    // Only after the same synchronous preflight: value assignments, no
+    // allocation or fallible validation. Keep the product pin as terrain
+    // fence until real input activation or ordinary published retirement.
+    void publishProduct(const Participant& incoming)noexcept{
+        const size_t index=*retired_;
+        roster_[index]=incoming;entries_[index].reset();retired_.reset();joining_.reset();
+    }
     // Only the owner-side join finalizer can rebind the retired slot.
     // Keep host nonce/cooldown and global request high-water, never construct
     // a new removal authority over already committed terrain.
@@ -135,12 +155,16 @@ public:
         auto at=std::find_if(roster_.begin(),roster_.end(),[&](const auto& m){
             return m.player==departed.player&&m.generation==departed.generation&&m.capsule==departed.capsule;
         });
-        if(at==roster_.end())return false;
+        if(at==roster_.end()||(joiningProduct_&&(joining_||joiningProduct_->generation!=departed.generation)))return false;
         const size_t index=size_t(at-roster_.begin());const auto& host=roster_[1-index];
         auto receipt=runtime_.capture(std::move(registry),host.player);
         if(!receipt||!matchesParticipants(receipt->seed,std::span<const Participant>(&host,1),host.player)||
            !runtime_.authorityWorld()||runtime_.authorityWorld()->valid(departed.capsule))return false;
-        refresh();retired_=index;return true;
+        refresh();retired_=index;
+        // A published but still neutral product retires through this normal
+        // Pair path, never finishCancelledJoin (which preserves old slot).
+        if(joiningProduct_&&joiningProduct_->generation==departed.generation)joiningProduct_.reset();
+        return true;
     }
     // Registry is assembled from current authority membership and actual
     // input ledger, not the incoming packet. Existing capture checks exact
@@ -161,7 +185,8 @@ private:
         if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
         if(!active||!w)return {runtime_.busy()?RemovalStatus::Busy:RemovalStatus::Closed};
-        if(joining_){if(joiningProduct_||nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
+        if(joiningProduct_)return {RemovalStatus::Busy};
+        if(joining_){if(nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
            intent.domainEpoch!=id.request.domainEpoch)return {RemovalStatus::Stale};

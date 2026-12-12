@@ -219,6 +219,34 @@ public:
                         roster,packet,profile,traversal,retained,now);
     }
     struct ProductSeal {DomainActivationCheckpoint checkpoint;gp050join::Barrier barrier;};
+    // After B encoded its activation, the same owner verifies the actual
+    // neutral native boundary AGAIN, before publication. No world freeze
+    // while transmitting; the prepared candidate only lives this callback.
+    bool preparedProduct(const Scope& actual,const j::BoundLease& current,
+            const C::F::Receipt& published,const C::Capture& retained,const gp050join::Sender& sender,
+            const gp050join::Pin& transport,const ProductSeal& candidate,
+            const f::a2::ActiveSet& active,const Coordinator& clock,const World& world,int64_t nativeFrame,
+            const Roster& roster,const topology::Registry& registry,
+            wire::TraversalReceipt traversal,Clock::time_point now=Clock::now())const{
+        if(!scope_.product||!ready_||ready_->pin!=transport||candidate.barrier.ready!=*ready_||
+           retained_!=&retained||sender_!=&sender||!sender.usesCapture(retained)||
+           !matches(actual,current,published,now)||active.isLegacy()||
+           traversal==wire::TraversalReceipt::Version2Owners||
+           !sender.barrierPrepared(transport,candidate.barrier,published,now))return false;
+        auto packet=captureNative(current,active,clock,registry,scope_.player,traversal);
+        if(!packet)return false;
+        auto fresh=sealImpl(actual,current,published,ready_->content,active,clock,world,nativeFrame,
+                           roster,*packet,wire::Profile::Legacy,traversal,&retained,now);
+        if(!fresh)return false;
+        const auto& old=candidate.checkpoint;
+        return old.scope==fresh->scope&&old.field==fresh->field&&old.durable==fresh->durable&&
+           old.frame==fresh->frame&&old.revision==fresh->revision&&old.high==fresh->high&&
+           old.nativeOrigin==fresh->nativeOrigin&&old.nativeOutput==fresh->nativeOutput&&old.nextNative==fresh->nextNative&&
+           old.profile==fresh->profile&&old.traversal==fresh->traversal&&old.authority==fresh->authority&&
+           old.authorityDigest==fresh->authorityDigest&&candidate.barrier.domainTick==fresh->frame&&
+           candidate.barrier.rosterRevision==fresh->revision&&candidate.barrier.nativeOutputFrame==fresh->nativeOutput&&
+           candidate.barrier.nativeDigest==fresh->authorityDigest;
+    }
     // Product owner captures its actual pending member at the completed
     // neutral native tick. No arbitrary packet or caller-chosen digest.
     // Preparation only: D's real grant/NP/membership consume still follows.
