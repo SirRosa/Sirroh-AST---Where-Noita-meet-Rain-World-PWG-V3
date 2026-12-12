@@ -1,0 +1,4 @@
+MSVC x64 v17.14.39 /std:c++20 /EHsc /MD /W4 /WX /O1, actual Box2D-3.2.0 include/lib.
+J2GrantAppendRegressionTests.cpp
+CP53_ACTUAL_GRANT_APPEND 22/22 PASS
+PID50448 exit0 runtime8644ms.
