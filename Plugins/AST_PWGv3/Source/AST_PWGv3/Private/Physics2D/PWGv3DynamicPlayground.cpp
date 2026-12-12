@@ -643,16 +643,23 @@ bool APWGv3DynamicPlayground::J3R3Activated(APWGv3SandboxController& Controller,
     return false;
 #endif
 }
-// Keep the active Login path CLOSED until actual AP offer/arm/ACK and
-// native publication/alignment callbacks are integrated in this owner.
-// This compile-time fence is not a command-line opt-in or a peer claim.
+// Keep active Login CLOSED by default. Only the isolated host pilot may
+// enter existing native Developer grant and exact J2 owner checks.
+// Remote URL options cannot enable the local command-line pilot.
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
-static constexpr bool J2NativeAdmissionReady=false;
+static bool J2NativeAdmissionReady(){
+    FString Role;
+    return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Host"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+        FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)&&Role==TEXT("host");
+}
 #endif
 bool APWGv3DynamicPlayground::J2LivePreflight(const PWGv3J3UE::FDeveloperInitialLoginUE& Login,const FString& Options)const{
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
-    return J2NativeAdmissionReady&&IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
+    return J2NativeAdmissionReady()&&IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
         Physics->DeveloperLogin.Get()==&Login&&Login.PreflightLive(Options,Physics->J2ReservationAvailable(*GS));
 #else
     return false;
@@ -674,7 +681,7 @@ bool APWGv3DynamicPlayground::J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialL
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     using namespace d32::terrain::j3;
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
-    if(!J2NativeAdmissionReady||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
+    if(!J2NativeAdmissionReady()||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
        Physics->DeveloperLogin.Get()!=&Login||!Login.ActivePin()||!Login.SpawnAllowed(PC)||PC.GetPawn()||
        !Physics->J2ExactHostOnly(*GS)||!Physics->Joint||!Physics->Solver||!Physics->F5||!Physics->J1Scale)return false;
     const auto B=Physics->Joint->bundle();
@@ -705,7 +712,7 @@ bool APWGv3DynamicPlayground::J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialL
 bool APWGv3DynamicPlayground::J2LiveBind(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC){
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
-    if(!J2NativeAdmissionReady||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
+    if(!J2NativeAdmissionReady()||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
        Physics->DeveloperLogin.Get()!=&Login||PC.GetWorld()!=GetWorld()||!Login.ActivePin())return false;
     return Login.AttachLive(PC,[&](const auto& Pin,const auto& Registry,const auto& Actual,const auto& Proof){
         return Physics->J2ExactHostOnly(*GS)&&Physics->BindJ2Product(Pin,Registry,Actual,Proof);
