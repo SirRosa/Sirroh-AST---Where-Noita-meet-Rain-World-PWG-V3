@@ -2176,6 +2176,11 @@ bool APWGv3DynamicPlayground::IsPendingD32Pawn(UMoverComponent& M)const{
     auto* Pn=Cast<APawn>(M.GetOwner());auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+    if(Physics->DeveloperLogin&&Physics->DeveloperLogin->Published()&&Physics->bJ3&&!Physics->bAttached&&
+       Physics->J3Members&&Physics->J3Members->phase()==d32::terrain::j3::MembershipPhase::HostOnly)
+        return GS&&Physics->J2PendingNativePawn(M,*GS);
+#endif
     if(Physics->bAttached&&Physics->J3Members&&Physics->J3Members->phase()==d32::terrain::j3::MembershipPhase::HostOnly)
         return GS&&Physics->AttachedPrepared&&Physics->AttachedPrepared->Candidate.Pawn.Get()==Pn&&
             Physics->AttachedHostContext(*GS)&&Physics->PreparedPawnQuarantined(Physics->AttachedPrepared->Candidate)&&!Physics->IsMember(Pn);

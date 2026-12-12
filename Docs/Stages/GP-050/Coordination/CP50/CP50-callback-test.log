@@ -1,0 +1,5 @@
+ReMCP process 19236; Visual Studio 2022 Developer Command Prompt v17.14.39
+[vcvarsall.bat] Environment initialized for: 'x64'
+J2RetiredCallbackFenceTests.cpp
+J2_CALLBACK_FENCE 22/22 PASS
+Process exited code 0; runtime 3700ms
