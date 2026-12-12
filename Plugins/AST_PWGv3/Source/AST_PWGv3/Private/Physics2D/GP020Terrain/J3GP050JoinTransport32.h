@@ -1,0 +1,384 @@
+// GP050 J2 transport only. Existing J1 Capture/Stage, M3 framing/window,
+// native owner and admission reservation remain authoritative. No live root,
+// solver, roster, render, input or grant mutation in this module.
+#pragma once
+#include "WorldField/GP050/CatchupCheckpoint.h"
+#include "J3PeerIdentity32.h"
+#include "J3TransferWindow32.h"
+#include "J3RepairPacking32.h"
+#include <memory>
+
+namespace d32::terrain::j3::gp050join {
+namespace C=pwg::gp050::catchup;
+namespace W=C::W;namespace F=C::F;namespace J=C::J;
+using Clock=std::chrono::steady_clock;
+using Bytes=F::Bytes;
+inline constexpr auto Profile=transport::Profile::Scaled;
+inline constexpr auto Lifetime=std::chrono::seconds(30);
+inline constexpr uint64_t MaxSerial=uint64_t((std::numeric_limits<int64_t>::max)());
+inline constexpr uint32_t Magic=0x324a5047u; // GPJ2
+inline constexpr uint16_t Version=1;
+enum class Kind:uint8_t {Checkpoint=1,Tail=2,Activation=3};
+enum class State:uint8_t {Transferring,CatchingUp,ReadyForBarrier,ActivationSent,Prepared,Finished,Aborted};
+enum class Result:uint8_t {Accepted,Pending,Duplicate,Stale,Rejected,Abort};
+struct Pin {
+    C::TransferScope scope;
+    PeerConnection connection; // independently observed native owner; never serialized
+    uint64_t world=0,player=0,pawnGeneration=0,firstWireSerial=0;
+    bool operator==(const Pin&)const=default;
+    bool valid()const noexcept{
+        return scope.valid()&&connection.valid()&&connection.epoch==scope.domain&&
+            world&&player&&pawnGeneration&&scope.generation<=MaxSerial&&scope.serial<=MaxSerial&&
+            firstWireSerial&&firstWireSerial<=MaxSerial-F::MaxTransactions-2;
+    }
+    TransferId id(uint64_t ordinal,uint64_t tx)const noexcept{
+        return {world,scope.field,scope.domain,player,pawnGeneration,firstWireSerial+ordinal,tx};
+    }
+    bool matches(const W::Identity& identity)const noexcept{
+        return valid()&&identity.valid()&&identity.generalizedMaterials&&!identity.active.isLegacy()&&
+            world==identity.config.world&&scope.field==identity.fieldEpoch&&scope.domain==identity.domainEpoch;
+    }
+};
+// READY reports exact staged content. It is not a native install ACK.
+struct Ready {
+    Pin pin;
+    F::Receipt head;
+    J::ActivationId content;
+    uint64_t wireSerial=0;
+    bool operator==(const Ready&)const=default;
+};
+// Separate independent owner barrier observation. The native checkpoint
+// must contain roster, bodies/joints/constraints, actions and mapping. The
+// native owner/validator pins its exact bytes and verifies those semantics.
+struct Barrier {
+    Ready ready;
+    uint64_t domainTick=0,rosterRevision=0;
+    int64_t nativeOutputFrame=0;
+    J::Digest nativeDigest{};
+    bool operator==(const Barrier&)const=default;
+    bool valid()const noexcept{
+        const auto& a=ready.content;
+        return ready.pin.valid()&&ready.head.tx&&ready.head.tx==a.content.nextTx&&
+            ready.wireSerial>=ready.pin.firstWireSerial&&
+            domainTick>=a.activationTick&&domainTick&&rosterRevision&&nativeOutputFrame>0&&
+            nativeDigest!=J::Digest{};
+    }
+};
+struct Envelope {
+    Kind kind{};
+    std::optional<F::Receipt> before;
+    F::Receipt after;
+    J::ActivationId content;
+    std::optional<Barrier> barrier;
+    Bytes payload;
+};
+inline bool contentMatches(const Pin& p,const J::ActivationId& a,const F::Receipt& r)noexcept{
+    return a.content.request.world==p.world&&a.content.request.domainEpoch==p.scope.domain&&
+        a.content.request.fieldEpoch==p.scope.field&&a.content.nextTx==r.tx&&
+        a.content.digest!=J::Digest{}&&a.activationTick&&a.content.job;
+}
+inline bool canonicalPrefix(std::span<const uint8_t> raw,Kind k,const J::ActivationId& a,const W::Identity& i)noexcept{
+    W::Reader r{raw};
+    return r.u(4)==0x33465750u&&r.u(2)==W::version(i.active)&&
+        r.u(1)==uint8_t(k==Kind::Checkpoint?W::Kind::Snapshot:W::Kind::Delta)&&!r.u(1)&&
+        W::activation(r)==a&&r.ok;
+}
+// Exact versioned envelope. No native connection/principal, request metadata,
+// or WAL file is sent. The existing authenticated owner RPC supplies Pin.
+inline std::optional<Bytes> encode(const Pin& pin,const W::Identity& i,uint64_t serial,Kind k,
+    const F::Receipt* before,const F::Receipt& after,const J::ActivationId& a,
+    std::span<const uint8_t> payload,const Barrier* barrier=nullptr){
+    try{
+        if(!pin.matches(i)||serial<pin.firstWireSerial||serial-pin.firstWireSerial>F::MaxTransactions+1||
+           !contentMatches(pin,a,after)||payload.empty()||
+           (k==Kind::Checkpoint&&(before||barrier||serial!=pin.firstWireSerial))||
+           (k==Kind::Tail&&(!before||barrier||before->tx>=F::MaxTransactions||after.tx!=before->tx+1||a.content.baseTx!=before->tx))||
+           (k==Kind::Activation&&(before||!barrier||!barrier->valid()||barrier->ready.pin!=pin||
+               barrier->ready.head!=after||barrier->ready.content!=a||barrier->ready.wireSerial+1!=serial||
+               payload.size()>transport::cutover(Profile)||payloadHash(payload)!=barrier->nativeDigest)))return {};
+        if(k!=Kind::Checkpoint&&k!=Kind::Tail&&k!=Kind::Activation)return {};
+        auto afterBytes=F::encodeWitnessV2(after,*i.registry);if(!afterBytes)return {};
+        std::optional<Bytes> priorBytes;if(before){priorBytes=F::encodeWitnessV2(*before,*i.registry);if(!priorBytes)return {};}
+        std::optional<Bytes> packed;
+        if(k!=Kind::Activation){
+            if(payload.size()>W::messageLimit(i.active)||!canonicalPrefix(payload,k,a,i))return {};
+            packed=packRepairField(payload,true,Profile);if(!packed)return {};
+            payload=*packed;
+        }
+        W::Writer w;w.u(Magic,4);w.u(Version,2);w.u(uint8_t(k),1);w.u(0,1);
+        w.u(pin.scope.generation,8);w.u(pin.scope.serial,8);w.u(serial,8);
+        W::activation(w,a);w.u(priorBytes?priorBytes->size():0,2);w.u(afterBytes->size(),2);
+        w.u(payload.size(),4);
+        if(barrier){w.u(barrier->ready.wireSerial,8);w.u(barrier->domainTick,8);w.u(barrier->rosterRevision,8);
+            w.u(uint64_t(barrier->nativeOutputFrame),8);w.digest(barrier->nativeDigest);}
+        if(priorBytes)w.bytes.insert(w.bytes.end(),priorBytes->begin(),priorBytes->end());
+        w.bytes.insert(w.bytes.end(),afterBytes->begin(),afterBytes->end());
+        if(w.bytes.size()>transport::field(Profile)||payload.size()>transport::field(Profile)-w.bytes.size())return {};
+        w.bytes.insert(w.bytes.end(),payload.begin(),payload.end());return std::move(w.bytes);
+    }catch(...){return {};}
+}
+inline std::optional<Envelope> decode(Bytes bytes,const Pin& pin,const W::Identity& i,const TransferId& tag){
+    try{
+        if(!pin.matches(i)||bytes.size()>transport::field(Profile)||tag.serial<pin.firstWireSerial||
+           tag.serial-pin.firstWireSerial>F::MaxTransactions+1||tag!=pin.id(tag.serial-pin.firstWireSerial,tag.transaction))return {};
+        W::Reader r{bytes};
+        if(r.u(4)!=Magic||r.u(2)!=Version)return {};
+        const auto kind=Kind(r.u(1));if(r.u(1)||r.u(8)!=pin.scope.generation||r.u(8)!=pin.scope.serial||r.u(8)!=tag.serial)return {};
+        if(kind!=Kind::Checkpoint&&kind!=Kind::Tail&&kind!=Kind::Activation)return {};
+        Envelope e;e.kind=kind;e.content=W::activation(r);
+        const auto priorLen=r.u(2),afterLen=r.u(2),payloadLen=r.u(4);
+        if(!r.ok||!afterLen||afterLen>F::ProductMarkerBytes||priorLen>F::ProductMarkerBytes||
+           !payloadLen||(kind==Kind::Tail)!=(priorLen!=0))return {};
+        Barrier b;
+        if(kind==Kind::Activation){
+            b.ready.pin=pin;b.ready.wireSerial=r.u(8);b.domainTick=r.u(8);b.rosterRevision=r.u(8);
+            b.nativeOutputFrame=std::bit_cast<int64_t>(r.u(8));b.nativeDigest=r.digest();
+        }
+        if(!r.ok||priorLen>bytes.size()-r.pos||afterLen>bytes.size()-r.pos-priorLen||
+           payloadLen!=bytes.size()-r.pos-priorLen-afterLen)return {};
+        if(priorLen){e.before=F::decodeWitnessV2(r.bytes.subspan(r.pos,size_t(priorLen)),*i.registry);if(!e.before)return {};}
+        r.pos+=size_t(priorLen);
+        auto after=F::decodeWitnessV2(r.bytes.subspan(r.pos,size_t(afterLen)),*i.registry);if(!after)return {};
+        e.after=*after;r.pos+=size_t(afterLen);
+        if(e.after.tx!=tag.transaction||!contentMatches(pin,e.content,e.after))return {};
+        if(kind==Kind::Checkpoint&&tag.serial!=pin.firstWireSerial)return {};
+        if(kind==Kind::Tail&&(e.before->tx>=F::MaxTransactions||e.after.tx!=e.before->tx+1||e.content.content.baseTx!=e.before->tx))return {};
+        if(kind==Kind::Activation){
+            b.ready.head=e.after;b.ready.content=e.content;
+            if(payloadLen>transport::cutover(Profile)||!b.valid()||b.ready.wireSerial+1!=tag.serial||
+               payloadHash(r.bytes.subspan(r.pos))!=b.nativeDigest)return {};
+            e.barrier=b;e.payload.assign(bytes.begin()+r.pos,bytes.end());
+        }else{
+            auto raw=unpackRepairField(Bytes(bytes.begin()+r.pos,bytes.end()),true,Profile);
+            if(!raw||raw->size()>W::messageLimit(i.active)||!canonicalPrefix(*raw,kind,e.content,i))return {};
+            e.payload=std::move(*raw);
+        }
+        return e;
+    }catch(...){return {};}
+}
+// One existing owner capture and bounded send window. Capture is borrowed,
+// never copied; caller keeps it alive and observes all live successors.
+class Sender final{
+    const Pin pin_;
+    const W::Identity identity_;
+    C::Capture& capture_;
+    const Clock::time_point deadline_;
+    TransferWindow window_{Profile};
+    State state_=State::Transferring;
+    Bytes wire_;
+    PartHeader first_{};
+    uint64_t ordinal_=0;
+    F::Receipt delivered_{};
+    J::ActivationId deliveredContent_{};
+    F::Receipt sending_{};
+    J::ActivationId sendingContent_{};
+    std::optional<Ready> ready_;
+    std::optional<Barrier> barrier_;
+    bool ownerCommitted_=false;
+    bool activeCapture()const noexcept{return capture_.open()&&capture_.scope()==pin_.scope;}
+    void clearWire()noexcept{Bytes{}.swap(wire_);window_.retire();}
+    bool queue(Kind k,const F::Receipt* before,const F::Receipt& after,const J::ActivationId& a,
+               std::span<const uint8_t> payload,const Barrier* b=nullptr){
+        if(!wire_.empty())return false;
+        const auto serial=pin_.firstWireSerial+ordinal_;
+        auto bytes=encode(pin_,identity_,serial,k,before,after,a,payload,b);if(!bytes)return false;
+        first_={pin_.id(ordinal_,after.tx),uint32_t(bytes->size()),0,uint16_t((bytes->size()+PartMax-1)/PartMax),payloadHash(*bytes),Profile};
+        if(!window_.begin(serial,first_.count))return false;
+        wire_=std::move(*bytes);sending_=after;sendingContent_=a;return true;
+    }
+public:
+    Sender(Pin pin,W::Identity identity,C::Capture& capture,Clock::time_point now=Clock::now()):
+        pin_(std::move(pin)),identity_(std::move(identity)),capture_(capture),deadline_(now+Lifetime){
+        if(!pin_.matches(identity_)||!activeCapture())throw std::invalid_argument("J2 sender pin");
+    }
+    Sender(const Sender&)=delete;Sender& operator=(const Sender&)=delete;
+    State state()const noexcept{return state_;}
+    bool ownerCommitted()const noexcept{return ownerCommitted_;}
+    uint64_t nextWireSerial()const noexcept{return pin_.firstWireSerial+ordinal_;}
+    size_t wireCapacity()const noexcept{return wire_.capacity();}
+    bool expired(Clock::time_point now)const noexcept{return now>=deadline_||now<deadline_-Lifetime;}
+    // Called on actual owner thread; no stale callback can release a newer capture.
+    bool abort(const Pin& pin)noexcept{
+        if(pin!=pin_||state_==State::Finished||state_==State::Aborted)return false;
+        clearWire();ready_.reset();barrier_.reset();
+        if(activeCapture())capture_.release(pin_.scope);
+        state_=State::Aborted;return true;
+    }
+    // Never lock the live world while checkpoint/tail is sending.
+    Result pumpContent(const Pin& pin,Clock::time_point now=Clock::now()){
+        if(pin!=pin_)return Result::Stale;
+        if(state_==State::Aborted||state_==State::Finished||ownerCommitted_)return Result::Rejected;
+        if(expired(now)||!activeCapture()){abort(pin);return Result::Abort;}
+        if(!wire_.empty())return Result::Pending;
+        if(!delivered_.tx){
+            auto& base=capture_.snapshotBytes();if(!base)return Result::Pending;
+            if(!queue(Kind::Checkpoint,nullptr,capture_.baseReceipt(),capture_.base()->id,*base)){abort(pin);return Result::Abort;}
+            return Result::Accepted;
+        }
+        if(capture_.head()==delivered_)return Result::Pending;
+        ready_.reset();state_=State::CatchingUp;
+        for(const auto& r:capture_.tail())if(r.before==delivered_){
+            if(r.bytes&&queue(Kind::Tail,&r.before,r.after,r.activation,*r.bytes))return Result::Accepted;
+            break;
+        }
+        abort(pin);return Result::Abort;
+    }
+    struct View {PartHeader header;std::span<const uint8_t> bytes;};
+    std::optional<View> peek(const Pin& pin,Clock::time_point now=Clock::now())const noexcept{
+        if(pin!=pin_||expired(now)||wire_.empty())return {};
+        auto next=window_.peek();if(!next)return {};
+        auto h=first_;h.index=*next;
+        return View{h,std::span<const uint8_t>(wire_).subspan(size_t(*next)*PartMax,std::min(PartMax,wire_.size()-size_t(*next)*PartMax))};
+    }
+    bool sent(const Pin& pin,const PartHeader& h,Clock::time_point now=Clock::now())noexcept{
+        auto v=peek(pin,now);return v&&v->header==h&&window_.next()==std::optional<uint16_t>(h.index);
+    }
+    AckProgress ack(const Pin& pin,uint64_t serial,uint16_t part,Clock::time_point now=Clock::now())noexcept{
+        if(pin!=pin_)return AckProgress::Ignored;
+        if(expired(now)||state_==State::Aborted)return AckProgress::Invalid;
+        auto a=window_.ack(serial,part);
+        if(a==AckProgress::Complete){
+            delivered_=sending_;deliveredContent_=sendingContent_;++ordinal_;clearWire();
+            state_=ownerCommitted_?State::ActivationSent:State::CatchingUp;
+        }
+        return a;
+    }
+    // The host independently supplies its current published F5 head. An
+    // old READY cannot freeze the host or consume the reservation.
+    Result acceptReady(const Ready& r,const F::Receipt& actual,Clock::time_point now=Clock::now()){
+        if(r.pin!=pin_)return Result::Stale;
+        if(expired(now)||!activeCapture()){abort(pin_);return Result::Abort;}
+        if(ownerCommitted_||!wire_.empty()||!delivered_.tx||
+           r.wireSerial+1!=nextWireSerial()||r.head!=delivered_||r.content!=deliveredContent_||
+           actual!=r.head||capture_.head()!=r.head)return Result::Rejected;
+        if(ready_&&*ready_==r)return Result::Duplicate;
+        ready_=r;state_=State::ReadyForBarrier;return Result::Accepted;
+    }
+    // MAIN calls ONLY after native owner actually committed common tick T
+    // and D consumed exact reservation. Native receipt is from that owner,
+    // never from READY. No rollback of active host on later transport failure.
+    bool committedBarrier(const Barrier& b,std::span<const uint8_t> native,const F::Receipt& actual,
+                          Clock::time_point now=Clock::now()){
+        if(expired(now)||state_!=State::ReadyForBarrier||ownerCommitted_||!activeCapture()||
+           !ready_||b.ready!=*ready_||actual!=b.ready.head||capture_.head()!=actual||!b.valid())return false;
+        // From here cleanup must use ordinary member retirement even if
+        // serialization fails; the authoritative barrier has happened.
+        ownerCommitted_=true;
+        if(!queue(Kind::Activation,nullptr,actual,b.ready.content,native,&b)){abort(pin_);return false;}
+        barrier_=b;state_=State::ActivationSent;return true;
+    }
+    // Separate actual owner-confirmed local install/NP alignment, not byte
+    // ACK and never a client READY. Owner verifies proof before calling.
+    bool finish(const Barrier& confirmed,Clock::time_point now=Clock::now())noexcept{
+        if(expired(now)||state_!=State::ActivationSent||!ownerCommitted_||!wire_.empty()||
+           !barrier_||confirmed!=*barrier_)return false;
+        if(activeCapture()&&!capture_.release(pin_.scope))return false;
+        state_=State::Finished;return true;
+    }
+};
+// Receiver only builds a detached J1 stage. No method installs a live world.
+class Receiver final{
+    const Pin pin_;
+    const W::Identity identity_;
+    const F::Receipt base_;
+    const Clock::time_point deadline_;
+    FieldAssembler assembly_;
+    std::unique_ptr<C::Stage> stage_;
+    State state_=State::Transferring;
+    uint64_t ordinal_=0;
+    J::ActivationId content_{};
+    std::optional<PartHeader> last_;
+    std::optional<Barrier> expected_,prepared_;
+    Bytes native_;
+public:
+    Receiver(Pin pin,W::Identity identity,F::Receipt trustedBase,Clock::time_point now=Clock::now()):
+        pin_(std::move(pin)),identity_(std::move(identity)),base_(std::move(trustedBase)),deadline_(now+Lifetime),
+        assembly_(pin_.id(0,base_.tx),Profile),stage_(std::make_unique<C::Stage>(identity_)){
+        if(!pin_.matches(identity_)||!F::encodeWitnessV2(base_,*identity_.registry))throw std::invalid_argument("J2 receiver pin");
+    }
+    Receiver(const Receiver&)=delete;Receiver& operator=(const Receiver&)=delete;
+    State state()const noexcept{return state_;}
+    bool expired(Clock::time_point now)const noexcept{return now>=deadline_||now<deadline_-Lifetime;}
+    size_t wireCapacity()const noexcept{return assembly_.bufferCapacity()+native_.capacity();}
+    bool abort(const Pin& p)noexcept{
+        if(p!=pin_||state_==State::Aborted||state_==State::Finished)return false;
+        assembly_.discard();stage_.reset();expected_.reset();prepared_.reset();Bytes{}.swap(native_);last_.reset();
+        state_=State::Aborted;return true;
+    }
+    bool poll(const Pin& p,Clock::time_point now=Clock::now()){
+        if(p!=pin_)return false;
+        if(expired(now)||assembly_.expire(now)){abort(p);return false;}
+        return state_!=State::Aborted;
+    }
+    std::optional<Ready> ready(const Pin& p)const{
+        if(p!=pin_||!stage_||!stage_->content()||assembly_.assembling()||expected_||
+           state_!=State::CatchingUp||!ordinal_)return {};
+        return Ready{pin_,stage_->head(),content_,pin_.firstWireSerial+ordinal_-1};
+    }
+    // Independently authenticated owner announcement of the exact native
+    // barrier, not a header/payload-derived expectation. No publication.
+    bool expectBarrier(const Barrier& b,Clock::time_point now=Clock::now()){
+        auto r=ready(pin_);if(expired(now)||!r||b.ready!=*r||!b.valid())return false;
+        expected_=b;state_=State::ReadyForBarrier;return true;
+    }
+    // Existing native receipt validator runs only after full hash/codec
+    // verification, and must stage (not publish) native/render resources.
+    template<class VerifyNative> Result part(const Pin& p,const PartHeader& h,std::span<const uint8_t> bytes,
+                    VerifyNative&& verifyNative,Clock::time_point now=Clock::now()){
+        if(p!=pin_)return Result::Stale;
+        if(state_==State::Aborted||state_==State::Finished)return Result::Rejected;
+        const auto serial=pin_.firstWireSerial+ordinal_;
+        if(!sameChannel(pin_.id(0,base_.tx),h.id)||!partValid(h,bytes.size(),Profile))return Result::Rejected;
+        if(h.id.serial<serial){
+            if(last_&&h.id.serial==last_->id.serial&&(h.id!=last_->id||h.total!=last_->total||h.count!=last_->count||h.digest!=last_->digest))
+                return Result::Rejected;
+            return Result::Stale;
+        }
+        if(h.id.serial!=serial||ordinal_>F::MaxTransactions+1||state_==State::Prepared)return Result::Rejected;
+        if(expired(now)){abort(p);return Result::Abort;}
+        const auto expectedTx=!ordinal_?base_.tx:expected_?expected_->ready.head.tx:stage_->head().tx+1;
+        if(h.id.transaction!=expectedTx)return Result::Rejected;
+        auto result=assembly_.accept(h,bytes,now);
+        if(result==PartStatus::Duplicate)return Result::Duplicate;
+        if(result==PartStatus::Pending)return Result::Pending;
+        if(result!=PartStatus::Complete){
+            if(result==PartStatus::Expired||result==PartStatus::Conflict){abort(p);return Result::Abort;}
+            return Result::Rejected;
+        }
+        auto full=assembly_.take();if(!full){abort(p);return Result::Abort;}
+        auto e=decode(std::move(*full),pin_,identity_,h.id);
+        if(!e){abort(p);return Result::Abort;}
+        bool good=false;
+        try{
+            if(!ordinal_&&e->kind==Kind::Checkpoint&&e->after==base_){
+                good=stage_->start(pin_.scope,base_,e->payload);
+            }else if(!expected_&&ordinal_&&e->kind==Kind::Tail&&e->before){
+                C::Record rec{*e->before,e->after,e->content,std::make_shared<const Bytes>(std::move(e->payload))};
+                good=stage_->apply(pin_.scope,rec)==C::Result::Accepted;
+            }else if(expected_&&e->kind==Kind::Activation&&e->barrier&&*e->barrier==*expected_&&
+                stage_->head()==e->after&&content_==e->content&&stage_->content()&&
+                W::rootHash(*stage_->content())==e->after.root){
+                good=verifyNative(*expected_,stage_->content(),std::span<const uint8_t>(e->payload));
+                if(good){prepared_=*expected_;native_=std::move(e->payload);state_=State::Prepared;}
+            }
+        }catch(...){good=false;}
+        if(!good){abort(p);return Result::Abort;}
+        last_=h;content_=e->content;++ordinal_;
+        if(state_!=State::Prepared)state_=State::CatchingUp;
+        return Result::Accepted;
+    }
+    // Detached proof for the existing native owner. The root is not exposed
+    // before native validation and exact barrier. MAIN owns final CAS/NP gate.
+    struct Prepared {Barrier barrier;J::Root root;std::span<const uint8_t> native;uint64_t lastWireSerial;};
+    std::optional<Prepared> prepared(const Pin& p)const noexcept{
+        if(p!=pin_||state_!=State::Prepared||!prepared_||!stage_)return {};
+        return Prepared{*prepared_,stage_->content(),native_,pin_.firstWireSerial+ordinal_-1};
+    }
+    // Called after existing owner observed actual exact installation. Drops
+    // detached bytes and roots; a later disconnect is normal owner retirement.
+    bool finish(const Barrier& b)noexcept{
+        if(state_!=State::Prepared||!prepared_||b!=*prepared_)return false;
+        stage_.reset();expected_.reset();prepared_.reset();Bytes{}.swap(native_);last_.reset();state_=State::Finished;return true;
+    }
+};
+} // namespace d32::terrain::j3::gp050join

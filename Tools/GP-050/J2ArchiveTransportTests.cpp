@@ -1,0 +1,167 @@
+#include "Physics2D/GP020Terrain/J3GP050JoinTransport32.h"
+#include "WorldField/ScaledFixtureA.h"
+#include "WorldField/Visual/SceneMode.h"
+#include <iostream>
+#include <fstream>
+namespace C=pwg::gp050::catchup;
+namespace F=pwg::field;
+namespace Q=F::a2::f5;
+namespace W=F::a2::j3wire;
+namespace J=pwg::j1;
+Q::Bytes read(const Q::fs::path& p){
+    std::ifstream in(p,std::ios::binary);
+    if(!in)throw std::runtime_error("input unavailable");
+    return Q::Bytes(std::istreambuf_iterator<char>(in),{});
+}
+J::Digest hex(std::string_view s){
+    J::Digest d{};if(s.size()!=64)throw std::runtime_error("hash size");
+    auto v=[](char c){if(c>='0'&&c<='9')return unsigned(c-'0');if(c>='a'&&c<='f')return unsigned(c-'a'+10);throw std::runtime_error("hash char");};
+    for(size_t n=0;n<d.size();++n)d[n]=uint8_t(v(s[2*n])*16+v(s[2*n+1]));return d;
+}
+int main(int argc,char** argv){
+    try{
+        size_t checks=0;
+        auto check=[&](bool v){if(!v)throw std::runtime_error("check "+std::to_string(checks+1));++checks;};
+        check(argc==2);Q::fs::path dir(argv[1]);
+        auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847; // actual host-ready.json effective seed, not launch override 0
+        auto active=F::a2::scaledfixture::SelectFixture(cfg,128);check(bool(reg)&&bool(active));
+        W::Identity id{cfg,reg,1,1,{{0,0},1,2},*active,true};check(id.valid());
+        // Independently pinned actual I1K acknowledged record/root chain, not
+        // merely hashes obtained from the input directory under test.
+        const std::array<std::string_view,4> records{
+            "e6e631d2acc47a81a1322d4a197a7a1ebe49b5d23064b44b8d3826db510b5e4d",
+            "86cf7b5e37944f82626940cf8d5012f19e74c1e93261e17473be6f985706cd26",
+            "324fe38fab06eed76ce83b9cc86cd866af52b7547f7b6e661aa24d9dc69f134b",
+            "0a1c7cd4fdc0bd52f5b32d24b59239d34d6a561b4a5df32c6150eb2eac013294"};
+        const std::array<std::string_view,4> roots{
+            "c6e8b0ff47dc28ce0eac56aa5416765cc2adec1969c067b8d12552bd4fd429f0",
+            "35309459b875c3ebb35a1610fa680504bd5f3961fa9a6134e7f3644872c53036",
+            "54b12452e8a167883e408abf5b01de6f8a3130d0574697903e6f8302d8e4e569",
+            "1e5790be477d378a325e30988119538cf211626278cd5c42428526d4217d0523"};
+        std::array<J::BoundLease,4> bounds;
+        std::array<Q::Receipt,4> receipts;
+        std::array<C::Payload,4> payloads;
+        J::Root prior;J::Digest previous{};auto ledger=Q::emptyLedger(id);
+        for(size_t n=0;n<4;++n){
+            auto base=std::to_string(n+1);auto raw=read(dir/(base+".record"));
+            check(W::hash(raw)==hex(records[n]));check(Q::sealed(raw));
+            W::Reader reader{std::span<const uint8_t>(raw).subspan(176)};
+            auto size=reader.u(4);check(reader.ok&&size<=reader.bytes.size()-reader.pos);
+            auto packet=reader.bytes.subspan(reader.pos,size_t(size));
+            payloads[n]=std::make_shared<const Q::Bytes>(packet.begin(),packet.end());
+            if(!prior){
+                auto initial=C::Codec::decode(packet,id,{},true);check(initial.status==W::Status::Ok&&bool(initial.value));
+                prior=initial.value->bound()->source->base;
+            }
+            auto decoded=Q::decode(raw,id,prior,previous);check(bool(decoded));
+            bounds[n]=decoded->bound;check(W::rootHash(*bounds[n]->finalRoot)==hex(roots[n]));
+            auto next=Q::accumulate(ledger,bounds[n]->source->sink,id);check(bool(next));ledger=*next;
+            receipts[n]={uint64_t(n+1),hex(records[n]),hex(roots[n]),ledger};
+            auto manifest=Q::decodeWitnessV2(read(dir/(base+".manifest")),*reg);
+            check(manifest&&*manifest==receipts[n]);
+            check(read(dir/(base+".commit"))==Q::marker(Q::CommitMagic,receipts[n].tx,receipts[n].record,receipts[n].root,ledger));
+            prior=bounds[n]->finalRoot;previous=receipts[n].record;
+        }
+
+        namespace T=d32::terrain::j3;namespace X=T::gp050join;
+        using namespace std::chrono;
+        const auto now=X::Clock::time_point{}+seconds(1000);
+        const X::Pin pin{{pwg::gp050::ExactIdentity("J2-I1K"),1,1,3,9},{1,{1,41},18},17,41,7,10};
+        auto account=[&](size_t n){J::FieldAccounting a{};a.rootCount=3;a.contentCount=1;
+            a.rootChargeBytes=active->cells()*sizeof(F::MaterialId)*3;a.contentChargeBytes=bounds[n]->source->chargedBytes;return a;};
+        C::Capture cap(id,{32*1024*1024,512*1024,3});
+        check(cap.capture(pin.scope,bounds[0],receipts[0],account(0))==C::Result::Accepted);
+        check(cap.snapshot(pin.scope,payloads[0])==C::Result::Accepted);
+        X::Sender sender(pin,id,cap,now);X::Receiver rx(pin,id,receipts[0],now);
+        auto wrong=pin;wrong.connection.incarnation++;auto old=pin;old.scope.generation--;
+        unsigned nativeCalls=0;bool nativeOK=true;
+        // Transport-only native receipt fixture; actual native semantic
+        // validation and committed barrier are MAIN-owned, not proven here.
+        const Q::Bytes native{0x4e,0x50,0x39,1,2,3,4};
+        auto verifier=[&](const X::Barrier& b,const J::Root& root,std::span<const uint8_t> bytes){
+            ++nativeCalls;return nativeOK&&W::rootHash(*root)==b.ready.head.root&&Q::equal(bytes,native);
+        };
+        auto deliver=[&](X::Receiver& to,bool activation=false){
+            size_t count=0;
+            while(auto v=sender.peek(pin,now)){
+                const auto h=v->header;Q::Bytes copy(v->bytes.begin(),v->bytes.end());
+                auto future=h;future.id.serial++;
+                check(to.part(pin,future,copy,verifier,now)==X::Result::Rejected);
+                check(to.part(wrong,h,copy,verifier,now)==X::Result::Stale);
+                check(to.part(old,h,copy,verifier,now)==X::Result::Stale);
+                check(sender.sent(pin,h,now));
+                auto r=to.part(pin,h,copy,verifier,now);
+                check(r==(h.index+1==h.count?X::Result::Accepted:X::Result::Pending));
+                if(r==X::Result::Pending)check(to.part(pin,h,copy,verifier,now)==X::Result::Duplicate);
+                else check(to.part(pin,h,copy,verifier,now)==X::Result::Stale);
+                check(sender.ack(wrong,h.id.serial,h.index,now)==T::AckProgress::Ignored);
+                check(sender.ack(pin,h.id.serial,h.index,now)==(h.index+1==h.count?T::AckProgress::Complete:T::AckProgress::Progress));
+                ++count;
+            }
+            check(count!=0&&sender.wireCapacity()==0&&bool(to.prepared(pin))==activation);
+        };
+        check(!rx.ready(pin)&&!rx.prepared(pin)&&!sender.abort(wrong)&&!rx.abort(old));
+        check(sender.pumpContent(pin,now)==X::Result::Accepted);deliver(rx);
+        auto initial=rx.ready(pin);check(bool(initial)&&initial->head==receipts[0]);
+        check(sender.acceptReady(*initial,receipts[0],now)==X::Result::Accepted);
+        check(sender.acceptReady(*initial,receipts[0],now)==X::Result::Duplicate);
+        for(size_t n=1;n<4;++n)check(cap.observe(pin.scope,bounds[n],receipts[n],payloads[n])==C::Result::Accepted);
+        check(sender.acceptReady(*initial,receipts[3],now)==X::Result::Rejected);
+        for(size_t n=1;n<4;++n){
+            check(sender.pumpContent(pin,now)==X::Result::Accepted);deliver(rx);
+            check(rx.ready(pin)->head==receipts[n]&&!rx.prepared(pin));
+        }
+        auto ready=rx.ready(pin);check(bool(ready)&&ready->head==receipts[3]);
+        auto wrongReady=*ready;wrongReady.head.root[0]^=1;
+        check(sender.acceptReady(wrongReady,receipts[3],now)==X::Result::Rejected);
+        check(sender.acceptReady(*ready,receipts[3],now)==X::Result::Accepted);
+        check(!sender.ownerCommitted()&&!rx.prepared(pin)&&nativeCalls==0);
+        X::Barrier b{*ready,bounds[3]->id.activationTick+1,19,bounds[3]->id.nativeOutputFrame+1,T::payloadHash(native)};
+        auto bad=b;bad.ready.head.root[0]^=1;
+        check(!rx.expectBarrier(bad,now)&&!sender.committedBarrier(bad,native,receipts[3],now));
+        check(rx.expectBarrier(b,now)&&!rx.prepared(pin)&&!rx.ready(pin));
+        check(sender.committedBarrier(b,native,receipts[3],now)&&sender.ownerCommitted());
+        check(!sender.finish(b,now));deliver(rx,true);
+        auto prep=rx.prepared(pin);check(bool(prep)&&prep->lastWireSerial==14&&prep->barrier==b);
+        check(W::rootHash(*prep->root)==receipts[3].root&&nativeCalls==1);
+        check(!rx.finish(bad)&&!sender.finish(bad,now));
+        check(cap.open()&&rx.finish(b)&&sender.finish(b,now)&&!cap.open()&&!cap.retainedMinTx());
+        check(!cap.chargedBytes()&&!rx.wireCapacity()&&!rx.prepared(pin));
+        auto cp=X::encode(pin,id,10,X::Kind::Checkpoint,nullptr,receipts[0],bounds[0]->id,*payloads[0]);check(bool(cp));
+        auto gap=X::encode(pin,id,11,X::Kind::Tail,&receipts[1],receipts[2],bounds[2]->id,*payloads[2]);check(bool(gap));
+        auto feed=[&](X::Receiver& r,const Q::Bytes& data,const X::Pin& p,uint64_t serial,uint64_t tx){
+            X::Result result=X::Result::Pending;
+            check(T::emitField(p.id(serial-p.firstWireSerial,tx),data,[&](auto h,auto bytes){result=r.part(p,h,bytes,verifier,now);return true;},X::Profile));
+            return result;
+        };
+        X::Receiver missing(pin,id,receipts[0],now);
+        check(feed(missing,*gap,pin,11,3)==X::Result::Rejected&&!missing.ready(pin));
+        check(!missing.poll(pin,now+seconds(31))&&missing.state()==X::State::Aborted);
+        X::Receiver gapRx(pin,id,receipts[0],now);
+        check(feed(gapRx,*cp,pin,10,1)==X::Result::Accepted);
+        check(feed(gapRx,*gap,pin,11,3)==X::Result::Rejected&&gapRx.ready(pin)->head==receipts[0]);
+        auto malformed=*cp;malformed[4]++;
+        X::Receiver malformedRx(pin,id,receipts[0],now);
+        check(feed(malformedRx,malformed,pin,10,1)==X::Result::Abort&&!malformedRx.wireCapacity());
+        auto other=receipts[0];other.record[0]^=1;
+        X::Receiver wrongRx(pin,id,other,now);
+        check(feed(wrongRx,*cp,pin,10,1)==X::Result::Abort&&!wrongRx.prepared(pin));
+        auto next=pin;next.scope.generation++;next.scope.serial++;next.firstWireSerial=15;
+        X::Receiver newRx(next,id,receipts[0],now);
+        check(!newRx.abort(pin)&&!newRx.poll(pin,now));
+        auto cp2=X::encode(next,id,15,X::Kind::Checkpoint,nullptr,receipts[0],bounds[0]->id,*payloads[0]);check(bool(cp2));
+        check(feed(newRx,*cp2,next,15,1)==X::Result::Accepted);
+        check(!newRx.abort(pin)&&newRx.ready(next).has_value()&&newRx.abort(next)&&!newRx.ready(next));
+        // Real owner retention released on disconnect before activation.
+        C::Capture cap2(id,{32*1024*1024,512*1024,3});
+        check(cap2.capture(next.scope,bounds[0],receipts[0],account(0))==C::Result::Accepted);
+        check(cap2.snapshot(next.scope,payloads[0])==C::Result::Accepted);
+        X::Sender cancelled(next,id,cap2,now);
+        check(cancelled.pumpContent(next,now)==X::Result::Accepted&&cap2.retainedMinTx()==1);
+        check(!cancelled.abort(pin)&&cap2.open());
+        check(cancelled.abort(next)&&!cap2.open()&&!cancelled.wireCapacity()&&!cancelled.ownerCommitted());
+        std::cout<<"J2_ACTUAL_I1K_TRANSPORT_PASS "<<checks<<" checks; actual checkpoint Tx1 tail Tx2-4, exact root/receipt, simulated barrier/native verification only\n";
+        return 0;
+    }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
+}
