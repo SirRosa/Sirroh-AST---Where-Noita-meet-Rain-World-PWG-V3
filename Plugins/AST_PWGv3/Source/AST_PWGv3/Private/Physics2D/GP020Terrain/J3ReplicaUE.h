@@ -3,6 +3,8 @@
 // current roster and NP authority receipt; no activation until wired.
 #pragma once
 #include "J3ReplicaDomain32.h"
+#include "R3CheckpointTransfer32.h"
+#include "WorldField/GP050/DomainBoundaryRecord.h"
 #include "J3TransferWindow32.h"
 #include "J3GP050Subscription32.h"
 #include "WorldField/J3InitialPacing32.h"
@@ -29,6 +31,13 @@ class FReplica final {
     const std::optional<C::RecoveredInitialPin> Recovered;
     C::FieldAssembler Assembly;
     std::unique_ptr<C::PreparedFieldReceiver> PreparedField;
+    std::unique_ptr<C::r3transfer::Receiver> R3Field;
+    struct R3Mailbox {
+        std::atomic<bool> done{false};
+        std::optional<C::r3transfer::Receiver::Result> result;
+    };
+    std::shared_ptr<R3Mailbox> R3Work;
+    C::R3ClientCheckpoint::Lease R3Verified;
     uint64_t PreparedPairFrame=0;
     bool bPreparedPairCommit=false;
     C::CutoverReceipt Cutover;
@@ -53,6 +62,7 @@ class FReplica final {
     bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
     void Close()noexcept{
         bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;
+        if(R3Field){R3Field->close();R3Field.reset();R3Work.reset();R3Verified.reset();if(Domain)Domain->closeMembership();}
         Recovery.close();Subscription.close();Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();
         if(Domain){if(bPrepared)Domain->closeMembership();else Domain->suspend();}
         Verified={};Latest.clear();
@@ -94,10 +104,45 @@ public:
         Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),std::move(Resolve),std::move(GripIndex),std::move(GripProfile),std::move(Objects),Identity.generalizedMaterials);
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
+    // Existing native replica, same renderer/field owner; only a verified
+    // fresh lifecycle offer from the owning controller can arm this mode.
+    // The local archive identity is distinct from the ordinary live channel.
+    bool ArmR3Checkpoint(const C::r3transfer::Pin& Pin,const F::j3wire::Identity& Archive,
+        const F::f5::Receipt& Receipt,const pwg::gp050::fresh::Domain& Old,
+        const pwg::gp050::fresh::FrameMap& Map,Clock::time_point Limit){
+        if(!IsInGameThread()||!Healthy()||R3Field||PreparedField||Recovered||Contract.attached()||
+           !Identity.generalizedMaterials||Identity.active.isLegacy()||!C::sameChannel(Channel,Pin.id)||
+           !Pin.valid()||Domain->committedRoot()||Domain->busy()||Work||Verified||Recovery.current()||LatestFrame||
+           !pwg::gp050::fresh::DomainBoundaryRecord::compatible(Archive,Identity,Old,Map.domain()))return false;
+        try{R3Field=std::make_unique<C::r3transfer::Receiver>(Pin,Archive,Receipt,Old,Map,Limit);return true;}
+        catch(...){return false;}
+    }
+    C::PartStatus ReceiveR3Checkpoint(const C::r3transfer::Pin& Actual,const C::PartHeader& H,
+                                      std::span<const uint8_t> Bytes){
+        if(!IsInGameThread()||!Healthy()||!R3Field||R3Work||R3Verified)return C::PartStatus::Rejected;
+        const auto S=R3Field->accept(Actual,H,Bytes);
+        if(S!=C::PartStatus::Complete)return S;
+        auto Job=R3Field->take(Actual);
+        if(!Job){Close();return C::PartStatus::Conflict;}
+        try{
+            R3Work=std::make_shared<R3Mailbox>();auto Mail=R3Work;
+            // Pure immutable worker job; no UObject, field store or solver.
+            auto Work=std::make_shared<C::r3transfer::Receiver::Job>(std::move(*Job));
+            auto Dispatch=PWGv3J1UE::CreateDispatcher();
+            if(!Dispatch||!Dispatch([Mail,Work]()mutable{
+                Mail->result.emplace(std::move(*Work).run());Mail->done.store(true,std::memory_order_release);
+            })){Close();return C::PartStatus::Conflict;}
+            return S;
+        }catch(...){Close();return C::PartStatus::Conflict;}
+    }
+    bool R3CheckpointPresented(const C::r3transfer::Pin& Actual)const{
+        return IsInGameThread()&&Healthy()&&R3Field&&R3Verified&&R3Field->pin()==Actual&&
+            Domain->checkpointPresented(R3Verified,Actual.scope)&&!Domain->npAuthorized();
+    }
     // Trusted receiver owner supplies exact independent reservation pins;
     // never arm from a part header or the received field bytes.
     bool ArmPreparedField(const C::PreparedFieldPin& Pin,Clock::time_point Limit){
-        if(!IsInGameThread()||!Healthy()||PreparedField||Contract.profile()!=d32::wire::Profile::Attached||
+        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||Contract.profile()!=d32::wire::Profile::Attached||
            !C::sameChannel(Channel,Pin.id)||Domain->committedRoot()||Domain->busy()||Work||Verified||
            Recovery.current()||LatestFrame)return false;
         const auto& A=Contract.attached();const auto& Cid=Pin.activation.content;
@@ -175,13 +220,13 @@ public:
     bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx&&
         (!Identity.generalizedMaterials||(Subscription.live()&&!Subscription.needsSnapshot()));}
     bool AwaitGripDependency(std::span<const uint8_t> Bytes,uint8_t Protocol,const C::NPStamp& Stamp,const C::Roster& Roster){
-        if(!IsInGameThread()||!Healthy()||PreparedField||
+        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||
            !Contract.awaitsGripDependency(Bytes,Protocol,Stamp,Roster,Bound(),ConfirmedFrame()))return false;
         Domain->suspend();return true;
     }
     // Called only for authenticated authority NP history (never local output).
     bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
-        if(!IsInGameThread()||!Healthy()||PreparedField)return false;
+        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field)return false;
         auto p=Contract.decode(Bytes,Roster);
         if(!p||(Recovered&&(!Recovered->authority(*p)||(!Domain->committedBound()&&p->geometry.transaction!=2))))return false;
         if(Contract.attached()&&Bound()&&!Domain->matchesCommittedAuthority(*p,Roster))return false;
@@ -209,7 +254,7 @@ public:
     // replacement worker until the earlier one actually finished.
     C::PartStatus Part(const C::PartHeader& Header,std::span<const uint8_t> Bytes,std::span<const uint8_t> Receipt,const C::Roster& Roster){
         using S=C::PartStatus;
-        if(!IsInGameThread()||!Healthy()||PreparedField||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size(),TransportProfile()))return S::Rejected;
+        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size(),TransportProfile()))return S::Rejected;
         if(Recovered&&!Domain->committedBound()&&Header.id.transaction!=2)return S::Rejected;
         using Admit=C::TransferRecovery::Admit;
         if(Identity.generalizedMaterials){
@@ -345,7 +390,7 @@ public:
     // Preflight BEFORE the outer assembler replaces/allocates its stage.
     C::TransferRecovery::Admit ScaledFragmentAdmission(const pwg::j3pace::Key& K)const noexcept{
         using Admit=C::TransferRecovery::Admit;
-        if(!IsInGameThread()||!Healthy()||PreparedField||TransportProfile()!=pwg::j3transport::Profile::Scaled||
+        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||TransportProfile()!=pwg::j3transport::Profile::Scaled||
            !K.valid()||K.profile!=TransportProfile()||uint64_t(K.world)!=Channel.world||uint64_t(K.epoch)!=Channel.domainEpoch||
            uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return Admit::Rejected;
         if(Identity.generalizedMaterials){
@@ -391,13 +436,13 @@ public:
     void FinishScaledWait(uint64_t Tx)noexcept{
         if(TransportProfile()==pwg::j3transport::Profile::Scaled)ScaledProgress.finish(Tx);
     }
-    bool NeedsSnapshot()const noexcept{return bSnapshot;}
+    bool NeedsSnapshot()const noexcept{return !R3Field&&bSnapshot;}
     uint64_t RecoverySerial()const noexcept{
         return Identity.generalizedMaterials&&ScaledProgress.pending()?
             std::max(Recovery.current(),ScaledProgress.serial()):Recovery.current();
     }
     bool PermitSnapshot()noexcept{
-        if(!Healthy()||PreparedField||Work||Verified||Domain->busy())return false;
+        if(!Healthy()||PreparedField||R3Field||Work||Verified||Domain->busy())return false;
         const auto serial=RecoverySerial();
         auto NextSubscription=Subscription;
         if(Identity.generalizedMaterials&&!NextSubscription.resubscribeWire(serial,Identity.active))return false;
@@ -408,6 +453,7 @@ public:
         bSnapshot=true;Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();return true;
     }
     bool MarkInstalled()noexcept{
+        if(R3Field)return false;
         if(Identity.generalizedMaterials&&
            !Subscription.installedWire(Transfer.serial,bInstallingSnapshot))return false;
         Recovery.installed();return true;
@@ -417,6 +463,21 @@ public:
     uint64_t AuthorityFrame()const noexcept{return LatestFrame;}
     J::Code Pump(const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
+        if(R3Field){
+            if(R3Field->expired()){Close();return J::Code::Cancelled;}
+            if(R3Work){
+                if(!R3Work->done.load(std::memory_order_acquire))return J::Code::Pending;
+                if(!R3Work->result){Close();return J::Code::Invalid;}
+                R3Verified=R3Field->finish(R3Field->pin(),std::move(*R3Work->result));R3Work.reset();
+                if(!R3Verified||Domain->prepareCheckpoint(R3Verified,R3Field->pin().scope,R3Field->deadline())!=J::Code::Pending){
+                    Close();return J::Code::Invalid;
+                }
+            }
+            if(!R3Verified)return J::Code::Pending;
+            auto Result=Domain->pump(Roster);Viewport->Pump(*Domain);
+            if(Result!=J::Code::Ok&&Result!=J::Code::Pending&&Result!=J::Code::NotReady){Close();return Result;}
+            return J::Code::Pending; // no ordinary Installed, NP or input
+        }
         if(PreparedField){
             if(Clock::now()>=PreparedField->deadline()){Close();return J::Code::Cancelled;}
             // Run the same field owner, seal/CAS and real viewport witness;
