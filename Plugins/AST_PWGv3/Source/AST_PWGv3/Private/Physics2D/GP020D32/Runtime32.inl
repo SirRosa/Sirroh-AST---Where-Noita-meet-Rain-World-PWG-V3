@@ -1714,6 +1714,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool ColdRequested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Replay="));
         bF5ColdResume=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
         const bool ProductRequested=APWGv3DynamicPlayground::GP050ProductRequested();
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R4"))&&(!F5Requested||!ProductRequested))return false;
         if(ProductRequested&&(!F5Requested||bF5ColdResume||!APWGv3DynamicPlayground::TraversalNPRequested()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool"))))return false;
         if(R3Spec&&(!R3Map||!F5Requested||ColdRequested||bF5ColdResume||!Showcase||!ProductRequested))return false;
         // R2 only: clean archived terrain replay with no live NP admission.
@@ -1737,8 +1738,23 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(!Transition)return false;
                 R3ArchiveIdentity=Identity;
             }
+            TSharedPtr<Q::IRotationTrustSupervisor> RotationSupervisor;
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R4"))){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+                auto* Sandbox=Cast<APWGv3SandboxGameMode>(GM);
+                if(!Sandbox||!ProductRequested||R3Spec||ColdRequested||bF5ColdResume||
+                   APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
+                   !FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))||
+                   !(RotationSupervisor=Sandbox->TakeR4Supervisor())){
+                    UE_LOG(LogGP020C,Error,TEXT("GP050_R4_OPEN_DENIED reason=independent_supervisor_or_scope"));
+                    return false;
+                }
+#else
+                return false;
+#endif
+            }
             F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial,
-                uint64_t(d32::terrain::f5start::Lead),std::move(Transition));
+                uint64_t(d32::terrain::f5start::Lead),std::move(Transition),std::move(RotationSupervisor));
             if(!F5)return false;
             if(R3Spec){
                 if(!F5->QueueCheckpoint(R3Spec->head))return false;
@@ -1880,7 +1896,39 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(!OldLeaseRejected||!OldFeatureRejected||!OldKeyRetired||!NoStaleGround||!Controls||!NextRevision){Joint->stop();return false;}
             }
         }
-        return Joint->healthy()&&PumpGP050Queue();
+        return Joint->healthy()&&PumpNativeR4()&&PumpGP050Queue();
+    }
+    bool PumpNativeR4(){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        using Phase=pwg::field::a2::f5::NativeRotationMaintenance::Phase;
+        if(!F5||!F5->RotationEnabled())return true;
+        const auto Before=F5->RotationPhase();
+        if(Before!=Phase::Idle){
+            const auto After=F5->PumpRotation();
+            if(After!=Before){
+                const auto* Trust=F5->RotationTrustObserved();
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R4_NATIVE_PHASE from=%d to=%d generation=%llu pending=%d"),
+                    int32(Before),int32(After),(unsigned long long)(Trust?Trust->generation:0),int32(F5->RotationPending()));
+            }
+            // An uncertain external persistence retains the maintenance
+            // fence; ordinary movement can continue while F5 is healthy.
+            return true;
+        }
+        // A single opt-in maintenance cycle, on the actual installed
+        // HostOnly owner, between publications and after native retirement.
+        if(!Joint||!Clock||!Clock->healthy()||!JointInteractive()||Joint->busy()||!J3Members||
+           J3Members->phase()!=d32::terrain::j3::MembershipPhase::HostOnly||
+           J3Peer||J2Pending||DeveloperRetirement||J1CatchupPilot||!PendingRetire.empty()||
+           GP050InFlight||GP050Queue.front()||F5AckTx<=1)return true;
+        auto B=Joint->bundle();
+        const auto Receipt=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!Receipt||Receipt->tx!=F5AckTx)return true;
+        // Exact shared fence in BeginRotation refuses even detached
+        // readers that outlive the native capture object.
+        if(F5->BeginRotation(B->bound,*Receipt))
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R4_NATIVE_BEGIN tx=%llu"),(unsigned long long)Receipt->tx);
+#endif
+        return true;
     }
     // A cold terrain-only replay uses the one actual world/renderer and
     // archived logical frame numbers. It never feeds NP or releases gameplay.
@@ -3813,7 +3861,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     bool J2ReservationAvailable(const APWGv3SandboxGameState& GS)const{
         using namespace d32::terrain::j3;
         if(!IsInGameThread()||!bJ3||bAttached||R3Spec||J2Pending||DeveloperRetirement||J3Peer||
-           !DeveloperLogin||!DeveloperLogin->Published()||!Joint||!F5||!F5->ProductMode()||
+           !DeveloperLogin||!DeveloperLogin->Published()||!Joint||!F5||!F5->ProductMode()||F5->RotationPending()||
            !J3Members||!J3RemovalGate||!Clock||!Session||!Solver||
            !APWGv3DynamicPlayground::GP050ProductRequested()||APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
            !GS.HasAuthority()||GS.GetNetMode()!=NM_ListenServer||GS.bPersistenceEnabled||!GS.bFixtureReady||
@@ -4769,6 +4817,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 GP050Notify(I,Seen->outcome);return false;
             }
         }
+        if(F5&&F5->RotationPending())return Reject(G::IntakeCode::NotReady);
         if(!B||!B->bound||!B->bound->finalRoot||!JointInteractive())return Reject(G::IntakeCode::NotReady);
         const auto& Id=B->bound->id.content;
         const auto Domain=GP050ToolDomainEpoch(B->bound);
@@ -4914,6 +4963,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     // callback. Only a v2 F5 domain may submit real product work. M1 owns
     // selection of that policy; a queue pilot merely witnesses preparation.
     bool PumpGP050Queue(){
+        // The maintenance fence does not invalidate the current published
+        // root. It prevents new durable jobs until exact ACTIVE readback.
+        if(F5&&F5->RotationPending())return !GP050InFlight&&!GP050Queue.front();
         namespace G=pwg::gp050;namespace J=pwg::j1;
         const auto* E=GP050Queue.front();
         if(!E)return !GP050InFlight;
