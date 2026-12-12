@@ -7,7 +7,7 @@
 #include "MoverSimulationTypes.h"
 #include "PWGv3DynamicPlayground.generated.h"
 namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
-namespace PWGv3J3UE { struct FWeakNativeObject; struct FPreparedClientContract; }
+namespace PWGv3J3UE { struct FWeakNativeObject; struct FPreparedClientContract; class FDeveloperInitialLoginUE; }
 class UNetConnection;
 class UPoseableMeshComponent;
 class APWGv3SandboxGameMode;
@@ -120,6 +120,13 @@ public:
     bool GP050R3OutcomeDomainMatches(const APWGv3SandboxController& Controller,int64 DomainEpoch)const;
     bool J3R3Aligned(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
     bool J3R3Activated(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
+    // Native owner callbacks; no RPC or separate membership reservation.
+    bool J2LivePreflight(const PWGv3J3UE::FDeveloperInitialLoginUE& Login,const FString& Options)const;
+    bool J2LiveReserve(PWGv3J3UE::FDeveloperInitialLoginUE& Login,UNetConnection& Conn,const FString& Options);
+    bool J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC,const APawn& PawnClassDefault,const FTransform& Proposed,FTransform& Out);
+    bool J2LiveBind(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC);
+    bool J2LiveCancel(PWGv3J3UE::FDeveloperInitialLoginUE& Login,const PWGv3J3UE::FWeakNativeObject& Channel);
+    bool J2LiveCancelController(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC);
     bool J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg);
     bool J2ClientFragment(APWGv3SandboxController& Controller,const FPWGv3J3J2Fragment& Fragment);
     bool J1Interactive() const;

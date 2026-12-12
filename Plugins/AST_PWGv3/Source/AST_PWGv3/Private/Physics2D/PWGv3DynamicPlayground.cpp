@@ -643,6 +643,97 @@ bool APWGv3DynamicPlayground::J3R3Activated(APWGv3SandboxController& Controller,
     return false;
 #endif
 }
+// Keep the active Login path CLOSED until actual AP offer/arm/ACK and
+// native publication/alignment callbacks are integrated in this owner.
+// This compile-time fence is not a command-line opt-in or a peer claim.
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+static constexpr bool J2NativeAdmissionReady=false;
+#endif
+bool APWGv3DynamicPlayground::J2LivePreflight(const PWGv3J3UE::FDeveloperInitialLoginUE& Login,const FString& Options)const{
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return J2NativeAdmissionReady&&IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
+        Physics->DeveloperLogin.Get()==&Login&&Login.PreflightLive(Options,Physics->J2ReservationAvailable(*GS));
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2LiveReserve(PWGv3J3UE::FDeveloperInitialLoginUE& Login,UNetConnection& Conn,const FString& Options){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!J2LivePreflight(Login,Options))return false;
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!GS||Conn.GetDriver()!=GetWorld()->GetNetDriver()||Conn.IsClosingOrClosed()||!Conn.Children.IsEmpty())return false;
+    return Login.TryReserveLive(Conn,Options,Physics->J2ReservationAvailable(*GS),
+        [&](const auto& Registry,const auto& Id,const auto& Channel){return Physics->ReserveJ2Product(*GS,Registry,Id,Channel);},
+        [&](const auto& Pin){return Physics->CancelJ2BeforeBody(Pin);});
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC,const APawn& PawnClassDefault,const FTransform& Proposed,FTransform& Out){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    using namespace d32::terrain::j3;
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    if(!J2NativeAdmissionReady||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
+       Physics->DeveloperLogin.Get()!=&Login||!Login.ActivePin()||!Login.SpawnAllowed(PC)||PC.GetPawn()||
+       !Physics->J2ExactHostOnly(*GS)||!Physics->Joint||!Physics->Solver||!Physics->F5||!Physics->J1Scale)return false;
+    const auto B=Physics->Joint->bundle();
+    const auto* Capsule=PawnClassDefault.FindComponentByClass<UCapsuleComponent>();
+    const auto* Host=Physics->Pawns[0].Pawn.Get();
+    const auto* HostCapsule=Host?Host->FindComponentByClass<UCapsuleComponent>():nullptr;
+    if(!B||!Physics->F5->ReceiptForPublished(B->bound)||!Capsule||!HostCapsule)return false;
+    const auto Start=Proposed.GetLocation();const auto HostPos=HostCapsule->GetComponentLocation();
+    const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
+    const double Top=double(Physics->J1FloorBottom+Physics->J1FloorThickness)*10./Physics->J1Scale;
+    // Server-selected authored PlayerStart X, scaled canonical floor top.
+    // No client coordinates or stale departed-pawn transform. Deny a
+    // blocked start; AttachLive/owner re-observe actual native shape.
+    if(Start.ContainsNaN()||HostPos.ContainsNaN()||!Proposed.GetScale3D().Equals(FVector::OneVector,.001)||
+       FMath::Abs(Start.Y)>.01||!FMath::IsFinite(Radius)||!FMath::IsFinite(Half)||Radius<1||Half-Radius<1||
+       FMath::Abs(Start.X)<=double(Physics->J1RemovalHalf)*10./Physics->J1Scale+Radius+1||
+       FMath::Abs(Start.X)+Radius>=1280||
+       FMath::Abs(Start.X-HostPos.X)<Radius+HostCapsule->GetScaledCapsuleRadius()+1)return false;
+    const FVector Target(Start.X,0,Top+Half+2);
+    const d32::PawnAdmission Shape{{Physics->Epoch,Physics->Solver->highWater()+1},
+        Plane32(Target),{0,0},float(Radius),float(Half),80};
+    if(!JoinAdmission::clearProductSpawn(B->bound,Shape))return false;
+    Out=Proposed;Out.SetLocation(Target);return true;
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2LiveBind(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    if(!J2NativeAdmissionReady||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
+       Physics->DeveloperLogin.Get()!=&Login||PC.GetWorld()!=GetWorld()||!Login.ActivePin())return false;
+    return Login.AttachLive(PC,[&](const auto& Pin,const auto& Registry,const auto& Actual,const auto& Proof){
+        return Physics->J2ExactHostOnly(*GS)&&Physics->BindJ2Product(Pin,Registry,Actual,Proof);
+    });
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2LiveCancel(PWGv3J3UE::FDeveloperInitialLoginUE& Login,const PWGv3J3UE::FWeakNativeObject& Channel){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    // Cleanup must remain reachable even after the admission gate closes.
+    if(!IsInGameThread()||!HasAuthority()||!Physics||Physics->DeveloperLogin.Get()!=&Login)return false;
+    const auto Pin=Login.ActivePin();
+    return Pin&&Login.CancelLive(*Pin,Channel,[&](const auto& Exact){return Physics->CancelJ2BeforeBody(Exact)?1:0;});
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2LiveCancelController(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!Login.ActivePin()||!Login.OwnsController(PC)||PC.GetWorld()!=GetWorld())return false;
+    const auto* H=Login.ActiveHandoff();if(!H)return false;
+    const auto Channel=H->ticket().channel;
+    return J2LiveCancel(Login,Channel);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg){
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
