@@ -6,6 +6,8 @@
 #include "J3PeerIdentity32.h"
 #include "J3TransferWindow32.h"
 #include "J3RepairPacking32.h"
+#include "J3GP050Subscription32.h"
+#include "WorldField/J3InitialPacing32.h"
 #include <memory>
 
 namespace d32::terrain::j3::gp050join {
@@ -62,6 +64,70 @@ struct Barrier {
             ready.wireSerial>=ready.pin.firstWireSerial&&
             domainTick>=a.activationTick&&domainTick&&rosterRevision&&nativeOutputFrame>0&&
             nativeDigest!=J::Digest{};
+    }
+};
+// Exact terminal cursor, minted only by a finished Sender or Receiver
+// after their existing owner-confirmed finish. No live authority from it.
+class Sender;
+class Receiver;
+class Completed final{
+    friend class Sender;friend class Receiver;
+    Pin pin_;Barrier barrier_;PartHeader terminal_;J::Digest identity_;
+    enum class Role:uint8_t{Host,Client};
+    Role role_;
+    static J::Digest identityTag(const W::Identity& id)noexcept{
+        pwg::field::a2::j1prep::Sha256 h;h.ascii("PWG-J2-TERMINAL-IDENTITY-V1");
+        for(auto v:W::identityHash(id.config,*id.registry))h.byte(v);
+        h.u64(id.fieldEpoch);h.u64(id.domainEpoch);
+        h.u64(uint64_t(id.origin.chunk.x));h.u64(uint64_t(id.origin.chunk.z));
+        h.u64(id.origin.revision);h.u32(uint32_t(id.origin.radius));
+        h.u64(id.active.maxRuns());h.u64(id.active.owners().size());
+        for(auto k:id.active.owners()){h.u64(uint64_t(k.x));h.u64(uint64_t(k.z));}
+        h.u64(id.active.resident().size());
+        for(auto k:id.active.resident()){h.u64(uint64_t(k.x));h.u64(uint64_t(k.z));}
+        return h.finish();
+    }
+    Completed(Pin p,Barrier b,PartHeader h,const W::Identity& id,Role role):
+        pin_(std::move(p)),barrier_(std::move(b)),terminal_(std::move(h)),identity_(identityTag(id)),role_(role){}
+    bool validFor(const Pin& actual,const Barrier& confirmed,const W::Identity& id)const noexcept{
+        const auto& t=terminal_;
+        return actual==pin_&&confirmed==barrier_&&pin_.matches(id)&&identity_==identityTag(id)&&barrier_.valid()&&
+            barrier_.ready.pin==pin_&&barrier_.ready.wireSerial<MaxSerial-1&&
+            t.id.serial==barrier_.ready.wireSerial+1&&t.id.serial>=pin_.firstWireSerial&&
+            t.id==pin_.id(t.id.serial-pin_.firstWireSerial,barrier_.ready.head.tx)&&
+            t.id.world<=INT32_MAX&&t.id.domainEpoch<=INT32_MAX&&t.id.player<=INT32_MAX&&
+            t.id.pawnGeneration<=INT32_MAX&&t.profile==Profile&&t.count&&t.index+1==t.count&&
+            size_t(t.total)>size_t(t.index)*PartMax&&
+            partValid(t,size_t(t.total)-size_t(t.index)*PartMax,Profile);
+    }
+    pwg::j3pace::Key key()const noexcept{
+        const auto& h=terminal_;return {int32_t(h.id.world),int32_t(h.id.domainEpoch),
+            int32_t(h.id.player),int32_t(h.id.pawnGeneration),int32_t(h.total),
+            int64_t(h.id.serial),int64_t(h.id.transaction),h.index,h.count,h.digest,Profile};
+    }
+    bool adoptFence(const Pin& actual,const Barrier& confirmed,const W::Identity& id,
+                    gp050::SubscriptionFence& fence)const noexcept{
+        if(!validFor(actual,confirmed,id))return false;
+        const auto& h=terminal_;
+        return fence.adoptJ2(pin_.scope.generation,pin_.firstWireSerial,h.id.serial,
+                             {h.id.transaction,h.total,h.count,h.digest},id.active);
+    }
+public:
+    const PartHeader& terminal()const noexcept{return terminal_;}
+    const Barrier& barrier()const noexcept{return barrier_;}
+    bool adoptHost(const Pin& actual,const Barrier& confirmed,const W::Identity& id,
+                   gp050::SubscriptionFence& fence)const noexcept{
+        return role_==Role::Host&&adoptFence(actual,confirmed,id,fence);
+    }
+    bool adoptClient(const Pin& actual,const Barrier& confirmed,const W::Identity& id,
+                     gp050::SubscriptionFence& fence,TransferRecovery& recovery,
+                     pwg::j3pace::ProgressWindow& progress,Clock::time_point now=Clock::now())const noexcept{
+        auto f=fence;auto r=recovery;auto p=progress;
+        if(role_!=Role::Client||!adoptFence(actual,confirmed,id,f)||!r.adoptJ2(terminal_.id.serial)||!p.adoptJ2(key(),now))return false;
+        // ProgressWindow has immutable initialTx_; assign only via its
+        // narrow no-fail adoption on the original after all copy preflight.
+        if(!progress.adoptJ2(key(),now))return false;
+        fence=f;recovery=r;return true;
     }
 };
 struct Envelope {
@@ -175,6 +241,7 @@ class Sender final{
     std::optional<Ready> ready_;
     std::optional<Barrier> barrier_;
     bool ownerCommitted_=false;
+    std::optional<Completed> completed_;
     bool activeCapture()const noexcept{return capture_.open()&&capture_.scope()==pin_.scope;}
     void clearWire()noexcept{Bytes{}.swap(wire_);window_.retire();}
     bool queue(Kind k,const F::Receipt* before,const F::Receipt& after,const J::ActivationId& a,
@@ -317,9 +384,16 @@ public:
     bool finish(const Barrier& confirmed,Clock::time_point now=Clock::now())noexcept{
         if(expired(now)||state_!=State::ActivationSent||!ownerCommitted_||!wire_.empty()||
            !barrier_||confirmed!=*barrier_)return false;
-        if(activeCapture()&&!capture_.release(pin_.scope))return false;
+        // The exact retained durable cut must still exist at finish.
+        // Never issue a successor cursor after losing/replacing that hold.
+        if(!activeCapture()||capture_.head()!=confirmed.ready.head||!capture_.release(pin_.scope)){
+            abort(pin_);return false;
+        }
+        auto terminal=first_;terminal.index=uint16_t(terminal.count-1);
+        completed_=Completed(pin_,confirmed,terminal,identity_,Completed::Role::Host);
         state_=State::Finished;return true;
     }
+    const std::optional<Completed>& completed()const noexcept{return completed_;}
 };
 // Receiver only builds a detached J1 stage. No method installs a live world.
 class Receiver final{
@@ -336,6 +410,7 @@ class Receiver final{
     std::optional<Barrier> expected_,prepared_;
     Bytes native_;
     C::Codec::Lease initial_; // exact final bound, fresh-install snapshot proof
+    std::optional<Completed> completed_;
 public:
     Receiver(Pin pin,W::Identity identity,F::Receipt trustedBase,Clock::time_point now=Clock::now()):
         pin_(std::move(pin)),identity_(std::move(identity)),base_(std::move(trustedBase)),deadline_(now+Lifetime),
@@ -441,9 +516,12 @@ public:
     }
     // Called after existing owner observed actual exact installation. Drops
     // detached bytes and roots; a later disconnect is normal owner retirement.
-    bool finish(const Barrier& b)noexcept{
-        if(state_!=State::Prepared||!prepared_||b!=*prepared_)return false;
+    bool finish(const Barrier& b,Clock::time_point now=Clock::now())noexcept{
+        if(state_!=State::Prepared||!prepared_||!last_||b!=*prepared_)return false;
+        if(expired(now)){abort(pin_);return false;}
+        completed_=Completed(pin_,b,*last_,identity_,Completed::Role::Client);
         stage_.reset();expected_.reset();prepared_.reset();initial_.reset();Bytes{}.swap(native_);last_.reset();state_=State::Finished;return true;
     }
+    const std::optional<Completed>& completed()const noexcept{return completed_;}
 };
 } // namespace d32::terrain::j3::gp050join

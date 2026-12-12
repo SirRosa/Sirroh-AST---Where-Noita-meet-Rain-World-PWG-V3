@@ -166,8 +166,8 @@ static void profile(uint16_t side){
  CHECK(!sender.finish(barrier,t));deliver(client,true);
  auto prepared=client.prepared(pin);CHECK(prepared&&prepared->barrier==barrier&&prepared->lastWireSerial==13);
  CHECK(nativeCalls==1&&W::rootHash(*prepared->root)==head.root&&prepared->native.size()==native.size());
- CHECK(!client.prepared(wrong)&&!sender.finish(badBarrier,t)&&!client.finish(badBarrier));
- CHECK(capture.open());CHECK(client.finish(barrier)&&sender.finish(barrier,t));
+ CHECK(!client.prepared(wrong)&&!sender.finish(badBarrier,t)&&!client.finish(badBarrier,t));
+ CHECK(capture.open());CHECK(client.finish(barrier,t)&&sender.finish(barrier,t));
  CHECK(!capture.open()&&!capture.retainedMinTx()&&!capture.chargedBytes()&&client.wireCapacity()==0);
  CHECK(sender.state()==X::State::Finished&&client.state()==X::State::Finished&&!client.prepared(pin));
  // Missing checkpoint, malformed/unknown framing, wrong base witness.

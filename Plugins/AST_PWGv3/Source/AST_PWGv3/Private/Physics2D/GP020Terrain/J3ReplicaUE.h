@@ -4,6 +4,7 @@
 #pragma once
 #include "J3ReplicaDomain32.h"
 #include "R3CheckpointTransfer32.h"
+#include "J3J2PartBridge32.h"
 #include "WorldField/GP050/DomainBoundaryRecord.h"
 #include "J3TransferWindow32.h"
 #include "J3GP050Subscription32.h"
@@ -32,6 +33,14 @@ class FReplica final {
     C::FieldAssembler Assembly;
     std::unique_ptr<C::PreparedFieldReceiver> PreparedField;
     std::unique_ptr<C::r3transfer::Receiver> R3Field;
+    // Borrow the existing replica's identity/renderer; B owns only detached
+    // content until the actual owner performs the native alignment.
+    std::optional<C::gp050join::Pin> J2Pin;
+    std::unique_ptr<C::gp050join::Receiver> J2Field;
+    std::unique_ptr<C::gp050join::paced::Ingress> J2Ingress;
+    std::optional<C::gp050join::Barrier> J2Barrier;
+    bool bJ2Staged=false,bJ2LocallyAligned=false;
+    uint64_t J2AlignedFrame=0;
     struct R3Mailbox {
         std::atomic<bool> done{false};
         std::optional<C::r3transfer::Receiver::Result> result;
@@ -64,6 +73,8 @@ class FReplica final {
     void Close()noexcept{
         bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;
         if(R3Field){R3Field->close();R3Field.reset();R3Work.reset();R3Verified.reset();if(Domain)Domain->closeMembership();}
+        if(J2Pin){J2Ingress.reset();if(J2Field)J2Field->abort(*J2Pin);J2Field.reset();J2Barrier.reset();J2Pin.reset();
+            bJ2Staged=false;bJ2LocallyAligned=false;J2AlignedFrame=0;if(Domain)Domain->closeMembership();}
         Recovery.close();Subscription.close();Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();
         if(Domain){if(bPrepared)Domain->closeMembership();else Domain->suspend();}
         Verified={};Latest.clear();
@@ -105,13 +116,102 @@ public:
         Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),std::move(Resolve),std::move(GripIndex),std::move(GripProfile),std::move(Objects),Identity.generalizedMaterials);
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
+    // The existing owning client callback must independently establish
+    // actual local connection/possession, accepted profile, server session
+    // and initial durable head before arming. Never arm from a fragment.
+    bool ArmJ2Product(const C::gp050join::Pin& Pin,const F::f5::Receipt& TrustedBase){
+        if(!IsInGameThread()||!Healthy()||J2Pin||R3Field||PreparedField||Recovered||Contract.attached()||
+           Contract.profile()!=d32::wire::Profile::Legacy||!Identity.generalizedMaterials||Identity.active.isLegacy()||
+           !Pin.matches(Identity)||!C::sameChannel(Channel,Pin.id(0,TrustedBase.tx))||
+           Domain->committedRoot()||Domain->busy()||Work||Verified||Recovery.current()||LatestFrame)return false;
+        try{
+            auto Field=std::make_unique<C::gp050join::Receiver>(Pin,Identity,TrustedBase);
+            auto Ingress=std::make_unique<C::gp050join::paced::Ingress>(Pin,*Field);
+            J2Pin=Pin;J2Field=std::move(Field);J2Ingress=std::move(Ingress);return true;
+        }catch(...){return false;}
+    }
+    std::optional<C::gp050join::Ready> J2Ready(const C::gp050join::Pin& Actual)const{
+        return IsInGameThread()&&Healthy()&&J2Pin&&Actual==*J2Pin&&J2Ingress&&J2Field&&!J2Field->expired(Clock::now())?
+            J2Ingress->ready():std::nullopt;
+    }
+    bool ExpectJ2Barrier(const C::gp050join::Pin& Actual,const C::gp050join::Barrier& Barrier){
+        if(!IsInGameThread()||!Healthy()||!J2Pin||Actual!=*J2Pin||!J2Ingress||J2Barrier||
+           !J2Ingress->expectBarrier(Barrier))return false;
+        J2Barrier=Barrier;return true;
+    }
+    C::gp050join::paced::Ingress::Outcome ReceiveJ2Fragment(
+            const C::gp050join::Pin& Actual,const C::PartHeader& Header,int32 Offset,
+            std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        namespace X=C::gp050join;
+        if(!IsInGameThread()||!Healthy()||!J2Pin||Actual!=*J2Pin||!J2Ingress||bJ2Staged)return {};
+        auto Result=J2Ingress->push(Actual.connection,Actual.scope,Header,Offset,Bytes,
+            [&](const X::Barrier& B,const J::Root& Root,std::span<const uint8_t> Native){
+                auto Packet=Contract.decode(Native,Roster);
+                return J2Barrier&&B==*J2Barrier&&Root&&F::j3wire::rootHash(*Root)==B.ready.head.root&&
+                   Packet&&Packet->seed.frame==B.domainTick&&Packet->seed.revision==B.rosterRevision&&
+                   Packet->geometry.transaction==B.ready.head.tx&&Packet->seed.epoch==Actual.scope.domain;
+            });
+        if(Result.result==X::Result::Abort)Close();
+        return Result;
+    }
+    bool J2Presented(const C::gp050join::Pin& Actual)const noexcept{
+        return IsInGameThread()&&Healthy()&&J2Pin&&Actual==*J2Pin&&J2Barrier&&bJ2Staged&&
+            Domain->presentationReady()&&Bound()&&Bound()->id==J2Barrier->ready.content;
+    }
+    // Called only at the actual authoritative NP correction callsite after
+    // checking native frame, Mover start pose/velocity and actual local
+    // possession. Reliable barrier data never invokes this method.
+    bool AlignJ2NativeAuthority(const C::gp050join::Pin& Actual,std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!J2Presented(Actual)||bJ2LocallyAligned||!J2Field||J2Field->expired(Clock::now()))return false;
+        auto P=Contract.decode(Bytes,Roster);
+        if(!P||P->seed.frame<J2Barrier->domainTick||(J2AlignedFrame&&P->seed.frame<=J2AlignedFrame)||P->seed.revision!=J2Barrier->rosterRevision||
+           P->geometry.transaction!=J2Barrier->ready.head.tx)return false;
+        try{
+            d32::wire::Bytes Copy(Bytes.begin(),Bytes.end());
+            if(!Domain->alignAuthority(Bytes,Roster))return false;
+            Latest=std::move(Copy);LatestFrame=P->seed.frame;LatestTx=P->geometry.transaction;J2AlignedFrame=LatestFrame;
+            return true;
+        }catch(...){Close();return false;}
+    }
+    // After the existing local Mover finalizer has observed the exact NP
+    // output; VerifyOutput must be the real native owner's witness, not a
+    // control message, client flag or synthetic assertion. No live caller yet.
+    template<class VerifyOutput> bool FinishJ2LocalAlignment(const C::gp050join::Pin& Actual,VerifyOutput&& Verify){
+        if(!J2Presented(Actual)||!J2Field||bJ2LocallyAligned||!J2AlignedFrame||
+           !Verify(*J2Barrier,J2AlignedFrame,Latest)||J2Field->expired(Clock::now()))return false;
+        if(!Domain->finishProductJoin(*J2Field,Actual,*J2Barrier)){Close();return false;}
+        const auto& Done=J2Field->completed();
+        if(!Done||!Done->adoptClient(Actual,*J2Barrier,Identity,Subscription,Recovery,ScaledProgress)){Close();return false;}
+        Transfer=Done->terminal().id;PresentedSerial=Transfer.serial;
+        bSnapshot=false;bInstallingSnapshot=false;bJ2LocallyAligned=true;
+        J2Ingress.reset(); // keep immutable completed cursor until server release
+        return true; // Interactive remains false
+    }
+    // Separate actual authority observation AFTER server's native member
+    // and input release. The caller must verify the live native writer,
+    // not use a reliable ACK as substitute for NP evidence.
+    template<class VerifyRelease> bool ReleaseJ2Product(const C::gp050join::Pin& Actual,
+            std::span<const uint8_t> Bytes,const C::Roster& Roster,VerifyRelease&& Verify){
+        if(!J2Presented(Actual)||!bJ2LocallyAligned||!J2Field||J2Field->expired(Clock::now())||
+           !Verify(*J2Barrier,J2AlignedFrame,Bytes))return false;
+        auto P=Contract.decode(Bytes,Roster);
+        if(!P||P->seed.frame<=J2AlignedFrame||P->seed.revision!=J2Barrier->rosterRevision||
+           P->geometry.transaction!=LatestTx)return false;
+        try{
+            d32::wire::Bytes Copy(Bytes.begin(),Bytes.end());
+            if(!Domain->alignAuthority(Bytes,Roster))return false;
+            Latest=std::move(Copy);LatestFrame=P->seed.frame;
+            J2Field.reset();J2Barrier.reset();J2Pin.reset();bJ2Staged=false;bJ2LocallyAligned=false;J2AlignedFrame=0;
+            if(!Interactive()){Close();return false;}return true;
+        }catch(...){Close();return false;}
+    }
     // Existing native replica, same renderer/field owner; only a verified
     // fresh lifecycle offer from the owning controller can arm this mode.
     // The local archive identity is distinct from the ordinary live channel.
     bool ArmR3Checkpoint(const C::r3transfer::Pin& Pin,const F::j3wire::Identity& Archive,
         const F::f5::Receipt& Receipt,const pwg::gp050::fresh::Domain& Old,
         const pwg::gp050::fresh::FrameMap& Map,Clock::time_point Limit){
-        if(!IsInGameThread()||!Healthy()||R3Field||PreparedField||Recovered||Contract.attached()||
+        if(!IsInGameThread()||!Healthy()||J2Pin||R3Field||PreparedField||Recovered||Contract.attached()||
            !Identity.generalizedMaterials||Identity.active.isLegacy()||!C::sameChannel(Channel,Pin.id)||
            !Pin.valid()||Domain->committedRoot()||Domain->busy()||Work||Verified||Recovery.current()||LatestFrame||
            !pwg::gp050::fresh::DomainBoundaryRecord::compatible(Archive,Identity,Old,Map.domain()))return false;
@@ -164,7 +264,7 @@ public:
     // Trusted receiver owner supplies exact independent reservation pins;
     // never arm from a part header or the received field bytes.
     bool ArmPreparedField(const C::PreparedFieldPin& Pin,Clock::time_point Limit){
-        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||Contract.profile()!=d32::wire::Profile::Attached||
+        if(!IsInGameThread()||!Healthy()||J2Pin||PreparedField||R3Field||Contract.profile()!=d32::wire::Profile::Attached||
            !C::sameChannel(Channel,Pin.id)||Domain->committedRoot()||Domain->busy()||Work||Verified||
            Recovery.current()||LatestFrame)return false;
         const auto& A=Contract.attached();const auto& Cid=Pin.activation.content;
@@ -238,7 +338,7 @@ public:
     const C::FixedProfile& ProfileContract()const noexcept{return Contract;}
     void CloseMembership()noexcept{Close();}
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
-    bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
+    bool PresentationReady()const noexcept{return !J2Pin&&Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
     bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx&&
         (!Identity.generalizedMaterials||(Subscription.live()&&!Subscription.needsSnapshot()));}
     std::optional<uint64_t> GP050ToolDomainEpoch()const noexcept{
@@ -246,13 +346,13 @@ public:
         return e&&*e==Channel.domainEpoch?e:std::nullopt;
     }
     bool AwaitGripDependency(std::span<const uint8_t> Bytes,uint8_t Protocol,const C::NPStamp& Stamp,const C::Roster& Roster){
-        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||
+        if(!IsInGameThread()||!Healthy()||J2Pin||PreparedField||R3Field||
            !Contract.awaitsGripDependency(Bytes,Protocol,Stamp,Roster,Bound(),ConfirmedFrame()))return false;
         Domain->suspend();return true;
     }
     // Called only for authenticated authority NP history (never local output).
     bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
-        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field)return false;
+        if(!IsInGameThread()||!Healthy()||J2Pin||PreparedField||R3Field)return false;
         auto p=Contract.decode(Bytes,Roster);
         if(!p||(Recovered&&(!Recovered->authority(*p)||(!Domain->committedBound()&&p->geometry.transaction!=2))))return false;
         if(Contract.attached()&&Bound()&&!Domain->matchesCommittedAuthority(*p,Roster))return false;
@@ -280,7 +380,7 @@ public:
     // replacement worker until the earlier one actually finished.
     C::PartStatus Part(const C::PartHeader& Header,std::span<const uint8_t> Bytes,std::span<const uint8_t> Receipt,const C::Roster& Roster){
         using S=C::PartStatus;
-        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size(),TransportProfile()))return S::Rejected;
+        if(!IsInGameThread()||!Healthy()||J2Pin||PreparedField||R3Field||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size(),TransportProfile()))return S::Rejected;
         if(Recovered&&!Domain->committedBound()&&Header.id.transaction!=2)return S::Rejected;
         using Admit=C::TransferRecovery::Admit;
         if(Identity.generalizedMaterials){
@@ -416,7 +516,7 @@ public:
     // Preflight BEFORE the outer assembler replaces/allocates its stage.
     C::TransferRecovery::Admit ScaledFragmentAdmission(const pwg::j3pace::Key& K)const noexcept{
         using Admit=C::TransferRecovery::Admit;
-        if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||TransportProfile()!=pwg::j3transport::Profile::Scaled||
+        if(!IsInGameThread()||!Healthy()||J2Pin||PreparedField||R3Field||TransportProfile()!=pwg::j3transport::Profile::Scaled||
            !K.valid()||K.profile!=TransportProfile()||uint64_t(K.world)!=Channel.world||uint64_t(K.epoch)!=Channel.domainEpoch||
            uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return Admit::Rejected;
         if(Identity.generalizedMaterials){
@@ -456,19 +556,19 @@ public:
         return true;
     }
     bool AllowsScaledWait()const noexcept{
-        return Healthy()&&TransportProfile()==pwg::j3transport::Profile::Scaled&&
+        return !J2Pin&&Healthy()&&TransportProfile()==pwg::j3transport::Profile::Scaled&&
             LatestTx&&ScaledProgress.allows(LatestTx);
     }
     void FinishScaledWait(uint64_t Tx)noexcept{
         if(TransportProfile()==pwg::j3transport::Profile::Scaled)ScaledProgress.finish(Tx);
     }
-    bool NeedsSnapshot()const noexcept{return !R3Field&&bSnapshot;}
+    bool NeedsSnapshot()const noexcept{return !J2Pin&&!R3Field&&bSnapshot;}
     uint64_t RecoverySerial()const noexcept{
         return Identity.generalizedMaterials&&ScaledProgress.pending()?
             std::max(Recovery.current(),ScaledProgress.serial()):Recovery.current();
     }
     bool PermitSnapshot()noexcept{
-        if(!Healthy()||PreparedField||R3Field||Work||Verified||Domain->busy())return false;
+        if(!Healthy()||J2Pin||PreparedField||R3Field||Work||Verified||Domain->busy())return false;
         const auto serial=RecoverySerial();
         auto NextSubscription=Subscription;
         if(Identity.generalizedMaterials&&!NextSubscription.resubscribeWire(serial,Identity.active))return false;
@@ -479,7 +579,7 @@ public:
         bSnapshot=true;Assembly.discard();Cutover.discard();ProjectedCutoverHeader.reset();ProjectedCutover.clear();Domain->suspend();return true;
     }
     bool MarkInstalled()noexcept{
-        if(R3Field)return false;
+        if(J2Pin||R3Field)return false;
         if(Identity.generalizedMaterials&&
            !Subscription.installedWire(Transfer.serial,bInstallingSnapshot))return false;
         Recovery.installed();return true;
@@ -489,6 +589,20 @@ public:
     uint64_t AuthorityFrame()const noexcept{return LatestFrame;}
     J::Code Pump(const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
+        if(J2Pin){
+            if(!J2Field||J2Field->expired(Clock::now())||
+               (!bJ2LocallyAligned&&!J2Field->poll(*J2Pin))){Close();return J::Code::Cancelled;}
+            if(bJ2LocallyAligned)return J::Code::Pending; // await real authority release
+            if(!bJ2Staged){
+                if(!J2Barrier||!J2Field->prepared(*J2Pin))return J::Code::Pending;
+                const auto Stage=Domain->stageProductJoin(*J2Field,*J2Pin,*J2Barrier,Roster,J2Field->expiresAt());
+                if(Stage!=J::Code::Pending){Close();return Stage;}
+                bJ2Staged=true;
+            }
+            auto Result=Domain->pump(Roster);Viewport->Pump(*Domain);
+            if(Result!=J::Code::Ok&&Result!=J::Code::Pending&&Result!=J::Code::NotReady){Close();return Result;}
+            return J::Code::Pending;
+        }
         if(R3Field){
             if((R3PresentedDeadline.time_since_epoch().count()?Clock::now()>=R3PresentedDeadline:R3Field->expired())){
                 Close();return J::Code::Cancelled;

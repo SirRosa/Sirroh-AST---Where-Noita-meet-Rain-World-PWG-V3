@@ -2,6 +2,7 @@
 // delivery/order. ACKs are pacing claims, never evidence of canonical state.
 #pragma once
 #include "J3FieldFraming32.h"
+namespace d32::terrain::j3::gp050join {class Completed;}
 namespace d32::terrain::j3 {
 inline constexpr uint16_t FieldWindow=4; // pilot; <=64 KiB outstanding payload
 enum class AckProgress{Ignored,Invalid,Progress,Complete};
@@ -42,6 +43,12 @@ class TransferRecovery final {
     bool waiting_=false,closed_=false;
     Clock::time_point deadline_{},absolute_{};
     transport::Profile profile_;
+    friend class gp050join::Completed;
+    bool adoptJ2(uint64_t serial)noexcept{
+        if(profile_!=transport::Profile::Scaled||closed_||waiting_||current_||retired_||installed_||
+           attempts_||!serial||serial>=uint64_t(INT64_MAX))return false;
+        current_=installed_=serial;return true;
+    }
 public:
     explicit TransferRecovery(transport::Profile profile=transport::Profile::Legacy)noexcept:profile_(profile){}
     enum class Admit{Current,New,Stale,Rejected};

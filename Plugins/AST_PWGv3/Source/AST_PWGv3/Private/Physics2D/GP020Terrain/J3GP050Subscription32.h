@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <limits>
 
+namespace d32::terrain::j3::gp050join {class Completed;}
 namespace d32::terrain::j3::gp050 {
 using ActiveSet=pwg::field::a2::ActiveSet;
 using Key=pwg::field::Key;
@@ -52,6 +53,20 @@ class SubscriptionFence final {
             owners.size()==ownerCount_&&halo.size()==haloCount_&&
             std::equal(owners.begin(),owners.end(),owners_.begin())&&
             std::equal(halo.begin(),halo.end(),halo_.begin()));
+    }
+    friend class d32::terrain::j3::gp050join::Completed;
+    // A virgin ordinary peer already pinned M1 at construction. Only the
+    // finished J2 proof can advance its cursors over the consumed catch-up
+    // range. Never overwrite an existing live or retired subscription.
+    bool adoptJ2(uint64_t generation,uint64_t first,uint64_t last,
+                 const TransferEnvelope& e,const ActiveSet& expected)noexcept{
+        if(closed_||!live_||generation_!=1||first_!=1||high_||installed_||
+           !needSnapshot_||envelope_||!generation||generation>=Max||
+           !first||last<=first||last>=Max||!e.valid()||
+           !fullClosure(expected,expected.owners(),expected.resident())||
+           !matchesPinned(expected,expected.owners(),expected.resident()))return false;
+        generation_=generation;first_=first;high_=installed_=last;
+        envelope_=e;needSnapshot_=false;return true;
     }
 public:
     uint64_t generation()const noexcept{return generation_;}

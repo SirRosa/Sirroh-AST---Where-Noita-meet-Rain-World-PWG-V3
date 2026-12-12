@@ -1,0 +1,56 @@
+{
+  "base": "e073a8436f85deaf7603d273936728f781ed56ba",
+  "productionPins": 133,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "pre": "09646193fdaf15fe6e1e9b497e68100fa6f6b568",
+      "post": "d7fa5963e78d82c5179b25e7b35c33cb377d1d13",
+      "sha256": "006de29186219ac4e27bc2c0386bcc12f37ef0b0d6b6a4feba12ea45fd34a432"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3GP050JoinTransport32.h": {
+      "pre": "b264608a91d7d337997b1e15651c34acac8b15d1",
+      "post": "e3897786acb5a4f16ae82fb8f73697b9fe188b71",
+      "sha256": "7e10b83f6e6b97c76a2811de71fd3546c6575056fe783787cd171059f6cefab5"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3GP050Subscription32.h": {
+      "pre": "3ac6ecfd85c3b1301a27f84833956a956184fda9",
+      "post": "8d09f1a3e491cff51342e7e7ed79016246b90466",
+      "sha256": "8f2c13916f26e8e6d2ab4eac7ecaffb46b6fd7f00a8333f103c4260edde79bc3"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h": {
+      "pre": "41998387de1275b6a805b708154cb52f2774fb03",
+      "post": "c733e31adfab5cdd78546d3b8a9a07e469929661",
+      "sha256": "1a81b2c2d59d3a5ef785133bf535ff21859efaf65668d3d0f9fa022ae8707bcb"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h": {
+      "pre": "cb2d64c91c6330eab4879cb152702acdba261fd4",
+      "post": "7e182fdab1ca1d6709ee12822cd993441e149b5f",
+      "sha256": "d5a7b6ccfe991babc24b277c68f7bafe32728318a152988794b4cd91b3edd5dd"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h": {
+      "pre": "183c2e5dcdac61cff860b8362eb7849b1ae8fa24",
+      "post": "f60d1855bf99a6891f152150f4eefbaeec94979f",
+      "sha256": "6266e12d13e17d36b55552b1b16ded47b61601ce00887979a7600d0fc6d479d6"
+    },
+    "Tools/GP-050/J2ArchiveTransportTests.cpp": {
+      "pre": "4164e7fd9582a6d61cb2f17b006df079db3fa67d",
+      "post": "2ef357a76a1ad0450efc9b3131b91cd509650f41",
+      "sha256": "ea08e7b3cda298f0bedfb920b3a1e6af18d054e125baf0c5574fe047e9059719"
+    },
+    "Tools/GP-050/J2PublicationFailureTests.cpp": {
+      "pre": "db9b7c8cefdf19487daad41fcb63d165e0eed949",
+      "post": "82b6fe143505359e5e37e993ec46c2501d25046c",
+      "sha256": "cd171716e733fcb3896293930427a253f53e4c06facc2d6f5f622b2417c09b64"
+    },
+    "Tools/GP-050/J2TransportTests.cpp": {
+      "pre": "5161170ff14ecfe3193cbbf237c913cf2a3ef9ad",
+      "post": "39e0b1af631cc9e79919c83102947ad637d077ba",
+      "sha256": "c0006e52af7ab91055522f1e48d9328254c12a2a725972c02e8f611aeb0def9f"
+    }
+  },
+  "portable": "PASS 1222",
+  "publication": "PASS 378",
+  "native": "SOURCE_CANDIDATE_NOT_COMPILED",
+  "UE": "NOT_RUN",
+  "UBT": "NOT_RUN"
+}

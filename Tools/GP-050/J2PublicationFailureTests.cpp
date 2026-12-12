@@ -90,7 +90,7 @@ int main(int argc,char** argv){
   auto aborted=[&](X::Sender& s,C::Capture& cap,bool committed){
    check(s.state()==X::State::Aborted&&s.ownerCommitted()==committed&&!s.peek(pin,t)&&!s.wireCapacity());
    check(!cap.open()&&!cap.retainedMinTx()&&!cap.chargedBytes());
-   check(!s.finish(grant,t));
+   check(!s.finish(grant,t)&&!s.completed());
   };
   // Actual successful preparation, no activation bytes precommit.
   {
@@ -105,7 +105,18 @@ int main(int argc,char** argv){
    check(s.ownerPublished(pin,nullptr,receipts[0],t)==X::Result::Rejected&&s.ownerCommitted());
    check(s.ownerPublished(pin,&grant,receipts[0],t)==X::Result::Duplicate&&s.peek(pin,t)->header==first->header);
    transfer(s);
+   check(!s.completed()); // full byte ACK is not owner finish
    check(s.finish(grant,t)&&s.state()==X::State::Finished&&s.ownerCommitted()&&!cap.open());
+   const auto& done=s.completed();check(done&&done->terminal().id.serial==11&&done->terminal().id.transaction==1);
+   T::gp050::SubscriptionFence f;
+   check(f.BeginSubscription(1,1,*active,active->owners(),active->resident()));
+   check(!done->adoptHost(pin,wrongNative,id,f)&&!f.highSerial());
+   auto used=f;
+   T::gp050::TransferEnvelope e{1,done->terminal().total,done->terminal().count,done->terminal().digest};
+   check(used.observeWire(1,e)&&used.installedWire(1,true));
+   check(!done->adoptHost(pin,grant,id,used)&&used.highSerial()==1);
+   check(done->adoptHost(pin,grant,id,f)&&f.highSerial()==11&&f.generation()==pin.scope.generation);
+   check(!s.abort(pin)&&!s.finish(grant,t)&&s.completed());
    check(s.ownerPublished(pin,&grant,receipts[0],t)==X::Result::Duplicate&&s.state()==X::State::Finished);
   }
   // Invalid precommit candidate does not become an owner commit.
@@ -152,6 +163,21 @@ int main(int argc,char** argv){
    check(successor.pumpContent(newer,t)==X::Result::Accepted);
    check(!successor.abort(pin)&&cap.open());
    check(successor.abort(newer)&&!cap.open()&&!successor.ownerCommitted());
+  }
+  // Actual publication and every byte ACK are still insufficient if the
+  // retained cut disappeared or was replaced before owner finish.
+  for(int variant=0;variant<3;++variant){
+   C::Capture cap(id,{32*1024*1024,512*1024,3});capture(cap,pin);X::Sender s(pin,id,cap,t);stage(s);prepare(s);
+   check(s.ownerPublished(pin,&grant,receipts[0],t)==X::Result::Accepted);transfer(s);
+   auto next=pin;next.scope.generation++;next.scope.serial++;next.firstWireSerial=20;
+   if(variant==2)check(cap.observe(pin.scope,bounds[1],receipts[1],payloads[1])==C::Result::Accepted);
+   else{
+    check(cap.release(pin.scope));
+    if(variant==1)capture(cap,next);
+   }
+   check(!s.finish(grant,t)&&s.ownerCommitted()&&!s.completed()&&s.state()==X::State::Aborted);
+   if(variant==1){check(cap.open()&&cap.scope()==next.scope);check(cap.release(next.scope));}
+   else check(!cap.open());
   }
   // Owner abort after a successful publication is still ordinary retirement.
   {

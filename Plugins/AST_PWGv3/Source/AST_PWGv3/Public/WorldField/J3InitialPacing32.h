@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 #include <span>
+namespace d32::terrain::j3::gp050join {class Completed;}
 namespace pwg::j3pace {
 namespace transport=pwg::j3transport;
 inline constexpr int32_t Slice=512, MinSlice=32, Quantum=8, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
@@ -85,6 +86,17 @@ private:
     Clock::time_point start_{},last_{};
     bool finished_=false;
     bool complete()const noexcept{return key_&&end_==total_&&key_->index+1==key_->count;}
+    friend class d32::terrain::j3::gp050join::Completed;
+    bool adoptJ2(const Key& terminal,Clock::time_point now)noexcept{
+        if(key_||finished_||terminal.profile!=transport::Profile::Scaled||!terminal.valid()||
+           terminal.serial>=INT64_MAX||terminal.tx>=INT64_MAX||
+           terminal.count!=(size_t(terminal.total)+transport::Part-1)/transport::Part||
+           terminal.index+1!=terminal.count)return false;
+        const auto remaining=size_t(terminal.total)-size_t(terminal.index)*transport::Part;
+        if(!remaining||remaining>transport::Part)return false;
+        key_=terminal;total_=end_=LogicalHeader+int32_t(remaining);
+        start_=last_=now;finished_=true;return true;
+    }
 public:
     enum class Start {Fresh=1,RecoveredTX2=2};
     explicit ProgressWindow(Start start=Start::Fresh) noexcept:initialTx_(static_cast<int64_t>(start)){}

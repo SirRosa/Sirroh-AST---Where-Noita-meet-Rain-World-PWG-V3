@@ -4,6 +4,7 @@
 #include "J3TransferWindow32.h"
 #include "J3GP050Subscription32.h"
 #include "R3CheckpointTransfer32.h"
+#include "J3GP050JoinTransport32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
 #include "J3GP050NegotiationUE.h"
@@ -257,6 +258,31 @@ public:
            !Completed.adoptHost(Actual,Subscription))return false;
         R3Adopted=Actual;R3ArchivedHead=B;Serial=1;AckedTx=int64(Actual.id.transaction);
         bAdmissionSent=true;bReady=true;bSnapshot=false;return true;
+    }
+    // Same-domain J2 handoff into the ordinary peer, after the existing
+    // owner has verified the actual AP NP alignment and finished B.
+    // No new admission, no second snapshot, no reset of serials.
+    bool AdoptJ2Completed(APWGv3SandboxController& PC,const FNativeRegistry& Registry,
+            const d32::terrain::j3::PeerPossession& Proof,
+            const d32::terrain::j3::gp050join::Completed& Done,
+            const d32::terrain::j3::gp050join::Pin& Actual,
+            const d32::terrain::j3::gp050join::Barrier& Confirmed,
+            const pwg::field::a2::j3wire::Identity& Identity,const pwg::j1::BoundLease& B){
+        namespace C=d32::terrain::j3;
+        const auto Objects=ObserveNativePossession(PC);
+        if(!IsInGameThread()||!Owns(PC)||!Objects||!NativeOwner||*Objects!=*NativeOwner||
+           Proof.connection!=Actual.connection||Registry.observe(Actual.connection,*Objects)!=Proof||
+           !ProductOffer||Profile!=d32::wire::Profile::Legacy||Traversal!=d32::wire::TraversalReceipt::Version1||
+           Active.isLegacy()||R3Adopted||bAdmissionSent||bReady||Serial||AckedTx||SentTx||
+           !B||!B->source||B->id!=Confirmed.ready.content||
+           !C::gp050join::C::receiptMatches(B,Confirmed.ready.head,Identity)||
+           !Actual.matches(Identity)||Actual.world!=uint64_t(Admission.World)||
+           Actual.scope.domain!=uint64_t(Admission.Epoch)||Actual.scope.field!=Actual.scope.domain||
+           Actual.player!=uint64_t(Admission.Recipient)||Actual.pawnGeneration!=uint64_t(Member().Generation)||
+           !Done.adoptHost(Actual,Confirmed,Identity,Subscription))return false;
+        Serial=int64(Done.terminal().id.serial);AckedTx=int64(Confirmed.ready.head.tx);
+        bAdmissionSent=true;bReady=true;bSnapshot=false;
+        return true;
     }
     // Logout occurs after native unpossession. Match the immutable admitted
     // channel/controller/state/pawn identities, not a fresh possession query.
