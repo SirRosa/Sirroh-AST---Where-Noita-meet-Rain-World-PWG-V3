@@ -10,6 +10,7 @@
 
 namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
 namespace PWGv3J3UE { struct FWeakNativeObject; }
+namespace pwg { namespace field { namespace a2 { namespace f5 { class IRotationTrustSupervisor; } } } }
 class FJsonObject;
 class FPWGv3D2Runtime;
 class FPWGv3SandboxPanelService;
@@ -328,7 +329,13 @@ public:
     // independent exact-channel verification; never a reflected/client RPC.
     // This receives proof, it cannot authenticate or grant Login itself.
     bool AcceptJ3VerifiedConnection(const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof);
+    // Server C++ only: a separately provisioned independent trust authority.
+    // No RPC, Blueprint or command-line trust bytes are accepted.
+    bool BindR4Supervisor(TSharedPtr<pwg::field::a2::f5::IRotationTrustSupervisor> Provider);
+    TSharedPtr<pwg::field::a2::f5::IRotationTrustSupervisor> TakeR4Supervisor();
 private:
+    TSharedPtr<pwg::field::a2::f5::IRotationTrustSupervisor> R4Supervisor;
+    bool bR4SupervisorTaken=false;
     bool bGateOpen = false;
     TSharedPtr<FPWGv3D2Runtime> PersistenceRuntime;
     TSharedPtr<PWGv3J3UE::FDeveloperInitialLoginUE> DeveloperInitialLogin;
