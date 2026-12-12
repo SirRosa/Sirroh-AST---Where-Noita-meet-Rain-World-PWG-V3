@@ -1822,6 +1822,24 @@ bool APWGv3SandboxGameMode::AcceptJ3VerifiedConnection(
     auto* P=APWGv3DynamicPlayground::Find(W);
     return P&&P->IsActive()&&P->AcceptJ3VerifiedConnection(*this,Proof);
 }
+// Independently provisioned server-side R4 supervisor; one owner per world.
+bool APWGv3SandboxGameMode::BindR4Supervisor(TSharedPtr<pwg::field::a2::f5::IRotationTrustSupervisor> Provider){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS && PWGV3_WITH_BOX2D32
+    auto* W=GetWorld();
+    if(!IsInGameThread()||!bGateOpen||!HasAuthority()||GetNetMode()!=NM_ListenServer||
+       !W||W->GetAuthGameMode()!=this||!Provider||R4Supervisor||bR4SupervisorTaken||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R4")))return false;
+    R4Supervisor=MoveTemp(Provider);return true;
+#else
+    return false;
+#endif
+}
+TSharedPtr<pwg::field::a2::f5::IRotationTrustSupervisor> APWGv3SandboxGameMode::TakeR4Supervisor(){
+    auto* W=GetWorld();
+    if(!IsInGameThread()||!bGateOpen||!HasAuthority()||GetNetMode()!=NM_ListenServer||
+       !W||W->GetAuthGameMode()!=this||bR4SupervisorTaken)return {};
+    bR4SupervisorTaken=true;return MoveTemp(R4Supervisor);
+}
 // Recognize even a malformed attempted Developer option; never fall back
 // to the legacy fixed-pair admission when the requested profile is disabled.
 static bool GP050DeveloperRequested(){
