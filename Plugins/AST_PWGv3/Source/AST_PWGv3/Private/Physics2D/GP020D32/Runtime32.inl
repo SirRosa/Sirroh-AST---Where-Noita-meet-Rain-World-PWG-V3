@@ -47,6 +47,7 @@
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "WorldField/Visual/ShowcaseUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
+#include "Physics2D/GP020Terrain/J3ContentCatchupPilotUE.h"
 #include "Physics2D/GP020Terrain/J3NativeObjectSpawn32.h"
 #include "WorldField/Traversal/AuthoredPOISectionUE.h"
 #include "WorldField/Traversal/AuthoredBeamLaneUE.h"
@@ -848,6 +849,8 @@ struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
     std::unique_ptr<pwg::field::a2::f5::FNativeTerrainDurability> F5; // outlives Joint
     uint64_t F5AckTx=0;
+    std::unique_ptr<PWGv3J3UE::FContentCatchupPilot> J1CatchupPilot;
+    bool bJ1CatchupPilotRejected=false;
     std::optional<pwg::field::a2::f5::FColdReplaySpec> F5Cold;
     uint64_t F5ColdHeadTick=0,F5ColdHighWater=0,F5ColdRequestCount=0;
     double F5ColdDeadline=0.;
@@ -3665,7 +3668,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         PumpPreparedPairOffer(GS);
         if(!Joint||!Clock||!J3Members||!J3KnownPlayers(GS))return false;
         using Phase=d32::terrain::j3::MembershipPhase;
-        if(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly)return !bResetProof;
+        if(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly){
+            if(J1CatchupPilot){J1CatchupPilot->Cancel();J1CatchupPilot.reset();bJ1CatchupPilotRejected=true;}
+            return !bResetProof;
+        }
         // Never reconstruct the initial fixed-pair FAuthorityPeer while
         // a fresh participant is dormant. No transfer or ACK dispatch yet.
         if(bAttached&&J3Members->phase()==Phase::Joining){
@@ -3734,9 +3740,43 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         // external ACK for a root not durably and canonically published.
         const auto Durable=F5?F5->ReceiptForPublished(Active->bound):std::nullopt;
         if(F5&&!Durable){Joint->stop();return false;}
+        // Explicit existing-pair runtime witness only. J2 membership,
+        // grants and client input barriers remain unchanged. Observe the
+        // exact durable publication BEFORE the existing encoder sends it.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J1CatchupPilot"))&&!bJ1CatchupPilotRejected){
+            namespace F=pwg::field;namespace G=pwg::gp050;
+            auto* PS=Remote->GetPlayerState<APWGv3SandboxPlayerState>();
+            const auto Root=Active->bound->finalRoot;
+            const auto& C=Active->bound->id.content;
+            const G::catchup::TransferScope Scope{G::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),
+                C.request.domainEpoch,C.request.fieldEpoch,uint64_t(PS?PS->PawnEpoch:0),1};
+            const G::ExactIdentity Conn(PS?TCHAR_TO_UTF8(*PS->ConnectionId):"");
+            if(bAttached||!F5||!F5->ProductMode()||!Durable||!Root||!PS||!Scope.valid()||!Conn.valid()||
+               APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9){
+                if(J1CatchupPilot)J1CatchupPilot->Cancel();
+                J1CatchupPilot.reset();bJ1CatchupPilotRejected=true;
+                UE_LOG(LogGP020C,Error,TEXT("GP050_J1_PILOT_FAIL reason=scope"));
+            }else try{
+                if(!J1CatchupPilot){
+                    std::vector<F::Material> Materials;
+                    for(const auto& Entry:Root->registry().materials())Materials.push_back(Entry.second);
+                    auto Registry=F::Registry::create(std::move(Materials));
+                    F::a2::j3wire::Identity Identity{Root->config(),Registry,C.request.fieldEpoch,C.request.domainEpoch,C.origin,J1Active,true};
+                    J1CatchupPilot=std::make_unique<PWGv3J3UE::FContentCatchupPilot>(std::move(Identity),Scope,Conn,uint64_t(PS->GetPlayerId()));
+                }
+                if(!J1CatchupPilot->Matches(Scope,Conn,uint64_t(PS->GetPlayerId()))){
+                    J1CatchupPilot->Cancel();J1CatchupPilot.reset();bJ1CatchupPilotRejected=true;
+                }else J1CatchupPilot->Publication(Active->bound,*Durable,Joint->accounting());
+            }catch(...){
+                J1CatchupPilot.reset();bJ1CatchupPilotRejected=true;
+                UE_LOG(LogGP020C,Error,TEXT("GP050_J1_PILOT_FAIL reason=owner-exception"));
+            }
+        }
         if(!J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
             auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient,SelectedTraversalReceipt32())):std::nullopt;
-        },!bAttached||!Clock->attachedPending(),bResetProof))return false;
+        },!bAttached||!Clock->attachedPending(),bResetProof,[&](const pwg::j1::BoundLease& B,pwg::field::a2::j3wire::Kind K,const std::vector<uint8_t>& Bytes){
+            if(J1CatchupPilot&&Durable)J1CatchupPilot->Canonical(B,K,Bytes,*Durable);
+        }))return false;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
         if(DeveloperLogin&&!DeveloperLogin->Published()&&Joint->interactive()&&
            J3Peer->Installed(Active->bound->id.content.nextTx)&&!DeveloperLogin->PublishInitial())return false;

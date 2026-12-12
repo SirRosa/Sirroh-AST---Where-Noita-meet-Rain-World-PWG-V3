@@ -22,6 +22,7 @@
 #include "Serialization/MemoryReader.h"
 #include "Serialization/BitWriter.h"
 #include "CoreGlobals.h"
+#include <functional>
 namespace PWGv3J3UE {
 inline FPWGv3J3TraversalDependencyAck TraversalAck(const d32::terrain::j3::TerrainActionDependency& D,
                                                   std::span<const uint8_t> Bytes){
@@ -429,7 +430,9 @@ public:
     }
     // Tick on game thread. A bounded four-part credit window, then await
     // exact local installation ACK. Never enqueue the whole snapshot.
-    template<class Capture> bool Pump(const pwg::j1::BoundLease& B,Capture&& CaptureCurrent,bool CanPublish=true,bool bResetProof=false){
+    using CanonicalObserver=std::function<void(const pwg::j1::BoundLease&,Kind,const std::vector<uint8_t>&)>;
+    template<class Capture> bool Pump(const pwg::j1::BoundLease& B,Capture&& CaptureCurrent,bool CanPublish=true,bool bResetProof=false,
+                                      const CanonicalObserver& ObserveCanonical={}){
         auto* PC=Owner.Get();
         if(!PC||!Owns(*PC)||!B||!B->source)return false;
         const auto& id=B->id.content;
@@ -521,6 +524,9 @@ public:
             FString ContentDigest;for(auto Byte:id.digest)ContentDigest+=FString::Printf(TEXT("%02x"),uint32(Byte));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CONTENT tx=%llu digest=%s"),(unsigned long long)id.nextTx,*ContentDigest);
             const auto rawSize=bytes->size();
+            // The explicit host J1 pilot reuses the already canonical
+            // immutable bytes. Never authorize a peer or alter this transfer.
+            if(ObserveCanonical)ObserveCanonical(B,kind,*bytes);
             const bool repair=kind==Kind::Snapshot&&id.nextTx>1;
             const bool attached=Profile==d32::wire::Profile::Attached;
             const bool ordinaryLegacyInitial=Profile==d32::wire::Profile::Legacy&&
