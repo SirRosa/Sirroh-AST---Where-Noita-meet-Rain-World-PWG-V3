@@ -368,6 +368,19 @@ public:
         auto r=ready(pin_);if(expired(now)||!r||b.ready!=*r||!b.valid())return false;
         expected_=b;state_=State::ReadyForBarrier;return true;
     }
+    // Read-only preflight for the existing scaled outer fragment adapter.
+    // Before any fragment allocation, exact local serial and expected Tx.
+    bool ownsPin(const Pin& p)const noexcept{return p==pin_;}
+    bool admitsPart(const Pin& p,const PartHeader& h,Clock::time_point now=Clock::now())const noexcept{
+        if(p!=pin_||expired(now)||state_==State::Aborted||state_==State::Finished||state_==State::Prepared||
+           !stage_||ordinal_>F::MaxTransactions+1||h.id.serial!=pin_.firstWireSerial+ordinal_||
+           !sameChannel(pin_.id(0,base_.tx),h.id)||h.profile!=Profile||h.index>=h.count)return false;
+        const auto tx=!ordinal_?base_.tx:expected_?expected_->ready.head.tx:stage_->head().tx+1;
+        return h.id.transaction==tx;
+    }
+    bool noteFragment(const Pin& p,const PartHeader& h,Clock::time_point now=Clock::now())noexcept{
+        return admitsPart(p,h,now)&&(!assembly_.assembling()||assembly_.fragmentProgress(h,now));
+    }
     // Existing native receipt validator runs only after full hash/codec
     // verification, and must stage (not publish) native/render resources.
     template<class VerifyNative> Result part(const Pin& p,const PartHeader& h,std::span<const uint8_t> bytes,

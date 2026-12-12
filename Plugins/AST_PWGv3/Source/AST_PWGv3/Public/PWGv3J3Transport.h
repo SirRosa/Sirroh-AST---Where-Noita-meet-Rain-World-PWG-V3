@@ -77,6 +77,87 @@ struct FPWGv3J3AttachedOffer
     bool Valid()const{return Admission.Valid()&&Protocol==5&&(D0||D1||D2||D3);}
     bool operator==(const FPWGv3J3AttachedOffer& O)const{return Admission==O.Admission&&Protocol==O.Protocol&&D0==O.D0&&D1==O.D1&&D2==O.D2&&D3==O.D3;}
 };
+// GP050 J2 READY/Barrier/PartAck control envelope only. No connection or
+// principal in payload; the existing owning controller resolves the pin.
+// Size is checked before allocation; the portable codec checks kind/scope.
+USTRUCT()
+struct FPWGv3J3J2Control
+{
+    GENERATED_BODY()
+    UPROPERTY() TArray<uint8> Payload;
+    static constexpr uint16 MaxBytes=4096;
+    bool Valid()const{return Payload.Num()>0&&Payload.Num()<=MaxBytes;}
+    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+        bOutSuccess=false;
+        if(Ar.IsSaving()&&!Valid())return false;
+        uint32 Magic=Ar.IsSaving()?0x434a3250u:0;uint8 Version=Ar.IsSaving()?1:0;Ar<<Magic<<Version;
+        uint16 N=Ar.IsSaving()?uint16(Payload.Num()):0;Ar<<N;
+        if(Ar.IsError()||Magic!=0x434a3250u||Version!=1||!N||N>MaxBytes){Ar.SetError();return false;}
+        if(Ar.IsLoading())Payload.SetNumUninitialized(N);
+        Ar.Serialize(Payload.GetData(),N);bOutSuccess=!Ar.IsError();return bOutSuccess;
+    }
+};
+template<> struct TStructOpsTypeTraits<FPWGv3J3J2Control>:TStructOpsTypeTraitsBase2<FPWGv3J3J2Control>{enum{WithNetSerializer=true,WithCopy=true};};
+// J2-only paced data fragment, distinct from ordinary J3/R3 parts.
+// Session and native connection remain independently observed by caller.
+// Logical header/digest are checked again by the existing B receiver.
+USTRUCT()
+struct FPWGv3J3J2Fragment
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 World=0;
+    UPROPERTY() int32 DomainEpoch=0;
+    UPROPERTY() int32 FieldEpoch=0;
+    UPROPERTY() int32 Recipient=0;
+    UPROPERTY() int32 PawnGeneration=0;
+    UPROPERTY() uint64 TransferGeneration=0;
+    UPROPERTY() uint64 TransferSerial=0;
+    UPROPERTY() int64 WireSerial=0;
+    UPROPERTY() int64 Transaction=0;
+    UPROPERTY() int32 Total=0;
+    UPROPERTY() uint16 Index=0;
+    UPROPERTY() int32 Offset=0;
+    UPROPERTY() TArray<uint8> Digest;
+    UPROPERTY() TArray<uint8> Payload;
+    static constexpr int32 MaxPart=16*1024;
+    int32 LogicalTotal()const{
+        return Total>0&&int64(Index)*MaxPart<Total?
+            pwg::j3pace::LogicalHeader+FMath::Min(MaxPart,Total-int32(Index)*MaxPart):0;
+    }
+    bool HeaderValid(int32 N)const{
+        constexpr auto Profile=pwg::j3transport::Profile::Scaled;
+        return World>0&&DomainEpoch>0&&FieldEpoch>0&&Recipient>0&&PawnGeneration>0&&
+            TransferGeneration>0&&TransferGeneration<=MAX_int64&&TransferSerial>0&&TransferSerial<=MAX_int64&&
+            WireSerial>0&&Transaction>0&&Total>0&&size_t(Total)<=pwg::j3transport::field(Profile)&&
+            Index<pwg::j3transport::parts(Profile)&&
+            pwg::j3pace::shape(LogicalTotal(),Offset,N,Profile);
+    }
+    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+        bOutSuccess=false;const bool Save=Ar.IsSaving();
+        if(Save&&(!HeaderValid(Payload.Num())||Digest.Num()!=32))return false;
+        uint32 Magic=Save?0x4654324au:0;uint8 Version=Save?1:0;Ar<<Magic<<Version;
+        if(Ar.IsError()||Magic!=0x4654324au||Version!=1){Ar.SetError();return false;}
+        uint32 W=Save?uint32(World):0,D=Save?uint32(DomainEpoch):0,E=Save?uint32(FieldEpoch):0,
+            P=Save?uint32(Recipient):0,G=Save?uint32(PawnGeneration):0,T=Save?uint32(Total):0,
+            I=Save?uint32(Index):0,O=Save?uint32(Offset):0;
+        Ar.SerializeIntPacked(W);Ar.SerializeIntPacked(D);Ar.SerializeIntPacked(E);
+        Ar.SerializeIntPacked(P);Ar.SerializeIntPacked(G);Ar.SerializeIntPacked(T);
+        Ar.SerializeIntPacked(I);Ar.SerializeIntPacked(O);
+        Ar<<TransferGeneration<<TransferSerial<<WireSerial<<Transaction;
+        uint16 N=Save?uint16(Payload.Num()):0;Ar<<N;
+        if(Ar.IsError()||!W||W>MAX_int32||!D||D>MAX_int32||!E||E>MAX_int32||
+           !P||P>MAX_int32||!G||G>MAX_int32||T>MAX_int32||I>MAX_uint16||O>MAX_int32){
+            Ar.SetError();return false;
+        }
+        if(!Save){World=int32(W);DomainEpoch=int32(D);FieldEpoch=int32(E);Recipient=int32(P);
+            PawnGeneration=int32(G);Total=int32(T);Index=uint16(I);Offset=int32(O);}
+        if(!HeaderValid(N)){Ar.SetError();return false;}
+        if(!Save){Digest.SetNumUninitialized(32);Payload.SetNumUninitialized(N);}
+        Ar.Serialize(Digest.GetData(),32);Ar.Serialize(Payload.GetData(),N);
+        bOutSuccess=!Ar.IsError();return bOutSuccess;
+    }
+};
+template<> struct TStructOpsTypeTraits<FPWGv3J3J2Fragment>:TStructOpsTypeTraitsBase2<FPWGv3J3J2Fragment>{enum{WithNetSerializer=true,WithCopy=true};};
 // Once-per-action dependency, same authenticated J3 owning channel.
 // Explicit bounded serializer; no TArray allocation from an unchecked count.
 USTRUCT()

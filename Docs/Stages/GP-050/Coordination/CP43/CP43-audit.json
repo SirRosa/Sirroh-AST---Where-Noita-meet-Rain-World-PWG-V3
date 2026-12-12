@@ -1,0 +1,40 @@
+{
+  "base": "9fd1b68b1e3b74a095466879467602a7ef48dbaa",
+  "productionPins": 133,
+  "files": {
+    "Tools/GP-050/J2ArchiveTransportTests.cpp": {
+      "pre": "e26ad00941287cfd257aa730009847f0666d9784",
+      "post": "4164e7fd9582a6d61cb2f17b006df079db3fa67d",
+      "sha256": "677a55903ab9a8a922e8523d655f10453eb44a1a75883c8d2aa8f0b5bf0ff5c3"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h": {
+      "pre": "5016eb47f7d47656eb817b6f43f020107a438b10",
+      "post": "d8d8d11bc8c1ff92aa3f63ae568de59e4e6bb403",
+      "sha256": "6b4c9f4175b1f2d704a410100c4844b5717fabdd084ac8b86e6bbbc303899a4d"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3GP050JoinTransport32.h": {
+      "pre": "ee3f4b8445e0de7e9e46f15cd837b09cbbcc5016",
+      "post": "b264608a91d7d337997b1e15651c34acac8b15d1",
+      "sha256": "6f475f9cbea199e796022e09336ddea30aa6844f2cca19d03fc05baca086c673"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3J2ControlWire32.h": {
+      "pre": null,
+      "post": "fdeb74097f2c47a7bd76941d4772baecf7ec516b",
+      "sha256": "ae66d779c242a1ae9d99928813a44197b7a969b7a1f1ae675adfd4247651cb83"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3J2PartBridge32.h": {
+      "pre": null,
+      "post": "1b2ab3768506bebce8dcfbfdb9ecfe5dd84c1ab1",
+      "sha256": "db293516e56946016ff94d3e42b84cb19e7f9fbcb958b444354689afd3fb0fad"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3J2NativeWireUE.h": {
+      "pre": null,
+      "post": "5105afddccb17af901d29af4ffb0bc607d3f9afe",
+      "sha256": "6f60e3dc417980b85d6eda607ca2fbc058d7b159075ffd1c46f0f54572b8d797"
+    }
+  },
+  "portable": "PASS 1192 actual archive paced/control",
+  "nativeRPC": "SOURCE_CANDIDATE_NOT_COMPILED",
+  "UE": "NOT_RUN",
+  "UBT": "NOT_RUN"
+}

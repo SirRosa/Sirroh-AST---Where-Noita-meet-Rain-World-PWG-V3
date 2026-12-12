@@ -1,4 +1,5 @@
 #include "Physics2D/GP020Terrain/J2OwnerBarrier32.h"
+#include "Physics2D/GP020Terrain/J3J2PartBridge32.h"
 #include "WorldField/J3ReplicaOwnerA.h"
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/Visual/SceneMode.h"
@@ -84,6 +85,8 @@ int main(int argc,char** argv){
         auto verifier=[&](const X::Barrier& b,const J::Root& root,std::span<const uint8_t> bytes){
             ++nativeCalls;return nativeOK&&W::rootHash(*root)==b.ready.head.root&&Q::equal(bytes,native);
         };
+        namespace Paced=X::paced;
+        Paced::Ingress ingress(pin,rx);
         auto deliver=[&](X::Receiver& to,bool activation=false){
             size_t count=0;
             while(auto v=sender.peek(pin,now)){
@@ -92,11 +95,34 @@ int main(int argc,char** argv){
                 check(to.part(pin,future,copy,verifier,now)==X::Result::Rejected);
                 check(to.part(wrong,h,copy,verifier,now)==X::Result::Stale);
                 check(to.part(old,h,copy,verifier,now)==X::Result::Stale);
-                check(sender.sent(pin,h,now));
-                auto r=to.part(pin,h,copy,verifier,now);
+                auto wire=Paced::logical(pin,h,copy);check(bool(wire)&&wire->size()==Paced::HeaderBytes+copy.size());
+                auto body=Paced::payload(pin,h,*wire);check(body&&Q::equal(*body,copy));
+                auto corrupt=*wire;corrupt[5]^=1;check(!Paced::payload(pin,h,corrupt));
+                auto first=std::span<const uint8_t>(*wire).first(std::min<size_t>(512,wire->size()));
+                check(ingress.push(wrong.connection,pin.scope,h,0,first,verifier,now).result==X::Result::Stale);
+                check(ingress.push(pin.connection,old.scope,h,0,first,verifier,now).result==X::Result::Stale);
+                check(ingress.push(pin.connection,pin.scope,future,0,first,verifier,now).result==X::Result::Rejected);
+                X::Result r=X::Result::Rejected;
+                for(size_t offset=0;offset<wire->size();){
+                    const size_t n=std::min<size_t>(512,wire->size()-offset);
+                    auto bytes=std::span<const uint8_t>(*wire).subspan(offset,n);
+                    const bool final=offset+n==wire->size();
+                    if(final)check(sender.sent(pin,h,now));
+                    auto got=ingress.push(pin.connection,pin.scope,h,int32_t(offset),bytes,verifier,now);
+                    r=got.result;
+                    if(!final){
+                        check(r==X::Result::Pending&&!got.ack&&ingress.active()&&!ingress.ready());
+                        if(offset==0){
+                            check(ingress.push(pin.connection,pin.scope,h,0,bytes,verifier,now).result==X::Result::Duplicate);
+                            check(!ingress.push(pin.connection,pin.scope,h,8,bytes,verifier,now).ack);
+                        }
+                    }else{
+                        check(got.ack==X::control::PartAck{h.id.serial,h.index}&&!ingress.active());
+                    }
+                    offset+=n;
+                }
                 check(r==(h.index+1==h.count?X::Result::Accepted:X::Result::Pending));
-                if(r==X::Result::Pending)check(to.part(pin,h,copy,verifier,now)==X::Result::Duplicate);
-                else check(to.part(pin,h,copy,verifier,now)==X::Result::Stale);
+                check(ingress.push(pin.connection,pin.scope,h,0,first,verifier,now).result==X::Result::Stale);
                 check(sender.ack(wrong,h.id.serial,h.index,now)==T::AckProgress::Ignored);
                 check(sender.ack(pin,h.id.serial,h.index,now)==(h.index+1==h.count?T::AckProgress::Complete:T::AckProgress::Progress));
                 ++count;
@@ -115,10 +141,46 @@ int main(int argc,char** argv){
             check(rx.ready(pin)->head==receipts[n]&&!rx.prepared(pin));
         }
         auto ready=rx.ready(pin);check(bool(ready)&&ready->head==receipts[3]);
+        namespace Ctrl=X::control;
+        auto readyWire=Ctrl::encodeReady(*ready,id);
+        check(bool(readyWire)&&readyWire->size()<=Ctrl::MaxBytes);
+        auto decoded=Ctrl::decodeReady(*readyWire,pin,pin.connection,id);
+        check(decoded&&*decoded==*ready);
+        for(size_t n=0;n<readyWire->size();++n)
+            check(!Ctrl::decodeReady(std::span<const uint8_t>(*readyWire).first(n),pin,pin.connection,id));
+        auto trailing=*readyWire;trailing.push_back(0);
+        check(!Ctrl::decodeReady(trailing,pin,pin.connection,id));
+        auto badWire=*readyWire;badWire[4]++;check(!Ctrl::decodeReady(badWire,pin,pin.connection,id));
+        badWire=*readyWire;badWire[7]=1;check(!Ctrl::decodeReady(badWire,pin,pin.connection,id));
+        badWire=*readyWire;badWire[8]=81;check(!Ctrl::decodeReady(badWire,pin,pin.connection,id));
+        badWire=*readyWire;badWire.back()^=1;check(!Ctrl::decodeReady(badWire,pin,pin.connection,id));
+        badWire.assign(Ctrl::MaxBytes+1,0);check(!Ctrl::decodeReady(badWire,pin,pin.connection,id));
+        auto foreign=pin.connection;foreign.incarnation++;check(!Ctrl::decodeReady(*readyWire,pin,foreign,id));
+        foreign=pin.connection;foreign.principal.subject++;check(!Ctrl::decodeReady(*readyWire,pin,foreign,id));
+        auto stale=pin;stale.scope.serial++;check(!Ctrl::decodeReady(*readyWire,stale,pin.connection,id));
+        stale=pin;stale.scope.generation++;check(!Ctrl::decodeReady(*readyWire,stale,pin.connection,id));
+        stale=pin;stale.scope.session=pwg::gp050::ExactIdentity("new-session");check(!Ctrl::decodeReady(*readyWire,stale,pin.connection,id));
+        stale=pin;stale.pawnGeneration++;check(!Ctrl::decodeReady(*readyWire,stale,pin.connection,id));
+        stale=pin;stale.firstWireSerial++;check(!Ctrl::decodeReady(*readyWire,stale,pin.connection,id));
+        stale=pin;stale.player++;check(!Ctrl::decodeReady(*readyWire,stale,pin.connection,id));
+        stale=pin;stale.scope.field++;check(!Ctrl::decodeReady(*readyWire,stale,pin.connection,id));
+        auto altered=*ready;altered.content.activationTick++;check(!Ctrl::encodeReady(altered,id));
+        altered=*ready;altered.wireSerial=pin.firstWireSerial-1;check(!Ctrl::encodeReady(altered,id));
+        altered=*ready;altered.head.tx++;check(!Ctrl::encodeReady(altered,id));
+        const Ctrl::PartAck ack{ready->wireSerial,0};
+        auto ackBytes=Ctrl::encodePartAck(pin,ack);check(bool(ackBytes));
+        check(Ctrl::decodePartAck(*ackBytes,pin,pin.connection)==ack);
+        check(!Ctrl::decodeReady(*ackBytes,pin,pin.connection,id));
+        check(!Ctrl::decodePartAck(*readyWire,pin,pin.connection));
+        check(!Ctrl::decodePartAck(*ackBytes,pin,foreign));
+        check(!Ctrl::encodePartAck(pin,{pin.firstWireSerial-1,0}));
+        check(!Ctrl::encodePartAck(pin,{pin.firstWireSerial,uint16_t(T::transport::parts(X::Profile))}));
+        for(size_t n=0;n<ackBytes->size();++n)
+            check(!Ctrl::decodePartAck(std::span<const uint8_t>(*ackBytes).first(n),pin,pin.connection));
         check(!sender.readyAccepted(*ready,receipts[3],now));
         auto wrongReady=*ready;wrongReady.head.root[0]^=1;
         check(sender.acceptReady(wrongReady,receipts[3],now)==X::Result::Rejected);
-        check(sender.acceptReady(*ready,receipts[3],now)==X::Result::Accepted);
+        check(sender.acceptReady(*decoded,receipts[3],now)==X::Result::Accepted);
         check(sender.readyAccepted(*ready,receipts[3],now));
         namespace O=T::j2owner;
         const O::Scope ownerScope{pin.scope,{pin.connection,1,2,3},pin.player,91,
@@ -146,13 +208,24 @@ int main(int argc,char** argv){
         check(!sender.readyAccepted(*ready,receipts[3],now+seconds(31)));
         check(!sender.ownerCommitted()&&!rx.prepared(pin)&&nativeCalls==0);
         X::Barrier b{*ready,bounds[3]->id.activationTick+1,19,bounds[3]->id.nativeOutputFrame+1,T::payloadHash(native)};
-        auto bad=b;bad.ready.head.root[0]^=1;
+        auto barrierWire=Ctrl::encodeBarrier(b,id);check(bool(barrierWire)&&barrierWire->size()<=Ctrl::MaxBytes);
+        auto decodedBarrier=Ctrl::decodeBarrier(*barrierWire,pin,pin.connection,id);
+        check(decodedBarrier&&*decodedBarrier==b);
+        for(size_t n=0;n<barrierWire->size();++n)
+            check(!Ctrl::decodeBarrier(std::span<const uint8_t>(*barrierWire).first(n),pin,pin.connection,id));
+        auto bad=b;bad.nativeDigest={};check(!Ctrl::encodeBarrier(bad,id));
+        bad=b;bad.nativeOutputFrame=0;check(!Ctrl::encodeBarrier(bad,id));
+        bad=b;bad.nativeOutputFrame=int64_t(INT32_MAX)+1;check(!Ctrl::encodeBarrier(bad,id));
+        bad=b;bad.domainTick=b.ready.content.activationTick-1;check(!Ctrl::encodeBarrier(bad,id));
+        check(!Ctrl::decodeBarrier(*readyWire,pin,pin.connection,id));
+        check(!Ctrl::decodeBarrier(*barrierWire,pin,foreign,id));
+        bad=b;bad.ready.head.root[0]^=1;
         check(!rx.expectBarrier(bad,now)&&!sender.prepareBarrier(bad,native,receipts[3],now));
         check(sender.prepareBarrier(b,native,receipts[3],now)&&sender.barrierPrepared(pin,b,receipts[3],now));
         check(!sender.peek(pin,now)&&!sender.ownerCommitted());
         // Simulated actual owner publication, then independently trusted AP announcement.
         check(sender.ownerPublished(pin,&b,receipts[3],now)==X::Result::Accepted&&sender.ownerCommitted());
-        check(rx.expectBarrier(b,now)&&!rx.prepared(pin)&&!rx.ready(pin));
+        check(ingress.expectBarrier(*decodedBarrier,now)&&!rx.prepared(pin)&&!rx.ready(pin));
         check(!sender.finish(b,now));deliver(rx,true);
         auto prep=rx.prepared(pin);check(bool(prep)&&prep->lastWireSerial==14&&prep->barrier==b);
         check(W::rootHash(*prep->root)==receipts[3].root&&nativeCalls==1);
