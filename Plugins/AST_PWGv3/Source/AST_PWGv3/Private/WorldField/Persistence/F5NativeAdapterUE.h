@@ -180,7 +180,7 @@ public:
     bool productViewport()const noexcept override{return ProductMode();}
     bool SetRequestMetadata(const RequestMetadata& m)noexcept{return ProductMode()&&Gate.setRequestMetadata(m);}
     bool DiscardRequestMetadata(J::RequestKey key)noexcept{return ProductMode()&&Gate.discardRequestMetadata(key);}
-    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{return ReceiptForPublished(b);}
+    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept override{return ReceiptForPublished(b);}
     std::optional<RequestMetadata> publishedMetadata(const J::BoundLease& b)const noexcept{
         return ProductMode()?Gate.publishedMetadata(b):std::nullopt;
     }

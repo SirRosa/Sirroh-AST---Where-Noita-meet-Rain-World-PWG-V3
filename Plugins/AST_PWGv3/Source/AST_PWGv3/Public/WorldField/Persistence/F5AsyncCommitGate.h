@@ -451,7 +451,7 @@ public:
         if(cachedReplay_)return replayNext_;
         try{return cold([](DurableOwner& o){return o.nextReplay(P::Access::ServerInternal);});}catch(...){return {};}
     }
-    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{
+    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept override{
         if(!readyForAdmission()||!b||b!=last_||lastReceipt_.tx!=b->id.content.nextTx)return {};
         return lastReceipt_;
     }
