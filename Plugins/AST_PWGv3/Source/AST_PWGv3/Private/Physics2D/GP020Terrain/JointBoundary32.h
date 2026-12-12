@@ -224,9 +224,10 @@ class JointBoundary final {
         auto eq=[](b2Vec2 x,b2Vec2 y){return x.x==y.x&&x.y==y.y;};
         return eq(a.ghost1,b.ghost1)&&eq(a.segment.point1,b.segment.point1)&&eq(a.segment.point2,b.segment.point2)&&eq(a.ghost2,b.ghost2);
     }
-    bool plan(const j::ContentLease& c,std::vector<Planned>& out,std::vector<Key>& retired,bool checkpoint=false)const{
+    bool plan(const j::ContentLease& c,std::vector<Planned>& out,std::vector<Key>& retired,bool checkpoint=false,bool sameDomainCompacted=false)const{
         if(!c||!c->base||!c->unboundPreview||(!checkpoint&&c->base!=oldRoot())||
-           (checkpoint&&(active_||w.frame||c->id.request.domainEpoch>=w.epoch)))return false;
+           (sameDomainCompacted&&!checkpoint)||
+           (checkpoint&&(active_||w.frame||(sameDomainCompacted?c->id.request.domainEpoch!=w.epoch:c->id.request.domainEpoch>=w.epoch))))return false;
         const auto& id=c->id;auto next=c->unboundPreview;
         if(!id.request.world||!id.request.fieldEpoch||(!checkpoint&&id.request.domainEpoch!=w.epoch)||
            id.request.world!=next->config().world||!id.job||!id.geometryRevision||
@@ -713,7 +714,7 @@ class JointBoundary final {
         }
         for(const auto& intent:w.intents)if(intent.action||intent.traversal||intent.active)return j::Code::Invalid;
         std::vector<Planned> planned;std::vector<Key> retired;
-        if(!plan(b->source,planned,retired,true)||!retired.empty())return j::Code::Invalid;
+        if(!plan(b->source,planned,retired,true,stamp.sameDomainCompacted)||!retired.empty())return j::Code::Invalid;
         auto before=snapshot();if(!before)return j::Code::Backpressure;
         auto permit=j::CoordinatorAccess::checkpoint(b,initial,stamp,++serial);
         // Existing renderer seal authenticates archived content only; the
