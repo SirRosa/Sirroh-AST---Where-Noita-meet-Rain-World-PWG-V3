@@ -3,7 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
-#include "WorldField/Persistence/F5RotationSupervisor.h"
+#include "WorldField/Persistence/F5DurableRotationSupervisor.h"
 #include "WorldField/Persistence/F5ProductColdReceipt.h"
 #include <charconv>
 
