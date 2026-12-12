@@ -46,7 +46,8 @@ public:
     // A byte stream is not a trusted clock, session, receipt, or root.
     // Exact canonical comparison with independent local pins refuses
     // unknown versions, trailing bytes, resealed forged data, and stale scope.
-    static std::optional<CheckpointPin> verify(std::span<const uint8_t> bytes,
+    // Parenthesized name avoids Unreal Engine function-like verify macro.
+    static std::optional<CheckpointPin> (verify)(std::span<const uint8_t> bytes,
         const Bound& archivedBound,const Receipt& receipt,const Identity& archivedIdentity,
         const Domain& archived,const Domain& live,uint64_t domainBase,int64_t nativeBase){
         if(bytes.size()>Limit||!catchup::F::sealed(bytes))return {};

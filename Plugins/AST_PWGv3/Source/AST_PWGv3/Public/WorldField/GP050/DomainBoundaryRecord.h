@@ -77,7 +77,7 @@ public:
             if(r.u(4)!=Magic||r.u(2)!=Version||r.u(2)!=0)return {};
             auto n=r.u(4);
             if(!r.ok||!n||n>ActivationLimit||n>r.bytes.size()-r.pos)return {};
-            auto pin=ActivationEnvelope::verify(r.bytes.subspan(r.pos,size_t(n)),archivedBound,prior,old,archived,live,domainBase,nativeBase);
+            auto pin=(ActivationEnvelope::verify)(r.bytes.subspan(r.pos,size_t(n)),archivedBound,prior,old,archived,live,domainBase,nativeBase);
             if(!pin)return {};
             r.pos+=size_t(n);n=r.u(4);
             if(!r.ok||!n||n>catchup::F::MaxRecord||n!=r.bytes.size()-r.pos)return {};
