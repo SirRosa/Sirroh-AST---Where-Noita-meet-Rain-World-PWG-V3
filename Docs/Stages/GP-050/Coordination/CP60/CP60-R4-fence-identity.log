@@ -1,0 +1,11 @@
+Command: cmd.exe /d /s /c "call D:\Sirro\Programy\VS\VC\Auxiliary\Build\vcvars64.bat && cd /d D:\PWG\Saved\GP050-MAIN4-CP60 && cl /nologo /std:c++20 /EHsc /MD /W4 /WX /O1 /I D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public D:\PWG\Tools\GP-050\R4NativeFenceIdentityTests.cpp /Fe:R4NativeFenceIdentityTests.exe && R4NativeFenceIdentityTests.exe"
+PID: 33304
+Exit: 0
+Runtime ms: 8717
+**********************************************************************
+** Visual Studio 2022 Developer Command Prompt v17.14.39
+** Copyright (c) 2025 Microsoft Corporation
+**********************************************************************
+[vcvarsall.bat] Environment initialized for: 'x64'
+R4NativeFenceIdentityTests.cpp
+CP59_R4_FENCE_IDENTITY 8/8 PASS
