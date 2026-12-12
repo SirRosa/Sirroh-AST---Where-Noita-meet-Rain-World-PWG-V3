@@ -208,10 +208,13 @@ public:
         return RotationEnabled()?&Maintenance->trust():nullptr;
     }
     // Cold exact-head inspection only. No gameplay or native installation.
-    Recovery InspectCompacted(const Receipt& witness){
+    bool QueueCompactedOpen(const Receipt& witness){
         const auto* trust=RotationTrustObserved();
-        if(!trust||trust->pins.prepared||!trust->pins.active||trust->pins.active->head!=witness)return {Status::Denied};
-        return Gate.inspect(P::Access::ServerInternal,&witness);
+        return trust&&!trust->pins.prepared&&trust->pins.active&&trust->pins.active->head==witness&&
+            Gate.queueCompactedOpen(P::Access::ServerInternal,witness);
+    }
+    std::optional<Recovery> PollCompactedOpen(){
+        return RotationEnabled()?Gate.pollCompactedOpen():std::optional<Recovery>(Recovery{Status::Denied});
     }
     bool compactedReady(const J::BoundLease& actual,const Receipt& witness)const noexcept override{
         return RotationEnabled()&&Gate.compactedReady(actual,witness);
