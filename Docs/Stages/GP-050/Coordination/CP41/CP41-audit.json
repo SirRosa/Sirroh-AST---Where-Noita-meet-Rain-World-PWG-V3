@@ -1,0 +1,67 @@
+{
+  "base": "a48e9138f5f6b20e46a4620c6c178c0686190ab5",
+  "B": "97d38c0286859278c592abccbcf06a7b9d43a6a5",
+  "productionPins": 130,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2OwnerBarrier32.h": {
+      "pre": "32d4d0f3c007274b0004cbe27b105f927e334d13",
+      "post": "7a726adba4c17cf4f0f65630f27bd1ca5411d06c",
+      "sha256": "09b06340fdf4daa63f08d941e9821894073f994fd6c109058778cc4c43be5153"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3GP050JoinTransport32.h": {
+      "pre": "12efd602b2b92287649b689c35039f21f04f9e31",
+      "post": "ee3f4b8445e0de7e9e46f15cd837b09cbbcc5016",
+      "sha256": "aeb16d0e05b2a3f7632fc5e6a8087bbc94b24402e810c5bf637b1323195508b0"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h": {
+      "pre": "acb1a71c6177142c2ee0b257a54adb3e18918d1c",
+      "post": "5357f58889d73a77d182cfcba11ce2dfc69d7db1",
+      "sha256": "6cfeb73e56df658ca30b7fcf55ec1cb955af8ba55f8260bf70626950f64d1b29"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h": {
+      "pre": "6e06ebb3f5ac46e759d0caeae3d58d3740036eda",
+      "post": "07bc2d0459965ebe555d9252c5701cc8e4d535c3",
+      "sha256": "3fe50c3bc742e190c70cb9d03944a87d23dad0f3cbbec91d514b4dff418e9f45"
+    },
+    "Tools/GP-050/J2ArchiveTransportTests.cpp": {
+      "pre": "7cc686490e088bca57eefafd4e07d9e60e30661e",
+      "post": "e26ad00941287cfd257aa730009847f0666d9784",
+      "sha256": "ed5e2570380644727de6e8c2b8a29019f973b739017cbb1756a5744f90c0c458"
+    },
+    "Tools/GP-050/J2OwnerBarrierTests.cpp": {
+      "pre": "aea2176feed6b351aee4562164167dc5c3441875",
+      "post": "fc93b6756c913bd5e309292e128dd76799febe60",
+      "sha256": "14a17cb0069085d25d1b929dbf53bd5ba72873f2460709901fa43d177157be55"
+    },
+    "Tools/GP-050/J2TransportTests.cpp": {
+      "pre": "ae0d315646159a29e2ef6d81673560dfc0a33938",
+      "post": "5161170ff14ecfe3193cbbf237c913cf2a3ef9ad",
+      "sha256": "f205793ef8a334d6f86bd2210230d0b0c924a42b9b00fedf696518616b54bbcc"
+    },
+    "Tools/GP-050/J2ProductJoiningTests.cpp": {
+      "pre": null,
+      "post": "26e03fb15bf2dd6d0b8e9cb31c06270ac9bccbc3",
+      "sha256": "60b8390c78ddc3bb6b38ae63404d3479804b88361b2a6d3538504f1125e30399"
+    },
+    "Tools/GP-050/J2PublicationFailureTests.cpp": {
+      "pre": null,
+      "post": "db9b7c8cefdf19487daad41fcb63d165e0eed949",
+      "sha256": "9b209ec13040a510129b64bfb27507c87f44b993ebbe45686fe51c24c4243d95"
+    },
+    "Tools/GP-050/J2-CP05.md": {
+      "pre": null,
+      "post": "c425d7992d01d5617a96d4ac50a7ccfb55151196",
+      "sha256": "292f53184a7282385284db5718808c9b9825ce870d5c5ac7d44107bdc9990eef"
+    },
+    "Tools/GP-050/J2-CP05-CP40-Integration.patch": {
+      "pre": null,
+      "post": "345a30de26e988bd6fb5cdaa55922a015ea4bd59",
+      "sha256": "f6f1304e5daa5d768012bd1862717638c69dd8ad779aadbff236ef5713ca1877"
+    }
+  },
+  "ownerSeal": "PASS 124 portable actual JointBoundary",
+  "archiveTransport": "PASS 167",
+  "joining": "SOURCE_CANDIDATE_NOT_COMPILED",
+  "UE": "NOT_RUN",
+  "UBT": "NOT_RUN"
+}

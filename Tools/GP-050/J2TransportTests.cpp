@@ -155,12 +155,14 @@ static void profile(uint16_t side){
  CHECK(!sender.ownerCommitted()&&sender.state()==X::State::ReadyForBarrier);
  X::Barrier barrier{*ready,clock.tick(),19,clock.nextNative()-1,T::payloadHash(native)};
  auto badBarrier=barrier;badBarrier.ready.head.root[0]^=1;
- CHECK(!sender.committedBarrier(badBarrier,native,head,t)&&!client.expectBarrier(badBarrier,t));
+ CHECK(!sender.prepareBarrier(badBarrier,native,head,t)&&!client.expectBarrier(badBarrier,t));
  CHECK(!client.prepared(pin)&&!sender.ownerCommitted());
  // This fixture observes actual already-active pair topology; only this
  // test call stands for MAIN's future common membership barrier.
+ CHECK(sender.prepareBarrier(barrier,native,head,t)&&sender.barrierPrepared(pin,barrier,head,t));
+ CHECK(!sender.peek(pin,t)&&!sender.ownerCommitted());
+ CHECK(sender.ownerPublished(pin,&barrier,head,t)==X::Result::Accepted&&sender.ownerCommitted());
  CHECK(client.expectBarrier(barrier,t));CHECK(!client.prepared(pin)&&!client.ready(pin));
- CHECK(sender.committedBarrier(barrier,native,head,t)&&sender.ownerCommitted());
  CHECK(!sender.finish(barrier,t));deliver(client,true);
  auto prepared=client.prepared(pin);CHECK(prepared&&prepared->barrier==barrier&&prepared->lastWireSerial==13);
  CHECK(nativeCalls==1&&W::rootHash(*prepared->root)==head.root&&prepared->native.size()==native.size());

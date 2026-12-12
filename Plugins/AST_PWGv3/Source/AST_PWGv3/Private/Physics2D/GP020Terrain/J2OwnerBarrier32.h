@@ -44,6 +44,8 @@ class ContentPin final {
     std::optional<C::F::Receipt> durable_;
     Clock::time_point deadline_;
     const C::Capture* retained_=nullptr; // borrowed exact owner lifetime
+    const gp050join::Sender* sender_=nullptr;
+    std::optional<gp050join::Ready> ready_;
     ContentPin(Scope s,j::BoundLease b,std::optional<C::F::Receipt> r,Clock::time_point deadline,const C::Capture* retained=nullptr):
         scope_(std::move(s)),bound_(std::move(b)),durable_(std::move(r)),deadline_(deadline),retained_(retained){}
     static bool valid(const Scope& s,const j::BoundLease& b,Clock::time_point deadline,Clock::time_point now){
@@ -99,7 +101,9 @@ public:
            ready.pin.connection!=s.possession.connection||ready.pin.player!=s.player||
            ready.pin.pawnGeneration!=s.generation()||ready.content!=actual->id||
            ready.wireSerial<ready.pin.firstWireSerial)return {};
-        return capturedImpl(s,capture,ready.head,actual,published,identity,s.product->deadline,now);
+        auto pin=capturedImpl(s,capture,ready.head,actual,published,identity,s.product->deadline,now);
+        if(pin){pin->sender_=&sender;pin->ready_=ready;}
+        return pin;
     }
     const Scope& scope()const noexcept{return scope_;}
     const j::BoundLease& bound()const noexcept{return bound_;}
@@ -114,11 +118,40 @@ public:
             const std::optional<C::F::Receipt>& published,Clock::time_point now=Clock::now())const noexcept{
         return now<deadline_&&matchesIdentity(actual,current,published);
     }
+    // Re-check the actual sender, exact reservation, retained capture and
+    // publication at the next owner callback. Not a new state machine.
+    bool productReady(const Scope& actual,const j::BoundLease& current,
+            const C::F::Receipt& published,const C::Capture& retained,
+            const gp050join::Sender& sender,Clock::time_point now=Clock::now())const noexcept{
+        return scope_.product&&sender_==&sender&&ready_&&retained_==&retained&&
+            retained.open()&&retained.scope()==scope_.transfer&&retained.head()==published&&
+            matches(actual,current,published,now)&&sender.usesCapture(retained)&&
+            sender.readyAccepted(*ready_,published,now);
+    }
+    // Read the native receipt from the actual owner registry, not a received
+    // topology packet. Exact independent geometry, bodies, poses, action
+    // and command ledger. The caller constructs the registry locally.
+    static std::optional<wire::Packet> captureNative(const j::BoundLease& bound,
+            const f::a2::ActiveSet& active,const Coordinator& clock,const topology::Registry& registry,
+            uint64_t recipient,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled){
+        try{
+            auto closure=GeometryClosure::deriveVerified(bound,active);
+            if(!closure||registry.transportProfile!=closure->transportProfile()||
+               registry.geometryRevision!=bound->id.content.geometryRevision||
+               registry.originId!=bound->id.content.origin.revision)return {};
+            auto seed=topology::AuthorityReceipt::capture(clock,registry,recipient);
+            if(!seed)return {};
+            wire::Packet p{closure->stamp(),std::move(*seed),{}};
+            if(!closure->matches(p)||!wire::encode(p,wire::Profile::Legacy,closure->transportProfile(),traversal))return {};
+            return p;
+        }catch(...){return {};}
+    }
+private:
     // Same-domain join (no fresh R3 epoch or guessed native anchor).
     // Call once at the final existing native barrier, using the retained
     // actual authority packet and the actual Coordinator/World. All
     // allocations and rejection precede the existing membership consume.
-    std::optional<DomainActivationCheckpoint> seal(const Scope& actual,const j::BoundLease& current,
+    std::optional<DomainActivationCheckpoint> sealImpl(const Scope& actual,const j::BoundLease& current,
             const std::optional<C::F::Receipt>& published,const j::ActivationId& staged,
             const f::a2::ActiveSet& active,const Coordinator& clock,const World& world,int64_t nativeFrame,
             const Roster& roster,const wire::Packet& packet,wire::Profile profile,
@@ -161,6 +194,50 @@ public:
             return DomainActivationCheckpoint{scope_.transfer,bound_->id,durable_,clock.tick(),world.rev(),
                 world.highWater(),clock.origin(),nativeFrame-1,nativeFrame,profile,traversal,std::move(*bytes),hash};
         }catch(...){return {};}
+    }
+public:
+    // Existing Attached owner independently re-captures and compares the
+    // complete assembly receipt in finalizeAttachedPrepared. Preserve that
+    // path. For a scaled diagnostic, require a locally captured registry.
+    std::optional<DomainActivationCheckpoint> seal(const Scope& actual,const j::BoundLease& current,
+            const std::optional<C::F::Receipt>& published,const j::ActivationId& staged,
+            const f::a2::ActiveSet& active,const Coordinator& clock,const World& world,int64_t nativeFrame,
+            const Roster& roster,const wire::Packet& packet,wire::Profile profile,
+            wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
+            const C::Capture* retained=nullptr,Clock::time_point now=Clock::now(),
+            const topology::Registry* ownerRegistry=nullptr)const{
+        if(scope_.product)return {}; // cannot use the fixture seal for product
+        if(durable_){
+            if(!ownerRegistry||profile!=wire::Profile::Legacy)return {};
+            auto actualPacket=captureNative(current,active,clock,*ownerRegistry,scope_.player,traversal);
+            if(!actualPacket)return {};
+            auto a=wire::encode(*actualPacket,profile,ownerRegistry->transportProfile,traversal);
+            auto b=wire::encode(packet,profile,ownerRegistry->transportProfile,traversal);
+            if(!a||!b||*a!=*b)return {};
+        }else if(profile!=wire::Profile::Attached)return {};
+        return sealImpl(actual,current,published,staged,active,clock,world,nativeFrame,
+                        roster,packet,profile,traversal,retained,now);
+    }
+    struct ProductSeal {DomainActivationCheckpoint checkpoint;gp050join::Barrier barrier;};
+    // Product owner captures its actual pending member at the completed
+    // neutral native tick. No arbitrary packet or caller-chosen digest.
+    // Preparation only: D's real grant/NP/membership consume still follows.
+    std::optional<ProductSeal> sealProduct(const Scope& actual,const j::BoundLease& current,
+            const C::F::Receipt& published,const C::Capture& retained,const gp050join::Sender& sender,
+            const f::a2::ActiveSet& active,const Coordinator& clock,const World& world,int64_t nativeFrame,
+            const Roster& roster,const topology::Registry& registry,
+            wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,Clock::time_point now=Clock::now())const{
+        if(!productReady(actual,current,published,retained,sender,now)||active.isLegacy()||
+           traversal==wire::TraversalReceipt::Version2Owners)return {}; // distinct native object contract not yet admitted
+        auto packet=captureNative(current,active,clock,registry,scope_.player,traversal);
+        if(!packet)return {};
+        auto checkpoint=sealImpl(actual,current,published,ready_->content,active,clock,world,nativeFrame,
+                                 roster,*packet,wire::Profile::Legacy,traversal,&retained,now);
+        if(!checkpoint||!productReady(actual,current,published,retained,sender,Clock::now()))return {};
+        gp050join::Barrier barrier{*ready_,checkpoint->frame,checkpoint->revision,
+                                   checkpoint->nativeOutput,payloadHash(checkpoint->authority)};
+        if(!barrier.valid()||barrier.nativeDigest!=checkpoint->authorityDigest)return {};
+        return ProductSeal{std::move(*checkpoint),std::move(barrier)};
     }
 };
 }

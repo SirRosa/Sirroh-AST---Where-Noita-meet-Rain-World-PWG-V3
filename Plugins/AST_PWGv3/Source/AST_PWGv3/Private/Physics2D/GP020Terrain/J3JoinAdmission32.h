@@ -9,6 +9,7 @@
 #include "WorldField/ScaledFixtureA.h"
 #include "J3RemovalAuthority32.h"
 #include "J3AdmissionProjection32.h"
+#include "J2OwnerBarrier32.h"
 #include "WorldField/J3FieldWireA.h"
 namespace d32::terrain::j3 {
 struct JoinExpectation {
@@ -192,6 +193,84 @@ public:
            !clearProductSpawn(expected.bound,actual))return {};
         m.prepared_=PreparedAdmission{observed,expected.bound,p.serial,expected.revision,expected.high,p.deadline};
         m.preparedConfirmed_=false;return m.prepared_;
+    }
+    // Product native admission at the same existing owner boundary.
+    // The full content catch-up runs before this call; a changed head
+    // invalidates PREPARED without creating a body. The existing grant
+    // adapter still owns UE actor quarantine and actual Login rights.
+    template<class Handle> static JoinResult admitProductBoundary(
+            Membership& m,JointRuntime& rt,Coordinator& clock,RemovalAuthority& removal,
+            const NativePeerRegistry<Handle>& native,const NativeObjects<Handle>& objects,
+            const ProductJoinPin& p,const PeerPossession& proof,const j2owner::ContentPin& cut,
+            const j2owner::Scope& scope,const j2owner::C::F::Receipt& published,
+            const j2owner::C::Capture& retained,const gp050join::Sender& sender,
+            topology::Registry registry,const JoinExpectation& expected,const Participant& actual,
+            const PawnAdmission& shape,int64_t nativeFrame,std::vector<Event>& events,
+            Clock::time_point now=Clock::now()){
+        if(!productPossessionMatches(m,p,proof,now)||m.phase_!=MembershipPhase::HostOnly||
+           !m.prepared_||m.joining_||m.preparedConfirmed_||!scope.product||*scope.product!=p||
+           scope.possession!=proof||scope.player!=actual.player||scope.capsule!=actual.capsule.id||
+           native.observe(p.connection,objects)!=proof||!native.canPublishDeveloper(p.connection,objects)||
+           !cut.productReady(scope,expected.bound,published,retained,sender,now)||
+           &removal.runtime_!=&rt||rt.selectedProfile()!=wire::Profile::Legacy||
+           rt.transportProfile()!=wire::transport::Profile::Scaled||!rt.healthy()||!rt.interactive()||rt.busy()||
+           !rt.ownsClock(clock)||!clock.topologyStable()||clock.nativeOwnerClaimed||clock.peerOwnerClaimed_||
+           nativeFrame!=clock.nextNative())return JoinResult::Rejected;
+        const auto* w=rt.authorityWorld();const auto bundle=rt.bundle();const auto& pin=*m.prepared_;
+        if(!w||!bundle||!expected.bound||expected.bound!=bundle->bound||
+           expected.frame!=w->tick()||expected.frame!=clock.tick()||
+           expected.revision!=w->rev()||expected.high!=w->highWater()||
+           expected.high>=ProjectionCapsuleMax||pin.serial!=p.serial||pin.deadline!=p.deadline||
+           pin.bound!=expected.bound||pin.revision!=expected.revision||pin.high!=expected.high||
+           pin.participant.player!=actual.player||pin.participant.generation!=actual.generation||
+           pin.participant.capsule!=actual.capsule||pin.participant.radius!=actual.radius||
+           pin.participant.half!=actual.half||pin.participant.mass!=actual.mass||
+           actual.generation!=p.generation||actual.capsule!=Key{p.connection.epoch,expected.high+1}||
+           shape.key!=actual.capsule||shape.radius!=actual.radius||shape.halfHeight!=actual.half||shape.mass!=actual.mass||
+           !w->bindingValid(m.host_.capsule)||w->valid(m.remote_.capsule)||
+           !clearProductSpawn(expected.bound,shape))return JoinResult::Rejected;
+        auto poison=[&](){m.close();rt.stop();return JoinResult::Poisoned;};
+        try{
+            if(!removal.reserveJoin(actual,std::move(registry),&p))return JoinResult::Rejected;
+            if(!cut.productReady(scope,expected.bound,published,retained,sender,Clock::now())){
+                removal.joining_.reset();removal.joiningProduct_.reset();return JoinResult::Rejected;
+            }
+            TerrainJoinPermit permit(*w,expected.frame,expected.revision,expected.high,shape);
+            if(!clock.join(shape,events,&permit)){
+                removal.joining_.reset();removal.joiningProduct_.reset();
+                return clock.healthy()?JoinResult::NativeRejected:poison();
+            }
+            if(!w->bindingValid(shape.key)||w->valid(m.remote_.capsule)||w->tick()!=expected.frame||
+               w->rev()!=expected.revision+1||w->highWater()!=shape.key.id||
+               rt.bundle()->bound!=expected.bound||!clock.admissionPending(shape.key))return poison();
+            m.joining_=Membership::PendingJoin{actual,expected.bound,expected.frame,w->rev(),w->highWater(),0,0,0,p.deadline,p.serial};
+            m.phase_=MembershipPhase::Joining;return JoinResult::Admitted;
+        }catch(...){return poison();}
+    }
+    // Read-only seal of the first or later completed neutral Joining tick.
+    // Do not call ConsumeLiveAtBarrier until B's preflight and native/NP
+    // owner commit contract has been integrated. No membership grant here.
+    template<class Handle> static std::optional<j2owner::ContentPin::ProductSeal> sealProductJoining(
+            const Membership& m,const JointRuntime& rt,const Coordinator& clock,const RemovalAuthority& removal,
+            const NativePeerRegistry<Handle>& native,const NativeObjects<Handle>& objects,
+            const ProductJoinPin& p,const PeerPossession& proof,const j2owner::ContentPin& cut,
+            const j2owner::Scope& scope,const j2owner::C::F::Receipt& published,
+            const j2owner::C::Capture& retained,const gp050join::Sender& sender,
+            const f::a2::ActiveSet& active,const topology::Registry& registry,int64_t nativeFrame,
+            wire::TraversalReceipt traversal,Clock::time_point now=Clock::now()){
+        if(!productPossessionMatches(m,p,proof,now)||m.phase_!=MembershipPhase::Joining||!m.joining_||
+           !scope.product||*scope.product!=p||scope.possession!=proof||native.observe(p.connection,objects)!=proof||
+           !native.canPublishDeveloper(p.connection,objects)||&removal.runtime_!=&rt||
+           !removal.joining_||!removal.joiningPin(&p)||!rt.ownsClock(clock)||
+           !rt.healthy()||!rt.interactive()||rt.busy())return {};
+        const auto& pending=*m.joining_;const auto* w=rt.authorityWorld();auto b=rt.bundle();
+        if(!w||!b||pending.reservationSerial!=p.serial||pending.bound!=b->bound||
+           pending.participant.player!=scope.player||pending.participant.capsule.id!=scope.capsule||
+           pending.participant.generation!=p.generation||pending.participant.capsule!=removal.joining_->capsule||
+           w->tick()!=clock.tick()||w->tick()<=pending.frame||w->rev()!=pending.revision||w->highWater()!=pending.high||
+           w->valid(m.remote_.capsule)||!clock.admissionPending(pending.participant.capsule))return {};
+        return cut.sealProduct(scope,b->bound,published,retained,sender,active,clock,*w,nativeFrame,
+                               Roster{m.host_,pending.participant},registry,traversal,now);
     }
     // Before native dormant body creation only. If owner already entered
     // Joining use its existing exact retirement, never erase a live body.
@@ -518,7 +597,7 @@ public:
     // caller; the owner transport must authenticate all retry/install requests.
     template<class Prepare> static std::optional<wire::Packet> offerPrepared(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
             topology::Registry registry,uint64_t serial,Prepare&& prepare,Clock::time_point now=Clock::now()){
-        if(!serial||!inTime(m,now)||m.joining_->serial)return {};
+        if(m.productReserved_||!serial||!inTime(m,now)||m.joining_->serial)return {};
         auto receipt=currentPair(m,runtime,clock,std::move(registry));
         if(!receipt||!prepare(*receipt))return {};
         m.joining_->serial=serial;m.joining_->offeredFrame=receipt->seed.frame;return receipt;
@@ -533,7 +612,7 @@ public:
     template<class Prepare> static std::optional<wire::Packet> retryPrepared(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
             topology::Registry registry,const RemovalIdentity& authenticated,uint64_t refusedSerial,uint64_t nextSerial,
             Prepare&& prepare,Clock::time_point now=Clock::now()){
-        if(!inTime(m,now)||!ownsPending(m,authenticated))return {};
+        if(m.productReserved_||!inTime(m,now)||!ownsPending(m,authenticated))return {};
         auto& pending=*m.joining_;
         if(!refusedSerial||refusedSerial!=pending.serial||pending.serial==UINT64_MAX||
            nextSerial!=pending.serial+1||pending.retries>=MaxRetries)return {};
@@ -553,7 +632,7 @@ public:
     // alignment. Preserve the single existing removal ledger and high-water.
     static bool finalize(Membership& m,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
                          topology::Registry registry,const JoinInstallAck& ack,Clock::time_point now=Clock::now()){
-        if(!inTime(m,now)||!ownsPending(m,ack.authenticated)||&removal.runtime_!=&runtime)return false;
+        if(m.productReserved_||!inTime(m,now)||!ownsPending(m,ack.authenticated)||&removal.runtime_!=&runtime)return false;
         const auto p=m.joining_->participant;const auto& id=ack.authenticated;
         if(!m.joining_->serial||ack.serial!=m.joining_->serial||
            ack.transaction!=m.joining_->bound->id.content.nextTx||
@@ -569,7 +648,8 @@ public:
     // Cancellation before activation: retire the dormant native capsule on
     // the same clock, preserve the old removal ledger and advance the logical
     // generation tombstone even though this attempt never became interactive.
-    static bool cancel(Membership& m,JointRuntime& runtime,Coordinator& clock,const RemovalIdentity& id){
+private:
+    static bool cancelImpl(Membership& m,JointRuntime& runtime,Coordinator& clock,const RemovalIdentity& id){
         if(m.phase_!=MembershipPhase::Joining||!m.joining_||!runtime.ownsClock(clock)||clock.structuralOccupied())return false;
         const auto p=m.joining_->participant;const auto* w=runtime.authorityWorld();
         if(!w||!clock.healthy()||id.player!=p.player||id.generation!=p.generation||id.capsule!=p.capsule||
@@ -578,11 +658,40 @@ public:
         m.before_=clock.tick();m.revision_=w->rev();m.high_=w->highWater();
         m.remote_=p;m.joining_.reset();m.phase_=MembershipPhase::Departing;return true;
     }
+public:
+    static bool cancel(Membership& m,JointRuntime& runtime,Coordinator& clock,const RemovalIdentity& id){
+        return !m.productReserved_&&cancelImpl(m,runtime,clock,id);
+    }
+#if (defined(UE_BUILD_DEVELOPMENT) && UE_BUILD_DEVELOPMENT && defined(PWGV3_WITH_BOX2D32) && PWGV3_WITH_BOX2D32 && defined(PLATFORM_WINDOWS) && PLATFORM_WINDOWS) || defined(PWG_GP050_PORTABLE_TEST)
+    // Exact pin is required even for expired/revoked connections. Cleanup
+    // never depends on a live remote actor or a new grant.
+    static bool cancelProductJoining(Membership& m,JointRuntime& rt,Coordinator& clock,
+            RemovalAuthority& removal,const ProductJoinPin& p,const PeerPossession& proof){
+        if(!m.productReserved_||*m.productReserved_!=p||!m.productPossession_||*m.productPossession_!=proof||
+           !m.joining_||m.joining_->reservationSerial!=p.serial||&removal.runtime_!=&rt||
+           !removal.joining_||!removal.joiningPin(&p))return false;
+        const auto& pending=m.joining_->participant;
+        if(pending.generation!=p.generation||pending.capsule!=removal.joining_->capsule)return false;
+        return cancelImpl(m,rt,clock,{pending.player,pending.generation,pending.capsule});
+    }
+    // After actual Membership::finish observed retirement on the same
+    // clock. Preserve the surviving host's ledger; only free exact slot.
+    static bool finishCancelledProductJoining(Membership& m,JointRuntime& rt,Coordinator& clock,
+            RemovalAuthority& removal,const ProductJoinPin& p,topology::Registry registry){
+        if(m.phase_!=MembershipPhase::HostOnly||m.joining_||!m.productReserved_||*m.productReserved_!=p||
+           !m.prepared_||m.prepared_->serial!=p.serial||!m.productPossession_||
+           m.remote_.generation!=p.generation||m.remote_.capsule!=m.prepared_->participant.capsule||
+           &removal.runtime_!=&rt||!rt.ownsClock(clock)||!clock.topologyStable()||
+           !removal.joining_||!removal.joiningPin(&p))return false;
+        if(!removal.finishCancelledJoin(m.remote_,std::move(registry),&p))return false;
+        return finishProductRetirement(m,p);
+    }
+#endif
     // Owner watchdog: no peer cooperation needed. It only queues retirement
     // on the existing clock; the normal membership boundary must finish it.
     // A caller must use the runtime's actual Coordinator.
     static JoinExpiry expire(Membership& m,JointRuntime& runtime,Coordinator& clock,Clock::time_point now=Clock::now()){
-        if(m.phase_!=MembershipPhase::Joining||!m.joining_)return JoinExpiry::Inactive;
+        if(m.productReserved_||m.phase_!=MembershipPhase::Joining||!m.joining_)return JoinExpiry::Inactive;
         if(!runtime.ownsClock(clock))return JoinExpiry::Poisoned;
         if(now<m.joining_->deadline)return JoinExpiry::Waiting;
         const auto p=m.joining_->participant;

@@ -178,7 +178,7 @@ int main(int argc,char** argv){
         auto cut=O::ContentPin::captured(actualScope,oneCapture,receipts[0],actualBound,receipts[0],id,deadline,now);
         check(bool(cut));
         auto seal=[&](const O::Scope& a,const J::BoundLease& b,const J::ActivationId& staged,const T::Roster& members,const D::wire::Packet& p,int64_t native){
-            return cut->seal(a,b,receipts[0],staged,*active,clock,*world,native,members,p,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&oneCapture);
+            return cut->seal(a,b,receipts[0],staged,*active,clock,*world,native,members,p,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&oneCapture,O::Clock::now(),&regNative);
         };
         check(cut->matches(actualScope,actualBound,receipts[0]));
         check(T::matchesCapsuleMembers(packet.seed,roster,41));
@@ -187,6 +187,22 @@ int main(int argc,char** argv){
         auto sealed=seal(actualScope,actualBound,actualBound->id,roster,packet,clock.nextNative());
         check(bool(sealed));check(sealed->frame==clock.tick()&&sealed->nativeOutput==clock.nextNative()-1&&sealed->nextNative==clock.nextNative());
         check(sealed->authorityDigest==W::hash(sealed->authority)&&sealed->durable==receipts[0]);
+        auto actualNative=O::ContentPin::captureNative(actualBound,*active,clock,regNative,41);
+        check(bool(actualNative));
+        auto nativeBytes=D::wire::encode(*actualNative,D::wire::Profile::Legacy,closure->transportProfile());
+        check(nativeBytes&&*nativeBytes==sealed->authority);
+        auto forgedPose=packet;
+        forgedPose.seed.bodies.front().pose.p.x+=1;
+        check(closure->matches(forgedPose));
+        check(!seal(actualScope,actualBound,actualBound->id,roster,forgedPose,clock.nextNative()));
+        auto badRegistry=regNative;badRegistry.bodies.pop_back();
+        check(!O::ContentPin::captureNative(actualBound,*active,clock,badRegistry,41));
+        badRegistry=regNative;badRegistry.members.front().last.targetX=1;
+        check(!O::ContentPin::captureNative(actualBound,*active,clock,badRegistry,41));
+        badRegistry=regNative;badRegistry.geometryRevision++;
+        check(!O::ContentPin::captureNative(actualBound,*active,clock,badRegistry,41));
+        check(!cut->seal(actualScope,actualBound,receipts[0],actualBound->id,*active,clock,*world,clock.nextNative(),
+                         roster,packet,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&oneCapture));
         auto bad=packet;bad.seed.frame++;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
         bad=packet;bad.seed.nativeOrigin++;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
         bad=packet;bad.seed.epoch++;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
@@ -201,8 +217,39 @@ int main(int argc,char** argv){
         check(replacement.capture(actualScope.transfer,actualBound,receipts[0],accounting)==C::Result::Accepted);
         check(replacement.snapshot(actualScope.transfer,payloads[0])==C::Result::Accepted);
         check(!cut->seal(actualScope,actualBound,receipts[0],actualBound->id,*active,clock,*world,clock.nextNative(),
-                         roster,packet,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&replacement));
+                         roster,packet,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&replacement,O::Clock::now(),&regNative));
         check(replacement.release(actualScope.transfer));
+        // Product READY is real B transport state, but this fixture's
+        // existing remote is active, not a pending joining member.
+        // Exact READY must not grant a second native admission.
+        namespace P=T::gp050join;
+        const P::Pin livePin{actualScope.transfer,actualScope.possession.connection,17,41,7,10};
+        P::Sender liveSender(livePin,id,oneCapture,now);
+        check(liveSender.pumpContent(livePin,now)==P::Result::Accepted);
+        while(auto part=liveSender.peek(livePin,now)){
+            const auto h0=part->header;
+            check(liveSender.sent(livePin,h0,now));
+            const auto a0=liveSender.ack(livePin,h0.id.serial,h0.index,now);
+            check(a0==T::AckProgress::Progress||a0==T::AckProgress::Complete);
+        }
+        P::Ready readyPin{livePin,receipts[0],actualBound->id,10};
+        check(liveSender.acceptReady(readyPin,receipts[0],now)==P::Result::Accepted);
+        auto productScope=actualScope;
+        productScope.product=T::ProductJoinPin{actualScope.possession.connection,42,7,deadline};
+        auto product=O::ContentPin::ready(productScope,oneCapture,liveSender,readyPin,actualBound,receipts[0],id,now);
+        check(bool(product)&&product->productReady(productScope,actualBound,receipts[0],oneCapture,liveSender,now));
+        check(!product->sealProduct(productScope,actualBound,receipts[0],oneCapture,liveSender,*active,
+                                     clock,*world,clock.nextNative(),roster,regNative));
+        check(!product->seal(productScope,actualBound,receipts[0],actualBound->id,*active,clock,*world,
+                            clock.nextNative(),roster,packet,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&oneCapture,O::Clock::now(),&regNative));
+        auto changedScope=productScope;changedScope.product->serial++;
+        check(!product->productReady(changedScope,actualBound,receipts[0],oneCapture,liveSender,now));
+        check(!product->productReady(productScope,actualBound,receipts[0],oneCapture,liveSender,deadline));
+        // Release is tested only after the independent AP fixture below.
+#if !defined(PWG_GP050_PRODUCT_REPLICA_TEST)
+        check(liveSender.abort(livePin));
+        check(!product->productReady(productScope,actualBound,receipts[0],oneCapture,liveSender,now));
+#endif
 #if defined(PWG_GP050_PRODUCT_REPLICA_TEST)
         // Actual native packet from the existing authority boundary. The
         // portable sender's committed marker and NP call below are fixture
@@ -236,7 +283,9 @@ int main(int argc,char** argv){
             D::wire::TraversalReceipt::Disabled,D::wire::TraversalReceipt::Disabled,{}, {}, {}, {}, true);
         check(replica.stageProductJoin(receiver,transfer,grant,roster,deadline)!=J::Code::Pending);
         check(!replica.interactive()&&!replica.committedRoot());
-        check(receiver.expectBarrier(grant)&&sender.committedBarrier(grant,sealed->authority,receipts[0]));
+        check(sender.prepareBarrier(grant,sealed->authority,receipts[0]));
+        check(sender.barrierPrepared(transfer,grant,receipts[0]));
+        check(receiver.expectBarrier(grant)&&sender.ownerPublished(transfer,&grant,receipts[0])==X::Result::Accepted);
         deliver();
         auto wrongGrant=grant;wrongGrant.rosterRevision++;
         check(replica.stageProductJoin(receiver,transfer,wrongGrant,roster,deadline)!=J::Code::Pending);

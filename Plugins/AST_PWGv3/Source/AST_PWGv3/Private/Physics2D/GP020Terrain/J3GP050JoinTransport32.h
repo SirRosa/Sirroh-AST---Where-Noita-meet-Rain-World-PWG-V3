@@ -19,7 +19,7 @@ inline constexpr uint64_t MaxSerial=uint64_t((std::numeric_limits<int64_t>::max)
 inline constexpr uint32_t Magic=0x324a5047u; // GPJ2
 inline constexpr uint16_t Version=1;
 enum class Kind:uint8_t {Checkpoint=1,Tail=2,Activation=3};
-enum class State:uint8_t {Transferring,CatchingUp,ReadyForBarrier,ActivationSent,Prepared,Finished,Aborted};
+enum class State:uint8_t {Transferring,CatchingUp,ReadyForBarrier,ActivationSent,Prepared,Finished,Aborted,BarrierPrepared};
 enum class Result:uint8_t {Accepted,Pending,Duplicate,Stale,Rejected,Abort};
 struct Pin {
     C::TransferScope scope;
@@ -210,6 +210,11 @@ public:
         if(pin!=pin_)return Result::Stale;
         if(state_==State::Aborted||state_==State::Finished||ownerCommitted_)return Result::Rejected;
         if(expired(now)||!activeCapture()){abort(pin);return Result::Abort;}
+        if(state_==State::BarrierPrepared){
+            // Short owner fence only: no tail or activation send while armed.
+            if(!barrier_||capture_.head()!=barrier_->ready.head){abort(pin);return Result::Abort;}
+            return Result::Pending;
+        }
         if(!wire_.empty())return Result::Pending;
         if(!delivered_.tx){
             auto& base=capture_.snapshotBytes();if(!base)return Result::Pending;
@@ -226,7 +231,7 @@ public:
     }
     struct View {PartHeader header;std::span<const uint8_t> bytes;};
     std::optional<View> peek(const Pin& pin,Clock::time_point now=Clock::now())const noexcept{
-        if(pin!=pin_||expired(now)||wire_.empty())return {};
+        if(pin!=pin_||expired(now)||wire_.empty()||state_==State::BarrierPrepared)return {};
         auto next=window_.peek();if(!next)return {};
         auto h=first_;h.index=*next;
         return View{h,std::span<const uint8_t>(wire_).subspan(size_t(*next)*PartMax,std::min(PartMax,wire_.size()-size_t(*next)*PartMax))};
@@ -237,6 +242,8 @@ public:
     AckProgress ack(const Pin& pin,uint64_t serial,uint16_t part,Clock::time_point now=Clock::now())noexcept{
         if(pin!=pin_)return AckProgress::Ignored;
         if(expired(now)||state_==State::Aborted)return AckProgress::Invalid;
+        if(state_==State::BarrierPrepared)
+            return serial&&serial<nextWireSerial()?AckProgress::Ignored:AckProgress::Invalid;
         auto a=window_.ack(serial,part);
         if(a==AckProgress::Complete){
             delivered_=sending_;deliveredContent_=sendingContent_;++ordinal_;clearWire();
@@ -262,18 +269,48 @@ public:
         return !expired(now)&&state_==State::ReadyForBarrier&&!ownerCommitted_&&activeCapture()&&
             ready_&&*ready_==r&&r.pin==pin_&&capture_.head()==actual&&r.head==actual&&wire_.empty();
     }
-    // MAIN calls ONLY after native owner actually committed common tick T
-    // and D consumed exact reservation. Native receipt is from that owner,
-    // never from READY. No rollback of active host on later transport failure.
-    bool committedBarrier(const Barrier& b,std::span<const uint8_t> native,const F::Receipt& actual,
-                          Clock::time_point now=Clock::now()){
+    // PRE-COMMIT only: owner has sealed the exact native barrier candidate.
+    // Allocate and encode before irreversible native publication. A successful
+    // prepare neither opens input nor exposes a single activation byte.
+    bool prepareBarrier(const Barrier& b,std::span<const uint8_t> native,const F::Receipt& actual,
+                        Clock::time_point now=Clock::now()){
         if(expired(now)||state_!=State::ReadyForBarrier||ownerCommitted_||!activeCapture()||
            !ready_||b.ready!=*ready_||actual!=b.ready.head||capture_.head()!=actual||!b.valid())return false;
-        // From here cleanup must use ordinary member retirement even if
-        // serialization fails; the authoritative barrier has happened.
-        ownerCommitted_=true;
-        if(!queue(Kind::Activation,nullptr,actual,b.ready.content,native,&b)){abort(pin_);return false;}
-        barrier_=b;state_=State::ActivationSent;return true;
+        if(!queue(Kind::Activation,nullptr,actual,b.ready.content,native,&b))return false;
+        barrier_=b;state_=State::BarrierPrepared;return true;
+    }
+    // Read-only exact preflight immediately before the existing owner's
+    // common commit. Caller must hold its bounded terrain/roster fence.
+    bool barrierPrepared(const Pin& p,const Barrier& candidate,const F::Receipt& actual,
+                         Clock::time_point now=Clock::now())const noexcept{
+        return p==pin_&&!expired(now)&&state_==State::BarrierPrepared&&!ownerCommitted_&&activeCapture()&&
+            barrier_&&*barrier_==candidate&&candidate.ready.head==actual&&capture_.head()==actual&&!wire_.empty();
+    }
+    // POST-COMMIT ONLY, synchronous with the native owner's irreversible
+    // publication. p is the independently retained sender pin from that
+    // exact native reservation, NOT a Barrier/READY/RPC-derived identity.
+    // Record the fact FIRST, even if timeout, abort, lost capture, wrong
+    // head or absent preflight makes transmission impossible. No allocation
+    // or fallible validation before the sticky classification except scope.
+    // committed is the EXACT barrier the existing native owner committed
+    // (or null when no exact activation proof survives). It is not a peer
+    // echo. A missing/mismatched native frame, roster, or digest cannot send
+    // stale activation but must still classify the published member.
+    // Never call on failed native commit. The native owner is authoritative
+    // for retirement; do not destroy its sender before reporting the commit.
+    Result ownerPublished(const Pin& p,const Barrier* committed,const F::Receipt& actual,
+                          Clock::time_point now=Clock::now())noexcept{
+        if(p!=pin_)return Result::Stale;
+        if(ownerCommitted_){
+            if(state_==State::Aborted)return Result::Abort;
+            return barrier_&&committed&&*barrier_==*committed&&barrier_->ready.head==actual?Result::Duplicate:Result::Rejected;
+        }
+        ownerCommitted_=true; // irreversible: even an already aborted sender
+        if(expired(now)||state_!=State::BarrierPrepared||!activeCapture()||
+           !barrier_||!committed||*barrier_!=*committed||barrier_->ready.head!=actual||capture_.head()!=actual||wire_.empty()){
+            abort(p);return Result::Abort;
+        }
+        state_=State::ActivationSent;return Result::Accepted;
     }
     // Separate actual owner-confirmed local install/NP alignment, not byte
     // ACK and never a client READY. Owner verifies proof before calling.

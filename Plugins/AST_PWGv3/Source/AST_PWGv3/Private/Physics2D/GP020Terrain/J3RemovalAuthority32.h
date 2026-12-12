@@ -4,6 +4,7 @@
 // Fixed two-owner seam fixture; not a general destruction/gameplay policy.
 #pragma once
 #include "J3ClientDomain32.h"
+#include "J3ProductJoinPin32.h"
 #include "JointRuntime32.h"
 namespace d32::terrain::j3 {
 struct RemovalIntent {
@@ -29,6 +30,11 @@ class RemovalAuthority final {
     bool closed_=false,nativeOwnerClaimed_=false;
     std::optional<size_t> retired_;
     std::optional<Participant> joining_;
+    // Same Membership reservation, not another grant or native owner.
+    std::optional<ProductJoinPin> joiningProduct_;
+    bool joiningPin(const ProductJoinPin* product)const noexcept{
+        return product?joiningProduct_&&*joiningProduct_==*product:!joiningProduct_;
+    }
     static constexpr uint64_t MaxAge=30,Cooldown=15;
     static constexpr size_t MaxCells=512;
     static uint16_t cellCm(const f::Config& c,wire::transport::Profile profile)noexcept{
@@ -53,37 +59,39 @@ class RemovalAuthority final {
     // Freeze terrain intents during the native membership transition.
     // Once a cancelled dormant capsule is actually retired, the original
     // host ledger becomes available again without resetting its high-water.
-    bool reserveJoin(const Participant& incoming,topology::Registry registry){
+    bool reserveJoin(const Participant& incoming,topology::Registry registry,const ProductJoinPin* product=nullptr){
         if(objects_||closed_||!retired_||!runtime_.interactive()||runtime_.busy())return false;
         const auto* w=runtime_.authorityWorld();if(!w)return false;
-        if(joining_&&w->valid(joining_->capsule))return false;
+        if(joiningProduct_||(joining_&&w->valid(joining_->capsule)))return false;
         const auto& old=roster_[*retired_];const auto& host=roster_[1-*retired_];
         auto receipt=runtime_.capture(std::move(registry),host.player);
         if(!receipt||!matchesParticipants(receipt->seed,std::span<const Participant>(&host,1),host.player)||
-           incoming.player!=old.player||incoming.generation<=old.generation||
+           ((!product&&incoming.player!=old.player)||(product&&(!product->connection.valid()||
+             !product->serial||product->generation!=incoming.generation||product->connection.epoch!=incoming.capsule.epoch||
+             !incoming.player||incoming.player==host.player)))||incoming.generation<=old.generation||
            incoming.capsule.epoch!=old.capsule.epoch||incoming.capsule.id<=w->highWater())return false;
-        joining_=incoming;return true;
+        joining_=incoming;if(product)joiningProduct_=*product;return true;
     }
     // Cancelled dormant join never owned the ledger slot. Confirm the
     // exact retired body and host-only topology; keep original tombstone,
     // host nonce/cooldown and global request high-water.
-    bool finishCancelledJoin(const Participant& cancelled,topology::Registry registry){
-        if(objects_||closed_||!retired_||!joining_||!runtime_.healthy()||
+    bool finishCancelledJoin(const Participant& cancelled,topology::Registry registry,const ProductJoinPin* product=nullptr){
+        if(objects_||closed_||!retired_||!joining_||!joiningPin(product)||!runtime_.healthy()||
            joining_->player!=cancelled.player||joining_->generation!=cancelled.generation||joining_->capsule!=cancelled.capsule)return false;
         const auto& old=roster_[*retired_];const auto& host=roster_[1-*retired_];
         const auto* w=runtime_.authorityWorld();
         if(!w||w->valid(cancelled.capsule)||w->valid(old.capsule)||!w->bindingValid(host.capsule)||
-           cancelled.player!=old.player||cancelled.generation<=old.generation)return false;
+           (!product&&cancelled.player!=old.player)||cancelled.generation<=old.generation)return false;
         auto receipt=runtime_.capture(std::move(registry),host.player);
         if(!receipt||!matchesParticipants(receipt->seed,std::span<const Participant>(&host,1),host.player))return false;
         refresh();if(closed_)return false;
-        joining_.reset();return true;
+        joining_.reset();joiningProduct_.reset();return true;
     }
     // Only the owner-side join finalizer can rebind the retired slot.
     // Keep host nonce/cooldown and global request high-water, never construct
     // a new removal authority over already committed terrain.
     bool rebind(const Participant& incoming,topology::Registry registry){
-        if(objects_||closed_||!retired_||!joining_||joining_->player!=incoming.player||joining_->generation!=incoming.generation||joining_->capsule!=incoming.capsule||!runtime_.healthy()||!runtime_.interactive()||runtime_.busy())return false;
+        if(objects_||closed_||!retired_||!joining_||joiningProduct_||joining_->player!=incoming.player||joining_->generation!=incoming.generation||joining_->capsule!=incoming.capsule||!runtime_.healthy()||!runtime_.interactive()||runtime_.busy())return false;
         const size_t index=*retired_;
         const auto old=roster_[index];const auto* w=runtime_.authorityWorld();
         if(!w||incoming.player!=old.player||incoming.generation<=old.generation||
@@ -153,7 +161,7 @@ private:
         if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
         if(!active||!w)return {runtime_.busy()?RemovalStatus::Busy:RemovalStatus::Closed};
-        if(joining_){if(nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
+        if(joining_){if(joiningProduct_||nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
            intent.domainEpoch!=id.request.domainEpoch)return {RemovalStatus::Stale};
