@@ -3,7 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
-#include "WorldField/Persistence/F5AsyncCommitGate.h"
+#include "WorldField/Persistence/F5RotationSupervisor.h"
 #include "WorldField/Persistence/F5ProductColdReceipt.h"
 #include <charconv>
 
@@ -54,7 +54,9 @@ struct FColdReplaySpec {
 class FNativeTerrainDurability final : public ICommitGate {
     TWeakObjectPtr<AGameModeBase> Owner;
     const bool GeneralizedMaterials;
+    TSharedPtr<IRotationTrustSupervisor> Supervisor;
     AsyncCommitGate Gate;
+    std::unique_ptr<NativeRotationMaintenance> Maintenance;
     static bool IsHost(const AGameModeBase& gm) noexcept {
         if(!IsInGameThread()||!gm.HasAuthority())return false;
         const auto* world=gm.GetWorld();
@@ -101,14 +103,19 @@ class FNativeTerrainDurability final : public ICommitGate {
         }
     }
     FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor,uint64_t lead,
-        std::shared_ptr<const DomainBoundaryPolicy> transition):
-        Owner(&gm),GeneralizedMaterials(identity.generalizedMaterials),Gate(std::move(dir),Physical,std::move(identity),std::move(anchor),lead,{},std::move(transition)){}
+        std::shared_ptr<const DomainBoundaryPolicy> transition,TSharedPtr<IRotationTrustSupervisor> supervisor,
+        RotationTrustRecord trust):
+        Owner(&gm),GeneralizedMaterials(identity.generalizedMaterials),Supervisor(std::move(supervisor)),
+        Gate(std::move(dir),Physical,identity,std::move(anchor),lead,{},std::move(transition),trust){
+        if(Supervisor)Maintenance=std::make_unique<NativeRotationMaintenance>(Gate,*Supervisor,std::move(identity),std::move(trust));
+    }
 public:
     FNativeTerrainDurability(const FNativeTerrainDurability&)=delete;
     FNativeTerrainDurability& operator=(const FNativeTerrainDurability&)=delete;
     static std::unique_ptr<FNativeTerrainDurability> Open(AGameModeBase& gm,bool explicitlyEnabled,
             const fs::path& isolatedRoot,W::Identity identity,J::Root anchor,uint64_t leadTicks,
-            std::shared_ptr<const DomainBoundaryPolicy> transition={}){
+            std::shared_ptr<const DomainBoundaryPolicy> transition={},
+            TSharedPtr<IRotationTrustSupervisor> supervisor={}){
         if(!explicitlyEnabled||!IsHost(gm)||!anchor||!identity.valid()||!leadTicks||
            (transition&&(!identity.generalizedMaterials||!transition->matchesArchive(identity)))||
            isolatedRoot.filename()!=fs::path("F5-Isolated"))return {};
@@ -121,7 +128,18 @@ public:
             const FString project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
             const FString saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
             if(!IsSeparate(dir,fs::path(*project))||!IsSeparate(dir,fs::path(*saved)))return {};
-            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(gm,dir,std::move(identity),std::move(anchor),leadTicks,std::move(transition)));
+            RotationTrustRecord trust{};
+            if(supervisor){
+                if(!identity.generalizedMaterials||transition)return {};
+                auto snapshot=supervisor->Load(identity);
+                auto decoded=snapshot?DecodeSupervisorSnapshot(*snapshot,identity):std::nullopt;
+                // Unresolved PREPARED is a cold reconciliation job, not
+                // a fresh-game or live replay admission.
+                if(!decoded||decoded->pins.prepared)return {};
+                trust=std::move(*decoded);
+            }
+            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(
+                gm,dir,std::move(identity),std::move(anchor),leadTicks,std::move(transition),std::move(supervisor),std::move(trust)));
         } catch (...) { return {}; }
     }
     // Trusted existing host composition only. No native caller is admitted
@@ -145,9 +163,9 @@ public:
     std::optional<Status> PollCheckpointInstall(){
         return Host()?Gate.pollCheckpointInstall():std::optional<Status>(Status::Denied);
     }
-    // Fresh startup only, called before any domain frame is consumed.
+    // Fresh startup only; independently pinned archives need explicit cold reconciliation.
     Status StartNew(const J::Root& anchor){
-        return Host()?Gate.startNew(P::Access::ServerInternal,anchor):Status::Denied;
+        return Host()&&(!Supervisor||Maintenance->trust().generation==0)?Gate.startNew(P::Access::ServerInternal,anchor):Status::Denied;
     }
     // Clean copied native journal only, owned by existing F5 worker.
     bool QueueColdReplay(const J::Root& anchor,const FColdReplaySpec& spec){
@@ -173,7 +191,22 @@ public:
         return Host()?Gate.publishedReceipt(b):std::nullopt;
     }
     bool ProductMode()const noexcept{return Host()&&GeneralizedMaterials;}
-    // Existing native F5 owner only. No rotation is initiated here.
+    // Exact current native owner only. A supervisor must have been bound
+    // through the server C++ ingress; absence never authorizes rotation.
+    bool RotationEnabled()const noexcept{return ProductMode()&&bool(Maintenance);}
+    bool RotationPending()const noexcept{return ProductMode()&&Gate.rotationPending();}
+    NativeRotationMaintenance::Phase RotationPhase()const noexcept{
+        return RotationEnabled()?Maintenance->phase():NativeRotationMaintenance::Phase::Failed;
+    }
+    bool BeginRotation(const J::BoundLease& bound,const Receipt& witness){
+        return RotationEnabled()&&Maintenance->begin(bound,witness);
+    }
+    NativeRotationMaintenance::Phase PumpRotation()noexcept{
+        return RotationEnabled()?Maintenance->pump():NativeRotationMaintenance::Phase::Failed;
+    }
+    const RotationTrustRecord* RotationTrustObserved()const noexcept{
+        return RotationEnabled()?&Maintenance->trust():nullptr;
+    }
     std::shared_ptr<RetentionFence> RetentionFenceForCapture()const noexcept{
         return ProductMode()?Gate.retentionFence():nullptr;
     }
