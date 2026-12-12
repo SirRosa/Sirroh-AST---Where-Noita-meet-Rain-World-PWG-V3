@@ -7,6 +7,7 @@
 // V1 fixed fixture retained byte-for-byte; V2 explicitly selected ActiveSet.
 // Canonical LE bytes, explicit previous transition proof; no transport widening.
 // Detached immutable snapshots are never a second FieldStore.
+namespace pwg::gp050::catchup {class Stage;}
 namespace pwg::field::a2 {
 namespace j3wire {
 enum class Kind:uint8_t {Snapshot=1,Delta=2};
@@ -236,6 +237,29 @@ public:
             return std::move(w.bytes);
         }catch(...){return {};}
     }
+private:
+    // Only the independently verified J1 catch-up Stage may promote its
+    // final opaque lease to a fresh-install snapshot. The exact immutable
+    // BoundLease is retained; no reconstructed or unverified root admitted.
+    friend class pwg::gp050::catchup::Stage;
+    static Lease forCatchupInitial(const Lease& v,const Identity& identity){
+        try{
+            if(!v||!identity.valid()||!identity.generalizedMaterials||identity.active.isLegacy()||
+               v->wireVersion()!=j3wire::version(identity.active)||!v->bound()||
+               !v->bound()->source||!v->bound()->finalRoot||
+               v->bound()->id.content.request.domainEpoch!=identity.domainEpoch||
+               !j3wire::validPrior(*v->bound()->finalRoot,identity))return {};
+            if(v->kind()==Kind::Snapshot&&!v->expectedLocal())return v;
+            if(v->kind()!=Kind::Delta||!v->expectedLocal()||
+               v->expectedLocal()!=v->bound()->source->base)return {};
+            // Canonical snapshot hash, not the last delta packet hash:
+            // future duplicate/conflict detection uses the existing codec.
+            auto bytes=encode(v->bound(),Kind::Snapshot,identity.active,true);
+            if(!bytes)return {};
+            return Lease(new Verified(v->wireVersion(),Kind::Snapshot,v->bound(),{},j3wire::hash(*bytes)));
+        }catch(...){return {};}
+    }
+public:
     // NP10 successor-only transport projection. The unchanged canonical
     // delta contains a deterministic metadata suffix which decode already
     // independently re-derives with the authority worker. Keep the exact

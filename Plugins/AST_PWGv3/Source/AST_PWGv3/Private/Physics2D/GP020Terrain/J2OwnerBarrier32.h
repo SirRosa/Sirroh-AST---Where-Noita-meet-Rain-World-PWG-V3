@@ -43,8 +43,9 @@ class ContentPin final {
     j::BoundLease bound_;
     std::optional<C::F::Receipt> durable_;
     Clock::time_point deadline_;
-    ContentPin(Scope s,j::BoundLease b,std::optional<C::F::Receipt> r,Clock::time_point deadline):
-        scope_(std::move(s)),bound_(std::move(b)),durable_(std::move(r)),deadline_(deadline){}
+    const C::Capture* retained_=nullptr; // borrowed exact owner lifetime
+    ContentPin(Scope s,j::BoundLease b,std::optional<C::F::Receipt> r,Clock::time_point deadline,const C::Capture* retained=nullptr):
+        scope_(std::move(s)),bound_(std::move(b)),durable_(std::move(r)),deadline_(deadline),retained_(retained){}
     static bool valid(const Scope& s,const j::BoundLease& b,Clock::time_point deadline,Clock::time_point now){
         if(!s.valid()||!b||!b->source||!b->finalRoot||now>=deadline)return false;
         const auto& a=b->id;const auto& c=a.content;
@@ -64,7 +65,8 @@ public:
     // The receipt and lease MUST also be independently read from the
     // current authoritative publication. No head inference from peer data.
     // The capture remains retained by that same owner until commit/abort.
-    static std::optional<ContentPin> captured(const Scope& s,const C::Capture& capture,
+private:
+    static std::optional<ContentPin> capturedImpl(const Scope& s,const C::Capture& capture,
             const C::F::Receipt& ready,const j::BoundLease& actual,const C::F::Receipt& published,
             const C::W::Identity& identity,Clock::time_point deadline,Clock::time_point now=Clock::now()){
         if(!valid(s,actual,deadline,now)||!identity.generalizedMaterials||!identity.valid()||
@@ -78,7 +80,15 @@ public:
             const auto& tail=capture.tail().back();
             if(tail.after!=published||tail.activation!=actual->id)return {};
         }
-        return ContentPin(s,actual,published,deadline);
+        return ContentPin(s,actual,published,deadline,&capture);
+    }
+public:
+    static std::optional<ContentPin> captured(const Scope& s,const C::Capture& capture,
+            const C::F::Receipt& ready,const j::BoundLease& actual,const C::F::Receipt& published,
+            const C::W::Identity& identity,Clock::time_point deadline,Clock::time_point now=Clock::now()){
+        // Product path MUST present actual Sender-accepted READY.
+        if(s.product)return {};
+        return capturedImpl(s,capture,ready,actual,published,identity,deadline,now);
     }
     // Bridge B's exact READY to the existing owner pin. This is a read-only
     // prerequisite: no native admission or authority is inferred from READY.
@@ -89,7 +99,7 @@ public:
            ready.pin.connection!=s.possession.connection||ready.pin.player!=s.player||
            ready.pin.pawnGeneration!=s.generation()||ready.content!=actual->id||
            ready.wireSerial<ready.pin.firstWireSerial)return {};
-        return captured(s,capture,ready.head,actual,published,identity,s.product->deadline,now);
+        return capturedImpl(s,capture,ready.head,actual,published,identity,s.product->deadline,now);
     }
     const Scope& scope()const noexcept{return scope_;}
     const j::BoundLease& bound()const noexcept{return bound_;}
@@ -115,7 +125,7 @@ public:
             wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
             const C::Capture* retained=nullptr,Clock::time_point now=Clock::now())const{
         try{
-            if(durable_&&(!retained||!retained->open()||retained->scope()!=scope_.transfer||
+            if(durable_&&(!retained||retained!=retained_||!retained->open()||retained->scope()!=scope_.transfer||
                retained->head()!=*durable_||!retained->snapshotBytes()||!retained->retainedMinTx()))return {};
             if(!matches(actual,current,published,now)||staged!=bound_->id||!clock.healthy()||!world.healthy()||
                !clock.tick()||world.tick()!=clock.tick()||clock.origin()<0||nativeFrame<=0||

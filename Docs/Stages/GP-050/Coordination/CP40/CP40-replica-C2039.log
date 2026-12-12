@@ -1,0 +1,3 @@
+J2OwnerBarrierTests.cpp
+Plugins\AST_PWGv3\Source\AST_PWGv3\Private\Physics2D/GP020Terrain/JointRuntime32.h(165): error C2039: "publishedReceipt": nie jest skˆadow¥ elementu "pwg::field::a2::f5::ICommitGate"
+Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField/Persistence/F5CommitContract.h(45): note: zobacz deklaracj© "pwg::field::a2::f5::ICommitGate"

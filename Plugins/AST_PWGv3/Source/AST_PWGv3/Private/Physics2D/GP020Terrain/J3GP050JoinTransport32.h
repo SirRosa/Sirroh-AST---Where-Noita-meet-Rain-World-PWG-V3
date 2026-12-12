@@ -196,6 +196,7 @@ public:
     bool ownerCommitted()const noexcept{return ownerCommitted_;}
     uint64_t nextWireSerial()const noexcept{return pin_.firstWireSerial+ordinal_;}
     size_t wireCapacity()const noexcept{return wire_.capacity();}
+    Clock::time_point expiresAt()const noexcept{return deadline_;}
     bool expired(Clock::time_point now)const noexcept{return now>=deadline_||now<deadline_-Lifetime;}
     // Called on actual owner thread; no stale callback can release a newer capture.
     bool abort(const Pin& pin)noexcept{
@@ -297,6 +298,7 @@ class Receiver final{
     std::optional<PartHeader> last_;
     std::optional<Barrier> expected_,prepared_;
     Bytes native_;
+    C::Codec::Lease initial_; // exact final bound, fresh-install snapshot proof
 public:
     Receiver(Pin pin,W::Identity identity,F::Receipt trustedBase,Clock::time_point now=Clock::now()):
         pin_(std::move(pin)),identity_(std::move(identity)),base_(std::move(trustedBase)),deadline_(now+Lifetime),
@@ -305,11 +307,12 @@ public:
     }
     Receiver(const Receiver&)=delete;Receiver& operator=(const Receiver&)=delete;
     State state()const noexcept{return state_;}
+    Clock::time_point expiresAt()const noexcept{return deadline_;}
     bool expired(Clock::time_point now)const noexcept{return now>=deadline_||now<deadline_-Lifetime;}
     size_t wireCapacity()const noexcept{return assembly_.bufferCapacity()+native_.capacity();}
     bool abort(const Pin& p)noexcept{
         if(p!=pin_||state_==State::Aborted||state_==State::Finished)return false;
-        assembly_.discard();stage_.reset();expected_.reset();prepared_.reset();Bytes{}.swap(native_);last_.reset();
+        assembly_.discard();stage_.reset();expected_.reset();prepared_.reset();initial_.reset();Bytes{}.swap(native_);last_.reset();
         state_=State::Aborted;return true;
     }
     bool poll(const Pin& p,Clock::time_point now=Clock::now()){
@@ -366,7 +369,11 @@ public:
                 stage_->head()==e->after&&content_==e->content&&stage_->content()&&
                 W::rootHash(*stage_->content())==e->after.root){
                 good=verifyNative(*expected_,stage_->content(),std::span<const uint8_t>(e->payload));
-                if(good){prepared_=*expected_;native_=std::move(e->payload);state_=State::Prepared;}
+                if(good){
+                    initial_=stage_->initialLease(pin_.scope,e->after);
+                    good=initial_&&initial_->bound()==stage_->verified()->bound()&&!initial_->expectedLocal();
+                    if(good){prepared_=*expected_;native_=std::move(e->payload);state_=State::Prepared;}
+                }
             }
         }catch(...){good=false;}
         if(!good){abort(p);return Result::Abort;}
@@ -376,17 +383,17 @@ public:
     }
     // Detached proof for the existing native owner. The root is not exposed
     // before native validation and exact barrier. MAIN owns final CAS/NP gate.
-    struct Prepared {Barrier barrier;J::Root root;std::span<const uint8_t> native;uint64_t lastWireSerial;C::Codec::Lease verified;};
+    struct Prepared {Barrier barrier;J::Root root;std::span<const uint8_t> native;uint64_t lastWireSerial;C::Codec::Lease verified,initial;};
     std::optional<Prepared> prepared(const Pin& p)const noexcept{
-        if(p!=pin_||state_!=State::Prepared||!prepared_||!stage_||!stage_->verified()||
+        if(p!=pin_||state_!=State::Prepared||!prepared_||!stage_||!stage_->verified()||!initial_||
            stage_->verified()->bound()->id!=prepared_->ready.content||stage_->verified()->bound()->finalRoot!=stage_->content())return {};
-        return Prepared{*prepared_,stage_->content(),native_,pin_.firstWireSerial+ordinal_-1,stage_->verified()};
+        return Prepared{*prepared_,stage_->content(),native_,pin_.firstWireSerial+ordinal_-1,stage_->verified(),initial_};
     }
     // Called after existing owner observed actual exact installation. Drops
     // detached bytes and roots; a later disconnect is normal owner retirement.
     bool finish(const Barrier& b)noexcept{
         if(state_!=State::Prepared||!prepared_||b!=*prepared_)return false;
-        stage_.reset();expected_.reset();prepared_.reset();Bytes{}.swap(native_);last_.reset();state_=State::Finished;return true;
+        stage_.reset();expected_.reset();prepared_.reset();initial_.reset();Bytes{}.swap(native_);last_.reset();state_=State::Finished;return true;
     }
 };
 } // namespace d32::terrain::j3::gp050join

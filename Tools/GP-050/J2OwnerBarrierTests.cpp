@@ -1,4 +1,12 @@
 #include "Physics2D/GP020Terrain/J2OwnerBarrier32.h"
+// The AP extension is a distinct compile target, blocked by the known
+// CP35 JointRuntime C2039. The independent seal test needs no such include.
+#if defined(PWG_GP050_PRODUCT_REPLICA_TEST)
+#include "Physics2D/GP020Terrain/J3ReplicaDomain32.h"
+#endif
+#include "Physics2D/GP020Terrain/JointBoundary32.h"
+#include "WorldField/J1FieldOwner.h"
+#include "WorldField/J1RenderOwner.h"
 #include "WorldField/GP050/IntentQueue.h"
 #include "WorldField/GP050/CatchupCheckpoint.h"
 #include "WorldField/GP050/FreshCheckpointMap.h"
@@ -25,6 +33,18 @@ J::Digest hex(std::string_view s){
     auto v=[](char c){if(c>='0'&&c<='9')return unsigned(c-'0');if(c>='a'&&c<='f')return unsigned(c-'a'+10);throw std::runtime_error("hash char");};
     for(size_t n=0;n<d.size();++n)d[n]=uint8_t(v(s[2*n])*16+v(s[2*n+1]));return d;
 }
+struct TestBatch:F::a2::J1RenderOwner::Batch{};
+struct TestBackend:F::a2::J1RenderOwner::Backend {
+    using R=F::a2::J1RenderOwner;
+    uint64_t frame=0;
+    J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::PortableMock;}
+    R::Build buildHidden(const J::ContentLease&)override{return {J::Code::Ok,std::make_unique<TestBatch>()};}
+    J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
+    J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& f)override{f=++frame;return J::Code::Ok;}
+    J::Code pollVisibility(R::Batch&)override{return J::Code::Ok;}
+    J::Code beginRetire(R::Batch&)override{return J::Code::Ok;}
+    J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
+};
 int main(int argc,char** argv){
     try{
         size_t checks=0;
@@ -113,61 +133,129 @@ int main(int argc,char** argv){
         check(!O::ContentPin::captured(scope,capture,stage.head(),bounds[3],receipts[3],id,deadline,now));
         std::cout<<"J2_OWNER_CONTENT_PASS "<<checks<<" checks; actual J1B Tx1-4; no native barrier acceptance\\n";
         if(argc==3)return 0;
-        // Detached portable common frame: actual native Box2D shapes and
-        // real Coordinator step at the Tx1 anchor. NOT UE/native admission.
-        auto closure=T::GeometryClosure::deriveVerified(bounds[0],*active);check(bool(closure));
-        auto world=closure->prepareTerrainOnly();check(bool(world));
-        auto terrain=D::topology::AuthorityReceipt::captureTerrainOnly(*world,closure->transportProfile());check(bool(terrain));
-        D::Key h{1,terrain->high+1},r{1,terrain->high+2};
+        // A real authoritative field boundary creates shapes directly in
+        // native metres. The cold staging constructor's cm->m round trip
+        // was NOT equivalent to that path (CP39 failure retained).
+        auto field=F::a2::J1FieldOwner::create(cfg,reg,bounds[0]->source->base->chunks(),1,
+            [](std::function<void()> job){std::thread(std::move(job)).detach();return true;},true,{},10000,*active);
+        check(bool(field));auto base=field->diagnosticRoot();
+        check(W::rootHash(*base)==W::rootHash(*bounds[0]->source->base));
+        auto world=std::make_unique<D::World>(1);
+        D::Key h{1,1},r{1,2};
         check(world->capsule(h,{-650,126},30,86,80)&&world->capsule(r,{650,126},30,86,80));
         check(world->setPawn(h)&&world->setPawn(r));
         D::Session session(*world,1,{h,r});D::Coordinator clock(session,1,bounds[0]->id.nativeOutputFrame);
-        std::vector<D::Event> events;check(clock.advance(clock.nextNative(),events));
-        D::topology::Registry regNative;regNative.geometryRevision=bounds[0]->id.content.geometryRevision;
-        regNative.originId=bounds[0]->id.content.origin.revision;regNative.transportProfile=closure->transportProfile();
-        for(const auto& x:terrain->segments)regNative.terrain.push_back(x.key);
+        F::a2::J1RenderOwner renderer(std::make_unique<TestBackend>(),*active);
+        const auto limits=F::a2::scaledfixture::FixtureLimits(*active);
+        D::terrain::JointBoundary boundary(clock,*field,renderer,base,limits,*active);
+        check(field->beginInitial(1,id.origin,limits).code==J::Code::Pending);
+        J::CandidateResult candidate;
+        auto until=O::Clock::now()+std::chrono::seconds(10);
+        do{
+            check(O::Clock::now()<until);
+            candidate=field->poll({17,1,1,0});
+            if(candidate.code==J::Code::Pending)std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }while(candidate.code==J::Code::Pending);
+        check(candidate.code==J::Code::Ok&&candidate.lease);
+        auto render=renderer.stage(candidate.lease);check(render.code==J::Code::Ok&&render.token);
+        std::vector<D::Event> events;
+        auto step=boundary.step(clock.nextNative(),candidate.lease,render.token.get(),events);
+        check(step.stepped&&step.committed&&boundary.healthy());
+        auto bundle=boundary.committed();check(bool(bundle));
+        auto actualBound=bundle->bound;
+        check(actualBound->id==bounds[0]->id&&W::rootHash(*actualBound->finalRoot)==receipts[0].root);
+        auto closure=T::GeometryClosure::deriveVerified(actualBound,*active);check(bool(closure));
+        D::topology::Registry regNative;regNative.geometryRevision=actualBound->id.content.geometryRevision;
+        regNative.originId=actualBound->id.content.origin.revision;regNative.transportProfile=closure->transportProfile();
+        regNative.terrain=bundle->keys;
         regNative.bodies={h,r};regNative.members={{40,6,h,0,{h,0,0,false},0},{41,7,r,0,{r,0,0,false},0}};
         auto seed=D::topology::AuthorityReceipt::capture(clock,regNative,41);check(bool(seed));
         D::wire::Packet packet{closure->stamp(),*seed,{}};
         T::Roster roster{{{40,6,h,30,86,80},{41,7,r,30,86,80}}};
         auto actualScope=scope;actualScope.capsule=r.id;
-        C::Capture oneCapture(id,budget);check(oneCapture.capture(actualScope.transfer,bounds[0],receipts[0],accounting)==C::Result::Accepted);
+        C::Capture oneCapture(id,budget);check(oneCapture.capture(actualScope.transfer,actualBound,receipts[0],accounting)==C::Result::Accepted);
         check(oneCapture.snapshot(actualScope.transfer,payloads[0])==C::Result::Accepted);
-        auto cut=O::ContentPin::captured(actualScope,oneCapture,receipts[0],bounds[0],receipts[0],id,deadline,now);
+        auto cut=O::ContentPin::captured(actualScope,oneCapture,receipts[0],actualBound,receipts[0],id,deadline,now);
         check(bool(cut));
         auto seal=[&](const O::Scope& a,const J::BoundLease& b,const J::ActivationId& staged,const T::Roster& members,const D::wire::Packet& p,int64_t native){
             return cut->seal(a,b,receipts[0],staged,*active,clock,*world,native,members,p,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&oneCapture);
         };
-        check(cut->matches(actualScope,bounds[0],receipts[0]));
+        check(cut->matches(actualScope,actualBound,receipts[0]));
         check(T::matchesCapsuleMembers(packet.seed,roster,41));
-        if(!closure->matches(packet)){
-            const auto& a=bounds[0]->id;
-            std::cerr<<"CP39 closure mismatch epoch="<<packet.seed.epoch
-                <<" expected="<<a.content.request.domainEpoch<<" native="<<packet.seed.nativeOrigin
-                <<" activation="<<a.activationTick<<" output="<<a.nativeOutputFrame
-                <<" geometry="<<packet.seed.geometryRevision<<" expected="<<a.content.geometryRevision
-                <<" origin="<<packet.seed.originId<<" expected="<<a.content.origin.revision
-                <<" segments="<<packet.seed.segments.size()<<" static="<<terrain->segments.size()
-                <<" profile="<<int(packet.seed.transportProfile)<<" expected="<<int(closure->transportProfile())<<'\n';
-            for(const auto& row:packet.seed.segments)
-                std::cerr<<"CP39 native shape "<<row.key.id<<' '<<row.a.x<<' '<<row.a.z<<' '<<row.b.x<<' '<<row.b.z<<'\n';
-        }
         check(closure->matches(packet));
         check(bool(D::wire::encode(packet,D::wire::Profile::Legacy,closure->transportProfile())));
-        auto sealed=seal(actualScope,bounds[0],bounds[0]->id,roster,packet,clock.nextNative());
+        auto sealed=seal(actualScope,actualBound,actualBound->id,roster,packet,clock.nextNative());
         check(bool(sealed));check(sealed->frame==clock.tick()&&sealed->nativeOutput==clock.nextNative()-1&&sealed->nextNative==clock.nextNative());
         check(sealed->authorityDigest==W::hash(sealed->authority)&&sealed->durable==receipts[0]);
-        auto bad=packet;bad.seed.frame++;check(!seal(actualScope,bounds[0],bounds[0]->id,roster,bad,clock.nextNative()));
-        bad=packet;bad.seed.nativeOrigin++;check(!seal(actualScope,bounds[0],bounds[0]->id,roster,bad,clock.nextNative()));
-        bad=packet;bad.seed.epoch++;check(!seal(actualScope,bounds[0],bounds[0]->id,roster,bad,clock.nextNative()));
-        bad=packet;bad.seed.revision++;check(!seal(actualScope,bounds[0],bounds[0]->id,roster,bad,clock.nextNative()));
-        bad=packet;bad.geometry.digest[0]^=1;check(!seal(actualScope,bounds[0],bounds[0]->id,roster,bad,clock.nextNative()));
-        auto badRoster=roster;badRoster[1].generation++;check(!seal(actualScope,bounds[0],bounds[0]->id,badRoster,packet,clock.nextNative()));
-        check(!seal(actualScope,bounds[0],bounds[0]->id,roster,packet,clock.nextNative()+1));
-        check(!seal(actualScope,bounds[0],bounds[1]->id,roster,packet,clock.nextNative()));
-        check(!seal(actualScope,bounds[1],bounds[0]->id,roster,packet,clock.nextNative()));
+        auto bad=packet;bad.seed.frame++;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
+        bad=packet;bad.seed.nativeOrigin++;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
+        bad=packet;bad.seed.epoch++;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
+        bad=packet;bad.seed.revision++;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
+        bad=packet;bad.geometry.digest[0]^=1;check(!seal(actualScope,actualBound,actualBound->id,roster,bad,clock.nextNative()));
+        auto badRoster=roster;badRoster[1].generation++;check(!seal(actualScope,actualBound,actualBound->id,badRoster,packet,clock.nextNative()));
+        check(!seal(actualScope,actualBound,actualBound->id,roster,packet,clock.nextNative()+1));
+        check(!seal(actualScope,actualBound,bounds[1]->id,roster,packet,clock.nextNative()));
+        check(!seal(actualScope,bounds[1],actualBound->id,roster,packet,clock.nextNative()));
         check(clock.tick()==1); // seal never advances or consumes membership
-        std::cout<<"J2_OWNER_BARRIER_PASS "<<checks<<" checks; actual J1B Tx1-4 content, detached native Tx1 frame; NO UE admission\n";
+        C::Capture replacement(id,budget);
+        check(replacement.capture(actualScope.transfer,actualBound,receipts[0],accounting)==C::Result::Accepted);
+        check(replacement.snapshot(actualScope.transfer,payloads[0])==C::Result::Accepted);
+        check(!cut->seal(actualScope,actualBound,receipts[0],actualBound->id,*active,clock,*world,clock.nextNative(),
+                         roster,packet,D::wire::Profile::Legacy,D::wire::TraversalReceipt::Disabled,&replacement));
+        check(replacement.release(actualScope.transfer));
+#if defined(PWG_GP050_PRODUCT_REPLICA_TEST)
+        // Actual native packet from the existing authority boundary. The
+        // portable sender's committed marker and NP call below are fixture
+        // observations, NOT real UE Login, Mover or membership acceptance.
+        namespace X=T::gp050join;
+        const X::Pin transfer{actualScope.transfer,actualScope.possession.connection,17,41,7,10};
+        X::Sender sender(transfer,id,oneCapture,now);
+        X::Receiver receiver(transfer,id,receipts[0],now);
+        auto verifier=[&](const X::Barrier& b,const J::Root& root,std::span<const uint8_t> native){
+            return W::rootHash(*root)==b.ready.head.root&&Q::equal(native,sealed->authority);
+        };
+        auto deliver=[&](){
+            unsigned parts=0;
+            while(auto part=sender.peek(transfer,O::Clock::now())){
+                auto header=part->header;
+                Q::Bytes bytes(part->bytes.begin(),part->bytes.end());
+                check(sender.sent(transfer,header));
+                check(receiver.part(transfer,header,bytes,verifier)==(header.index+1==header.count?X::Result::Accepted:X::Result::Pending));
+                check(sender.ack(transfer,header.id.serial,header.index)==(header.index+1==header.count?T::AckProgress::Complete:T::AckProgress::Progress));
+                ++parts;
+            }
+            check(parts>0);
+        };
+        check(sender.pumpContent(transfer)==X::Result::Accepted);
+        deliver();
+        auto ready=receiver.ready(transfer);check(bool(ready));
+        check(sender.acceptReady(*ready,receipts[0])==X::Result::Accepted);
+        X::Barrier grant{*ready,sealed->frame,sealed->revision,sealed->nativeOutput,T::payloadHash(sealed->authority)};
+        T::ClientReplica replica(41,std::make_unique<F::a2::J1RenderOwner>(std::make_unique<TestBackend>(),*active),
+            true,true,{},D::wire::Profile::Legacy,D::wire::Profile::Legacy,*active,
+            D::wire::TraversalReceipt::Disabled,D::wire::TraversalReceipt::Disabled,{}, {}, {}, {}, true);
+        check(replica.stageProductJoin(receiver,transfer,grant,roster,deadline)!=J::Code::Pending);
+        check(!replica.interactive()&&!replica.committedRoot());
+        check(receiver.expectBarrier(grant)&&sender.committedBarrier(grant,sealed->authority,receipts[0]));
+        deliver();
+        auto wrongGrant=grant;wrongGrant.rosterRevision++;
+        check(replica.stageProductJoin(receiver,transfer,wrongGrant,roster,deadline)!=J::Code::Pending);
+        check(replica.stageProductJoin(receiver,transfer,grant,roster,deadline)==J::Code::Pending);
+        check(!replica.npAuthorized()&&!replica.interactive()&&!replica.committedRoot());
+        for(unsigned n=0;n<12&&!replica.presentationReady();++n){
+            auto code=replica.pump(roster);
+            check(code==J::Code::Ok||code==J::Code::Pending||code==J::Code::NotReady);
+        }
+        check(replica.presentationReady()&&replica.committedRoot()&&!replica.npAuthorized()&&!replica.interactive());
+        check(!replica.gameplay(roster)&&!replica.finishProductJoin(receiver,transfer,grant));
+        check(replica.alignAuthority(sealed->authority,roster)); // portable simulated NP callsite
+        check(!replica.interactive()&&!replica.gameplay(roster));
+        check(!replica.finishProductJoin(receiver,transfer,wrongGrant));
+        check(replica.finishProductJoin(receiver,transfer,grant)&&replica.interactive()&&replica.gameplay(roster));
+        check(!replica.finishProductJoin(receiver,transfer,grant)&&sender.finish(grant));
+        std::cout<<"CP40_PRODUCT_REPLICA_PASS actual portable authority packet, existing replica CAS/render mock, simulated NP callback, no UE admission\n";
+#endif
+        std::cout<<"J2_OWNER_BARRIER_PASS "<<checks<<" checks; actual J1B Tx1-4 content, real portable JointBoundary Tx1 native frame; NO UE admission\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
 }

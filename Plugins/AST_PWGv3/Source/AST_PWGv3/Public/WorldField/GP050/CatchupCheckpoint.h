@@ -180,5 +180,12 @@ public:
     const F::Receipt& head()const noexcept{return head_;}
     const J::Root& content()const noexcept{return root_;}
     const Codec::Lease& verified()const noexcept{return verified_;}
+    // Fresh replica starts from the final verified snapshot proof, not a
+    // previous detached delta root mislabelled as an installed local store.
+    Codec::Lease initialLease(const TransferScope& s,const F::Receipt& exact)const{
+        if(s!=scope_||!verified_||head_!=exact||verified_->bound()->finalRoot!=root_||
+           !receiptMatches(verified_->bound(),exact,identity_))return {};
+        return Codec::forCatchupInitial(verified_,identity_);
+    }
 };
 } // namespace pwg::gp050::catchup

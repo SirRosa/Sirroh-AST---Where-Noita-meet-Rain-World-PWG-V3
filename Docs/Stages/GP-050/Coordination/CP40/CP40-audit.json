@@ -1,0 +1,46 @@
+{
+  "base": "21cc2eb24481d745538827f2f01d47217e14a952",
+  "productionPins": 130,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h": {
+      "pre": "eee2c18db6f06b25296345e4c15e37e0e2c21622",
+      "post": "f3804063b166634ae0798f88517b80fb59bb15bc",
+      "sha256": "642cee11332523e2dc08267b868e46b31889454164985edf135557ccad47037e"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/GP050/CatchupCheckpoint.h": {
+      "pre": "41e07306e1c5b9e78dc66a5afa4ea3b0cd0c3799",
+      "post": "a18930046861823a9d5c888aaef32b400a6c788b",
+      "sha256": "3d8c093ccc28d7d68f85895eaae9384188fc53ff858e0c7ba949888d4a0f9e9e"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3GP050JoinTransport32.h": {
+      "pre": "a48b1bc5ba7f9cf61e9cb415ca6595100f7ff787",
+      "post": "12efd602b2b92287649b689c35039f21f04f9e31",
+      "sha256": "84ea9f7aac3678fe33d73b290366c29d1f51a82da7360416344d55296765aad5"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2OwnerBarrier32.h": {
+      "pre": "b47ca81571f44085765b656956c20ecb71905a0b",
+      "post": "32d4d0f3c007274b0004cbe27b105f927e334d13",
+      "sha256": "483d3afe0cf32ec38dc9cb3243a4474fc7e5e431f067655365437ebdcbd5643d"
+    },
+    "Tools/GP-050/J2ArchiveTransportTests.cpp": {
+      "pre": "c2c6bcd99b5b091b3df7a901e69a71650b7647ef",
+      "post": "7cc686490e088bca57eefafd4e07d9e60e30661e",
+      "sha256": "45e7a03a4b98a0f29796d1f0470a6dea63d516ef40c6029533b97f1d8e53d731"
+    },
+    "Tools/GP-050/J2OwnerBarrierTests.cpp": {
+      "pre": "681e2a3b107fe484be3470fdfdac22e5d83c48d3",
+      "post": "aea2176feed6b351aee4562164167dc5c3441875",
+      "sha256": "d6d2adb88b4de2ae52b4b1346e64faed612961073ff84a578c1b3b842a4e562b"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": {
+      "pre": "95824d55ec17bd210cd62b879622f1300c2dfb01",
+      "post": "839c9e0fc63f97a5ad0d2f5961b62b28225938c9",
+      "sha256": "396bf02289877d072445b6c71d7b478f5297881389a889f972f1d443b237f5f0"
+    }
+  },
+  "ownerSeal": "PASS 105 portable actual JointBoundary",
+  "archiveTransport": "PASS 165",
+  "AP": "COMPILE_BLOCKER C2039",
+  "UE": "NOT_RUN",
+  "UBT": "NOT_RUN"
+}

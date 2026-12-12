@@ -1,4 +1,5 @@
 #include "Physics2D/GP020Terrain/J2OwnerBarrier32.h"
+#include "WorldField/J3ReplicaOwnerA.h"
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/Visual/SceneMode.h"
 #include <iostream>
@@ -124,6 +125,7 @@ int main(int argc,char** argv){
             T::ProductJoinPin{pin.connection,42,pin.pawnGeneration,now+seconds(30)}};
         auto ownerCut=O::ContentPin::ready(ownerScope,cap,sender,*ready,bounds[3],receipts[3],id,now);
         check(bool(ownerCut)&&ownerCut->scope().generation()==7);
+        check(!O::ContentPin::captured(ownerScope,cap,ready->head,bounds[3],receipts[3],id,ownerScope.product->deadline,now));
         check(ownerCut->scope().transfer.generation==3&&ownerCut->scope().product->serial==42);
         auto wrongOwner=ownerScope;wrongOwner.product->generation++;
         check(!O::ContentPin::ready(wrongOwner,cap,sender,*ready,bounds[3],receipts[3],id,now));
@@ -153,6 +155,18 @@ int main(int argc,char** argv){
         check(W::rootHash(*prep->root)==receipts[3].root&&nativeCalls==1);
         check(prep->verified&&prep->verified->bound()->finalRoot==prep->root);
         check(prep->verified->bound()->id==bounds[3]->id);
+        check(prep->verified->kind()==W::Kind::Delta&&prep->verified->expectedLocal());
+        check(prep->initial&&prep->initial->bound()==prep->verified->bound()&&
+              prep->initial->kind()==W::Kind::Snapshot&&!prep->initial->expectedLocal());
+        auto canonical=C::Codec::encode(prep->initial->bound(),W::Kind::Snapshot,*active,true);
+        check(canonical&&W::hash(*canonical)==prep->initial->packetHash());
+        check(!F::a2::J3ReplicaOwner::create(prep->verified,true,{},*active));
+        auto replica=F::a2::J3ReplicaOwner::create(prep->initial,true,{},*active);
+        check(bool(replica)&&!replica->committedRoot());
+        check(replica->stage(prep->initial)==J::Code::Ok&&replica->stagedBound()==prep->verified->bound());
+        check(!replica->committedRoot()); // still no native permit or display
+        replica->discard();
+        check(!replica->stagedBound()&&!replica->committedRoot());
         check(!sender.readyAccepted(*ready,receipts[3],now));
         check(!rx.finish(bad)&&!sender.finish(bad,now));
         check(cap.open()&&rx.finish(b)&&sender.finish(b,now)&&!cap.open()&&!cap.retainedMinTx());

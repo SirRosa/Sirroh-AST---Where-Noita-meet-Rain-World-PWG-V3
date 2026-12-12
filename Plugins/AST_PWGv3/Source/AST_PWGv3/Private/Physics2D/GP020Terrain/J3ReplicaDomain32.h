@@ -3,6 +3,7 @@
 // A::J3ReplicaOwner, A::J1RenderOwner, A::J3FieldCodec::Lease.
 #pragma once
 #include "J3CutoverReceipt32.h"
+#include "J3GP050JoinTransport32.h"
 #include "R3ClientCheckpoint32.h"
 #include "WorldField/GP050/R3ToolClock.h"
 #include "JointBoundary32.h"
@@ -37,6 +38,14 @@ class ReplicaDomain final {
     // PREPARED. The field-only world and display remain untouched.
     std::unique_ptr<ClientDomain> preparedPair_;
     NPResumeBarrier resume_;
+    // Same-domain J2 uses the existing replica and NP barrier. This value
+    // pins the one authenticated owner activation until actual alignment.
+    struct ProductJoinPending {
+        gp050join::Barrier barrier;
+        uint64_t serial=0;
+        Clock::time_point deadline;
+    };
+    std::optional<ProductJoinPending> productJoin_;
     const std::shared_ptr<gripcutover::IndexOwner> gripIndex_;
     const gripcutover::ProfileLookup gripProfile_;
     std::shared_ptr<traversalwire::Dependencies> stagedGripIndex_;
@@ -46,7 +55,7 @@ class ReplicaDomain final {
         token_.reset();if(field_)field_->discard();
         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();stagedGripIndex_.reset();
         fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
-        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();checkpoint_.reset();checkpointProjection_.reset();
+        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();checkpoint_.reset();checkpointProjection_.reset();productJoin_.reset();
     }
     void close()noexcept{
         discard();closed_=true;waitingDisplay_=false;resume_.suspend();
@@ -78,7 +87,7 @@ public:
     bool healthy()const noexcept{return !closed_&&(!field_||field_->healthy());}
     bool busy()const noexcept{return bool(verified_)||waitingDisplay_;}
     bool presentationReady()const noexcept{return healthy()&&!fieldOnlyCommitted_&&!busy()&&active_->ready()&&installed().coherent();}
-    bool npAuthorized()const noexcept{return !checkpoint_&&(!requireNP_||(closure_&&resume_.allows(closure_->bound()->id.content.nextTx)));}
+    bool npAuthorized()const noexcept{return !checkpoint_&&!productJoin_&&(!requireNP_||(closure_&&resume_.allows(closure_->bound()->id.content.nextTx)));}
     bool interactive()const noexcept{return presentationReady()&&npAuthorized();}
     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
     std::optional<j::FieldAccounting> accounting()const noexcept{return field_?field_->accounting():std::nullopt;}
@@ -272,8 +281,62 @@ public:
             return !npAuthorized(); // normal NP alignment remains required
         }catch(...){return false;}
     }
+    // Called by the existing authenticated AP owner after B validated the
+    // exact announced barrier and received the complete native checkpoint.
+    // No prior field store, no R3 map, no new solver/NP authority.
+    j::Code stageProductJoin(gp050join::Receiver& receiver,const gp050join::Pin& pin,
+            const gp050join::Barrier& authorized,const Roster& roster,Clock::time_point limit){
+        const auto now=Clock::now();
+        limit=std::min(limit,receiver.expiresAt());
+        if(!healthy()||busy()||field_||closure_||productJoin_||checkpoint_||
+           !requireNP_||!productViewport_||activeSet_.isLegacy()||
+           active_->profile()!=wire::Profile::Legacy||active_->authority()||
+           pin.player!=recipient_||authorized.ready.pin!=pin||!authorized.valid()||
+           receiver.expired(now)||limit<=now||limit-now>gp050join::Lifetime)return j::Code::Invalid;
+        try{
+            auto received=receiver.prepared(pin);
+            if(!received||received->barrier!=authorized||
+               received->lastWireSerial!=authorized.ready.wireSerial+1||
+               !received->initial||!received->verified||
+               received->initial->bound()!=received->verified->bound()||
+               received->initial->kind()!=f::a2::j3wire::Kind::Snapshot||
+               received->initial->expectedLocal()||
+               received->initial->bound()->finalRoot!=received->root||
+               received->initial->bound()->id!=authorized.ready.content||
+               gp050join::W::rootHash(*received->root)!=authorized.ready.head.root||
+               payloadHash(received->native)!=authorized.nativeDigest)return j::Code::Stale;
+            auto packet=active_->decodeReceipt(received->native);
+            if(!packet||packet->seed.epoch!=pin.scope.domain||
+               packet->seed.ownPlayer!=recipient_||packet->seed.frame!=authorized.domainTick||
+               packet->seed.revision!=authorized.rosterRevision||
+               packet->seed.nativeOrigin<0||uint64_t(packet->seed.nativeOrigin)+packet->seed.frame-1!=
+                 uint64_t(authorized.nativeOutputFrame))return j::Code::Stale;
+            auto closure=GeometryClosure::deriveVerified(received->initial->bound(),activeSet_);
+            if(!closure||!active_->admits(*packet,roster,*closure))return j::Code::Stale;
+            auto result=stage(received->initial,received->native,roster);
+            if(result!=j::Code::Pending)return result;
+            productJoin_.emplace(ProductJoinPending{authorized,received->lastWireSerial,limit});
+            deadline_=std::min(deadline_,limit);
+            return result;
+        }catch(...){close();return j::Code::Invalid;}
+    }
+    // Terminal acknowledgement only after the actual NP callsite has
+    // completed alignAuthority. Byte READY/renderer upload alone cannot open.
+    bool finishProductJoin(gp050join::Receiver& receiver,const gp050join::Pin& pin,
+                           const gp050join::Barrier& authorized){
+        if(!productJoin_||productJoin_->barrier!=authorized||authorized.ready.pin!=pin||
+           Clock::now()>=productJoin_->deadline||receiver.expired(Clock::now())||
+           !presentationReady()||!closure_||
+           closure_->bound()->id!=authorized.ready.content||
+           !resume_.allows(authorized.ready.head.tx))return false;
+        auto r=receiver.prepared(pin);
+        if(!r||r->barrier!=authorized||r->lastWireSerial!=productJoin_->serial||
+           r->initial->bound()!=closure_->bound()||!receiver.finish(authorized))return false;
+        productJoin_.reset();return true;
+    }
     j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
         if(!healthy())return j::Code::Poisoned;
+        if(productJoin_)return j::Code::NotReady; // exact initial join has not finished NP/ACK
         if(fieldPrepared_)return j::Code::NotReady; // real field CAS/display first
         if(fieldOnlyCommitted_)return j::Code::NotReady; // explicit prepared-pair path only
         if(busy())return j::Code::Busy;
@@ -345,6 +408,7 @@ public:
     }
     j::Code pump(const Roster& roster){
         if(!healthy())return j::Code::Poisoned;
+        if(productJoin_&&Clock::now()>=productJoin_->deadline){close();return j::Code::Cancelled;}
         try{
             auto retire=renderer_->pollRetirement();
             if(retire!=j::Code::Ok&&retire!=j::Code::Pending&&retire!=j::Code::NotReady){close();return j::Code::Poisoned;}
@@ -441,6 +505,7 @@ public:
             if(!published){close();return j::Code::Poisoned;}
             waitingDisplay_=true;deadline_=Clock::now()+std::chrono::seconds(15);
             if(preparedLimit_)deadline_=std::min(deadline_,*preparedLimit_);
+            if(productJoin_)deadline_=std::min(deadline_,productJoin_->deadline);
             return j::Code::Pending;
         }catch(...){close();return j::Code::Poisoned;}
     }
@@ -472,9 +537,12 @@ public:
     // Only the actual NP correction call site invokes this AFTER checking
     // native frame, actual Mover start pose/velocity and local identity.
     bool alignAuthority(std::span<const uint8_t> bytes,const Roster& roster){
-        if(!presentationReady())return false;
+        if(!presentationReady()||(productJoin_&&Clock::now()>=productJoin_->deadline))return false;
         auto p=active_->decodeReceipt(bytes);
         if(!p||p->geometry.transaction!=closure_->bound()->id.content.nextTx)return false;
+        if(productJoin_&&(p->seed.epoch!=productJoin_->barrier.ready.pin.scope.domain||
+           p->seed.revision!=productJoin_->barrier.rosterRevision||
+           p->seed.frame<productJoin_->barrier.domainTick))return false;
         const auto result=receive(bytes,roster);
         if(result==Receive::Rejected||result==Receive::WaitingGeometry||result==Receive::NeedSnapshot||
            !active_->alignExact(bytes,roster,installed()))return false;
