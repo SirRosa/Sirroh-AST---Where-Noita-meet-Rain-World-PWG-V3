@@ -1,0 +1,1 @@
+CP29 first UBT exit6 C4458: local Work shadows existing FReplica::Work. Rename local CheckpointJob only, no behavior change. Failed log SHA256 5ae3c4f338b4ae198ab8481649eb138dcddcc211ed6470166d97bbc85b69b6b1; CP28 DLL unchanged. Retry UBT, 122 pins; no native AP runtime claim.

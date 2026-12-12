@@ -127,10 +127,10 @@ public:
         try{
             R3Work=std::make_shared<R3Mailbox>();auto Mail=R3Work;
             // Pure immutable worker job; no UObject, field store or solver.
-            auto Work=std::make_shared<C::r3transfer::Receiver::Job>(std::move(*Job));
+            auto CheckpointJob=std::make_shared<C::r3transfer::Receiver::Job>(std::move(*Job));
             auto Dispatch=PWGv3J1UE::CreateDispatcher();
-            if(!Dispatch||!Dispatch([Mail,Work]()mutable{
-                Mail->result.emplace(std::move(*Work).run());Mail->done.store(true,std::memory_order_release);
+            if(!Dispatch||!Dispatch([Mail,CheckpointJob]()mutable{
+                Mail->result.emplace(std::move(*CheckpointJob).run());Mail->done.store(true,std::memory_order_release);
             })){Close();return C::PartStatus::Conflict;}
             return S;
         }catch(...){Close();return C::PartStatus::Conflict;}
