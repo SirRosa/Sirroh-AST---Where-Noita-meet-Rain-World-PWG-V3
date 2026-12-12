@@ -165,6 +165,9 @@ public:
     UFUNCTION(Client, Reliable) void ClientJ3ResetPrepareRelease(const FPWGv3J3ResetResumePoint& Point);
     UFUNCTION(Server, Reliable) void ServerJ3ResetReleaseAck(const FPWGv3J3ResetResumePoint& Point);
     UFUNCTION(Client, Reliable) void ClientJ3Part(const FPWGv3J3Part& Part);
+    UFUNCTION(Client, Reliable) void ClientJ3R3Offer(const FPWGv3J3R3Offer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3R3Ready(const FPWGv3J3R3Offer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3R3Presented(const FPWGv3J3R3Offer& Offer);
     UFUNCTION(Client, Reliable) void ClientJ3PreparedContract(const FPWGv3J3PreparedContractOffer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3PreparedContractReady(int64 Serial);
     // Peer presentation report on its existing owned channel, not an auth
@@ -193,6 +196,8 @@ private:
     UFUNCTION(Server, Reliable) void ServerD2SaveDenialProbe();
     // No geometry/time payload is accepted from a remote player.
     UFUNCTION(Server, Reliable) void ServerGP020MutationProbe();
+    TOptional<FPWGv3J3R3Offer> J3PendingR3Offer;
+    bool bJ3R3AdmissionAccepted=false;
     TOptional<FPWGv3J3Admission> J3PendingAdmission;
     uint8 J3PendingTraversalProtocol=0;
     TOptional<FPWGv3J3ProductOffer> J3PendingProductOffer;

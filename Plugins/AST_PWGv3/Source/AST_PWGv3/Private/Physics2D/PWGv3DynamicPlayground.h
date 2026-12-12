@@ -111,6 +111,10 @@ public:
     static uint8 TraversalNPProtocolRequested();
     static bool TraversalNPRequested();
     static bool GP050ProductRequested();
+    static bool R3PairRequested();
+    bool AcceptJ3R3Offer(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool J3R3Ready(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool J3R3Presented(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
     bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly=false)const;

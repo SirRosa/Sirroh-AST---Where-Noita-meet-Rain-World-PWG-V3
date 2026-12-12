@@ -1,0 +1,107 @@
+{
+  "status": "STATIC_AUDIT_ONLY",
+  "checks": [
+    "distinct part and fragment version",
+    "no fake cutover",
+    "flag not inferred from tx",
+    "RPC ClientJ3R3Offer",
+    "RPC ServerJ3R3Ready",
+    "RPC ServerJ3R3Presented",
+    "ordinary AP isolated",
+    "actual existing roster and connection",
+    "independent AP archive pin",
+    "no AP WAL writer",
+    "live scope and historical identity separate",
+    "credit pacing",
+    "existing receive/worker",
+    "measured AP viewport before report",
+    "exact host anchor only after AP report",
+    "no activation release",
+    "development scoped",
+    "previous stable build",
+    "previous DLL pinned",
+    "staged exact file preimages"
+  ],
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h": {
+      "pre": "ac21c111332077bc1c99ca1828315718290c9a10",
+      "post": "5016eb47f7d47656eb817b6f43f020107a438b10",
+      "sha256": "3b5556410aecc5915da4b7d4bb214f34a82f4d07c97e7b690f7b265ee983e1b1"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/R3CheckpointTransfer32.h": {
+      "pre": "04948b3ed9545c403d8d3ad6468d8495b4fe338c",
+      "post": "632bcf434ddf3cc9f9467f5b236b446837770713",
+      "sha256": "88235d6d7b6112c9b5d67ad22db09bb889dbfcc83749df82f23a0bbf7494721d"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h": {
+      "pre": "1d17e79ee316567679ab699a6fda0770b211f3d9",
+      "post": "d9c10f78aad179af1ed66a54e0c006f0e8be2fdb",
+      "sha256": "967b86cfc8743f87f20a2d48c05c1f2feb5a9d5140e0a5b3855fa3f7e41c2f87"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/GP050/R3StartupSpec.h": {
+      "pre": "c94aa7ba58d77db1d10b702d7f89463f3241105d",
+      "post": "dc51f99fc422979a426cde0448c513f30db6880d",
+      "sha256": "c2a61fc6c035b5e925e2119e2907703f27be976360b5268d95a0b744e3778834"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/R3NativeTransferUE.h": {
+      "pre": null,
+      "post": "90a73b422a53038cad3fee60a79e5f223cdacfec",
+      "sha256": "fabf669c3142a645c6ac79b3053b07689cf48f3ba1d22f8499e088c1cea0c056"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
+      "pre": "71f70f680b61f3dc4b745adb754c205db69104e3",
+      "post": "4d55c2122b840d110b655c81dbeaf458064320a2",
+      "sha256": "4c162ea7e7eae3f5a683489b75d17cdbd90aa2e96444f78630d71c073dc1af5f"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+      "pre": "e43c1fd29368c757a51a83e3cbcb39b611d2a7dc",
+      "post": "bc1513bfc934b314c7ccea928f7c82443e984293",
+      "sha256": "3963e4453a4a59dcc86d4392df6c6d3466a14486e4d91b45b1dfa38e3f55be14"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "pre": "eb72dc719fae0f7304e4e0624817a067adc3fa6e",
+      "post": "6fd4b9f6414f7348826a956fc31f378d9cbe8e4f",
+      "sha256": "e18c90ce9f9614bb7c32e6e06e239fe6deaad06ad6db4d9a7e445871f7035d67"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "3948c5b37e433389003ba5fcb5b0707764d8924a",
+      "post": "2e84e20f01fbc8dc3e4925de84ae56685b51efb4",
+      "sha256": "675996d0c9e003062eb8c52916a54e38b0110c9d3fe859ea369629b2b4de8233"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "pre": "f0c65d60de7d92c27a681bf9431755544f27801d",
+      "post": "deef75911c2c36443cf8215bbd30fc0f73dfb0e3",
+      "sha256": "2fd5d00bf0fc0e3deebd9e79dc4bf6db0f90a580f9d61d686a5f4ce248c9b2a3"
+    }
+  },
+  "release": {
+    "result": "FAIL",
+    "scenario": "A2_R2B_JOINT_RESIDUAL",
+    "resultTime": "04:20:12",
+    "rollbackTime": "04:20:12",
+    "closed": [
+      [
+        "P3",
+        "11132",
+        "0"
+      ],
+      [
+        "P2",
+        "15524",
+        "0"
+      ],
+      [
+        "Host",
+        "18932",
+        "0"
+      ]
+    ],
+    "evidenceSHA256": {
+      "summary.txt": "2a495d37bc9673444d2521b3389b20f73efe2c779a1c740086cca8d97e2046ed",
+      "receipt.json": "1726c81365afdf3dc3d3a8245aa628c3ec6e87ba33bff60c945d0588e0b56d11",
+      "preimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8",
+      "postimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8"
+    }
+  },
+  "census": []
+}

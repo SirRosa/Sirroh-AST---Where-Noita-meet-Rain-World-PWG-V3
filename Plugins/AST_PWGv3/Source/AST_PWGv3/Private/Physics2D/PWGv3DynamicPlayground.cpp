@@ -570,9 +570,56 @@ bool APWGv3DynamicPlayground::J3AttachedReady(APWGv3SandboxController& Controlle
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::R3PairRequested(){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS && PWGV3_WITH_BOX2D32
+    return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3PairDormant"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+        J3Requested()&&!J3AttachedRequested()&&GP050ProductRequested()&&TraversalNPProtocolRequested()==9;
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::AcceptJ3R3Offer(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer){
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!R3PairRequested()||J3ResetBlocked()||HasAuthority()||GetNetMode()!=NM_Client||
+       Controller.GetWorld()!=GetWorld()||!Controller.IsLocalController()||!Controller.J3LocalWriterReady()||
+       J3Client||!Offer.Valid())return false;
+    auto* W=GetWorld();auto* Net=W?W->GetNetDriver():nullptr;auto* Conn=Net?Net->ServerConnection.Get():nullptr;
+    const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+    if(!GS||!Conn||Conn->GetDriver()!=Net||Conn->IsClosingOrClosed()||
+       !PWGv3J3UE::R3Pin(Offer,*GS)||!FPWGv3J3Client::Describe(Controller,Offer.Admission,Offer.FixtureEpoch))return false;
+    try{
+        const auto Limit=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+        auto Candidate=MakeShared<FPWGv3J3Client>(*this,Controller,Offer.Admission,nullptr,d32::wire::Profile::Legacy,
+            d32::wire::Profile::Legacy,std::nullopt,std::nullopt,Conn,Limit,9,nullptr,&Offer);
+        if(!Candidate->CurrentRoster())return false;
+        J3Client=MoveTemp(Candidate);return true;
+    }catch(const std::exception& E){UE_LOG(LogGP020C,Warning,TEXT("GP050_R3_CLIENT_ADMISSION_WAIT %s"),UTF8_TO_TCHAR(E.what()));return false;}
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3R3Ready(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer){
+#if PWGV3_WITH_BOX2D32
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return IsInGameThread()&&R3PairRequested()&&!J3ResetBlocked()&&HasAuthority()&&!bActive&&Physics&&GS&&
+        Controller.GetWorld()==GetWorld()&&Physics->R3OfferReady(Controller,*GS,Offer);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3R3Presented(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer){
+#if PWGV3_WITH_BOX2D32
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return IsInGameThread()&&R3PairRequested()&&!J3ResetBlocked()&&HasAuthority()&&!bActive&&Physics&&GS&&
+        Controller.GetWorld()==GetWorld()&&Physics->R3Presented(Controller,*GS,Offer);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol,const FPWGv3J3ProductOffer* Product){
     if(J3ResetBlocked())return false;
-    if(J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested()||GP050ProductRequested()!=bool(Product))return false;
+    if(R3PairRequested()||J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested()||GP050ProductRequested()!=bool(Product))return false;
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!J3Requested()||HasAuthority()||GetNetMode()!=NM_Client||
        Controller.GetWorld()!=GetWorld()||!Controller.J3LocalWriterReady())return false;
@@ -617,6 +664,11 @@ bool APWGv3DynamicPlayground::AckJ3TraversalDependency(APWGv3SandboxController& 
 bool APWGv3DynamicPlayground::J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index){
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
+    if(R3PairRequested()){
+        const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+        return IsInGameThread()&&HasAuthority()&&!bActive&&Physics&&GS&&Controller.GetWorld()==GetWorld()&&
+            Physics->R3PartAck(Controller,*GS,Serial,Index);
+    }
     return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->AckPart(Controller,Serial,Index);
 #else
     return false;
@@ -1666,6 +1718,7 @@ bool APWGv3DynamicPlayground::Activate(){
                     if(!Physics->Init(*this,*GS,Physics->R3Map->nativeBase())){Physics.Reset();return false;}
                 }
                 if(!Physics->bR3HostWitness&&First>Physics->R3Map->nativeBase()){Physics->Joint->stop();return false;}
+                if(!Physics->PumpR3Pair(*GS,First)){Physics->Joint->stop();return false;}
                 return true; // explicit dormant path never activates regular startup
             }
             if(Physics->F5Cold&&Physics->Clock){

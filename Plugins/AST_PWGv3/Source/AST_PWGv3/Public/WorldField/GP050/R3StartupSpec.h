@@ -9,7 +9,7 @@ struct R3StartupSpec {
     uint64_t fieldEpoch=0,archivedEpoch=0,archivedTick=0,requestHighWater=0;
     ExactIdentity archivedSession;
     catchup::F::Receipt head;
-    static constexpr int32_t Lead=600;
+    static constexpr int32_t Lead=600,PairLead=1800;
     static std::optional<R3StartupSpec> parse(std::string_view text,const field::Registry& reg){
         constexpr size_t N=7;
         if(text.size()>2*catchup::F::ProductMarkerBytes+256)return {};
@@ -51,10 +51,10 @@ struct R3StartupSpec {
         Domain d{actualSession,archivedEpoch+1};
         return d.valid()&&d.session!=archivedSession?std::optional<Domain>(d):std::nullopt;
     }
-    std::optional<FrameMap> map(const ExactIdentity& actualSession,int64_t actualNext)const noexcept{
+    std::optional<FrameMap> map(const ExactIdentity& actualSession,int64_t actualNext,int32_t lead=Lead)const noexcept{
         auto d=live(actualSession);
-        if(!d||actualNext<0||actualNext>=int64_t(INT32_MAX)-Lead-1)return {};
-        return FrameMap::create(archived(),*d,archivedTick,archivedTick+1,actualNext+Lead);
+        if(!d||(lead!=Lead&&lead!=PairLead)||actualNext<0||actualNext>=int64_t(INT32_MAX)-lead-1)return {};
+        return FrameMap::create(archived(),*d,archivedTick,archivedTick+1,actualNext+lead);
     }
     std::shared_ptr<const VerifiedDomainBoundary> plan(const catchup::W::Identity& archiveIdentity,
              const FrameMap& liveMap)const{

@@ -58,6 +58,7 @@
 #include "Physics2D/GP020Terrain/F5FreshStart32.h"
 #include "Physics2D/GP020Terrain/F5RecoveredStart32.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
+#include "Physics2D/GP020Terrain/R3NativeTransferUE.h"
 #include "Physics2D/GP020Terrain/J3PreparedClientUE.h"
 #include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
 #include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
@@ -859,6 +860,7 @@ struct FPWGv3DynamicWorld {
     int32 R3FixtureEpoch=INDEX_NONE;
     double R3Deadline=0.;
     bool bR3OpenPending=false,bR3StagePrepared=false,bR3HostWitness=false;
+    std::unique_ptr<PWGv3J3UE::FR3AuthorityTransfer> R3Peer;
     bool FixtureEpochMatches(const APWGv3SandboxGameState& GS)const{
         return GS.ReadyEpoch>=0&&(R3Spec?GS.ReadyEpoch==R3FixtureEpoch:
             uint64_t(GS.ReadyEpoch)+1==Epoch);
@@ -1380,6 +1382,7 @@ struct FPWGv3DynamicWorld {
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         if(!Registry)return false;
         const bool R3Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP050R3Dormant="));
+        if(APWGv3DynamicPlayground::R3PairRequested()&&!R3Requested)return false;
         if(R3Requested){
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
             FString Value,Role;
@@ -1393,11 +1396,12 @@ struct FPWGv3DynamicWorld {
             if(!FGuid::Parse(GS.SessionId,SessionGuid)||!SessionGuid.IsValid())return false;
             R3Spec=pwg::gp050::fresh::R3StartupSpec::parse(TCHAR_TO_UTF8(*Value),*Registry);
             if(!R3Spec)return false;
-            R3Map=R3Spec->map(pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),ActualNext);
+            const int32 Lead=APWGv3DynamicPlayground::R3PairRequested()?pwg::gp050::fresh::R3StartupSpec::PairLead:pwg::gp050::fresh::R3StartupSpec::Lead;
+            R3Map=R3Spec->map(pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId)),ActualNext,Lead);
             if(!R3Map)return false;
             R3FixtureEpoch=GS.ReadyEpoch;
             Epoch=R3Spec->fieldEpoch; // generation/anchor uses preserved field epoch only
-            R3Deadline=FPlatformTime::Seconds()+double(pwg::gp050::fresh::R3StartupSpec::Lead)/60.+5.;
+            R3Deadline=FPlatformTime::Seconds()+double(Lead)/60.+5.;
 #else
             return false;
 #endif
@@ -4457,6 +4461,65 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
         return true;
     }
+    // Existing native fixed pair stays dormant. Revalidate real engine
+    // possession/shape and native identity on every transfer/ACK pump.
+    APWGv3SandboxController* R3Remote(const APWGv3SandboxGameState& GS)const{
+        if(!R3Spec||!R3Map||!R3RecoveredRoot||!R3ArchiveIdentity||!F5||!Joint||!Clock||!Solver||
+           !Joint->healthy()||!Clock->healthy()||Clock->tick()||Solver->tick()||!bJ3||bAttached||
+           !FixtureEpochMatches(GS)||GS.bPersistenceEnabled||!GS.bFixtureReady||!J3KnownPlayers(GS)||Pawns.Num()!=2||
+           J3Peer||F5AckTx||F5->readyForAdmission()||Joint->interactive()||Joint->bundle()||
+           pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId))!=R3Map->domain().session)return nullptr;
+        APWGv3SandboxController* Remote=nullptr;
+        for(const auto& V:Pawns){
+            auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
+            auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+            if(!J3NativeMatches(V)||!PC||!PS||PS!=V.PlayerState.Get()||
+               PS->PawnEpoch!=V.PawnEpoch||PS->GetPlayerId()!=V.PlayerId||PS->ConnectionId.IsEmpty()||
+               PS->GetPawn()!=V.Pawn.Get()||PC->GetPawn()!=V.Pawn.Get()||
+               PC->IsLocalController()!=V.bLocal||!Solver->bindingValid(V.Key))return nullptr;
+            if(!V.bLocal){if(Remote)return nullptr;Remote=PC;}
+        }
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        if(DeveloperLogin&&(!Remote||!DeveloperLogin->OwnsController(*Remote)||!DeveloperLogin->PairReady()||DeveloperLogin->Published()))return nullptr;
+#endif
+        return Remote;
+    }
+    bool PumpR3Pair(const APWGv3SandboxGameState& GS,int32 Next){
+        if(!APWGv3DynamicPlayground::R3PairRequested())return true;
+        auto* Remote=R3Remote(GS);if(!Remote||!R3Map)return false;
+        auto Bound=Joint->checkpointDisplayedBound();
+        if(!Bound)return !R3Peer&&Next<R3Map->nativeBase();
+        if(Bound->finalRoot!=R3RecoveredRoot)return false;
+        if(!R3Peer){
+            if(Next>=R3Map->nativeBase()||bR3HostWitness)return false;
+            FPWGv3J3R3Offer Offer;auto& A=Offer.Admission;
+            if(!FGuid::Parse(GS.SessionId,Offer.Session))return false;
+            Offer.FixtureEpoch=GS.ReadyEpoch;Offer.FieldEpoch=int32(R3Spec->fieldEpoch);Offer.ArchiveEpoch=int32(R3Spec->archivedEpoch);
+            Offer.ArchiveTick=int64(R3Spec->archivedTick);Offer.Transaction=int64(R3Spec->head.tx);Offer.NativeBase=R3Map->nativeBase();
+            A.World=int32(R3ArchiveIdentity->config.world);A.Epoch=int32(Epoch);A.Seed=GS.EffectiveSeed;
+            A.Bottom=J1FloorBottom/J1Scale;A.Thickness=J1FloorThickness/J1Scale;A.Half=J1RemovalHalf/J1Scale;
+            for(int32 I=0;I<2;++I){
+                const auto& V=Pawns[I];auto& Member=I?A.Second:A.First;
+                if(V.Key.id>uint64_t(MAX_int64))return false;
+                Member.Player=V.PlayerId;Member.Generation=V.PawnEpoch;Member.Capsule=int64(V.Key.id);
+                Member.Radius=V.HX;Member.Half=V.HZ;Member.Mass=80;
+                if(!V.bLocal)A.Recipient=V.PlayerId;
+            }
+            if(!Offer.Valid())return false;
+            R3Peer=PWGv3J3UE::FR3AuthorityTransfer::Begin(*Remote,Offer,GS,Bound,*R3ArchiveIdentity,*R3Spec,*R3Map);
+            if(!R3Peer)return false;
+        }
+        return R3Peer->Pump(*Remote,GS);
+    }
+    bool R3OfferReady(APWGv3SandboxController& PC,const APWGv3SandboxGameState& GS,const FPWGv3J3R3Offer& Offer){
+        return R3Peer&&R3Remote(GS)==&PC&&R3Peer->Ready(PC,GS,Offer);
+    }
+    bool R3PartAck(APWGv3SandboxController& PC,const APWGv3SandboxGameState& GS,int64 Serial,uint16 Index){
+        return R3Peer&&R3Remote(GS)==&PC&&R3Peer->Ack(PC,GS,Serial,Index);
+    }
+    bool R3Presented(APWGv3SandboxController& PC,const APWGv3SandboxGameState& GS,const FPWGv3J3R3Offer& Offer){
+        return R3Peer&&R3Remote(GS)==&PC&&R3Peer->Presented(PC,GS,Offer);
+    }
     // No domain frame has been consumed while the initial WAL is in flight.
     // Revalidate the exact originally described real pair and actual pose
     // at the reserved NP callback. Never adopt a different pawn or retime.
@@ -4485,7 +4548,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!Vector32(Pose.p).Equals(Vector32(A.position),.1)||
                !Vector32(Pose.v).Equals(Vector32(A.velocity),.1))return false;
         }
+        if(APWGv3DynamicPlayground::R3PairRequested()&&(!R3Peer||!R3Peer->IsPresented()||!R3Remote(GS)))return false;
         bR3HostWitness=true;
+        if(R3Peer)UE_LOG(LogGP020C,Display,TEXT("GP050_R3_PAIR_DORMANT_WITNESS tx=%llu native=%d fresh_epoch=%llu ap_report=1 steps=0 gameplay=0"),
+            (unsigned long long)R3Spec->head.tx,NativeFrame,(unsigned long long)Epoch);
         UE_LOG(LogGP020C,Display,TEXT("GP050_R3_HOST_DORMANT_WITNESS tx=%llu archived_tick=%llu domain_base=%llu native=%d fresh_epoch=%llu roster=2 colliders=%llu viewport=1 steps=0 ap_install=0 gameplay=0"),
             (unsigned long long)R3Spec->head.tx,(unsigned long long)R3Spec->archivedTick,(unsigned long long)R3Map->domainBase(),
             NativeFrame,(unsigned long long)Epoch,(unsigned long long)Keys->size());
@@ -7678,6 +7744,10 @@ struct FPWGv3J3Client {
         }
     }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
+    std::optional<FPWGv3J3R3Offer> R3Offer;
+    std::optional<PWGv3J3UE::R3X::Pin> R3Pin;
+    TWeakObjectPtr<UNetConnection> R3Server;
+    bool bR3PresentedSent=false;
     TWeakObjectPtr<UNetConnection> PreparedServer;
     std::chrono::steady_clock::time_point PreparedDeadline{};
     TWeakObjectPtr<APWGv3SandboxController> Owner;
@@ -7746,13 +7816,13 @@ struct FPWGv3J3Client {
         }
         return D;
     }
-    static std::optional<FObservedRoster> Describe(APWGv3SandboxController& PC,const FPWGv3J3Admission& A){
+    static std::optional<FObservedRoster> Describe(APWGv3SandboxController& PC,const FPWGv3J3Admission& A,int32 R3Fixture=INDEX_NONE){
         if(!IsInGameThread()||!IsValid(&PC)||!IsValid(PC.GetWorld()))return {};
         const auto* GS=PC.GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
         if(!A.Valid()||PC.GetNetMode()!=NM_Client||!PC.IsLocalController()||
            !GS||!GS->bFixtureReady||GS->bPersistenceEnabled||GS->PlayerArray.Num()!=2||
-           int64(GS->ReadyEpoch)+1!=A.Epoch||GS->EffectiveSeed!=A.Seed||
+           (R3Fixture==INDEX_NONE?int64(GS->ReadyEpoch)+1!=A.Epoch:GS->ReadyEpoch!=R3Fixture)||GS->EffectiveSeed!=A.Seed||
            !PS||PS->GetPlayerId()!=A.Recipient||PS->ConnectionId.IsEmpty()||!PC.GetPawn()||
            PC.GetPawn()!=PS->GetPawn()||PC.GetPawn()->GetController()!=&PC||
            PC.GetPawn()->GetLocalRole()!=ROLE_AutonomousProxy)return {};
@@ -7788,10 +7858,11 @@ struct FPWGv3J3Client {
                   std::optional<FPWGv3J3AttachedOffer> Offer={},
                   std::optional<PWGv3J3UE::FPreparedClientContract> Prepared={},
                   UNetConnection* VerifiedServer=nullptr,
-                  std::chrono::steady_clock::time_point Limit={},uint8 InTraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr):
+                  std::chrono::steady_clock::time_point Limit={},uint8 InTraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr,
+                  const FPWGv3J3R3Offer* R3=nullptr):
         Admission(std::move(A)),TraversalProtocol(InTraversalProtocol),PreparedContract(std::move(Prepared)),PreparedServer(VerifiedServer),PreparedDeadline(Limit),
         Owner(&PC),LocalPawn(PC.GetPawn()){
-        const auto Observed=Describe(PC,Admission);
+        const auto Observed=Describe(PC,Admission,R3?R3->FixtureEpoch:INDEX_NONE);
         if(!Observed)throw std::invalid_argument("J3 actual client roster");
         if(FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root=")))
             UE_LOG(LogGP020C,Display,TEXT("GP031_F5_CLIENT_DENIED writer=0 role=client"));
@@ -7844,8 +7915,37 @@ struct FPWGv3J3Client {
         }else if(APWGv3DynamicPlayground::J3AttachedRequested()||Selected!=d32::wire::Profile::Legacy||Attached)
             throw std::invalid_argument("J3H profile not independently agreed");
         const bool ProductRequested=APWGv3DynamicPlayground::GP050ProductRequested();
-        if(ProductRequested!=bool(Product))throw std::invalid_argument("GP050 product offer missing or unexpected");
-        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2},*Active,ProductRequested};
+        if((!R3&&ProductRequested!=bool(Product))||(R3&&(!ProductRequested||Product)))throw std::invalid_argument("GP050 product offer missing or unexpected");
+        F::a2::j3wire::Identity Identity{Config,Registry,R3?uint64_t(R3->FieldEpoch):uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2},*Active,ProductRequested};
+        std::optional<pwg::gp050::fresh::R3StartupSpec> R3Spec;
+        std::optional<pwg::gp050::fresh::FrameMap> R3Map;
+        std::optional<F::a2::j3wire::Identity> R3Archive;
+        if(R3){
+            namespace R=pwg::gp050::fresh;
+            FString Value,Role;
+            auto* W=PC.GetWorld();auto* Net=W?W->GetNetDriver():nullptr;
+            const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+            if(!APWGv3DynamicPlayground::R3PairRequested()||!GS||!Net||!VerifiedServer||
+               Net->ServerConnection!=VerifiedServer||VerifiedServer->GetDriver()!=Net||VerifiedServer->IsClosingOrClosed()||
+               !R3->Valid()||!(R3->Admission==Admission)||PreparedContract||Offer||Attached||!*Side||TraversalProtocol!=9||
+               !PWGv3Visual::ShowcaseScope()||!Registry||!PC.J3LocalWriterReady()||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"))||
+               FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root="))||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("client")||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP050R3Client="),Value,false))
+                throw std::invalid_argument("R3 client independent scope");
+            R3Spec=R::R3StartupSpec::parse(TCHAR_TO_UTF8(*Value),*Registry);
+            R3Pin=PWGv3J3UE::R3Pin(*R3,*GS);
+            if(!R3Spec||!R3Pin||R3Spec->fieldEpoch!=uint64_t(R3->FieldEpoch)||
+               R3Spec->archivedEpoch!=uint64_t(R3->ArchiveEpoch)||R3Spec->archivedTick!=uint64_t(R3->ArchiveTick)||
+               R3Spec->head.tx!=uint64_t(R3->Transaction))throw std::invalid_argument("R3 local archive pins");
+            const auto Live=R3Spec->live(R3Pin->scope.session);
+            if(!Live||Live->epoch!=uint64_t(Admission.Epoch))throw std::invalid_argument("R3 fresh scope");
+            R3Map=R::FrameMap::create(R3Spec->archived(),*Live,R3Spec->archivedTick,R3Spec->archivedTick+1,R3->NativeBase);
+            R3Archive=Identity;R3Archive->domainEpoch=R3Spec->archivedEpoch;
+            if(!R3Map||!R3Spec->plan(*R3Archive,*R3Map))throw std::invalid_argument("R3 client map");
+            Channel.fieldEpoch=R3Spec->fieldEpoch;R3Offer=*R3;R3Server=VerifiedServer;
+        }else if(APWGv3DynamicPlayground::R3PairRequested())throw std::invalid_argument("R3 client offer required");
         if(Product){
             namespace M=d32::terrain::j3::gp050profile;
             const auto Bytes=PWGv3J3UE::DecodeGP050Offer(*Product);
@@ -7914,6 +8014,11 @@ struct FPWGv3J3Client {
             },ObjectContract,std::optional<d32::wire::TraversalReceipt>{ReceiptMode});
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
+        if(R3&&(!R3Pin||!R3Spec||!R3Map||!R3Archive||
+           !Replica->ArmR3Checkpoint(*R3Pin,*R3Archive,R3Spec->head,R3Spec->archived(),*R3Map,Limit)))
+            throw std::invalid_argument("R3 checkpoint receiver arm");
+        if(R3)UE_LOG(LogGP020C,Display,TEXT("GP050_R3_CLIENT_ARMED tx=%lld fresh_epoch=%d field_epoch=%d native_base=%d"),
+            R3->Transaction,Admission.Epoch,R3->FieldEpoch,R3->NativeBase);
         ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,ReceiptMode,Replica->ProfileContract().objects());
         PresentationOwner=&World;
     }
@@ -7925,13 +8030,20 @@ struct FPWGv3J3Client {
             if(!S||!N||N->ServerConnection!=S||S->GetDriver()!=N||S->IsClosingOrClosed()||
                (!bPreparedPairActivated&&std::chrono::steady_clock::now()>=PreparedDeadline))return {};
         }
-        auto Observed=Describe(*PC,Admission);
+        if(R3Offer){
+            auto* W=PC->GetWorld();auto* Net=W?W->GetNetDriver():nullptr;auto* Conn=R3Server.Get();
+            const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+            const auto Pin=GS?PWGv3J3UE::R3Pin(*R3Offer,*GS):std::nullopt;
+            if(!R3Pin||!Pin||*Pin!=*R3Pin||!Conn||!Net||Net->ServerConnection!=Conn||Conn->GetDriver()!=Net||
+               Conn->IsClosingOrClosed())return {};
+        }
+        auto Observed=Describe(*PC,Admission,R3Offer?R3Offer->FixtureEpoch:INDEX_NONE);
         if(!Observed||!NativePins.matches(Observed->Native,uint64_t(Admission.Recipient)))return {};
         return Observed->Members;
     }
     // A prepared native commit authorizes the replica alignment only.
     // Server final activation/owned quarantine release is a separate gate.
-    bool Interactive()const{return !PreparedContract&&(!bPreparedPairCommitted||bPreparedPairActivated)&&
+    bool Interactive()const{return !R3Offer&&!PreparedContract&&(!bPreparedPairCommitted||bPreparedPairActivated)&&
         Replica&&Replica->Interactive()&&bool(CurrentRoster());}
     bool PreparedResourcesReady(APWGv3SandboxController& PC,uint64_t Serial)const{
         return PreparedContract&&Owner.Get()==&PC&&Serial==PreparedContract->Field.id.serial&&
@@ -8193,6 +8305,7 @@ struct FPWGv3J3Client {
         return true;
     }
     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+        if(R3Offer||P.bR3Checkpoint)return R3Offer&&P.bR3Checkpoint&&R3Part(PC,P);
         using namespace pwg::j3pace;
         const bool Eligible=bool(AttachedOffer)||(Replica&&Replica->ProfileContract().profile()==d32::wire::Profile::Legacy);
         if(!Replica||P.TransportProfile()!=Replica->TransportProfile())return false;
@@ -8275,11 +8388,37 @@ struct FPWGv3J3Client {
         ++InitialNextPart;
         return PartWhole(PC,Logical); // existing digest, exact Cutover, ACK, install gates
     }
+    bool R3Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+        namespace C=d32::terrain::j3;
+        if(!R3Offer||!R3Pin||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Replica->Healthy()||
+           bR3PresentedSent||!P.bR3Checkpoint||!P.IsInitialFragment()||P.FieldProtocol!=2||
+           P.Digest.Num()!=32||!P.Cutover.IsEmpty()||!P.FragmentValid(P.Payload.Num())||
+           P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=Admission.Recipient||
+           uint64_t(P.Generation)!=R3Pin->id.pawnGeneration||P.Serial!=R3Offer->Serial||P.Transaction!=R3Offer->Transaction||
+           P.Index!=InitialNextPart)return false;
+        const auto K=P.FragmentKey();
+        const auto Status=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
+            std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
+        if(Status==pwg::j3pace::Status::Reject)return false;
+        if(Status==pwg::j3pace::Status::Duplicate||Status==pwg::j3pace::Status::Pending)return true;
+        auto Whole=InitialParts.take();if(!Whole)return false;
+        TArray<uint8> Wire;Wire.Append(Whole->data(),int32(Whole->size()));
+        FMemoryReader Reader(Wire);FPWGv3J3Part Logical;bool Ok=false;
+        if(!Logical.NetSerialize(Reader,nullptr,Ok)||!Ok||Reader.IsError()||Reader.Tell()!=Wire.Num()||
+           !Logical.bR3Checkpoint||Logical.IsInitialFragment()||Logical.FragmentKey()!=K||!Logical.Cutover.IsEmpty())return false;
+        C::PartHeader H{R3Pin->id,uint32_t(Logical.Total),Logical.Index,Logical.Count,{},C::transport::Profile::Scaled};
+        std::copy_n(Logical.Digest.GetData(),32,H.digest.begin());
+        const auto S=Replica->ReceiveR3Checkpoint(*R3Pin,H,std::span<const uint8_t>(Logical.Payload.GetData(),size_t(Logical.Payload.Num())));
+        if(S!=C::PartStatus::Pending&&S!=C::PartStatus::Complete)return false;
+        ++InitialNextPart;PC.ServerJ3PartAck(Logical.Serial,Logical.Index);
+        UE_LOG(LogGP020C,Display,TEXT("GP050_R3_PART_RECEIVED tx=%lld part=%d wire=%d"),Logical.Transaction,int32(Logical.Index),Wire.Num());
+        return true;
+    }
     bool PartWhole(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
         namespace C=d32::terrain::j3;
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         auto R=CurrentRoster();
-        if(Owner.Get()!=&PC||!R||!Replica->Healthy()||P.TransportProfile()!=Replica->TransportProfile()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
+        if(R3Offer||P.bR3Checkpoint||Owner.Get()!=&PC||!R||!Replica->Healthy()||P.TransportProfile()!=Replica->TransportProfile()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation)return false;
         if(ResetId.IsValid()&&(P.Serial!=1||P.Transaction!=1))return false;
         C::PartHeader H{{uint64_t(P.World),uint64_t(P.Epoch),uint64_t(P.Epoch),uint64_t(P.Recipient),uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},
@@ -8321,6 +8460,16 @@ struct FPWGv3J3Client {
         const auto C=Replica->Pump(*R);
         if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("client"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(C==J::Poisoned){bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;}
+        if(R3Offer){
+            if(C!=J::Pending&&C!=J::NotReady)return false;
+            if(!bR3PresentedSent&&R3Pin&&Replica->R3CheckpointPresented(*R3Pin)){
+                bR3PresentedSent=true;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R3_AP_DORMANT_WITNESS tx=%lld fresh_epoch=%d native_base=%d viewport=1 gameplay=0"),
+                    R3Offer->Transaction,Admission.Epoch,R3Offer->NativeBase);
+                PC->ServerJ3R3Presented(*R3Offer);
+            }
+            return true;
+        }
         // PREPARED has no admitted pair, final Installed, resync or NP ACK.
         if(PreparedContract){
             if(C!=J::Pending&&C!=J::NotReady)return false;

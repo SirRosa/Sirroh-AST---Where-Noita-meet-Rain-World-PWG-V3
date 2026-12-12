@@ -154,11 +154,14 @@ public:
     }
     // Diagnostic handoff to the future common native activation barrier.
     // Even exact displayed content is still dormant and cannot advance NP.
-    j::Root checkpointDisplayedRoot()const noexcept{
+    j::BoundLease checkpointDisplayedBound()const noexcept{
         if(!healthy()||!checkpoint_||!boundary_||!durability_||
            !durability_->checkpointReady(checkpointBound_,checkpoint_->archivedReceipt))return {};
         auto active=boundary_->displayedBundle();
-        return active&&active->checkpoint&&active->bound==checkpointBound_?active->bound->finalRoot:j::Root{};
+        return active&&active->checkpoint&&active->bound==checkpointBound_?active->bound:j::BoundLease{};
+    }
+    j::Root checkpointDisplayedRoot()const noexcept{
+        auto b=checkpointDisplayedBound();return b?b->finalRoot:j::Root{};
     }
     bool begin(uint64_t domainEpoch,uint64_t fieldEpoch,j::Origin origin){
         if(failed_||checkpoint_||request_||boundary_||!domainEpoch||!fieldEpoch)return false;

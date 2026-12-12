@@ -67,13 +67,23 @@ public:
     const Pin& pin()const noexcept{return pin_;}
     bool complete()const noexcept{return window_.complete();}
     uint16_t outstanding()const noexcept{return window_.outstanding();}
+    // Native sender advances the existing logical window only after all
+    // credit-paced fragments of this exact part were sent. Peek is read-only.
+    struct View {PartHeader header;std::span<const uint8_t> bytes;};
+    bool expired(Time::time_point now=Time::now())const noexcept{return now>=deadline_;}
+    std::optional<View> peek(Time::time_point now=Time::now())const noexcept{
+        auto next=window_.peek();if(!next||expired(now))return {};
+        PartHeader h{pin_.id,uint32_t(bytes_.size()),*next,count_,digest_,Profile};
+        return View{h,std::span<const uint8_t>(bytes_).subspan(size_t(*next)*PartMax,std::min(PartMax,bytes_.size()-size_t(*next)*PartMax))};
+    }
+    bool sent(const PartHeader& h,Time::time_point now=Time::now())noexcept{
+        auto v=peek(now);return v&&v->header==h&&window_.next()==std::optional<uint16_t>(h.index);
+    }
     template<class Emit> bool pump(Emit&& emit,Time::time_point now=Time::now()){
         if(now>=deadline_)return false;
         for(uint16_t i=0;i<FieldWindow;++i){
-            auto next=window_.peek();if(!next)return true;
-            PartHeader h{pin_.id,uint32_t(bytes_.size()),*next,count_,digest_,Profile};
-            const auto part=std::span<const uint8_t>(bytes_).subspan(size_t(*next)*PartMax,std::min(PartMax,bytes_.size()-size_t(*next)*PartMax));
-            if(!partValid(h,part.size(),Profile)||!emit(h,part)||window_.next()!=next)return false;
+            auto v=peek(now);if(!v)return true;
+            if(!partValid(v->header,v->bytes.size(),Profile)||!emit(v->header,v->bytes)||!sent(v->header,now))return false;
         }
         return true;
     }
