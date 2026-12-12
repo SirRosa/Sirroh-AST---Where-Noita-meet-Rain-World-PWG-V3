@@ -8765,6 +8765,7 @@ struct FPWGv3J3Client {
     uint64_t J2ReadySerial=0;
     bool bJ2OfferAckSent=false,bJ2AlignedSent=false,bJ2ReleaseObserved=false;
     double J2AckDiagnosticTime=-1.;
+    uint32 J2PredictTraceMask=0;
     std::chrono::steady_clock::time_point J2LocalDeadline{};
     struct FJ2Readback {FPWGv3J3J2Alignment Message;FVector Position,Velocity;bool MoverCommitted=false;};
     std::optional<FJ2Readback> J2Readback;
@@ -10170,32 +10171,50 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
     // receipt and actual capsule. No second solver or ordinary input.
     Result PredictJ2(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,
             const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+        // CP64: bounded per-client diagnostic only; all native gates unchanged.
+        const auto Trace=[&](uint32 Bit,const TCHAR* Why,Result Out){
+            if(!(J2PredictTraceMask&Bit)){
+                J2PredictTraceMask|=Bit;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_PREDICT reason=%s frame=%d origin=%d native=%d auth=%d resim=%d held=%d own=%d rev=%d presented=%d barrier=%d finished=%d"),
+                    Why,Prior.Frame,Prior.NativeOrigin,Params.TimeStep.ServerFrame,int32(Prior.bAuthorityBundle),
+                    int32(Params.TimeStep.bIsResimulating),int32(Prior.LocalResyncTicks),Prior.OwnId,Prior.Revision,
+                    int32(J2Pin&&Replica&&Replica->J2Presented(*J2Pin)),int32(Replica&&bool(Replica->J2BarrierWitness())),
+                    int32(Replica&&Replica->J2LocalFinished()));
+            }
+            return Out;
+        };
         const auto Roster=CurrentRoster();auto* P=LocalPawn.Get();
         auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
         const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
         if(!J2Pin||!J2Offer||!Roster||!Replica||!P||!C||!Sync||M.GetOwner()!=P||
            P->GetLocalRole()!=ROLE_AutonomousProxy||!P->IsLocallyControlled()||
-           Prior.ProtocolVersion!=9||Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return Result::Rejected;
-        if(Prior.LocalResyncTicks||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
-           Params.TimeStep.bIsResimulating||Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0||
-           Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone)return Result::AwaitAuthority;
+           Prior.ProtocolVersion!=9||Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return Trace(1u,TEXT("identity"),Result::Rejected);
+        if(Prior.LocalResyncTicks)return Trace(2u,TEXT("held"),Result::AwaitAuthority);
+        if(int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)return Trace(4u,TEXT("clock"),Result::AwaitAuthority);
+        if(Params.TimeStep.bIsResimulating)return Trace(8u,TEXT("resim"),Result::AwaitAuthority);
+        if(Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0||
+           Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone)return Trace(16u,TEXT("pending_input"),Result::AwaitAuthority);
         if(!Replica->J2LocalFinished()&&J2Readback&&J2Readback->MoverCommitted)
             (void)TryFinishJ2LocalReadback(M,&Params.StartState.SyncState);
         if(!Replica->Healthy())return Result::Rejected;
         const auto Bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
         const d32::terrain::j3::NPStamp Stamp{Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle};
         const auto Packet=Replica->ProfileContract().decodeNP(Bytes,Prior.ProtocolVersion,Stamp,*Roster);
-        if(!Packet)return Result::AwaitAuthority;
+        if(!Packet)return Trace(32u,TEXT("decode"),Result::AwaitAuthority);
         const auto& Member=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
-        if(Own.id!=uint64_t(Member.Capsule))return Result::Rejected;
+        if(Own.id!=uint64_t(Member.Capsule))return Trace(64u,TEXT("capsule"),Result::Rejected);
         const auto Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace();
         const auto Body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
         const auto Mbr=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& B){return B.capsule==Own&&B.player==uint64_t(Member.Player)&&B.generation==uint64_t(Member.Generation);});
-        if(Pos.ContainsNaN()||Vel.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1)||
-           Body==Packet->seed.bodies.end()||Mbr==Packet->seed.members.end()||
-           !Vector32(Body->pose.p).Equals(Pos,.1)||!Vector32(Body->pose.v).Equals(Vel,.1)||
-           Mbr->action||Mbr->last!=d32::Input{Own,0,0,false})return Result::AwaitAuthority;
+        if(Pos.ContainsNaN()||Vel.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1))
+            return Trace(128u,TEXT("native_pose"),Result::AwaitAuthority);
+        if(Body==Packet->seed.bodies.end()||Mbr==Packet->seed.members.end())
+            return Trace(256u,TEXT("roster_body"),Result::AwaitAuthority);
+        if(!Vector32(Body->pose.p).Equals(Pos,.1)||!Vector32(Body->pose.v).Equals(Vel,.1))
+            return Trace(512u,TEXT("packet_pose"),Result::AwaitAuthority);
+        if(Mbr->action||Mbr->last!=d32::Input{Own,0,0,false})
+            return Trace(1024u,TEXT("neutral_ledger"),Result::AwaitAuthority);
         // A release RPC is not native evidence. The real server packet
         // must independently contain the new actual consumed command
         // ledger entry from after the existing Coordinator activation.
@@ -10215,10 +10234,10 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
             const auto* S=Replica->Gameplay(*Roster);if(!S)return Result::Rejected;
             Next.emplace(d32::terrain::j3::ClientReplica::ProductNeutralOutput{*S,Replica->Ground(Own,*Roster)});
         }else{
-            if(!Replica->J2LocalFinished()&&(!Prior.bAuthorityBundle||Mbr->lastCommand))return Result::AwaitAuthority;
+            if(!Replica->J2LocalFinished()&&(!Prior.bAuthorityBundle||Mbr->lastCommand))return Trace(2048u,TEXT("first_authority_or_ledger"),Result::AwaitAuthority);
             Next=Replica->J2NeutralStep(*J2Pin,Bytes,*Roster,Prior.bAuthorityBundle);
         }
-        if(!Next||Next->seed.frame!=uint64_t(Prior.Frame)+1)return Result::AwaitAuthority;
+        if(!Next||Next->seed.frame!=uint64_t(Prior.Frame)+1)return Trace(4096u,TEXT("neutral_step"),Result::AwaitAuthority);
         const auto& S=Next->seed;const auto& G=Next->ground;
         const auto Out=std::find_if(S.bodies.begin(),S.bodies.end(),[&](const auto& B){return B.key==Own;});
         if(Out==S.bodies.end())return Result::Rejected;
@@ -10243,6 +10262,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
             Ack.NativeOrigin=Prior.NativeOrigin;Ack.Capsule=Member.Capsule;Ack.Transaction=int64(Packet->geometry.transaction);
             if(!Msg.Valid())return Result::Rejected;
             J2Readback=FJ2Readback{Msg,Vector32(Pose.p),Vector32(Pose.v)};
+            (void)Trace(8192u,TEXT("readback_proposed"),Result::Solved);
         }
         return Result::Solved;
     }
