@@ -139,6 +139,51 @@ int main(int argc,char** argv){
         auto decoded=receiver.finish(transfer,std::move(result),nowTransfer);
         check(!receiver.take(transfer,nowTransfer));
         check(receiver.accept(transfer,parts[0].h,parts[0].bytes,nowTransfer)==T::PartStatus::Rejected);
+        // Exact existing owner cursor: actual R3 serial1/Tx4 -> Tx5/serial2.
+        auto first=transfer;first.id.serial=1;first.scope.serial=1;
+        auto s1=X::Sender::start(first,*snapshot,*envelope,expiry,nowTransfer);check(bool(s1)&&!s1->completed());
+        X::Receiver r1(first,id,head,archived,*map,expiry);check(!r1.completed());
+        while(!s1->complete()){
+            std::vector<uint16_t> accepted;
+            check(s1->pump([&](const auto& h,auto b){
+                auto status=r1.accept(first,h,b,nowTransfer);
+                if(status!=T::PartStatus::Pending&&status!=T::PartStatus::Complete)return false;
+                accepted.push_back(h.index);return true;
+            },nowTransfer));
+            check(!accepted.empty());
+            for(auto i:accepted){
+                auto ack=s1->ack(1,i,nowTransfer);
+                check(ack==T::AckProgress::Progress||ack==T::AckProgress::Complete);
+            }
+        }
+        check(s1->completed()&&!r1.completed());
+        auto r1job=r1.take(first,nowTransfer);check(bool(r1job));
+        auto r1result=std::move(*r1job).run();
+        auto r1decoded=r1.finish(first,std::move(r1result),nowTransfer);
+        check(bool(r1decoded)&&r1.completed());
+        const auto hc=s1->completed(),ac=r1.completed();
+        check(hc->terminal()==ac->terminal());
+        T::gp050::SubscriptionFence hostFence,clientFence;
+        for(auto* f:{&hostFence,&clientFence})check(f->BeginSubscription(1,1,*active,active->owners(),active->resident()));
+        T::TransferRecovery recovery(T::transport::Profile::Scaled);pwg::j3pace::ProgressWindow progress;
+        check(!sender->completed()->adoptHost(transfer,hostFence));
+        check(!hc->adoptHost(transfer,hostFence)&&!hostFence.highSerial());
+        check(hc->adoptHost(first,hostFence)&&!hostFence.needsSnapshot()&&hostFence.highSerial()==1);
+        check(!hc->adoptHost(first,hostFence));
+        check(!ac->adoptClient(transfer,clientFence,recovery,progress,nowTransfer));
+        check(!clientFence.highSerial()&&!recovery.current()&&!progress.transaction());
+        check(ac->adoptClient(first,clientFence,recovery,progress,nowTransfer));
+        check(!ac->adoptClient(first,clientFence,recovery,progress,nowTransfer));
+        check(clientFence.highSerial()==1&&!clientFence.needsSnapshot()&&recovery.current()==1&&
+              recovery.classify(1)==T::TransferRecovery::Admit::Stale&&recovery.classify(2)==T::TransferRecovery::Admit::New&&
+              progress.transaction()==4&&progress.serial()==1&&!progress.pending());
+        const auto h=ac->terminal();
+        pwg::j3pace::Key k{17,2,41,7,int32_t(h.total),2,5,0,h.count,h.digest,X::Profile};
+        const auto logical=pwg::j3pace::LogicalHeader+int32_t(std::min<size_t>(T::PartMax,h.total));
+        auto skipped=k;skipped.serial=3;check(!progress.observe(skipped,logical,0,512,true,true,nowTransfer));
+        check(progress.observe(k,logical,0,512,true,true,nowTransfer));
+        check(progress.transaction()==5&&progress.serial()==2&&progress.pending());
+        std::cout<<"R3_TRANSFER_CURSOR_HANDOFF_PASS serial1_tx4_to_serial2_tx5; no gameplay grant\n";
         X::Receiver corrupt(transfer,id,head,archived,*map,expiry);
         auto bad=parts[0];bad.bytes[0]^=1;
         auto st=corrupt.accept(transfer,bad.h,bad.bytes,nowTransfer);

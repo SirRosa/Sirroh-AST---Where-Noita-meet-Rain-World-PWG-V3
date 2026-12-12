@@ -88,6 +88,19 @@ private:
 public:
     enum class Start {Fresh=1,RecoveredTX2=2};
     explicit ProgressWindow(Start start=Start::Fresh) noexcept:initialTx_(static_cast<int64_t>(start)){}
+    // Existing fresh owner can adopt a terminal R3 checkpoint transfer
+    // only after its independent field/pair owner validates installation.
+    // This is a serial cursor, NOT an NP or gameplay grant.
+    bool adoptCheckpoint(const Key& terminal,Clock::time_point now=Clock::now())noexcept{
+        if(key_||finished_||terminal.profile!=transport::Profile::Scaled||
+           !terminal.valid()||terminal.serial!=1||terminal.tx<=2||
+           terminal.count!=(size_t(terminal.total)+transport::Part-1)/transport::Part||
+           terminal.index+1!=terminal.count)return false;
+        const auto remaining=size_t(terminal.total)-size_t(terminal.index)*transport::Part;
+        if(!remaining||remaining>transport::Part)return false;
+        key_=terminal;total_=end_=LogicalHeader+int32_t(remaining);
+        start_=last_=now;finished_=true;return true;
+    }
     bool pending()const noexcept{return key_&&!finished_;}
     uint64_t transaction()const noexcept{return key_?uint64_t(key_->tx):0;}
     uint64_t serial()const noexcept{return key_?uint64_t(key_->serial):0;}

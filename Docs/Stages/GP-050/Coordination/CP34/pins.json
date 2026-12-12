@@ -1,0 +1,20 @@
+{
+  "base": "1d34a923e10843ac7a6b7c49ef97b60b23b31ba3",
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h": {
+      "pre": "9d96fe8045de8285a9ea4a4fd0cd1303ea7a5963",
+      "post": "183c2e5dcdac61cff860b8362eb7849b1ae8fa24",
+      "sha256": "8c5d3e109a6e91d9f674e02bddd2cf79bcea49a5f1cda8d2a873374b6812c253"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/R3CheckpointTransfer32.h": {
+      "pre": "632bcf434ddf3cc9f9467f5b236b446837770713",
+      "post": "d66e4f62a708e552e13e12c0f6a4b0b88676d364",
+      "sha256": "ab9228f1547eeff377e389a234913cadac32b499ff8f0fd3878b790fd33a9576"
+    },
+    "Tools/GP-050/R3CheckpointTransferTests.cpp": {
+      "pre": "0d2a9e539623356b82077382a4e8865fa3a40a19",
+      "post": "fe940da6899ce2db0f83f31024ce4bc7dc3866e8",
+      "sha256": "a27f6ca3c985f706178a256b70c91cf6cc6f89e06dd636132bde4d766aaba098"
+    }
+  }
+}

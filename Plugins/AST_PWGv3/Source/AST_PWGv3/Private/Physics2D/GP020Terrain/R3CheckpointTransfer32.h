@@ -5,6 +5,8 @@
 #include "R3ClientCheckpoint32.h"
 #include "J3TransferWindow32.h"
 #include "J3RepairPacking32.h"
+#include "J3GP050Subscription32.h"
+#include "WorldField/J3InitialPacing32.h"
 namespace d32::terrain::j3 {
 namespace r3transfer {
 namespace W=pwg::gp050::catchup::W;
@@ -25,6 +27,51 @@ struct Pin {
             id.pawnGeneration==scope.generation&&id.serial==scope.serial;
     }
     bool operator==(const Pin&)const=default;
+};
+// Terminal transfer proof from the real sender window or verified worker
+// receiver. Adoption is only a cursor handoff. The caller must separately
+// authenticate the AP's actual aligned report before changing ownership.
+class Sender;
+class Receiver;
+class Completed final{
+    friend class Sender;friend class Receiver;
+    Pin pin_;PartHeader terminal_;
+    Completed(Pin p,PartHeader h):pin_(std::move(p)),terminal_(std::move(h)){}
+    bool validFor(const Pin& actual)const noexcept{
+        return actual==pin_&&pin_.valid()&&pin_.id.serial==1&&terminal_.id==pin_.id&&
+            terminal_.profile==Profile&&terminal_.count&&terminal_.index+1==terminal_.count&&
+            terminal_.total&&size_t(terminal_.total)>size_t(terminal_.index)*PartMax&&
+            partValid(terminal_,size_t(terminal_.total)-size_t(terminal_.index)*PartMax,Profile);
+    }
+    pwg::j3pace::Key key()const noexcept{
+        return {int32_t(pin_.id.world),int32_t(pin_.id.domainEpoch),int32_t(pin_.id.player),
+            int32_t(pin_.id.pawnGeneration),int32_t(terminal_.total),int64_t(pin_.id.serial),
+            int64_t(pin_.id.transaction),terminal_.index,terminal_.count,terminal_.digest,Profile};
+    }
+public:
+    const Pin& pin()const noexcept{return pin_;}
+    const PartHeader& terminal()const noexcept{return terminal_;}
+    bool adoptHost(const Pin& actual,gp050::SubscriptionFence& fence)const noexcept{
+        if(!validFor(actual)||!fence.live()||fence.generation()!=1||fence.firstSerial()!=1||
+           fence.highSerial()||!fence.needsSnapshot())return false;
+        const auto k=key();
+        if(k.world<=0||k.epoch<=0||k.recipient<=0||k.generation<=0||
+           uint64_t(k.world)!=pin_.id.world||uint64_t(k.epoch)!=pin_.id.domainEpoch||
+           uint64_t(k.recipient)!=pin_.id.player||uint64_t(k.generation)!=pin_.id.pawnGeneration||!k.valid())return false;
+        auto next=fence;
+        if(!next.observeWire(pin_.id.serial,{pin_.id.transaction,terminal_.total,terminal_.count,terminal_.digest})||
+           !next.installedWire(pin_.id.serial,true))return false;
+        fence=next;return true;
+    }
+    bool adoptClient(const Pin& actual,gp050::SubscriptionFence& fence,TransferRecovery& recovery,
+                     pwg::j3pace::ProgressWindow& progress,Time::time_point now=Time::now())const noexcept{
+        if(recovery.current()||progress.transaction()||progress.pending())return false;
+        auto nextFence=fence;auto nextRecovery=recovery;
+        if(!adoptHost(actual,nextFence)||!nextRecovery.start(pin_.id.serial,now))return false;
+        nextRecovery.installed();
+        if(!progress.adoptCheckpoint(key(),now))return false;
+        fence=nextFence;recovery=nextRecovery;return true;
+    }
 };
 inline std::optional<F::Bytes> pack(std::span<const uint8_t> snapshot,std::span<const uint8_t> activation){
     if(activation.empty()||activation.size()>EnvelopeLimit)return {};
@@ -66,6 +113,10 @@ public:
     }
     const Pin& pin()const noexcept{return pin_;}
     bool complete()const noexcept{return window_.complete();}
+    std::optional<Completed> completed()const{
+        if(!complete()||!count_)return {};
+        return Completed(pin_,{pin_.id,uint32_t(bytes_.size()),uint16_t(count_-1),count_,digest_,Profile});
+    }
     uint16_t outstanding()const noexcept{return window_.outstanding();}
     // Native sender advances the existing logical window only after all
     // credit-paced fragments of this exact part were sent. Peek is read-only.
@@ -100,6 +151,7 @@ class Receiver final{
     const Time::time_point deadline_;
     FieldAssembler assembly_;
     std::optional<F::Bytes> complete_;
+    std::optional<PartHeader> terminal_;
     struct Ticket final{};
     std::shared_ptr<const Ticket> ticket_;
     bool closed_=false,handedOff_=false;
@@ -146,7 +198,10 @@ public:
     bool expired(Time::time_point now=Time::now()){
         if(now>=deadline_||assembly_.expire(now)){close();return true;}return false;
     }
-    void close()noexcept{closed_=true;assembly_.discard();complete_.reset();ticket_.reset();}
+    void close()noexcept{closed_=true;assembly_.discard();complete_.reset();ticket_.reset();terminal_.reset();}
+    std::optional<Completed> completed()const{
+        return !closed_&&handedOff_&&terminal_?std::optional<Completed>(Completed(pin_,*terminal_)):std::nullopt;
+    }
     PartStatus accept(const Pin& actual,const PartHeader& h,std::span<const uint8_t> part,Time::time_point now=Time::now()){
         if(closed_||actual!=pin_||h.id!=pin_.id||h.profile!=Profile||handedOff_||ticket_||complete_)return PartStatus::Rejected;
         if(expired(now))return PartStatus::Expired;
@@ -154,6 +209,9 @@ public:
         if(status==PartStatus::Conflict||status==PartStatus::Expired){close();return status;}
         if(status==PartStatus::Complete){
             auto raw=assembly_.take();if(!raw){close();return PartStatus::Conflict;}
+            // The final received part is independently assembled and checked
+            // by the worker before a terminal cursor can be exposed.
+            terminal_=h;terminal_->index=uint16_t(h.count-1);
             complete_=std::move(raw);
         }
         return status;
