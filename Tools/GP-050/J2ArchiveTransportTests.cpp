@@ -119,9 +119,12 @@ int main(int argc,char** argv){
         check(!sender.ownerCommitted()&&!rx.prepared(pin)&&nativeCalls==0);
         X::Barrier b{*ready,bounds[3]->id.activationTick+1,19,bounds[3]->id.nativeOutputFrame+1,T::payloadHash(native)};
         auto bad=b;bad.ready.head.root[0]^=1;
-        check(!rx.expectBarrier(bad,now)&&!sender.committedBarrier(bad,native,receipts[3],now));
+        check(!rx.expectBarrier(bad,now)&&!sender.prepareBarrier(bad,native,receipts[3],now));
+        check(sender.prepareBarrier(b,native,receipts[3],now)&&sender.barrierPrepared(pin,b,receipts[3],now));
+        check(!sender.peek(pin,now)&&!sender.ownerCommitted());
+        // Simulated actual owner publication, then independently trusted AP announcement.
+        check(sender.ownerPublished(pin,&b,receipts[3],now)==X::Result::Accepted&&sender.ownerCommitted());
         check(rx.expectBarrier(b,now)&&!rx.prepared(pin)&&!rx.ready(pin));
-        check(sender.committedBarrier(b,native,receipts[3],now)&&sender.ownerCommitted());
         check(!sender.finish(b,now));deliver(rx,true);
         auto prep=rx.prepared(pin);check(bool(prep)&&prep->lastWireSerial==14&&prep->barrier==b);
         check(W::rootHash(*prep->root)==receipts[3].root&&nativeCalls==1);
