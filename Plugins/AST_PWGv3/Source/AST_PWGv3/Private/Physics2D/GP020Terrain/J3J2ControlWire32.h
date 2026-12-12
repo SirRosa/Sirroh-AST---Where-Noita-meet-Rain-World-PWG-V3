@@ -7,7 +7,7 @@ namespace d32::terrain::j3::gp050join::control {
 inline constexpr uint32_t Magic=0x434a3250u; // P2JC
 inline constexpr uint16_t Version=1;
 inline constexpr size_t MaxBytes=4096;
-enum class Kind:uint8_t { Ready=1,Barrier=2,PartAck=3 };
+enum class Kind:uint8_t { Ready=1,Barrier=2,PartAck=3,CompactBarrier=4 };
 struct PartAck {
     uint64_t serial=0;
     uint16_t index=0;
@@ -93,6 +93,29 @@ template<class Observed> inline std::optional<Barrier> decodeBarrier(std::span<c
         W::Reader r{bytes};if(!prefix(r,p,observed,Kind::Barrier))return {};
         auto ready=readyBody(r,p,id);if(!ready)return {};
         Barrier b{*ready,r.u(8),r.u(8),std::bit_cast<int64_t>(r.u(8)),r.digest()};
+        if(!r.ok||r.pos!=bytes.size()||!barrierValid(b,id))return {};
+        return b;
+    }catch(...){return {};}
+}
+// Compact barrier binds the exact canonical READY already sent by AP.
+// The local READY is not supplied or reconstructed by the remote message.
+inline std::optional<Bytes> encodeCompactBarrier(const Barrier& b,const W::Identity& id){
+    try{
+        if(!barrierValid(b,id))return {};
+        const auto ready=encodeReady(b.ready,id);if(!ready)return {};
+        W::Writer w;prefix(w,b.ready.pin,Kind::CompactBarrier);
+        w.digest(payloadHash(*ready));
+        w.u(b.domainTick,8);w.u(b.rosterRevision,8);w.u(uint64_t(b.nativeOutputFrame),8);w.digest(b.nativeDigest);
+        if(w.bytes.size()>MaxBytes)return {};
+        return std::move(w.bytes);
+    }catch(...){return {};}
+}
+template<class Observed> inline std::optional<Barrier> decodeCompactBarrier(std::span<const uint8_t> bytes,const Pin& p,
+        const Observed& observed,const W::Identity& id,const Ready& local){
+    try{
+        W::Reader r{bytes};if(!prefix(r,p,observed,Kind::CompactBarrier)||local.pin!=p)return {};
+        const auto ready=encodeReady(local,id);if(!ready||r.digest()!=payloadHash(*ready))return {};
+        Barrier b{local,r.u(8),r.u(8),std::bit_cast<int64_t>(r.u(8)),r.digest()};
         if(!r.ok||r.pos!=bytes.size()||!barrierValid(b,id))return {};
         return b;
     }catch(...){return {};}
