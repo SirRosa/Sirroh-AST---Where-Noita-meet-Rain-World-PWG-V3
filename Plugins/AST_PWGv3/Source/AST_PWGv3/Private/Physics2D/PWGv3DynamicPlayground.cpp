@@ -2245,11 +2245,11 @@ bool APWGv3DynamicPlayground::AllowsScaledTransferWait(UMoverComponent& M,const 
     return false;
 #endif
 }
-void APWGv3DynamicPlayground::ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
+void APWGv3DynamicPlayground::ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame,bool bResim){
 #if PWGV3_WITH_BOX2D32
     if(J3ResetBlocked())return;
     if(IsInGameThread()&&!HasAuthority()&&J3Client&&M.GetWorld()==GetWorld())
-        J3Client->ObservePreparedAlignedMoverOutput(M,Actual,NativeFrame);
+        J3Client->ObservePreparedAlignedMoverOutput(M,Actual,NativeFrame,bResim);
 #endif
 }
 bool APWGv3DynamicPlayground::IsRetiredJoiningD32Pawn(UMoverComponent& M,const FPWGv3D32SyncState* Prior)const{
