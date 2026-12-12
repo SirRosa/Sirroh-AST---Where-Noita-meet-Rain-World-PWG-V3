@@ -128,4 +128,47 @@ public:
         return phase_;
     }
 };
+// Cold supervisor-only reconciliation. The expected ACK is independently
+// supplied; neither the observed WAL head nor a checkpoint digest creates
+// authority. No admission or root installation is performed here. Caller
+// must hold an exclusive cold startup window and restart the existing gate
+// with the newly resolved record before any real native activation.
+inline std::optional<RotationTrustRecord> ResolvePreparedCold(
+        const fs::path& journal,const P::PhysicalPolicy& physical,const W::Identity& id,
+        const J::Root& anchor,IRotationTrustSupervisor& supervisor,const Receipt& independentlyKnownAck,
+        std::chrono::milliseconds timeout=std::chrono::seconds(30)){
+    try{
+        if(!id.valid()||!id.generalizedMaterials||!anchor||timeout.count()<=0)return {};
+        auto snapshot=supervisor.Load(id);
+        auto current=snapshot?DecodeSupervisorSnapshot(*snapshot,id):std::nullopt;
+        if(!current||!current->pins.prepared||current->generation==UINT64_MAX||
+           current->pins.prepared->head!=independentlyKnownAck)return {};
+        // This is the sole cold F5 owner. Hold its writer through external
+        // CAS readback; no active game or second journal writer is admitted.
+        AsyncCommitGate gate(journal,physical,id,anchor,1,{}, {},*current);
+        auto recovered=gate.inspect(P::Access::ServerInternal,&independentlyKnownAck);
+        if(recovered.status!=Status::Ok||!recovered.root||recovered.tail||recovered.needsManifest||
+           Receipt{recovered.root->transaction(),recovered.lastRecord,W::rootHash(*recovered.root),recovered.ledger}!=independentlyKnownAck||
+           recovered.witnesses.empty()||recovered.witnesses.back()!=independentlyKnownAck)return {};
+        RotationTrustRecord next{current->generation+1,{current->pins.active,std::nullopt}};
+        if(recovered.rotation==current->pins.prepared){
+            if(!recovered.compactedBound||recovered.compactedBound->finalRoot!=recovered.root)return {};
+            next.pins.active=current->pins.prepared;
+        }else if(recovered.rotation!=current->pins.active)return {};
+        auto desired=EncodeSupervisorSnapshot(next,id);
+        if(!desired||!supervisor.SubmitCAS(id,*snapshot,*desired))return {};
+        const auto limit=std::chrono::steady_clock::now()+timeout;
+        while(std::chrono::steady_clock::now()<limit){
+            auto reply=supervisor.PollCAS();
+            if(reply.result==IRotationTrustSupervisor::Result::Verified){
+                auto observed=DecodeSupervisorSnapshot(reply.observed,id);
+                return observed&&*observed==next?observed:std::nullopt;
+            }
+            if(reply.result!=IRotationTrustSupervisor::Result::Pending)return {};
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        // Unknown persistence outcome: never resume with the old record.
+        return {};
+    }catch(...){return {};}
+}
 } // namespace pwg::field::a2::f5
