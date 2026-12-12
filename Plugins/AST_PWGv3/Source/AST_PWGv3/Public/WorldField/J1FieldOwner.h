@@ -1,8 +1,10 @@
 #pragma once
 #include "WorldField/JointFixtureA.h"
 #include "WorldField/J1DigestA.h"
+#include "WorldField/ContentAdmissionA.h"
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <functional>
 #include <new>
 #include <thread>
@@ -310,6 +312,62 @@ public:
     }
     // Diagnostic immutable root; gameplay must use D4's coherent active bundle.
     j1::Root diagnosticRoot()const noexcept{return field_->read();}
+    // Install only a verified dormant checkpoint under the sole joint
+    // coordinator's explicit permit, after native/render preparation.
+    // No synthetic Tx, no historical request replay or rewritten stamp.
+    Code commitCheckpoint(const j1::CheckpointPermit& p,const j1::ReadySet& ready)noexcept override{
+        if(!onOwner()||poisoned_)return Code::Poisoned;
+        if(!p.live()||!p.serial()||p.serial()<=lastPermit_||pending_||active_||domainEpoch_||
+           initialOutcome_||!p.oldRoot()||p.oldRoot()!=field_->read()||
+           p.oldRoot()->transaction()||p.oldRoot()->tick())return Code::NotReady;
+        try{
+            const auto& b=p.archived();const auto& live=p.stamp();
+            if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview)return Code::Invalid;
+            const auto& a=b->id;const auto& c=*b->source;const auto& id=a.content;
+            const auto& root=*b->finalRoot;const auto& old=*p.oldRoot();
+            if(id!=c.id||id.request.fieldEpoch!=fieldEpoch_||!id.request.domainEpoch||
+               live.domainEpoch<=id.request.domainEpoch||live.domainTick<=root.tick()||
+               live.nativeFrame<0||live.nativeFrame>=INT32_MAX||!id.request.id||
+               !id.job||!id.geometryRevision||id.nextTx<=1||root.transaction()!=id.nextTx||
+               a.activationTick!=root.tick()||!a.activationTick||a.completedDomainTick!=a.activationTick-1||
+               a.nativeOutputFrame<0||&root.registry()!=&old.registry()||
+               !equivalent(*c.unboundPreview,root)||!admitContent(b->source,activeSet_))return Code::Invalid;
+            const auto& x=root.config();const auto& y=old.config();
+            if(std::tie(x.world,x.generatorVersion,x.generatorHash,x.seed,x.schema,x.cellCmNumerator,x.cellCmDenominator,x.side)!=
+               std::tie(y.world,y.generatorVersion,y.generatorHash,y.seed,y.schema,y.cellCmNumerator,y.cellCmDenominator,y.side))
+                return Code::Conflict;
+            const auto& r=ready.render();const auto& ph=ready.physics();const auto& tr=ready.traversal();
+            const bool evidence=r.evidence==j1::RenderEvidence::ResourcesReady||
+                (portableMock_&&r.evidence==j1::RenderEvidence::PortableMock);
+            if(!ready.preparedForCAS()||ready.bound()!=b||r.bound!=b||ph.bound!=b||tr.bound!=b||
+               r.permitSerial!=p.serial()||ph.permitSerial!=p.serial()||tr.permitSerial!=p.serial()||
+               !evidence||!r.resourceGeneration||r.ownerCount!=c.owners.size()||
+               ph.worldEpoch!=live.domainEpoch||!ph.topologyRevision||ph.colliderCount!=c.totalRuns||
+               ph.recordCount<ph.colliderCount||tr.supportCount!=c.totalRuns||tr.invalidatedCount)
+                return Code::NotReady;
+            if(c.chargedBytes>availableContent()||!trackRoot(c.base)||!trackRoot(c.unboundPreview)||!trackRoot(b->finalRoot))
+                return Code::Backpressure;
+            auto entries=field_->entries_;
+            if(entries.size()!=root.chunks().size())return Code::Conflict;
+            for(const auto& [key,ch]:root.chunks()){
+                auto at=entries.find(key);
+                if(at==entries.end()||at->second.generation||at->second.retiring||
+                   ch->stamp().epoch!=fieldEpoch_)return Code::Conflict;
+                at->second.expected=ch->stamp();at->second.state=root.derivedReady(key)?State::Active:State::DataReady;
+            }
+            contents_.reserve(contents_.size()+1);
+            Prepared prepared;prepared.base_=p.oldRoot();prepared.next_=b->finalRoot;prepared.owner_=field_->store_.get();
+            // The one canonical CAS installs the immutable archived pointer
+            // and its original tick; live clock coordinates are separate.
+            if(field_->store_->commit(prepared,root.tick())!=PublishError::None)return Code::Conflict;
+            field_->entries_.swap(entries);contents_.push_back({b->source,c.chargedBytes});
+            active_=b;domainEpoch_=live.domainEpoch;origin_=id.origin;
+            limits_.maxOwners=activeSet_.owners().size();limits_.maxResidentChunks=activeSet_.resident().size();
+            limits_.maxRuns=activeSet_.maxRuns();limits_.maxCells=activeSet_.cells();
+            generation_=id.job;highestSeen_=highWater_=id.request.id;lastPermit_=p.serial();
+            return Code::Ok;
+        }catch(...){return Code::Invalid;}
+    }
     // Trusted cold-start replay only. The caller must supply a record decoded
     // by the exclusive F5 owner against this exact current root, before admission.
     // Reconstruct via the existing worker/store; no second mutable authority.
@@ -396,6 +454,7 @@ public:
            limits.maxPendingRequests!=1)return {Code::Invalid,{}};
         if(domainEpoch_&&(domainEpoch_!=domainEpoch||!(origin_==origin)))return {Code::Stale,{}};
         if(initialOutcome_)return {Code::DuplicateCommitted,initialOutcome_};
+        if(active_)return {Code::Conflict,{}}; // checkpoint install is not Tx1
         reapCancelled();if(pending_)return {Code::Busy,{}};
         domainEpoch_=domainEpoch;origin_=origin;limits_=limits;
         j1::Request req;req.key={field_->read()->config().world,fieldEpoch_,domainEpoch_,0};

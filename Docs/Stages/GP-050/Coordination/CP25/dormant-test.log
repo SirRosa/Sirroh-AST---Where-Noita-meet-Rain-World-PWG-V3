@@ -1,0 +1,7 @@
+INSTALL variant=0 code=0 healthy=1
+R3_DORMANT_CASE 0 checks=187 result=0 no_live_admission
+INSTALL variant=1 code=4 healthy=0
+R3_DORMANT_CASE 1 checks=242 result=4 no_live_admission
+INSTALL variant=2 code=4 healthy=0
+R3_DORMANT_CASE 2 checks=299 result=4 no_live_admission
+R3_DORMANT_NATIVE_PORTABLE_PASS 299 checks; actual archived Tx4, original root and stamp; existing J1 CAS/Box2D, PortableMock render; no UE/NP admission

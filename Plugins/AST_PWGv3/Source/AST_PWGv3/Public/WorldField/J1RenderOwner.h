@@ -113,6 +113,14 @@ public:
     j1::RenderStageResult stage(const j1::ContentLease& c)override{
         return stageInternal(c,c?c->base:j1::Root{},{});
     }
+    // Dormant cold bootstrap uses the same hidden backend and existing
+    // seal/publish path. It neither creates a Tx nor exposes gameplay.
+    j1::RenderStageResult stageCheckpoint(const j1::BoundLease& b,const j1::Root& localBase)override{
+        if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,{}};
+        if(active_.bound||!b||!b->source||!localBase||localBase->transaction()||localBase->tick()||
+           b->id.content.nextTx<=1||!b->id.content.request.id)return {Code::Stale,{}};
+        return stageInternal(b->source,localBase,b);
+    }
     // Replica resync may jump over missing local revisions. The verified
     // historical proof root is NOT the actual local root being replaced.
     j1::RenderStageResult stageReplica(const J3FieldCodec::Lease& v,const j1::Root& localBase){

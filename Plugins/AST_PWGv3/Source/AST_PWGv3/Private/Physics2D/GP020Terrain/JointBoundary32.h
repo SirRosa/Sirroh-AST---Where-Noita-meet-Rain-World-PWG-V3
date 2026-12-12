@@ -20,6 +20,10 @@ class CoordinatorAccess final {
         return ReadySet(std::move(b),std::move(r),std::move(p),std::move(t));
     }
     static void close(CommitPermit& p)noexcept{p.live_=false;}
+    static CheckpointPermit checkpoint(BoundLease b,Root old,CheckpointStamp stamp,uint64_t serial){
+        return CheckpointPermit(std::move(b),std::move(old),stamp,serial);
+    }
+    static void close(CheckpointPermit& p)noexcept{p.live_=false;}
 };
 }
 namespace d32::terrain {
@@ -30,6 +34,7 @@ struct ActiveBundle {
     j::RenderReceipt render;
     std::vector<FeatureBinding> features;
     std::vector<Key> keys;
+    std::optional<j::CheckpointStamp> checkpoint; // historical bound remains untouched
 };
 // Scoped policy supplied by the existing trusted owner/catalogue. Empty
 // until the paired transport is ready. This is not a request from a peer.
@@ -180,10 +185,11 @@ class JointBoundary final {
         auto eq=[](b2Vec2 x,b2Vec2 y){return x.x==y.x&&x.y==y.y;};
         return eq(a.ghost1,b.ghost1)&&eq(a.segment.point1,b.segment.point1)&&eq(a.segment.point2,b.segment.point2)&&eq(a.ghost2,b.ghost2);
     }
-    bool plan(const j::ContentLease& c,std::vector<Planned>& out,std::vector<Key>& retired)const{
-        if(!c||!c->base||!c->unboundPreview||c->base!=oldRoot())return false;
+    bool plan(const j::ContentLease& c,std::vector<Planned>& out,std::vector<Key>& retired,bool checkpoint=false)const{
+        if(!c||!c->base||!c->unboundPreview||(!checkpoint&&c->base!=oldRoot())||
+           (checkpoint&&(active_||w.frame||c->id.request.domainEpoch>=w.epoch)))return false;
         const auto& id=c->id;auto next=c->unboundPreview;
-        if(!id.request.world||!id.request.fieldEpoch||id.request.domainEpoch!=w.epoch||
+        if(!id.request.world||!id.request.fieldEpoch||(!checkpoint&&id.request.domainEpoch!=w.epoch)||
            id.request.world!=next->config().world||!id.job||!id.geometryRevision||
            id.baseTx!=c->base->transaction()||id.baseTx==UINT64_MAX||id.nextTx!=id.baseTx+1||next->transaction()!=id.nextTx||
            !id.origin.revision||id.origin.radius<0||id.origin.radius>8||
@@ -195,9 +201,9 @@ class JointBoundary final {
             const auto& old=active_->bound->id.content;
             if(id.request.world!=old.request.world||id.request.fieldEpoch!=old.request.fieldEpoch||
                !id.request.id||id.job<=old.job||id.geometryRevision!=old.geometryRevision+1||!(id.origin==old.origin))return false;
-        }else if(id.request.id||id.geometryRevision!=1||w.frame!=0)return false;
+        }else if(!checkpoint&&(id.request.id||id.geometryRevision!=1||w.frame!=0))return false;
         if(!activeSet.acceptsRoot(*next,id.request.fieldEpoch)||next->chunks().size()*size_t(next->config().side)*next->config().side>limits.maxCells||
-           !Boundary::cellsSafeFor(w,c->base,id.origin,active_?1:0,*next,limits.maxCells))return false;
+           !Boundary::cellsSafeFor(w,checkpoint?next:c->base,id.origin,active_?1:0,*next,limits.maxCells))return false;
         size_t ownerIndex=0,cellCount=0,residentCells=0;
         std::map<field::MaterialId,uint64_t> removed;
         for(auto& [key,chunk]:next->chunks()){
@@ -208,7 +214,7 @@ class JointBoundary final {
                 const auto before=prior->second->at(x,z),after=chunk->at(x,z);
                 if(before==after)continue;
                 const auto* material=c->base->registry().find(before);
-                if(!active_||!material||!material->solid||after!=0)return false;
+                if((!active_&&!checkpoint)||!material||!material->solid||after!=0)return false;
                 ++removed[before];
             }
             auto contour=next->derived(key);if(!contour)continue;
@@ -252,7 +258,7 @@ class JointBoundary final {
                 }
             }
         }
-        if(retired.size()!=c->invalidated.size())return false;
+        if(!checkpoint&&retired.size()!=c->invalidated.size())return false;
         for(auto& r:w.records)if(B2_IS_NON_NULL(r.joint)&&
             (std::find(retired.begin(),retired.end(),r.a)!=retired.end()||std::find(retired.begin(),retired.end(),r.b)!=retired.end()))return false;
         size_t added=std::count_if(out.begin(),out.end(),[](const auto& p){return !p.binding.key.id;});
@@ -649,6 +655,60 @@ class JointBoundary final {
             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
         }catch(...){return reject(j::Code::Invalid);}
     }
+    // One existing native world and J1 store. Dormant install at fresh
+    // startup, no stepping, old intent import, or durable append.
+    j::Code installCheckpoint(const j::BoundLease& b,j::RenderToken& render,
+                    const j::CheckpointStamp& stamp,bool inject=false){
+        if(!b||!b->source||!b->finalRoot||!durability||durability->readyForAdmission()||
+           active_||reserved_||!ready()||clock.tick()||stamp.domainEpoch!=w.epoch||
+           stamp.nativeFrame!=clock.nextNative()||stamp.domainTick<=b->finalRoot->tick()||
+           clock.structuralOccupied()||clock.admissionPending()||!clock.departures.empty()||!clock.inbox.empty()||
+           session.members().size()!=2||w.records.size()!=2||
+           render.owner()!=&renderOwner||render.source()!=b->source)return j::Code::NotReady;
+        for(auto key:session.members()){
+            auto* rec=w.find(key);
+            if(key.epoch!=stamp.domainEpoch||!rec||!w.bindingValid(key)||!b2Shape_IsValid(rec->shape)||
+               b2Shape_GetType(rec->shape)!=b2_capsuleShape)return j::Code::Invalid;
+        }
+        for(const auto& intent:w.intents)if(intent.action||intent.traversal||intent.active)return j::Code::Invalid;
+        std::vector<Planned> planned;std::vector<Key> retired;
+        if(!plan(b->source,planned,retired,true)||!retired.empty())return j::Code::Invalid;
+        auto before=snapshot();if(!before)return j::Code::Backpressure;
+        auto permit=j::CoordinatorAccess::checkpoint(b,initial,stamp,++serial);
+        // Existing renderer seal authenticates archived content only; the
+        // distinct checkpoint permit authenticates fresh native installation.
+        auto rp=j::CoordinatorAccess::permit(b->id,initial,serial);
+        bool mutated=false,committed=false;staging=true;
+        auto reject=[&](j::Code code){
+            if(committed){durability->abandoned();poison();}
+            else if(mutated&&!restore(*before)){durability->abandoned();poison();}
+            renderOwner.discard(render);
+            j::CoordinatorAccess::close(rp);j::CoordinatorAccess::close(permit);
+            staging=false;return closed?j::Code::Poisoned:code;
+        };
+        try{
+            const auto rr=renderOwner.seal(render,rp,b);
+            if(rr.code!=j::Code::Ok)return reject(rr.code);
+            mutated=true;
+            if(!installNative(planned,retired,inject))return reject(j::Code::Invalid);
+            auto after=snapshot();if(!after)return reject(j::Code::Backpressure);
+            auto next=std::make_shared<ActiveBundle>();next->bound=b;next->render=rr.receipt;next->checkpoint=stamp;
+            next->features.reserve(planned.size());next->keys.reserve(planned.size());
+            for(auto& p:planned){next->features.push_back(p.binding);next->keys.push_back(p.binding.key);}
+            std::sort(next->keys.begin(),next->keys.end(),[](auto a,auto b){return a.id<b.id;});
+            std::shared_ptr<const ActiveBundle> publish=std::move(next);
+            std::deque<World::Entry> hist;hist.push_back(std::move(*after));auto bytes=hist.front().bytes();
+            if(bytes>w.limit)return reject(j::Code::Backpressure);
+            auto receipts=j::CoordinatorAccess::ready(b,rr.receipt,{b,serial,w.epoch,w.revision,w.high,planned.size(),w.records.size()},
+                                                       {b,serial,planned.size(),0});
+            auto code=fieldOwner.commitCheckpoint(permit,receipts);
+            if(code!=j::Code::Ok)return reject(code);
+            committed=true;w.history.swap(hist);w.bytes=bytes;session.journal.clear();clock.used.clear();
+            active_.swap(publish);viewportReceipt_.reset();
+            if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
+            j::CoordinatorAccess::close(rp);j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
+        }catch(...){return reject(j::Code::Invalid);}
+    }
 public:
     JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
         clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)),durability(gate){
@@ -662,7 +722,13 @@ public:
     // must use activeForGameplay(), not raw mutable native-world access.
     std::shared_ptr<const ActiveBundle> committed()const noexcept{return !staging&&!closed?active_:nullptr;}
     std::shared_ptr<const ActiveBundle> activeForGameplay()const noexcept{
-        if(staging||closed||!active_||(durability&&!durability->readyForAdmission()))return {};
+        if(!active_||active_->checkpoint||(durability&&!durability->readyForAdmission()))return {};
+        return displayedBundle();
+    }
+private:
+    // Only the dormant bootstrap coordinator may inspect this. No gameplay.
+    std::shared_ptr<const ActiveBundle> displayedBundle()const noexcept{
+        if(staging||closed||!active_)return {};
         const auto observed=renderOwner.observeCommitted();
         if(observed.code!=j::Code::Ok||!observed.committed||!(*observed.committed==active_->bound->id))return {};
         if(active_->render.evidence==j::RenderEvidence::PortableMock&&observed.evidence==j::RenderEvidence::PortableMock)return active_;
@@ -712,7 +778,7 @@ public:
     JointStep step(int64_t native,const j::ContentLease& candidate,j::RenderToken* render,std::vector<Event>& events,
                    std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,bool neutralWhenHidden=false,const AnchorLoss* loss=nullptr,
                    const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={}){
-        if(!ready()||native!=clock.nextNative()||(clock.attachedOccupied()&&(candidate||render)&&
+        if((active_&&active_->checkpoint)||!ready()||native!=clock.nextNative()||(clock.attachedOccupied()&&(candidate||render)&&
            !(clock.attachedPending()&&!active_&&w.frame==0&&candidate&&render&&!candidate->id.request.id)&&
            !(loss&&candidate&&render&&exactOwnerForLoss(*loss))))return {j::Code::Invalid};
         j::Code code=j::Code::Pending;bool changed=false;

@@ -126,6 +126,13 @@ public:
     }
     // Trusted existing host composition only. No native caller is admitted
     // by a detached read; it must install and confirm the actual root.
+    bool checkpointScope(const gp050::ExactIdentity& archived,uint64_t oldEpoch,const gp050::ExactIdentity& live,
+                         uint64_t newEpoch,uint64_t base,int64_t native)const noexcept override{
+        return Host()&&Gate.checkpointScope(archived,oldEpoch,live,newEpoch,base,native);
+    }
+    bool checkpointReady(const J::BoundLease& bound,const Receipt& witness)const noexcept override{
+        return Host()&&Gate.checkpointReady(bound,witness);
+    }
     bool QueueCheckpoint(const Receipt& witness){
         return Host()&&Gate.queueCheckpoint(P::Access::ServerInternal,witness);
     }

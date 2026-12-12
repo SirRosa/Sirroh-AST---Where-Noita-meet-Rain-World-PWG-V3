@@ -16,6 +16,7 @@ class AsyncCommitGate final : public ICommitGate {
     const uint64_t lead_;
     const bool generalizedMaterials_;
     const bool checkpointMode_;
+    const std::shared_ptr<const DomainBoundaryPolicy> checkpointPlan_;
     std::optional<RequestMetadata> nextMetadata_;
     const std::chrono::milliseconds faultDelay_;
     std::mutex mutex_;
@@ -56,6 +57,7 @@ class AsyncCommitGate final : public ICommitGate {
     std::shared_ptr<CheckpointOpen> checkpointOpen_;
     std::shared_ptr<CheckpointInstall> checkpointInstall_;
     std::optional<Receipt> checkpointWitness_;
+    J::BoundLease checkpointBound_;
     std::optional<ReplayRecord> replayNext_;
     bool cachedReplay_=false;
     J::BoundLease last_;
@@ -81,7 +83,7 @@ public:
     AsyncCommitGate(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,
                     uint64_t leadTicks,std::chrono::milliseconds testDelay={},
                     std::shared_ptr<const DomainBoundaryPolicy> transition={}):
-        lead_(leadTicks),generalizedMaterials_(identity.generalizedMaterials),checkpointMode_(bool(transition)),faultDelay_(testDelay){
+        lead_(leadTicks),generalizedMaterials_(identity.generalizedMaterials),checkpointMode_(bool(transition)),checkpointPlan_(transition),faultDelay_(testDelay){
         if(!lead_||lead_>uint64_t(INT32_MAX)||faultDelay_.count()<0)throw std::invalid_argument("F5 lead");
         worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor),transition=std::move(transition)]()mutable{
             DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true,std::move(transition));
@@ -120,7 +122,17 @@ public:
         auto j=std::move(checkpointOpen_);auto v=std::move(j->recovered);
         if(v.status!=Status::Ok||!v.root){poisoned_=true;return v;}
         checkpointWitness_=j->witness; // worker verified this exact head; no GT root hashing
+        checkpointBound_=v.boundaryPrior;
         return v;
+    }
+    bool checkpointScope(const gp050::ExactIdentity& archived,uint64_t oldEpoch,const gp050::ExactIdentity& live,
+                         uint64_t newEpoch,uint64_t base,int64_t native)const noexcept override{
+        return owner()&&!started_&&!poisoned_&&checkpointPlan_&&
+            checkpointPlan_->matchesCheckpoint(archived,oldEpoch,live,newEpoch,base,native);
+    }
+    bool checkpointReady(const J::BoundLease& bound,const Receipt& witness)const noexcept override{
+        return owner()&&checkpointMode_&&!started_&&!poisoned_&&!checkpointOpen_&&!checkpointInstall_&&
+            checkpointWitness_&&*checkpointWitness_==witness&&bound&&bound==checkpointBound_;
     }
     bool queueCheckpointInstall(P::Access a,const Receipt& witness,const J::Root& actualRoot){
         if(!owner()||a!=P::Access::ServerInternal||!checkpointMode_||started_||poisoned_||
@@ -137,7 +149,7 @@ public:
     std::optional<Status> pollCheckpointInstall(){
         if(!owner()||!checkpointInstall_||poisoned_)return Status::Denied;
         if(!checkpointInstall_->done.load(std::memory_order_acquire))return {};
-        auto j=std::move(checkpointInstall_);checkpointWitness_.reset();
+        auto j=std::move(checkpointInstall_);checkpointWitness_.reset();checkpointBound_.reset();
         if(j->status!=Status::Ok){poisoned_=true;return j->status;}
         started_=true;return Status::Ok;
     }

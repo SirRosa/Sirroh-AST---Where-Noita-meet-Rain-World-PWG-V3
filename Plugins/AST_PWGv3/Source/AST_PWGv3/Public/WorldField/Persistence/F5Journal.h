@@ -275,6 +275,8 @@ public:
     virtual const W::Identity& successorIdentity()const noexcept=0;
     virtual const Receipt& priorReceipt()const noexcept=0;
     virtual uint64_t priorRequestHighwater()const noexcept=0;
+    virtual bool matchesCheckpoint(const gp050::ExactIdentity&,uint64_t,const gp050::ExactIdentity&,
+                                   uint64_t,uint64_t,int64_t)const noexcept{return false;}
     virtual bool matchesArchive(const W::Identity&)const noexcept=0;
     virtual bool validateArchive(const J::BoundLease&,const Receipt&,
         const std::optional<RequestMetadata>&,uint64_t)const=0;

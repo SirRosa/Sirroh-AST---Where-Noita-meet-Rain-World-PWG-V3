@@ -76,6 +76,28 @@ public:
     uint64_t serial()const noexcept{return serial_;}
     bool live()const noexcept{return live_;}
 };
+// Separate live bootstrap coordinates. Historical ActivationId is never
+// edited to describe a new domain or a new native output.
+struct CheckpointStamp {
+    uint64_t domainEpoch=0,domainTick=0;
+    int64_t nativeFrame=-1;
+    bool operator==(const CheckpointStamp&)const=default;
+};
+class CheckpointPermit final {
+    friend class CoordinatorAccess;
+    BoundLease archived_;Root old_;CheckpointStamp stamp_;uint64_t serial_=0;
+    bool live_=true;
+    CheckpointPermit(BoundLease b,Root old,CheckpointStamp stamp,uint64_t serial):
+        archived_(std::move(b)),old_(std::move(old)),stamp_(stamp),serial_(serial){}
+public:
+    CheckpointPermit(const CheckpointPermit&)=delete;
+    CheckpointPermit& operator=(const CheckpointPermit&)=delete;
+    const BoundLease& archived()const noexcept{return archived_;}
+    const Root& oldRoot()const noexcept{return old_;}
+    const CheckpointStamp& stamp()const noexcept{return stamp_;}
+    uint64_t serial()const noexcept{return serial_;}
+    bool live()const noexcept{return live_;}
+};
 enum class RenderEvidence:uint8_t {None,PortableMock,ResourcesReady,DisplayedFrame};
 struct RenderReceipt {
     BoundLease bound; uint64_t resourceGeneration=0,permitSerial=0;
@@ -145,6 +167,8 @@ struct FieldAccounting {
 class IFieldOwner {
 public:
     virtual ~IFieldOwner()=default;
+    // Separate cold bootstrap; default denial for legacy owner types.
+    virtual Code commitCheckpoint(const CheckpointPermit&,const ReadySet&)noexcept{return Code::Invalid;}
     virtual Outcome stageRecovered(const BoundLease&,uint64_t,Origin,const FixtureLimits&){return {Code::Invalid,{}};}
     virtual std::optional<FieldAccounting> accounting()const noexcept{return {};}
     virtual Outcome beginInitial(uint64_t domainEpoch,Origin,const FixtureLimits&)=0;
@@ -162,6 +186,7 @@ class IRenderOwner {
 public:
     virtual ~IRenderOwner()=default;
     virtual RenderStageResult stage(const ContentLease&)=0;
+    virtual RenderStageResult stageCheckpoint(const BoundLease&,const Root&){return {Code::Invalid,{}};}
     virtual Code pollReady(RenderToken&)=0;
     virtual RenderSealResult seal(RenderToken&,const CommitPermit&,const BoundLease&)=0;
     virtual bool publishCommitted(RenderToken&,const BoundLease&) noexcept=0;
