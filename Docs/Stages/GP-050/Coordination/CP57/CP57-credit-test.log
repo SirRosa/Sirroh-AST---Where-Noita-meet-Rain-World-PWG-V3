@@ -1,0 +1,4 @@
+MSVC x64 VS2022 17.14.39 /std:c++20 /EHsc /MD /W4 /WX /O1
+J2APControlCreditTests.cpp
+CP57_AP_CONTROL_CREDIT 21/21 PASS
+PID47656 exit0 runtime3904ms.

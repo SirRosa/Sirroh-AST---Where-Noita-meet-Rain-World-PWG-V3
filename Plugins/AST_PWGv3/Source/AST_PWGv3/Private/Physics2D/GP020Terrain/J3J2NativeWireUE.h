@@ -2,6 +2,7 @@
 // J2 owner-channel transport adapter. Borrow existing owner B Sender and
 // D native registry; no new membership, grant, F5 store or NP authority.
 #include "J3J2PartBridge32.h"
+#include "J2APControlCredit32.h"
 #include "J3NativeRegistryUE.h"
 #include "PWGv3J3Transport.h"
 #include "Serialization/BitWriter.h"
@@ -25,6 +26,15 @@ template<class T> inline bool J2Credit(UNetConnection& Conn,T Msg){
     FBitWriter Measure(0,true);bool Ok=false;
     if(!Msg.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError())return false;
     return pwg::j3pace::budget(Conn.IsNetReady(),Conn.QueuedBits,Conn.SendBuffer.GetNumBits(),
+        Measure.GetNumBits(),Conn.GetMaxSingleBunchSizeBits(),Conn.MaxPacket,Conn.PacketOverhead);
+}
+// AP controls can share an existing NP packet only when the complete
+// measured packet and independent reserve fit current credit. Do not
+// mutate QueuedBits or flush the engine's SendBuffer.
+template<class T> inline bool J2APCredit(UNetConnection& Conn,T Msg){
+    FBitWriter Measure(0,true);bool Ok=false;
+    if(!Msg.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError())return false;
+    return J2::apControlCredit(Conn.IsNetReady(),Conn.QueuedBits,Conn.SendBuffer.GetNumBits(),
         Measure.GetNumBits(),Conn.GetMaxSingleBunchSizeBits(),Conn.MaxPacket,Conn.PacketOverhead);
 }
 inline std::optional<std::array<uint64_t,4>> J2BaseDigest(const J2::F::Receipt& Receipt,const J2::W::Identity& Identity){

@@ -9134,7 +9134,7 @@ struct FPWGv3J3Client {
         auto* Conn=J2Server.Get();
         if(!J2Offer||!J2Pin||!Conn||!Replica||!Replica->Healthy())return false;
         if(!bJ2OfferAckSent){
-            if(PWGv3J3UE::J2Credit(*Conn,*J2Offer)){
+            if(PWGv3J3UE::J2APCredit(*Conn,*J2Offer)){
                 bJ2OfferAckSent=true;
                 UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_ACK_SENT serial=%lld queued=%d buffered=%lld"),J2Offer->Serial,Conn->QueuedBits,(long long)Conn->SendBuffer.GetNumBits());
                 PC.ServerJ3J2OfferAck(*J2Offer);
@@ -9149,14 +9149,14 @@ struct FPWGv3J3Client {
             return true;
         }
         if(!J2ControlQueue.IsEmpty()){
-            if(PWGv3J3UE::J2Credit(*Conn,J2ControlQueue[0])){
+            if(PWGv3J3UE::J2APCredit(*Conn,J2ControlQueue[0])){
                 PC.ServerJ3J2Control(J2ControlQueue[0]);J2ControlQueue.RemoveAt(0);
             }
             return true; // ACK always precedes READY
         }
         if(bJ2ReleaseObserved){
             if(!J2Release||!Replica->Interactive())return false;
-            if(PWGv3J3UE::J2Credit(*Conn,*J2Release)){
+            if(PWGv3J3UE::J2APCredit(*Conn,*J2Release)){
                 PC.ServerJ3J2Aligned(*J2Release);
                 AckedSerial=Replica->InstalledSerial();InitialPartSerial=AckedSerial;
                 UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_ACTIVE serial=%lld release=%d tx=%lld"),
@@ -9169,7 +9169,7 @@ struct FPWGv3J3Client {
             auto* P=LocalPawn.Get();auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
             if(M&&!Replica->J2LocalFinished())(void)TryFinishJ2LocalReadback(*M);
             if(!Replica->Healthy())return false;
-            if(Replica->J2LocalFinished()&&PWGv3J3UE::J2Credit(*Conn,J2Readback->Message)){
+            if(Replica->J2LocalFinished()&&PWGv3J3UE::J2APCredit(*Conn,J2Readback->Message)){
                 const auto Msg=J2Readback->Message;
                 bJ2AlignedSent=true;PC.ServerJ3J2Aligned(Msg);
                 UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_NATIVE_ALIGNED serial=%lld authority=%d output=%d"),
@@ -9182,7 +9182,7 @@ struct FPWGv3J3Client {
         if(Ready&&Ready->wireSerial>J2ReadySerial){
             auto Msg=PWGv3J3UE::J2Control(X::control::encodeReady(*Ready,Replica->J2Identity()));
             if(!Msg)return false;
-            if(PWGv3J3UE::J2Credit(*Conn,*Msg)){
+            if(PWGv3J3UE::J2APCredit(*Conn,*Msg)){
                 J2ReadySerial=Ready->wireSerial;PC.ServerJ3J2Control(*Msg);
             }
         }
