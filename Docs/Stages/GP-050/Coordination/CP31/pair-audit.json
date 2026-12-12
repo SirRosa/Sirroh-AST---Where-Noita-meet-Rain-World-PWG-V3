@@ -1,0 +1,93 @@
+{
+  "status": "R3_PAIR_DORMANT_PASS_SCOPED",
+  "source": "8c70efd6445be094091abe75ea522305445996a6",
+  "runtimeResultSHA256": "b52a039c2cc889dd69695446832d3b1a318685c01473dc599e9a0dc1381a6e94",
+  "run": "20261211-GP050-D1-128-8c70efd6445b-R3-PAIR-A",
+  "roles": {
+    "host": {
+      "pid": 33948,
+      "exit": 0,
+      "logSHA256": "d2331764b0ce65b9123f3ea7d5ef4d17ab68d90b1665358a85b510799faabfe1",
+      "faults": []
+    },
+    "client": {
+      "pid": 49112,
+      "exit": 0,
+      "logSHA256": "a0f565682bdce8d1003a871a5d6bf266fa0e94615d70328885b3624ce562198c",
+      "faults": []
+    }
+  },
+  "build": {
+    "exit": 0,
+    "commit": "8c70efd6445be094091abe75ea522305445996a6",
+    "dllSHA256": "ba1813b5b9070c88291a5b2c44e6f505a2434890956ac67afdf4990be3ec548a",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "buildPinsSHA256": "f0cf80d474413ea72447c4c7b707d24776ceacce06d4c5733b204b4b2d08c981",
+  "witnesses": {
+    "activate": "GP040_NP9_NATIVE_TEST_ACTIVATE accepted=1",
+    "queued": "GP050_R3_OPEN_QUEUED field_epoch=1 archived_epoch=1 fresh_epoch=2 tx=4 field_tick=5497 domain_base=5498 native_now=3483 native_base=5283",
+    "recovered": "GP050_R3_ARCHIVE_VERIFIED tx=4 tick=5497 request_high=3",
+    "installed": "GP050_R3_NATIVE_DORMANT_INSTALLED epoch=2 tx=4 native_base=5283",
+    "viewport": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=4 geometry=4 job=4 activation=5497 submitted=6272 requested=6295 captured=6295 serial=2 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261211-GP050-D1-128-8c70efd6445b-R3-PAIR-A/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-1FE9CBB247C6CBCF6A784FB49BA877B9-4-2.ppm",
+    "offer": "GP050_R3_OFFER player=257 generation=2 tx=4 native_base=5283",
+    "apArm": "GP050_R3_CLIENT_ARMED tx=4 fresh_epoch=2 field_epoch=1 native_base=5283",
+    "apViewport": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=4 geometry=4 job=4 activation=5497 submitted=660 requested=680 captured=680 serial=2 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261211-GP050-D1-128-8c70efd6445b-R3-PAIR-A/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-29E31385445419EB2CBABB9413EFD4DA-4-2.ppm",
+    "apWitness": "GP050_R3_AP_DORMANT_WITNESS tx=4 fresh_epoch=2 native_base=5283 viewport=1 gameplay=0",
+    "apReport": "GP050_R3_AP_DORMANT_REPORTED tx=4 serial=1 native_base=5283",
+    "pairWitness": "GP050_R3_PAIR_DORMANT_WITNESS tx=4 native=5283 fresh_epoch=2 ap_report=1 steps=0 gameplay=0",
+    "hostWitness": "GP050_R3_HOST_DORMANT_WITNESS tx=4 archived_tick=5497 domain_base=5498 native=5283 fresh_epoch=2 roster=2 colliders=83 viewport=1 steps=0 ap_install=0 gameplay=0"
+  },
+  "parts": [
+    {
+      "tx": "4",
+      "part": "0",
+      "wire": "12518"
+    }
+  ],
+  "archivePrePostSHA256": {
+    "1.record": "e6e631d2acc47a81a1322d4a197a7a1ebe49b5d23064b44b8d3826db510b5e4d",
+    "1.commit": "0a71831a974d0247175000bf329b8c9ebb1f2f69296f82bb58ed4cdeef582282",
+    "1.manifest": "6e3d548da295a3339af7c0687f65f99f427d1979ff6d36d74d9aa40ed24cc1ed",
+    "2.record": "86cf7b5e37944f82626940cf8d5012f19e74c1e93261e17473be6f985706cd26",
+    "2.commit": "ba1884829b3920839e284958341b27151b4f3dfc5325bda3863a2472aa53daf6",
+    "2.manifest": "cb34ee6f5b455ded3aad77d5b8e4ee6071501bb5f93a2dd28f2aaa8e25ee98a2",
+    "3.record": "324fe38fab06eed76ce83b9cc86cd866af52b7547f7b6e661aa24d9dc69f134b",
+    "3.commit": "57beb6a223a2a1767895efc5b4364dc2ff7077f1e61d6d2cf6f95bf1bf616a6e",
+    "3.manifest": "f2d5163a42700c35e96c2b336f727b2c2471d921c0e1339c1f2e43718fbd6734",
+    "4.record": "0a1c7cd4fdc0bd52f5b32d24b59239d34d6a561b4a5df32c6150eb2eac013294",
+    "4.commit": "76607beed88a7d8a3111942767451356edee0fede72d79e99bb0a6b2981a116b",
+    "4.manifest": "4c3582961b833a071545b0f314575bb31a047d2f5c1d262fcb67ff8038c59337"
+  },
+  "pixels": {
+    "host": {
+      "ppmSHA256": "7d9f12b9de1d8f618525c69f4242512c73190b9ac95ba7abc78cf5fc96e6264b",
+      "pngSHA256": "e6ae9f8fab120dacee83e0a06321e52fe6962b7b62fef98ade36262207235880",
+      "dimensions": [
+        880,
+        540
+      ],
+      "source": "D:\\PWG\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261211-GP050-D1-128-8c70efd6445b-R3-PAIR-A\\GP-010-B\\roles\\host\\1\\Saved\\ChatGPT\\J2Viewport\\J2-1FE9CBB247C6CBCF6A784FB49BA877B9-4-2.ppm"
+    },
+    "client": {
+      "ppmSHA256": "7d9f12b9de1d8f618525c69f4242512c73190b9ac95ba7abc78cf5fc96e6264b",
+      "pngSHA256": "e6ae9f8fab120dacee83e0a06321e52fe6962b7b62fef98ade36262207235880",
+      "dimensions": [
+        880,
+        540
+      ],
+      "source": "D:\\PWG\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261211-GP050-D1-128-8c70efd6445b-R3-PAIR-A\\GP-010-B\\roles\\client\\1\\Saved\\ChatGPT\\J2Viewport\\J2-29E31385445419EB2CBABB9413EFD4DA-4-2.ppm"
+    }
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "census": [],
+  "limits": [
+    "existing pilot pair; no Developer production grant",
+    "no live NP install or gameplay",
+    "no Tx5 or restart crossing",
+    "one actual runtime only"
+  ]
+}

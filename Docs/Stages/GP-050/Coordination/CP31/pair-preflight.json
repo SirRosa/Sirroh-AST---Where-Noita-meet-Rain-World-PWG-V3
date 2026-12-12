@@ -1,0 +1,36 @@
+{
+  "source": "8c70efd6445be094091abe75ea522305445996a6",
+  "runnerSHA256": "e8346301d9ea065ecf8d19b75621071c03dda6e8bd8099b34e2983a2b55fb9a1",
+  "buildPinsSHA256": "f0cf80d474413ea72447c4c7b707d24776ceacce06d4c5733b204b4b2d08c981",
+  "release": {
+    "result": "FAIL",
+    "scenario": "A2_R2B_JOINT_RESIDUAL",
+    "resultTime": "04:20:12",
+    "rollbackTime": "04:20:12",
+    "closed": [
+      [
+        "P3",
+        "11132",
+        "0"
+      ],
+      [
+        "P2",
+        "15524",
+        "0"
+      ],
+      [
+        "Host",
+        "18932",
+        "0"
+      ]
+    ],
+    "evidenceSHA256": {
+      "summary.txt": "2a495d37bc9673444d2521b3389b20f73efe2c779a1c740086cca8d97e2046ed",
+      "receipt.json": "1726c81365afdf3dc3d3a8245aa628c3ec6e87ba33bff60c945d0588e0b56d11",
+      "preimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8",
+      "postimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8"
+    }
+  },
+  "census": [],
+  "scope": "R3 pair dormant, existing accepted legacy pilot pair, not Developer production grant or live NP release"
+}
