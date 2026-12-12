@@ -726,8 +726,13 @@ void APWGv3SandboxController::ClientJ3J2Offer_Implementation(const FPWGv3J3J2Off
 }
 void APWGv3SandboxController::ServerJ3J2OfferAck_Implementation(const FPWGv3J3J2Offer& Offer){
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
-    if(!IsInGameThread()||!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!Offer.Valid()||!CanRunController(GetWorld()))return;
-    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J2HostOfferAck(*this,Offer);
+    if(!IsInGameThread()||!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!Offer.Valid()||!CanRunController(GetWorld())){
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_J2_ACK_DENY reason=rpc_scope"));return;
+    }
+    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_J2_ACK_RPC serial=%lld"),Offer.Serial);
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    if(!P||!P->J2HostOfferAck(*this,Offer))
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_J2_ACK_DENY reason=owner_dispatch"));
 #endif
 }
 void APWGv3SandboxController::ServerJ3J2Aligned_Implementation(const FPWGv3J3J2Alignment& Alignment){

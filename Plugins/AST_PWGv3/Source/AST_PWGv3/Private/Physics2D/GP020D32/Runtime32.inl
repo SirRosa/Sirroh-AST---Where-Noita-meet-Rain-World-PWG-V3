@@ -3880,9 +3880,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     }
     bool J2PendingNativePawn(UMoverComponent& M,const APWGv3SandboxGameState& GS)const{
         if(!J2Pending||J2Pending->NativeAdmitted||J2Pending->CancelRequested||
-           !J2Pending->Actual||!J2Pending->Proof||!DeveloperLogin||!J2ExactHostOnly(GS)||
-           !DeveloperLogin->LiveExact(J2Pending->Pin,*J2Pending->Proof))return false;
-        const auto& D=*J2Pending;auto* P=Cast<APawn>(M.GetOwner());
+           !J2Pending->Actual||!J2Pending->Proof||!DeveloperLogin||!J2ExactHostOnly(GS))return false;
+        const auto& D=*J2Pending;
+        // An expired or revoked grant cannot activate. Until the existing
+        // owner closes its exact reservation, a quarantined pawn still
+        // needs inert seed-free native hold, never a solver step.
+        if(DeveloperLogin->NativeRegistry().observe(D.Pin.connection,*D.Actual)!=D.Proof)return false;
+        auto* P=Cast<APawn>(M.GetOwner());
         auto* PC=Cast<APWGv3SandboxController>(D.Actual->controller.Object.Get());
         auto* C=P?P->FindComponentByClass<UCapsuleComponent>():nullptr;
         const auto Actual=PC?PWGv3J3UE::ObserveNativePossession(*PC):std::nullopt;
@@ -4373,11 +4377,14 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         return true;
     }
     bool J2HostOfferAck(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,const FPWGv3J3J2Offer& Offer){
+        const auto Fail=[](const TCHAR* Why){UE_LOG(LogGP020C,Display,TEXT("GP050_J2_ACK_DENY reason=%s"),Why);return false;};
         if(!J2Pending||!J2Pending->Offer||!(*J2Pending->Offer==Offer)||J2Pending->CancelRequested||
            !J2Pending->Capture||!J2Pending->Proof||!J2Pending->Actual||!DeveloperLogin||
-           J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC)||!J2ExactHostOnly(GS)||
-           !DeveloperLogin->LiveExact(J2Pending->Pin,*J2Pending->Proof)||
-           !PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),J2Pending->Capture->pin(),*J2Pending->Proof))return false;
+           J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC))return Fail(TEXT("offer_or_owner"));
+        const TCHAR* Reason=TEXT("hostonly");
+        if(!J2ExactHostOnly(GS,&Reason))return Fail(Reason);
+        if(!DeveloperLogin->LiveExact(J2Pending->Pin,*J2Pending->Proof))return Fail(TEXT("grant_liveness"));
+        if(!PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),J2Pending->Capture->pin(),*J2Pending->Proof))return Fail(TEXT("native_channel"));
         if(!J2Pending->OfferAcknowledged)UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_OFFER_ACK serial=%lld base=%lld"),Offer.Serial,Offer.BaseTx);
         J2Pending->OfferAcknowledged=true;return true;
     }
@@ -8699,6 +8706,7 @@ struct FPWGv3J3Client {
     TArray<FPWGv3J3J2Control> J2ControlQueue;
     uint64_t J2ReadySerial=0;
     bool bJ2OfferAckSent=false,bJ2AlignedSent=false,bJ2ReleaseObserved=false;
+    double J2AckDiagnosticTime=-1.;
     std::chrono::steady_clock::time_point J2LocalDeadline{};
     struct FJ2Readback {FPWGv3J3J2Alignment Message;FVector Position,Velocity;bool MoverCommitted=false;};
     std::optional<FJ2Readback> J2Readback;
@@ -9126,7 +9134,18 @@ struct FPWGv3J3Client {
         auto* Conn=J2Server.Get();
         if(!J2Offer||!J2Pin||!Conn||!Replica||!Replica->Healthy())return false;
         if(!bJ2OfferAckSent){
-            if(PWGv3J3UE::J2Credit(*Conn,*J2Offer)){bJ2OfferAckSent=true;PC.ServerJ3J2OfferAck(*J2Offer);}
+            if(PWGv3J3UE::J2Credit(*Conn,*J2Offer)){
+                bJ2OfferAckSent=true;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_ACK_SENT serial=%lld queued=%d buffered=%lld"),J2Offer->Serial,Conn->QueuedBits,(long long)Conn->SendBuffer.GetNumBits());
+                PC.ServerJ3J2OfferAck(*J2Offer);
+            }else if(J2AckDiagnosticTime<0.||FPlatformTime::Seconds()-J2AckDiagnosticTime>=1.){
+                J2AckDiagnosticTime=FPlatformTime::Seconds();
+                FBitWriter Measure(0,true);bool Ok=false;auto Copy=*J2Offer;
+                const bool Encoded=Copy.NetSerialize(Measure,nullptr,Ok)&&Ok&&!Measure.IsError();
+                UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_ACK_WAIT serial=%lld ready=%d queued=%d buffered=%lld encoded=%d bits=%lld bunch=%lld packet=%d overhead=%d"),
+                    J2Offer->Serial,Conn->IsNetReady(),Conn->QueuedBits,(long long)Conn->SendBuffer.GetNumBits(),Encoded,
+                    (long long)Measure.GetNumBits(),(long long)Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead);
+            }
             return true;
         }
         if(!J2ControlQueue.IsEmpty()){
