@@ -250,6 +250,35 @@ public:
         last_=work->bound;lastReceipt_=work->witness;lastMetadata_=work->metadata;
         started_=recoveredHead_=true;return Status::Ok;
     }
+    // Same worker and exact ACTIVE head, no blocking game-thread wait.
+    bool queueCompactedOpen(P::Access a,Receipt witness){
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||!generalizedMaterials_||
+           started_||poisoned_||rotationTrustUnresolved()||!rotationTrust_.pins.active||
+           rotationTrust_.pins.active->head!=witness||coldOpen_||job_||rotation_||
+           checkpointOpen_||checkpointInstall_||compactedInstall_||compactedCandidate_)return false;
+        auto j=std::make_shared<CheckpointOpen>();j->witness=witness;
+        if(!enqueue([j,a,witness](DurableOwner& o){
+            try{
+                auto v=o.inspect(a,&witness);
+                if(v.status==Status::Ok&&v.root&&v.rotation&&v.rotation->head==witness&&
+                   !v.tail&&!v.needsManifest&&v.compactedBound&&v.compactedBound->finalRoot==v.root&&
+                   Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger}==witness)
+                    j->recovered=std::move(v);
+                else j->recovered=Recovery{Status::Conflict};
+            }catch(...){j->recovered=Recovery{Status::Io};}
+            if(j->recovered.status!=Status::Ok)o.poison();
+            j->done.store(true,std::memory_order_release);
+        }))return false;
+        checkpointOpen_=std::move(j);return true;
+    }
+    std::optional<Recovery> pollCompactedOpen(){
+        if(!owner()||checkpointMode_||!checkpointOpen_||poisoned_)return Recovery{Status::Denied};
+        if(!checkpointOpen_->done.load(std::memory_order_acquire))return {};
+        auto j=std::move(checkpointOpen_);auto v=std::move(j->recovered);
+        if(v.status!=Status::Ok||!v.compactedBound){poisoned_=true;return v;}
+        compactedCandidate_=v.compactedBound;compactedWitness_=j->witness;
+        return v;
+    }
     bool queueCheckpoint(P::Access a,Receipt witness){
         if(!owner()||a!=P::Access::ServerInternal||!checkpointMode_||!generalizedMaterials_||
            started_||poisoned_||rotationTrustUnresolved()||coldOpen_||job_||checkpointOpen_||checkpointInstall_||checkpointWitness_||
@@ -264,7 +293,7 @@ public:
         checkpointOpen_=std::move(j);return true;
     }
     std::optional<Recovery> pollCheckpoint(){
-        if(!owner()||!checkpointOpen_||poisoned_)return Recovery{Status::Denied};
+        if(!owner()||!checkpointMode_||!checkpointOpen_||poisoned_)return Recovery{Status::Denied};
         if(!checkpointOpen_->done.load(std::memory_order_acquire))return {};
         auto j=std::move(checkpointOpen_);auto v=std::move(j->recovered);
         if(v.status!=Status::Ok||!v.root){poisoned_=true;return v;}
@@ -309,11 +338,11 @@ public:
         started_=true;return Status::Ok;
     }
     Status startNew(P::Access a,const J::Root& anchor){
-        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||compactedInstall_||poisoned_||rotationTrustUnresolved())return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||checkpointOpen_||compactedCandidate_||compactedInstall_||poisoned_||rotationTrustUnresolved()||rotationTrust_.pins.active)return Status::Denied;
         try{auto s=cold([anchor,a](DurableOwner& o){return o.startNew(a,anchor);});started_=s==Status::Ok;return s;}catch(...){return Status::Io;}
     }
     Status beginReplay(P::Access a,const J::Root& anchor,const Receipt* witness,bool knownNoAck=false){
-        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||compactedInstall_||poisoned_||rotationTrustUnresolved())return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||coldOpen_||checkpointOpen_||compactedCandidate_||compactedInstall_||poisoned_||rotationTrustUnresolved())return Status::Denied;
         try{
             std::optional<Receipt> w;if(witness)w=*witness;
             auto r=cold([=](DurableOwner& o){auto s=o.beginReplay(a,anchor,w?&*w:nullptr,knownNoAck);return std::pair{s,o.replaying()};});
@@ -321,7 +350,7 @@ public:
         }catch(...){return Status::Io;}
     }
     Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
-        if(!owner()||a!=P::Access::ServerInternal||job_||rotation_||compactedInstall_||coldOpen_||checkpointMode_)return {Status::Denied};
+        if(!owner()||a!=P::Access::ServerInternal||job_||rotation_||compactedInstall_||coldOpen_||checkpointOpen_||checkpointMode_)return {Status::Denied};
         try{std::optional<Receipt> w;if(witness)w=*witness;
             auto v=cold([=](DurableOwner& o){return o.inspect(a,w?&*w:nullptr);});
             if(!started_){
@@ -338,7 +367,7 @@ public:
     // reads first record and subsequently prefetches the next after publication.
     // The game thread polls; no future.get() while NP is exchanging packets.
     bool queueVerifiedReplay(P::Access a,const J::Root& anchor,Receipt witness,uint64_t first,uint64_t budget){
-        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||poisoned_||rotationTrustUnresolved()||coldOpen_||compactedInstall_||job_||!anchor||
+        if(!owner()||a!=P::Access::ServerInternal||checkpointMode_||started_||poisoned_||rotationTrustUnresolved()||coldOpen_||checkpointOpen_||compactedCandidate_||compactedInstall_||job_||!anchor||
            (generalizedMaterials_?(!witness.ledger.isV2()||!witness.tx||witness.tx>MaxTransactions):(witness.ledger.isV2()||witness.tx!=2))||first>=uint64_t(INT32_MAX)||!budget||budget>uint64_t(INT32_MAX)-first)return false;
         auto j=std::make_shared<ColdOpen>();
         if(!enqueue([j,a,anchor,witness,first,budget](DurableOwner& o){
