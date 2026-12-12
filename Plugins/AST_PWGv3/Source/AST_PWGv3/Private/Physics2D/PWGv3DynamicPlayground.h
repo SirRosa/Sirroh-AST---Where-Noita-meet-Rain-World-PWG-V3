@@ -267,6 +267,8 @@ private:
     TSharedPtr<FPWGv3D32Prediction> D32Prediction;
     TSharedPtr<FPWGv3J3Client> J3Client;
     FDelegateHandle D32LogoutHandle;
+    FDelegateHandle J2PostFlushHandle;
+    void PumpJ2AfterNetwork(UWorld* World,ELevelTick TickType,float Delta);
     int32 D32ClosedReadyEpoch=INDEX_NONE;
     int32 J3SendTraceSamples=0; double J3SendTraceNext=0.;
     void OnD32Logout(AGameModeBase* Mode,AController* Exiting);
