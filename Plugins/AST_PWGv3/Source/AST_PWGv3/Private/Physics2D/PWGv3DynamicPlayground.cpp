@@ -681,14 +681,21 @@ bool APWGv3DynamicPlayground::J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialL
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     using namespace d32::terrain::j3;
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    const auto Fail=[&](const TCHAR* Reason){
+        UE_LOG(LogGP020C,Display,TEXT("GP050_J2_SPAWN_DENY reason=%s"),Reason);return false;
+    };
     if(!J2NativeAdmissionReady()||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
-       Physics->DeveloperLogin.Get()!=&Login||!Login.ActivePin()||!Login.SpawnAllowed(PC)||PC.GetPawn()||
-       !Physics->J2ExactHostOnly(*GS)||!Physics->Joint||!Physics->Solver||!Physics->F5||!Physics->J1Scale)return false;
+       Physics->DeveloperLogin.Get()!=&Login||!Login.ActivePin())return Fail(TEXT("scope"));
+    if(!Login.SpawnAllowed(PC)||PC.GetPawn())return Fail(TEXT("reservation_or_existing_pawn"));
+    const TCHAR* Reason=TEXT("hostonly");
+    if(!Physics->J2ExactHostOnly(*GS,&Reason))return Fail(Reason);
+    if(!Physics->Joint||!Physics->Solver||!Physics->F5||!Physics->J1Scale)return Fail(TEXT("owner"));
     const auto B=Physics->Joint->bundle();
     const auto* Capsule=PawnClassDefault.FindComponentByClass<UCapsuleComponent>();
     const auto* Host=Physics->Pawns[0].Pawn.Get();
     const auto* HostCapsule=Host?Host->FindComponentByClass<UCapsuleComponent>():nullptr;
-    if(!B||!Physics->F5->ReceiptForPublished(B->bound)||!Capsule||!HostCapsule)return false;
+    if(!B||!Physics->F5->ReceiptForPublished(B->bound))return Fail(TEXT("durable_bundle"));
+    if(!Capsule||!HostCapsule)return Fail(TEXT("default_or_host_capsule"));
     const auto Start=Proposed.GetLocation();const auto HostPos=HostCapsule->GetComponentLocation();
     const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
     const double Top=double(Physics->J1FloorBottom+Physics->J1FloorThickness)*10./Physics->J1Scale;
@@ -699,12 +706,19 @@ bool APWGv3DynamicPlayground::J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialL
        FMath::Abs(Start.Y)>.01||!FMath::IsFinite(Radius)||!FMath::IsFinite(Half)||Radius<1||Half-Radius<1||
        FMath::Abs(Start.X)<=double(Physics->J1RemovalHalf)*10./Physics->J1Scale+Radius+1||
        FMath::Abs(Start.X)+Radius>=1280||
-       FMath::Abs(Start.X-HostPos.X)<Radius+HostCapsule->GetScaledCapsuleRadius()+1)return false;
+       FMath::Abs(Start.X-HostPos.X)<Radius+HostCapsule->GetScaledCapsuleRadius()+1){
+        UE_LOG(LogGP020C,Display,TEXT("GP050_J2_SPAWN_SHAPE x=%.3f y=%.3f z=%.3f host_x=%.3f radius=%.3f half=%.3f top=%.3f"),
+            Start.X,Start.Y,Start.Z,HostPos.X,Radius,Half,Top);
+        return Fail(TEXT("start_shape"));
+    }
     const FVector Target(Start.X,0,Top+Half+2);
     const d32::PawnAdmission Shape{{Physics->Epoch,Physics->Solver->highWater()+1},
         Plane32(Target),{0,0},float(Radius),float(Half),80};
-    if(!JoinAdmission::clearProductSpawn(B->bound,Shape))return false;
-    Out=Proposed;Out.SetLocation(Target);return true;
+    if(!JoinAdmission::clearProductSpawn(B->bound,Shape))return Fail(TEXT("canonical_clearance"));
+    Out=Proposed;Out.SetLocation(Target);
+    UE_LOG(LogGP020C,Display,TEXT("GP050_J2_SPAWN_APPROVED serial=%llu x=%.3f z=%.3f radius=%.3f half=%.3f"),
+        (unsigned long long)Login.ActivePin()->serial,Target.X,Target.Z,Radius,Half);
+    return true;
 #else
     return false;
 #endif
@@ -714,9 +728,18 @@ bool APWGv3DynamicPlayground::J2LiveBind(PWGv3J3UE::FDeveloperInitialLoginUE& Lo
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
     if(!J2NativeAdmissionReady()||!IsInGameThread()||!HasAuthority()||!bActive||!Physics||!GS||J3ResetBlocked()||
        Physics->DeveloperLogin.Get()!=&Login||PC.GetWorld()!=GetWorld()||!Login.ActivePin())return false;
-    return Login.AttachLive(PC,[&](const auto& Pin,const auto& Registry,const auto& Actual,const auto& Proof){
-        return Physics->J2ExactHostOnly(*GS)&&Physics->BindJ2Product(Pin,Registry,Actual,Proof);
+    const bool Attached=Login.AttachLive(PC,[&](const auto& Pin,const auto& Registry,const auto& Actual,const auto& Proof){
+        const TCHAR* Reason=TEXT("hostonly");
+        if(!Physics->J2ExactHostOnly(*GS,&Reason)){
+            UE_LOG(LogGP020C,Display,TEXT("GP050_J2_BIND_DENY reason=%s"),Reason);return false;
+        }
+        if(!Physics->BindJ2Product(Pin,Registry,Actual,Proof)){
+            UE_LOG(LogGP020C,Display,TEXT("GP050_J2_BIND_DENY reason=owner_possession"));return false;
+        }
+        return true;
     });
+    if(Attached)UE_LOG(LogGP020C,Display,TEXT("GP050_J2_BOUND serial=%llu"),(unsigned long long)Login.ActivePin()->serial);
+    return Attached;
 #else
     return false;
 #endif

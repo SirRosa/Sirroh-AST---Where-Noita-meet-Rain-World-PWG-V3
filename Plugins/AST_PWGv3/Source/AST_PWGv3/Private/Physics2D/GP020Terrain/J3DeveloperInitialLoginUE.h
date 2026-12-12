@@ -273,18 +273,21 @@ public:
     }
     template<class Bind>
     bool AttachLive(APWGv3SandboxController& PC,Bind&& bind){
-        if(!LivePin||bLiveRetiring||!SpawnAllowed(PC)||!bIgnoreOwned||!PC.IsMoveInputIgnored()||!PC.IsLookInputIgnored())return false;
+        const auto Fail=[](const TCHAR* Reason){UE_LOG(LogTemp,Display,TEXT("GP050_J2_ATTACH_DENY reason=%s"),Reason);return false;};
+        if(!LivePin||bLiveRetiring||!SpawnAllowed(PC))return Fail(TEXT("reservation"));
+        if(!bIgnoreOwned||!PC.IsMoveInputIgnored()||!PC.IsLookInputIgnored())return Fail(TEXT("input_quarantine"));
         const auto Actual=ObserveNativePossession(PC);auto* Conn=PC.GetNetConnection();
         auto* Pawn=PC.GetPawn().Get();
-        if(!Actual||!Conn||!Pawn||!Pawn->GetActorEnableCollision())return false;
+        if(!Actual||!Conn||!Pawn||!Pawn->GetActorEnableCollision())return Fail(TEXT("native_possession_or_collision"));
         // Transfer the exact quarantine to MAIN's existing Attached-style
         // owner; only it restores collision at the common native boundary.
         Pawn->SetActorEnableCollision(false);
         const auto Proof=Native.attach(Pending->reservation(),*Actual);
-        if(!Proof||!Pending->recordAttachment(Pending->reservation(),*Actual,*Proof,Dev::Clock::now())||
-           !Grants->AdmissionLive(Pending->ticket(),*Conn)||
-           !bind(*LivePin,Native,*Actual,*Proof)||
-           !Pending->handToOwner(Pending->reservation(),*Actual))return false;
+        if(!Proof)return Fail(TEXT("native_registry"));
+        if(!Pending->recordAttachment(Pending->reservation(),*Actual,*Proof,Dev::Clock::now()))return Fail(TEXT("handoff_attachment"));
+        if(!Grants->AdmissionLive(Pending->ticket(),*Conn))return Fail(TEXT("grant_liveness"));
+        if(!bind(*LivePin,Native,*Actual,*Proof))return Fail(TEXT("owner_binding"));
+        if(!Pending->handToOwner(Pending->reservation(),*Actual))return Fail(TEXT("handoff_owner"));
         return true; // grant still Bound, not consumed, no gameplay rights
     }
     bool LiveExact(const J3DevNative::ProductJoinPin& Pin,const J3DevNative::PeerPossession& Proof)const{

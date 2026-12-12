@@ -1914,7 +1914,10 @@ void APWGv3SandboxGameMode::RestartPlayer(AController* NewPlayer)
                 if(DeveloperInitialLogin->ActivePin()){
                     auto* P=APWGv3DynamicPlayground::Find(GetWorld());
                     auto* Conn=PC->GetNetConnection();
+                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_J2_RESTART_BEGIN serial=%llu"),(unsigned long long)DeveloperInitialLogin->ActivePin()->serial);
                     Super::RestartPlayer(NewPlayer);
+                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_J2_RESTART_RESULT pawn=%d move_ignored=%d look_ignored=%d"),
+                        PC->GetPawn()!=nullptr,PC->IsMoveInputIgnored(),PC->IsLookInputIgnored());
                     if(P&&P->J2LiveBind(*DeveloperInitialLogin,*PC))return;
                     if(P)P->J2LiveCancelController(*DeveloperInitialLogin,*PC);
                     if(Conn&&!Conn->IsClosingOrClosed())Conn->Close();
@@ -1955,7 +1958,10 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
             if(DeveloperInitialLogin->ActivePin()){
                 auto* P=APWGv3DynamicPlayground::Find(GetWorld());
                 const auto* Default=DefaultPawnClass->GetDefaultObject<APawn>();
-                if(!P||!Default||!P->J2LiveSpawnTransform(*DeveloperInitialLogin,*Mutable,*Default,Transform,SpawnTransform))return nullptr;
+                if(!P||!Default){
+                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_J2_SPAWN_DENY reason=missing_playground_or_default"));return nullptr;
+                }
+                if(!P->J2LiveSpawnTransform(*DeveloperInitialLogin,*Mutable,*Default,Transform,SpawnTransform))return nullptr;
             }else{
                 const auto Approved=DeveloperInitialLogin->InitialSpawnTransform(*Mutable,Transform);
                 if(!Approved)return nullptr;
@@ -1995,6 +2001,7 @@ void APWGv3SandboxGameMode::PostLogin(APlayerController* NewPlayer)
         if(!PC||!DeveloperInitialLogin||!DeveloperInitialLogin->SpawnAllowed(*PC)){
             if(PC&&DeveloperInitialLogin){
                 if(DeveloperInitialLogin->ActivePin()){
+                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_J2_POSTLOGIN_DENY reason=spawn_reservation"));
                     auto* Conn=PC->GetNetConnection();
                     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J2LiveCancelController(*DeveloperInitialLogin,*PC);
                     if(Conn&&!Conn->IsClosingOrClosed())Conn->Close();

@@ -3939,37 +3939,38 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(D.Capture&&D.Proof)D.Capture->cancel(Pin,*D.Proof);
         D.Capture.reset();D.CancelRequested=true;return true;
     }
-    bool J2ExactHostOnly(const APWGv3SandboxGameState& GS)const{
+    bool J2ExactHostOnly(const APWGv3SandboxGameState& GS,const TCHAR** Reason=nullptr)const{
         using namespace d32::terrain::j3;
+        const auto Fail=[&](const TCHAR* Why){if(Reason)*Reason=Why;return false;};
         if(!J2Pending||!DeveloperLogin||!Joint||!Clock||!Session||!Solver||!J3Members||
            J3Members->phase()!=MembershipPhase::HostOnly||Pawns.Num()!=1||!Pawns[0].bLocal||
            !J3NativeMatches(Pawns[0])||!Solver->bindingValid(Pawns[0].Key)||
            !PendingRetire.empty()||Session->members().size()!=1||Session->members().front()!=Pawns[0].Key||
-           !FixtureEpochMatches(GS)||!GS.bFixtureReady||GS.bPersistenceEnabled)return false;
+           !FixtureEpochMatches(GS)||!GS.bFixtureReady||GS.bPersistenceEnabled)return Fail(TEXT("host_domain"));
         const auto& D=*J2Pending;
         const auto* H=DeveloperLogin->ActiveHandoff();
         if(!D.CancelRequested&&(!H||H->reservation()!=D.Pin.connection||
-           !H->exactChannel(D.Channel)||DeveloperLogin->ActivePin()!=std::optional<ProductJoinPin>(D.Pin)))return false;
+           !H->exactChannel(D.Channel)||DeveloperLogin->ActivePin()!=std::optional<ProductJoinPin>(D.Pin)))return Fail(TEXT("handoff"));
         auto* W=GS.GetWorld();auto* Net=W?W->GetNetDriver():nullptr;
-        if(!Net||Net->ServerConnection||!GS.PlayerArray.Contains(Pawns[0].PlayerState.Get()))return false;
+        if(!Net||Net->ServerConnection||!GS.PlayerArray.Contains(Pawns[0].PlayerState.Get()))return Fail(TEXT("host_channel"));
         auto* Conn=Cast<UNetConnection>(D.Channel.Object.Get());
         const auto* PC=H&&H->controller()?Cast<APWGv3SandboxController>(H->controller()->Object.Get()):
             D.Actual?Cast<APWGv3SandboxController>(D.Actual->controller.Object.Get()):D.RetiredController.Get();
         const auto* PS=PC?PC->GetPlayerState<APlayerState>():D.RetiredState.Get();
         // Exact candidate only. No ordinary player count relaxation.
         for(const auto& C:Net->ClientConnections)
-            if(!C||C.Get()!=Conn||C->GetDriver()!=Net||!C->Children.IsEmpty())return false;
+            if(!C||C.Get()!=Conn||C->GetDriver()!=Net||!C->Children.IsEmpty())return Fail(TEXT("foreign_channel"));
         for(const auto& P:GS.PlayerArray)
-            if(!P||(P.Get()!=Pawns[0].PlayerState.Get()&&P.Get()!=PS))return false;
+            if(!P||(P.Get()!=Pawns[0].PlayerState.Get()&&P.Get()!=PS))return Fail(TEXT("foreign_playerstate"));
         int Hosts=0;
         for(auto It=W->GetPlayerControllerIterator();It;++It){
             if(It->Get()==Pawns[0].Controller.Get())++Hosts;
-            else if(It->Get()!=PC)return false;
+            else if(It->Get()!=PC)return Fail(TEXT("foreign_controller"));
         }
-        if(Hosts!=1)return false;
+        if(Hosts!=1)return Fail(TEXT("host_controller_count"));
         if(PC&&PC->GetPawn()){
             if(!PC->IsMoveInputIgnored()||!PC->IsLookInputIgnored()||
-               PC->GetPawn()->GetActorEnableCollision())return false;
+               PC->GetPawn()->GetActorEnableCollision())return Fail(TEXT("candidate_quarantine"));
         }
         return true;
     }
