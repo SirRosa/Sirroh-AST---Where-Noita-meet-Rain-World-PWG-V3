@@ -57,6 +57,7 @@ class Capture final {
     std::vector<Record> tail_;
     size_t leaseBytes_=0,tailBytes_=0;
     bool open_=false;
+    std::weak_ptr<const F::RetentionPermit> rotation_;
     bool owner()const noexcept{return std::this_thread::get_id()==owner_;}
     void clear()noexcept{base_.reset();snapshot_.reset();tail_.clear();leaseBytes_=tailBytes_=0;open_=false;}
     Result restart()noexcept{clear();return Result::Restart;}
@@ -77,7 +78,7 @@ public:
                    const J::FieldAccounting& accounting){
         if(!owner()||!s.valid()||s.domain!=identity_.domainEpoch||s.field!=identity_.fieldEpoch)return Result::Rejected;
         if(scope_.valid()&&(s.session!=scope_.session||s.generation<=scope_.generation||s.serial<=scope_.serial))return Result::Stale;
-        if(open_)return Result::Rejected; // explicit release or bounded restart
+        if(open_||!rotation_.expired())return Result::Rejected; // explicit release or bounded restart
         if(!receiptMatches(bound,receipt,identity_)||!F::encodeWitnessV2(receipt,*identity_.registry)||
            !accounting.rootCount||!accounting.contentCount||
            accounting.rootChargeBytes>budget_.retainedBytes||
@@ -128,6 +129,12 @@ public:
     size_t chargedBytes()const noexcept{return leaseBytes_+tailBytes_;}
     // Existing F5 retention owner must honor this minimum until release;
     // this seam never rotates or deletes a WAL segment.
+    // Owner-thread fence: no new capture while the sole persistence worker
+    // holds the permit. An active base/tail cannot be rotated underneath.
+    F::RetentionLease freezeRetention(){
+        if(!owner()||open_||!rotation_.expired())return {};
+        F::RetentionLease lease(new F::RetentionPermit(identity_));rotation_=lease;return lease;
+    }
     std::optional<uint64_t> retainedMinTx()const noexcept{return open_?std::optional<uint64_t>(baseReceipt_.tx):std::nullopt;}
     bool release(const TransferScope& s)noexcept{if(!owner()||s!=scope_||!open_)return false;clear();return true;}
 };
