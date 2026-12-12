@@ -67,9 +67,9 @@ public:
     }
     std::optional<Ready> ready()const{return active()?std::nullopt:receiver_.ready(pin_);}
     struct Outcome{Result result=Result::Rejected;std::optional<control::PartAck> ack;};
-    template<class Verify> Outcome push(const PeerConnection& observed,const C::TransferScope& scope,
+    template<class Observed,class Verify> Outcome push(const Observed& observed,const C::TransferScope& scope,
         const PartHeader& h,int32_t offset,std::span<const uint8_t> bytes,Verify&& verify,Clock::time_point now=Clock::now()){
-        if(observed!=pin_.connection||scope!=pin_.scope)return {Result::Stale,{}};
+        if(!pin_.observes(observed)||scope!=pin_.scope)return {Result::Stale,{}};
         if(!valid(pin_,h)||bytes.size()>size_t(Pace::Slice)||
            !Pace::shape(int32_t(HeaderBytes+partLength(h)),offset,int32_t(bytes.size()),Profile))return {};
         // Late callbacks never replace a newer partial part. Exact duplicate

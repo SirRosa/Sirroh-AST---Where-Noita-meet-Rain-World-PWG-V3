@@ -19,6 +19,7 @@ class APlayerState;
 class APWGv3SandboxController;
 struct FPWGv3GP050ToolRequest;
 struct FPWGv3J3ProductOffer;
+struct FPWGv3J3J2Offer;
 class FPWGv3SandboxPanelService;
 struct FPWGv3D32SyncState;
 struct FPWGv3AstVisual;
@@ -127,6 +128,9 @@ public:
     bool J2LiveBind(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC);
     bool J2LiveCancel(PWGv3J3UE::FDeveloperInitialLoginUE& Login,const PWGv3J3UE::FWeakNativeObject& Channel);
     bool J2LiveCancelController(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC);
+    bool J2HostOfferAck(APWGv3SandboxController& Controller,const FPWGv3J3J2Offer& Offer);
+    bool J2ClientOffer(APWGv3SandboxController& Controller,const FPWGv3J3J2Offer& Offer);
+    bool J2ClientBarrier(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg);
     bool J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg);
     bool J2ClientFragment(APWGv3SandboxController& Controller,const FPWGv3J3J2Fragment& Fragment);
     bool J1Interactive() const;

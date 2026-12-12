@@ -29,8 +29,8 @@ inline void prefix(W::Writer& w,const Pin& p,Kind k){
 }
 // observed is supplied by the actual local owner-channel adapter, not parsed
 // from payload, not a client assertion. The complete pin remains local.
-inline bool prefix(W::Reader& r,const Pin& expected,const PeerConnection& observed,Kind kind)noexcept{
-    if(!expected.valid()||observed!=expected.connection||r.bytes.empty()||r.bytes.size()>MaxBytes||
+template<class Observed> inline bool prefix(W::Reader& r,const Pin& expected,const Observed& observed,Kind kind)noexcept{
+    if(!expected.valid()||!expected.observes(observed)||r.bytes.empty()||r.bytes.size()>MaxBytes||
        r.u(4)!=Magic||r.u(2)!=Version||r.u(1)!=uint8_t(kind)||r.u(1)||
        r.u(1)!=expected.scope.session.bytes)return false;
     for(size_t n=0;n<expected.scope.session.bytes;++n)
@@ -65,7 +65,7 @@ inline std::optional<Bytes> encodeReady(const Ready& r,const W::Identity& id){
         if(!readyBody(w,r,id))return {};return std::move(w.bytes);
     }catch(...){return {};}
 }
-inline std::optional<Ready> decodeReady(std::span<const uint8_t> bytes,const Pin& p,const PeerConnection& observed,const W::Identity& id){
+template<class Observed> inline std::optional<Ready> decodeReady(std::span<const uint8_t> bytes,const Pin& p,const Observed& observed,const W::Identity& id){
     try{
         W::Reader r{bytes};if(!prefix(r,p,observed,Kind::Ready))return {};
         auto result=readyBody(r,p,id);if(!result||!r.ok||r.pos!=bytes.size())return {};
@@ -88,7 +88,7 @@ inline std::optional<Bytes> encodeBarrier(const Barrier& b,const W::Identity& id
         return std::move(w.bytes);
     }catch(...){return {};}
 }
-inline std::optional<Barrier> decodeBarrier(std::span<const uint8_t> bytes,const Pin& p,const PeerConnection& observed,const W::Identity& id){
+template<class Observed> inline std::optional<Barrier> decodeBarrier(std::span<const uint8_t> bytes,const Pin& p,const Observed& observed,const W::Identity& id){
     try{
         W::Reader r{bytes};if(!prefix(r,p,observed,Kind::Barrier))return {};
         auto ready=readyBody(r,p,id);if(!ready)return {};
@@ -103,7 +103,7 @@ inline std::optional<Bytes> encodePartAck(const Pin& p,PartAck a){
         W::Writer w;prefix(w,p,Kind::PartAck);w.u(a.serial,8);w.u(a.index,2);return std::move(w.bytes);
     }catch(...){return {};}
 }
-inline std::optional<PartAck> decodePartAck(std::span<const uint8_t> bytes,const Pin& p,const PeerConnection& observed){
+template<class Observed> inline std::optional<PartAck> decodePartAck(std::span<const uint8_t> bytes,const Pin& p,const Observed& observed){
     W::Reader r{bytes};if(!prefix(r,p,observed,Kind::PartAck))return {};
     PartAck a{r.u(8),uint16_t(r.u(2))};
     if(!r.ok||r.pos!=bytes.size()||!serialValid(p,a.serial)||a.index>=transport::parts(Profile))return {};

@@ -23,13 +23,27 @@ inline constexpr uint16_t Version=1;
 enum class Kind:uint8_t {Checkpoint=1,Tail=2,Activation=3};
 enum class State:uint8_t {Transferring,CatchingUp,ReadyForBarrier,ActivationSent,Prepared,Finished,Aborted,BarrierPrepared};
 enum class Result:uint8_t {Accepted,Pending,Duplicate,Stale,Rejected,Abort};
+// AP transport endpoint is local to the observed UE server connection.
+// It is NOT a server-issued PeerConnection or native admission proof.
+// The local owner must re-observe its actual connection/possession before
+// using this token. Neither role's endpoint is serialized.
+struct ClientEndpoint {
+    uint64_t serial=0;
+    bool valid()const noexcept{return serial!=0;}
+    bool operator==(const ClientEndpoint&)const=default;
+};
 struct Pin {
     C::TransferScope scope;
     PeerConnection connection; // independently observed native owner; never serialized
     uint64_t world=0,player=0,pawnGeneration=0,firstWireSerial=0;
+    ClientEndpoint client{}; // AP only; never combined with native server identity
     bool operator==(const Pin&)const=default;
+    bool serverEndpoint()const noexcept{return !client.valid()&&connection.valid()&&connection.epoch==scope.domain;}
+    bool clientEndpoint()const noexcept{return client.valid()&&connection==PeerConnection{};}
+    bool observes(const PeerConnection& actual)const noexcept{return serverEndpoint()&&actual==connection;}
+    bool observes(ClientEndpoint actual)const noexcept{return clientEndpoint()&&actual==client;}
     bool valid()const noexcept{
-        return scope.valid()&&connection.valid()&&connection.epoch==scope.domain&&
+        return scope.valid()&&(serverEndpoint()||clientEndpoint())&&
             world&&player&&pawnGeneration&&scope.generation<=MaxSerial&&scope.serial<=MaxSerial&&
             firstWireSerial&&firstWireSerial<=MaxSerial-F::MaxTransactions-2;
     }
@@ -256,7 +270,7 @@ class Sender final{
 public:
     Sender(Pin pin,W::Identity identity,C::Capture& capture,Clock::time_point now=Clock::now()):
         pin_(std::move(pin)),identity_(std::move(identity)),capture_(capture),deadline_(now+Lifetime){
-        if(!pin_.matches(identity_)||!activeCapture())throw std::invalid_argument("J2 sender pin");
+        if(!pin_.serverEndpoint()||!pin_.matches(identity_)||!activeCapture())throw std::invalid_argument("J2 sender pin");
     }
     Sender(const Sender&)=delete;Sender& operator=(const Sender&)=delete;
     State state()const noexcept{return state_;}

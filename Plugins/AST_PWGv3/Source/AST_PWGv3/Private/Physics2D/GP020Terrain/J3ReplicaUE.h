@@ -122,7 +122,7 @@ public:
     bool ArmJ2Product(const C::gp050join::Pin& Pin,const F::f5::Receipt& TrustedBase){
         if(!IsInGameThread()||!Healthy()||J2Pin||R3Field||PreparedField||Recovered||Contract.attached()||
            Contract.profile()!=d32::wire::Profile::Legacy||!Identity.generalizedMaterials||Identity.active.isLegacy()||
-           !Pin.matches(Identity)||!C::sameChannel(Channel,Pin.id(0,TrustedBase.tx))||
+           !Pin.clientEndpoint()||!Pin.matches(Identity)||!C::sameChannel(Channel,Pin.id(0,TrustedBase.tx))||
            Domain->committedRoot()||Domain->busy()||Work||Verified||Recovery.current()||LatestFrame)return false;
         try{
             auto Field=std::make_unique<C::gp050join::Receiver>(Pin,Identity,TrustedBase);
@@ -144,7 +144,8 @@ public:
             std::span<const uint8_t> Bytes,const C::Roster& Roster){
         namespace X=C::gp050join;
         if(!IsInGameThread()||!Healthy()||!J2Pin||Actual!=*J2Pin||!J2Ingress||bJ2Staged)return {};
-        auto Result=J2Ingress->push(Actual.connection,Actual.scope,Header,Offset,Bytes,
+        if(!Actual.clientEndpoint())return {};
+        auto Result=J2Ingress->push(Actual.client,Actual.scope,Header,Offset,Bytes,
             [&](const X::Barrier& B,const J::Root& Root,std::span<const uint8_t> Native){
                 auto Packet=Contract.decode(Native,Roster);
                 return J2Barrier&&B==*J2Barrier&&Root&&F::j3wire::rootHash(*Root)==B.ready.head.root&&
@@ -335,6 +336,7 @@ public:
             return true; // Domain is still NP-unauthorized until normal Align
         }catch(...){Close();return false;}
     }
+    const F::j3wire::Identity& J2Identity()const noexcept{return Identity;}
     const C::FixedProfile& ProfileContract()const noexcept{return Contract;}
     void CloseMembership()noexcept{Close();}
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}

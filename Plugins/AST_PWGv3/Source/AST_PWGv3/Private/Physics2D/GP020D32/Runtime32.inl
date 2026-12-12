@@ -989,6 +989,8 @@ struct FPWGv3DynamicWorld {
         PWGv3J3UE::FJ2PacedCursor Cursor;
         std::optional<d32::terrain::j3::gp050join::Ready> Ready;
         std::optional<d32::terrain::j3::j2owner::ContentPin> Cut;
+        std::optional<FPWGv3J3J2Offer> Offer;
+        double LastOfferTime=-1.;
         bool OfferAcknowledged=false,CancelRequested=false;
     };
     std::optional<FJ2Pending> J2Pending;
@@ -3912,6 +3914,27 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             D.Capture=X::HostCapture::open(Scope,P,Identity,B->bound,*Published,*Accounting,F5->RetentionFenceForCapture());
             if(!D.Capture)return Cancel();
             D.Candidate=std::move(Candidate);
+            FPWGv3J3J2Offer Offer;auto& A=Offer.Admission;
+            if(!FGuid::Parse(GS.SessionId,Offer.Session)||Identity.domainEpoch>uint64_t(MAX_int32)||
+               Identity.fieldEpoch!=Identity.domainEpoch||Identity.config.world>uint64_t(MAX_int32))return Cancel();
+            A.World=int32(Identity.config.world);A.Epoch=int32(Identity.domainEpoch);A.Seed=GS.EffectiveSeed;
+            A.Bottom=J1FloorBottom/J1Scale;A.Thickness=J1FloorThickness/J1Scale;A.Half=J1RemovalHalf/J1Scale;
+            const auto& Host=Pawns[0];const auto& Remote=*D.Candidate;
+            auto Fill=[](FPWGv3J3Member& M,const FPawn32& V){
+                M.Player=V.PlayerId;M.Generation=V.PawnEpoch;M.Capsule=int64(V.Key.id);M.Radius=V.HX;M.Half=V.HZ;M.Mass=80;
+            };
+            if(Host.Key.id>uint64_t(MAX_int64)||Remote.Key.id>uint64_t(MAX_int64))return Cancel();
+            Fill(A.First,Host.PlayerId<Remote.PlayerId?Host:Remote);Fill(A.Second,Host.PlayerId<Remote.PlayerId?Remote:Host);
+            A.Recipient=Remote.PlayerId;Offer.FieldEpoch=int32(Identity.fieldEpoch);
+            Offer.Generation=int64(S.generation);Offer.Serial=int64(S.serial);Offer.FirstWireSerial=int64(P.firstWireSerial);
+            Offer.BaseTx=int64(Published->tx);
+            auto Profile=gp050profile::make(Identity,9,F::a2::f5::format(Identity));
+            auto Digest=PWGv3J3UE::J2BaseDigest(*Published,Identity);
+            if(!Profile||!Digest||!DeveloperLogin->MatchesProfile(*Profile))return Cancel();
+            Offer.Profile=PWGv3J3UE::EncodeGP050Offer(*Profile);
+            Offer.D0=(*Digest)[0];Offer.D1=(*Digest)[1];Offer.D2=(*Digest)[2];Offer.D3=(*Digest)[3];
+            if(!Offer.Valid())return Cancel();
+            D.Offer=Offer;
             UE_LOG(LogGP020C,Display,TEXT("GP050_J2_CAPTURE_OWNER serial=%llu base=%llu"),
                 (unsigned long long)D.Pin.serial,(unsigned long long)Published->tx);
         }else{
@@ -3919,13 +3942,29 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!D.Capture->publication(D.Pin,*D.Proof,B->bound,*Published))return Cancel();
             if(Changed){D.Ready.reset();D.Cut.reset();}
         }
-        // Offer must be independently armed by the actual AP before sending.
-        // No offer or activation callback is fabricated by this pump.
-        if(!D.OfferAcknowledged)return true;
+        // A reliable offer may arrive before the client's replicated actors.
+        // Retry only the same immutable offer within original Login deadline.
+        if(!D.OfferAcknowledged){
+            if(!D.Offer||!PWGv3J3UE::J2NativeChannel(*PC,GS,DeveloperLogin->NativeRegistry(),D.Capture->pin(),*D.Proof))return Cancel();
+            auto* Conn=PC->GetNetConnection();const double Now=FPlatformTime::Seconds();
+            if((D.LastOfferTime<0.||Now-D.LastOfferTime>=.5)&&Conn&&PWGv3J3UE::J2Credit(*Conn,*D.Offer)){
+                D.LastOfferTime=Now;PC->ClientJ3J2Offer(*D.Offer);
+            }
+            return true;
+        }
         if(D.Capture->pump(D.Pin,*D.Proof)==X::Result::Abort)return Cancel();
         if(!D.Cursor.Pump(*PC,GS,DeveloperLogin->NativeRegistry(),D.Capture->pin(),*D.Proof,
                           D.Capture->sender(),[&](const FPWGv3J3J2Fragment& F){PC->ClientJ3J2Fragment(F);}))return Cancel();
         return true;
+    }
+    bool J2HostOfferAck(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,const FPWGv3J3J2Offer& Offer){
+        if(!J2Pending||!J2Pending->Offer||!(*J2Pending->Offer==Offer)||J2Pending->CancelRequested||
+           !J2Pending->Capture||!J2Pending->Proof||!J2Pending->Actual||!DeveloperLogin||
+           J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC)||!J2ExactHostOnly(GS)||
+           !DeveloperLogin->LiveExact(J2Pending->Pin,*J2Pending->Proof)||
+           !PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),J2Pending->Capture->pin(),*J2Pending->Proof))return false;
+        if(!J2Pending->OfferAcknowledged)UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_OFFER_ACK serial=%lld base=%lld"),Offer.Serial,Offer.BaseTx);
+        J2Pending->OfferAcknowledged=true;return true;
     }
     // Actual server controller RPC dispatch. READY is only a detached
     // content witness and never consumes the native grant.
@@ -3935,9 +3974,14 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            !J2Pending->Capture||!J2Pending->Proof||!J2Pending->Actual||!DeveloperLogin||
            J2Pending->Actual->controller!=PWGv3J3UE::FWeakNativeObject(&PC)||!J2ExactHostOnly(GS)||
            !DeveloperLogin->LiveExact(J2Pending->Pin,*J2Pending->Proof))return false;
-        auto& D=*J2Pending;const auto B=Joint->bundle();const auto Head=B?F5->ReceiptForPublished(B->bound):std::nullopt;
-        if(!Head||D.Capture->latest()!=B->bound)return false;
-        auto& C=*D.Capture;
+        auto& D=*J2Pending;auto& C=*D.Capture;
+        // Byte ACK is independent of head advancement; READY is not.
+        const std::span<const uint8_t> Bytes(Msg.Payload.GetData(),size_t(Msg.Payload.Num()));
+        if(!PWGv3J3UE::J2NativeChannel(PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof)||!Msg.Valid())return false;
+        if(auto Ack=X::control::decodePartAck(Bytes,C.pin(),D.Proof->connection))
+            return C.sender().ack(C.pin(),Ack->serial,Ack->index,X::Clock::now())!=d32::terrain::j3::AckProgress::Invalid;
+        const auto B=Joint->bundle();const auto Head=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!Head||C.latest()!=B->bound)return false;
         if(!PWGv3J3UE::J2HostControl(PC,GS,DeveloperLogin->NativeRegistry(),C.pin(),*D.Proof,
                                    C.sender(),C.identity(),*Head,Msg))return false;
         const auto Ready=X::control::decodeReady(std::span<const uint8_t>(Msg.Payload.GetData(),size_t(Msg.Payload.Num())),
@@ -8150,6 +8194,12 @@ struct FPWGv3J3Client {
         }
     }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
+    std::optional<FPWGv3J3J2Offer> J2Offer;
+    std::optional<d32::terrain::j3::gp050join::Pin> J2Pin;
+    TWeakObjectPtr<UNetConnection> J2Server;
+    TArray<FPWGv3J3J2Control> J2ControlQueue;
+    uint64_t J2ReadySerial=0;
+    bool bJ2OfferAckSent=false;
     std::optional<FPWGv3J3R3Offer> R3Offer;
     std::optional<PWGv3J3UE::R3X::Pin> R3Pin;
     TWeakObjectPtr<UNetConnection> R3Server;
@@ -8268,7 +8318,7 @@ struct FPWGv3J3Client {
                   std::optional<PWGv3J3UE::FPreparedClientContract> Prepared={},
                   UNetConnection* VerifiedServer=nullptr,
                   std::chrono::steady_clock::time_point Limit={},uint8 InTraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr,
-                  const FPWGv3J3R3Offer* R3=nullptr):
+                  const FPWGv3J3R3Offer* R3=nullptr,const FPWGv3J3J2Offer* J2=nullptr):
         Admission(std::move(A)),TraversalProtocol(InTraversalProtocol),PreparedContract(std::move(Prepared)),PreparedServer(VerifiedServer),PreparedDeadline(Limit),
         Owner(&PC),LocalPawn(PC.GetPawn()){
         const auto Observed=Describe(PC,Admission,R3?R3->FixtureEpoch:INDEX_NONE);
@@ -8362,6 +8412,40 @@ struct FPWGv3J3Client {
                 throw std::invalid_argument("GP050 product profile mismatch");
             ProductOffer=Bytes;
         }
+        std::optional<C::gp050join::F::Receipt> J2Base;
+        if(J2){
+            namespace X=C::gp050join;
+            auto* W=PC.GetWorld();auto* Net=W?W->GetNetDriver():nullptr;
+            const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+            FString Role;
+            FGuid Session;
+            if(R3||PreparedContract||Offer||Attached||!*Side||TraversalProtocol!=9||!Product||
+               !J2->Valid()||!(J2->Admission==Admission)||!(J2->Profile==*Product)||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Client"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("client")||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"))||
+               FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root="))||
+               !GS||!Net||!VerifiedServer||Net->ServerConnection!=VerifiedServer||VerifiedServer->GetDriver()!=Net||
+               VerifiedServer->IsClosingOrClosed()||!PC.J3LocalWriterReady()||
+               !FGuid::Parse(GS->SessionId,Session)||Session!=J2->Session||
+               uint64_t(J2->FieldEpoch)!=Identity.fieldEpoch)
+                throw std::invalid_argument("J2 actual AP scope");
+            J2Base=PWGv3J3UE::J2TrustedBase(Identity);
+            if(!J2Base||!PWGv3J3UE::J2BaseMatches(*J2,*J2Base,Identity))
+                throw std::invalid_argument("J2 independent durable base mismatch");
+            // Correlation allocated only for this actual observed AP channel.
+            // Not a server PeerConnection and not an admission credential.
+            static uint64_t LocalSerial=0;
+            if(LocalSerial==MAX_uint64)throw std::invalid_argument("J2 local endpoint exhausted");
+            X::Pin P{{pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS->SessionId)),Identity.domainEpoch,
+                Identity.fieldEpoch,uint64_t(J2->Generation),uint64_t(J2->Serial)}, {},
+                Channel.world,Channel.player,Channel.pawnGeneration,uint64_t(J2->FirstWireSerial),{++LocalSerial}};
+            if(!P.matches(Identity)||!P.clientEndpoint())throw std::invalid_argument("J2 AP pin");
+            J2Offer=*J2;J2Pin=P;J2Server=VerifiedServer;
+        }else if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Client")))
+            throw std::invalid_argument("J2 AP requires exact offer");
         std::optional<C::RecoveredInitialPin> RecoveredPin;
         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"))){
             FString Role,Value;
@@ -8421,6 +8505,9 @@ struct FPWGv3J3Client {
                 const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
                 return T::LedgeProfile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
             },ObjectContract,std::optional<d32::wire::TraversalReceipt>{ReceiptMode});
+        if(J2&&(!J2Pin||!J2Base||!Replica->ArmJ2Product(*J2Pin,*J2Base)))
+            throw std::invalid_argument("J2 receiver arm");
+        if(J2)UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_ARMED serial=%lld base=%lld"),J2->Serial,J2->BaseTx);
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
         if(R3&&(!R3Pin||!R3Spec||!R3Map||!R3Archive||
@@ -8434,6 +8521,14 @@ struct FPWGv3J3Client {
     std::optional<Roster> CurrentRoster()const{
         auto* PC=Owner.Get();
         if(bClosed||!PC||!PC->J3LocalWriterReady()||!LocalPawn.IsValid()||PC->GetPawn()!=LocalPawn.Get())return {};
+        if(J2Offer){
+            auto* W=PC->GetWorld();auto* N=W?W->GetNetDriver():nullptr;auto* S=J2Server.Get();
+            const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+            FGuid Session;
+            if(!J2Pin||!J2Pin->clientEndpoint()||!S||!N||N->ServerConnection!=S||S->GetDriver()!=N||
+               S->IsClosingOrClosed()||!GS||!FGuid::Parse(GS->SessionId,Session)||Session!=J2Offer->Session||
+               pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS->SessionId))!=J2Pin->scope.session)return {};
+        }
         if(PreparedContract||bPreparedPairCommitted){
             auto* W=PC->GetWorld();auto* N=W?W->GetNetDriver():nullptr;auto* S=PreparedServer.Get();
             if(!S||!N||N->ServerConnection!=S||S->GetDriver()!=N||S->IsClosingOrClosed()||
@@ -8452,8 +8547,58 @@ struct FPWGv3J3Client {
     }
     // A prepared native commit authorizes the replica alignment only.
     // Server final activation/owned quarantine release is a separate gate.
-    bool Interactive()const{return (!R3Offer||bR3Activated)&&!PreparedContract&&(!bPreparedPairCommitted||bPreparedPairActivated)&&
+    bool Interactive()const{return !J2Offer&&(!R3Offer||bR3Activated)&&!PreparedContract&&(!bPreparedPairCommitted||bPreparedPairActivated)&&
         Replica&&Replica->Interactive()&&bool(CurrentRoster());}
+    bool J2MatchesOffer(APWGv3SandboxController& PC,const FPWGv3J3J2Offer& Offer)const{
+        return J2Offer&&*J2Offer==Offer&&Owner.Get()==&PC&&CurrentRoster()&&Replica&&Replica->Healthy();
+    }
+    bool J2Part(APWGv3SandboxController& PC,const FPWGv3J3J2Fragment& Part){
+        namespace X=d32::terrain::j3::gp050join;
+        const auto R=CurrentRoster();
+        if(!J2Offer||!J2Pin||!bJ2OfferAckSent||Owner.Get()!=&PC||!R||!Replica||!Replica->Healthy())return false;
+        const auto H=PWGv3J3UE::J2FragmentHeader(*J2Pin,Part);
+        if(!H)return false;
+        const auto Out=Replica->ReceiveJ2Fragment(*J2Pin,*H,Part.Offset,
+            std::span<const uint8_t>(Part.Payload.GetData(),size_t(Part.Payload.Num())),*R);
+        if(Out.result==X::Result::Abort||Out.result==X::Result::Rejected)return false;
+        if(Out.ack){
+            auto Msg=PWGv3J3UE::J2Control(X::control::encodePartAck(*J2Pin,*Out.ack));
+            if(!Msg||J2ControlQueue.Num()>=16){Replica->CloseMembership();return false;}
+            J2ControlQueue.Add(MoveTemp(*Msg));
+        }
+        return true;
+    }
+    bool J2ReceiveBarrier(APWGv3SandboxController& PC,const FPWGv3J3J2Control& Msg){
+        namespace X=d32::terrain::j3::gp050join;
+        if(!J2Offer||!J2Pin||!bJ2OfferAckSent||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Msg.Valid())return false;
+        const auto B=X::control::decodeBarrier(std::span<const uint8_t>(Msg.Payload.GetData(),size_t(Msg.Payload.Num())),
+            *J2Pin,J2Pin->client,Replica->J2Identity());
+        return B&&B->ready.wireSerial==J2ReadySerial&&Replica->ExpectJ2Barrier(*J2Pin,*B);
+    }
+    bool PumpJ2(APWGv3SandboxController& PC){
+        namespace X=d32::terrain::j3::gp050join;
+        auto* Conn=J2Server.Get();
+        if(!J2Offer||!J2Pin||!Conn||!Replica||!Replica->Healthy())return false;
+        if(!bJ2OfferAckSent){
+            if(PWGv3J3UE::J2Credit(*Conn,*J2Offer)){bJ2OfferAckSent=true;PC.ServerJ3J2OfferAck(*J2Offer);}
+            return true;
+        }
+        if(!J2ControlQueue.IsEmpty()){
+            if(PWGv3J3UE::J2Credit(*Conn,J2ControlQueue[0])){
+                PC.ServerJ3J2Control(J2ControlQueue[0]);J2ControlQueue.RemoveAt(0);
+            }
+            return true; // ACK always precedes READY
+        }
+        const auto Ready=Replica->J2Ready(*J2Pin);
+        if(Ready&&Ready->wireSerial>J2ReadySerial){
+            auto Msg=PWGv3J3UE::J2Control(X::control::encodeReady(*Ready,Replica->J2Identity()));
+            if(!Msg)return false;
+            if(PWGv3J3UE::J2Credit(*Conn,*Msg)){
+                J2ReadySerial=Ready->wireSerial;PC.ServerJ3J2Control(*Msg);
+            }
+        }
+        return true;
+    }
     bool R3PermitNeutral(APWGv3SandboxController& PC,const FPWGv3J3R3Offer& Offer){
         if(!R3Offer||!R3Pin||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!(Offer==*R3Offer)||
            !bR3PresentedSent||bR3Committed||!Replica->R3CheckpointPresented(*R3Pin))return false;
@@ -8912,6 +9057,10 @@ struct FPWGv3J3Client {
         const auto C=Replica->Pump(*R);
         if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("client"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(C==J::Poisoned){bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;}
+        if(J2Offer){
+            if(C!=J::Pending&&C!=J::NotReady&&C!=J::Ok)return false;
+            return PumpJ2(*PC); // no ordinary Installed, resync, or NP acceptance
+        }
         if(R3Offer&&!bR3Committed){
             if(bR3NeutralPermit&&FPlatformTime::Seconds()>=R3ClientDeadline)return false;
             if(C!=J::Pending&&C!=J::NotReady)return false;
@@ -9366,6 +9515,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         return true;
     }
     Result Predict(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+        if(J2Offer)return Result::AwaitAuthority; // actual native J2 alignment still open
         if(ResetId.IsValid())return Result::AwaitAuthority;
         if(ResetContinuation.IsSet()){
             const auto& Point=ResetContinuation.GetValue();

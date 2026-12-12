@@ -19,6 +19,47 @@ inline bool J2NativeChannel(APWGv3SandboxController& PC,const APWGv3SandboxGameS
         pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS.SessionId))==Pin.scope.session&&
         Proof.connection==Pin.connection&&Actual&&Registry.observe(Pin.connection,*Actual)==Proof;
 }
+// Fixed J2 offer and control payloads use the same measured credit gate
+// as existing scaled parts. The exact reflected NetSerialize size is used.
+template<class T> inline bool J2Credit(UNetConnection& Conn,T Msg){
+    FBitWriter Measure(0,true);bool Ok=false;
+    if(!Msg.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError())return false;
+    return pwg::j3pace::budget(Conn.IsNetReady(),Conn.QueuedBits,Conn.SendBuffer.GetNumBits(),
+        Measure.GetNumBits(),Conn.GetMaxSingleBunchSizeBits(),Conn.MaxPacket,Conn.PacketOverhead);
+}
+inline std::optional<std::array<uint64_t,4>> J2BaseDigest(const J2::F::Receipt& Receipt,const J2::W::Identity& Identity){
+    if(!Identity.valid()||!Receipt.tx||Receipt.tx>J2::F::MaxTransactions)return {};
+    const auto Raw=J2::F::encodeWitnessV2(Receipt,*Identity.registry);
+    if(!Raw)return {};
+    const auto Digest=d32::terrain::j3::payloadHash(*Raw);
+    std::array<uint64_t,4> Out{};
+    for(size_t I=0;I<Digest.size();++I)Out[I/8]|=uint64_t(Digest[I])<<((I%8)*8);
+    return Out;
+}
+inline bool J2BaseMatches(const FPWGv3J3J2Offer& Offer,const J2::F::Receipt& Receipt,const J2::W::Identity& Identity){
+    const auto D=J2BaseDigest(Receipt,Identity);
+    return D&&Offer.BaseTx==int64(Receipt.tx)&&*D==std::array<uint64_t,4>{Offer.D0,Offer.D1,Offer.D2,Offer.D3};
+}
+// Explicit independent pilot receipt, provisioned by trusted local launcher.
+// Never fill this from the offer, fragments or a remote-supplied path.
+inline std::optional<J2::F::Receipt> J2TrustedBase(const J2::W::Identity& Identity){
+    FString Hex;
+    if(!Identity.valid()||!FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP050J2Base="),Hex,false)||
+       Hex.IsEmpty()||Hex.Len()%2||size_t(Hex.Len())>2*J2::F::ProductMarkerBytes)return {};
+    auto Nibble=[](TCHAR C)->int32{
+        if(C>=TEXT('0')&&C<=TEXT('9'))return C-TEXT('0');
+        if(C>=TEXT('a')&&C<=TEXT('f'))return C-TEXT('a')+10;
+        if(C>=TEXT('A')&&C<=TEXT('F'))return C-TEXT('A')+10;
+        return -1;
+    };
+    J2::Bytes Bytes;Bytes.reserve(size_t(Hex.Len()/2));
+    for(int32 I=0;I<Hex.Len();I+=2){
+        const auto A=Nibble(Hex[I]),B=Nibble(Hex[I+1]);if(A<0||B<0)return {};
+        Bytes.push_back(uint8_t((A<<4)|B));
+    }
+    auto R=J2::F::decodeWitnessV2(Bytes,*Identity.registry);
+    return R&&R->tx&&R->tx<=J2::F::MaxTransactions?R:std::nullopt;
+}
 inline FPWGv3J3J2Fragment J2Fragment(const J2::Pin& Pin,const d32::terrain::j3::PartHeader& H){
     FPWGv3J3J2Fragment P;P.World=int32(H.id.world);P.DomainEpoch=int32(H.id.domainEpoch);P.FieldEpoch=int32(H.id.fieldEpoch);
     P.Recipient=int32(H.id.player);P.PawnGeneration=int32(H.id.pawnGeneration);

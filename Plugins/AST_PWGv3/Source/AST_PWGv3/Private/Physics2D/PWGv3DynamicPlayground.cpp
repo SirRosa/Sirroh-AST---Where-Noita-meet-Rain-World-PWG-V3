@@ -734,6 +734,43 @@ bool APWGv3DynamicPlayground::J2LiveCancelController(PWGv3J3UE::FDeveloperInitia
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::J2HostOfferAck(APWGv3SandboxController& Controller,const FPWGv3J3J2Offer& Offer){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
+        Controller.GetWorld()==GetWorld()&&Physics->J2HostOfferAck(*GS,Controller,Offer);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2ClientOffer(APWGv3SandboxController& Controller,const FPWGv3J3J2Offer& Offer){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!IsInGameThread()||HasAuthority()||GetNetMode()!=NM_Client||J3ResetBlocked()||
+       Controller.GetWorld()!=GetWorld()||!Controller.IsLocalController()||!Controller.J3LocalWriterReady()||
+       !J3Requested()||!GP050ProductRequested()||TraversalNPProtocolRequested()!=9||
+       J3AttachedRequested()||R3PairRequested()||!Offer.Valid()||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Client")))return false;
+    auto* Net=GetWorld()->GetNetDriver();auto* Server=Net?Net->ServerConnection.Get():nullptr;
+    if(!Server||Server->GetDriver()!=Net||Server->IsClosingOrClosed())return false;
+    if(J3Client)return J3Client->J2MatchesOffer(Controller,Offer);
+    if(!FPWGv3J3Client::Describe(Controller,Offer.Admission))return false;
+    try{
+        J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Offer.Admission,nullptr,d32::wire::Profile::Legacy,
+            d32::wire::Profile::Legacy,std::nullopt,std::nullopt,Server,std::chrono::steady_clock::time_point{},9,&Offer.Profile,nullptr,&Offer);
+        return true;
+    }catch(const std::exception& E){UE_LOG(LogGP020C,Warning,TEXT("GP050_J2_AP_OFFER_DENIED %s"),UTF8_TO_TCHAR(E.what()));return false;}
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J2ClientBarrier(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    return IsInGameThread()&&!HasAuthority()&&GetNetMode()==NM_Client&&!J3ResetBlocked()&&J3Client&&
+        Controller.GetWorld()==GetWorld()&&J3Client->J2ReceiveBarrier(Controller,Msg);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg){
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
@@ -744,12 +781,15 @@ bool APWGv3DynamicPlayground::J2HostControl(APWGv3SandboxController& Controller,
 #endif
 }
 bool APWGv3DynamicPlayground::J2ClientFragment(APWGv3SandboxController& Controller,const FPWGv3J3J2Fragment& Fragment){
-    // No actual AP offer arm is integrated yet. Never route J2 bytes into
-    // ordinary J3, Attached or R3 receiver as a substitute.
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    return IsInGameThread()&&!HasAuthority()&&GetNetMode()==NM_Client&&!J3ResetBlocked()&&J3Client&&
+        Controller.GetWorld()==GetWorld()&&J3Client->J2Part(Controller,Fragment);
+#else
     return false;
+#endif
 }
 bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol,const FPWGv3J3ProductOffer* Product){
-    if(J3ResetBlocked())return false;
+    if(J3ResetBlocked()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Client")))return false;
     if(R3PairRequested()||J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested()||GP050ProductRequested()!=bool(Product))return false;
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!J3Requested()||HasAuthority()||GetNetMode()!=NM_Client||

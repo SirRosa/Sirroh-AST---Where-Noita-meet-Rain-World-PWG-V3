@@ -30,7 +30,37 @@ struct FPWGv3J3ProductOffer
     UPROPERTY() uint64 W8=0;
     UPROPERTY() uint64 W9=0;
     UPROPERTY() uint16 Tail=0;
+    bool operator==(const FPWGv3J3ProductOffer& O)const{return W0==O.W0&&W1==O.W1&&W2==O.W2&&W3==O.W3&&W4==O.W4&&W5==O.W5&&W6==O.W6&&W7==O.W7&&W8==O.W8&&W9==O.W9&&Tail==O.Tail;}
 };
+// J2 content offer on the actual owner channel; no server native handles.
+USTRUCT()
+struct FPWGv3J3J2Offer {
+    GENERATED_BODY()
+    UPROPERTY() FPWGv3J3Admission Admission;
+    UPROPERTY() FPWGv3J3ProductOffer Profile;
+    UPROPERTY() FGuid Session;
+    UPROPERTY() int32 FieldEpoch=0;
+    UPROPERTY() int64 Generation=0;
+    UPROPERTY() int64 Serial=0;
+    UPROPERTY() int64 FirstWireSerial=0;
+    UPROPERTY() int64 BaseTx=0;
+    UPROPERTY() uint64 D0=0;
+    UPROPERTY() uint64 D1=0;
+    UPROPERTY() uint64 D2=0;
+    UPROPERTY() uint64 D3=0;
+    UPROPERTY() uint8 Version=1;
+    bool Valid()const{return Version==1&&Admission.Valid()&&Session.IsValid()&&FieldEpoch==Admission.Epoch&&Generation>0&&Serial>0&&FirstWireSerial>0&&BaseTx>0&&BaseTx<=MAX_int32&&(D0||D1||D2||D3);}
+    bool operator==(const FPWGv3J3J2Offer& O)const{return Admission==O.Admission&&Profile==O.Profile&&Session==O.Session&&FieldEpoch==O.FieldEpoch&&Generation==O.Generation&&Serial==O.Serial&&FirstWireSerial==O.FirstWireSerial&&BaseTx==O.BaseTx&&D0==O.D0&&D1==O.D1&&D2==O.D2&&D3==O.D3&&Version==O.Version;}
+    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+        bOutSuccess=false;if(Ar.IsSaving()&&!Valid())return false;
+        Ar<<Version<<Session<<FieldEpoch<<Generation<<Serial<<FirstWireSerial<<BaseTx<<D0<<D1<<D2<<D3;
+        auto& A=Admission;Ar<<A.World<<A.Epoch<<A.Recipient<<A.Seed<<A.Bottom<<A.Thickness<<A.Half;
+        for(auto* M:{&A.First,&A.Second})Ar<<M->Player<<M->Generation<<M->Capsule<<M->Radius<<M->Half<<M->Mass;
+        auto& P=Profile;Ar<<P.W0<<P.W1<<P.W2<<P.W3<<P.W4<<P.W5<<P.W6<<P.W7<<P.W8<<P.W9<<P.Tail;
+        if(Ar.IsError()||!Valid()){Ar.SetError();return false;}bOutSuccess=true;return true;
+    }
+};
+template<> struct TStructOpsTypeTraits<FPWGv3J3J2Offer>:TStructOpsTypeTraitsBase2<FPWGv3J3J2Offer>{enum{WithNetSerializer=true,WithCopy=true};};
 
 UCLASS()
 class AST_PWGV3_API UPWGv3ProbeSaveGame : public USaveGame
@@ -171,6 +201,9 @@ public:
     UFUNCTION(Client, Reliable) void ClientJ3R3PermitNeutral(const FPWGv3J3R3Offer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3R3Aligned(const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
     UFUNCTION(Client, Reliable) void ClientJ3R3Activated(const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
+    UFUNCTION(Client, Reliable) void ClientJ3J2Offer(const FPWGv3J3J2Offer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3J2OfferAck(const FPWGv3J3J2Offer& Offer);
+    UFUNCTION(Client, Reliable) void ClientJ3J2Barrier(const FPWGv3J3J2Control& Msg);
     UFUNCTION(Server, Reliable) void ServerJ3J2Control(const FPWGv3J3J2Control& Msg);
     UFUNCTION(Client, Reliable) void ClientJ3J2Fragment(const FPWGv3J3J2Fragment& Fragment);
     UFUNCTION(Client, Reliable) void ClientJ3PreparedContract(const FPWGv3J3PreparedContractOffer& Offer);
