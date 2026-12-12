@@ -81,6 +81,7 @@ public:
 struct CheckpointStamp {
     uint64_t domainEpoch=0,domainTick=0;
     int64_t nativeFrame=-1;
+    bool sameDomainCompacted=false; // R4 host-only dormant installation, no R3 map
     bool operator==(const CheckpointStamp&)const=default;
 };
 class CheckpointPermit final {
