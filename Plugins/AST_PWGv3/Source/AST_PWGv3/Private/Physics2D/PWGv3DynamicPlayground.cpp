@@ -691,13 +691,27 @@ bool APWGv3DynamicPlayground::J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialL
     if(!Physics->J2ExactHostOnly(*GS,&Reason))return Fail(Reason);
     if(!Physics->Joint||!Physics->Solver||!Physics->F5||!Physics->J1Scale)return Fail(TEXT("owner"));
     const auto B=Physics->Joint->bundle();
-    const auto* Capsule=PawnClassDefault.FindComponentByClass<UCapsuleComponent>();
+    const auto* DefaultCapsule=PawnClassDefault.FindComponentByClass<UCapsuleComponent>();
     const auto* Host=Physics->Pawns[0].Pawn.Get();
     const auto* HostCapsule=Host?Host->FindComponentByClass<UCapsuleComponent>():nullptr;
     if(!B||!Physics->F5->ReceiptForPublished(B->bound))return Fail(TEXT("durable_bundle"));
-    if(!Capsule||!HostCapsule)return Fail(TEXT("default_or_host_capsule"));
+    if(!HostCapsule||Host->GetClass()!=PawnClassDefault.GetClass())return Fail(TEXT("actual_host_capsule_or_class"));
+    if(!Physics->J2Pending||Physics->J2Pending->Pin!=*Login.ActivePin()||Physics->J2Pending->SpawnShape)
+        return Fail(TEXT("spawn_reservation"));
+    // Blueprint SCS components are not necessarily instantiated on the CDO.
+    // The existing same-class host is an independently observed physical
+    // witness. Only use its established, unchanged canonical shape. The
+    // constructed candidate must match before attachment; no guessed radius.
+    const auto* Capsule=DefaultCapsule?DefaultCapsule:HostCapsule;
     const auto Start=Proposed.GetLocation();const auto HostPos=HostCapsule->GetComponentLocation();
     const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
+    if(!FMath::IsNearlyEqual(Radius,double(Physics->Pawns[0].HX),.001)||
+       !FMath::IsNearlyEqual(Half,double(Physics->Pawns[0].HZ),.001)||
+       !FMath::IsNearlyEqual(double(HostCapsule->GetScaledCapsuleRadius()),Radius,.001)||
+       !FMath::IsNearlyEqual(double(HostCapsule->GetScaledCapsuleHalfHeight()),Half,.001))
+        return Fail(TEXT("host_shape_changed"));
+    UE_LOG(LogGP020C,Display,TEXT("GP050_J2_SPAWN_REFERENCE cdo=%d host_class_match=1 radius=%.3f half=%.3f"),
+        DefaultCapsule!=nullptr,Radius,Half);
     const double Top=double(Physics->J1FloorBottom+Physics->J1FloorThickness)*10./Physics->J1Scale;
     // Server-selected authored PlayerStart X, scaled canonical floor top.
     // No client coordinates or stale departed-pawn transform. Deny a
@@ -715,6 +729,7 @@ bool APWGv3DynamicPlayground::J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialL
     const d32::PawnAdmission Shape{{Physics->Epoch,Physics->Solver->highWater()+1},
         Plane32(Target),{0,0},float(Radius),float(Half),80};
     if(!JoinAdmission::clearProductSpawn(B->bound,Shape))return Fail(TEXT("canonical_clearance"));
+    Physics->J2Pending->SpawnShape=Shape;
     Out=Proposed;Out.SetLocation(Target);
     UE_LOG(LogGP020C,Display,TEXT("GP050_J2_SPAWN_APPROVED serial=%llu x=%.3f z=%.3f radius=%.3f half=%.3f"),
         (unsigned long long)Login.ActivePin()->serial,Target.X,Target.Z,Radius,Half);
@@ -733,9 +748,34 @@ bool APWGv3DynamicPlayground::J2LiveBind(PWGv3J3UE::FDeveloperInitialLoginUE& Lo
         if(!Physics->J2ExactHostOnly(*GS,&Reason)){
             UE_LOG(LogGP020C,Display,TEXT("GP050_J2_BIND_DENY reason=%s"),Reason);return false;
         }
-        if(!Physics->BindJ2Product(Pin,Registry,Actual,Proof)){
-            UE_LOG(LogGP020C,Display,TEXT("GP050_J2_BIND_DENY reason=owner_possession"));return false;
-        }
+        // The spawn reference never authenticates the real actor. Validate
+        // the constructed capsule after native quarantine and before binding
+        // the same possession to Membership.
+        const auto Fail=[](const TCHAR* Why){UE_LOG(LogGP020C,Display,TEXT("GP050_J2_BIND_DENY reason=%s"),Why);return false;};
+        const auto* D=Physics->J2Pending?&*Physics->J2Pending:nullptr;
+        auto* Pawn=PC.GetPawn().Get();
+        const auto* Host=Physics->Pawns[0].Pawn.Get();
+        const auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+        const auto* HostCapsule=Host?Host->FindComponentByClass<UCapsuleComponent>():nullptr;
+        const auto B=Physics->Joint?Physics->Joint->bundle():nullptr;
+        if(!D||D->Pin!=Pin||!D->SpawnShape||!Pawn||!Host||Pawn->GetClass()!=Host->GetClass()||
+           !Capsule||!HostCapsule||!B||!Physics->F5||!Physics->F5->ReceiptForPublished(B->bound)||
+           !Physics->Solver||!Physics->J1Scale)return Fail(TEXT("constructed_capsule_scope"));
+        const auto& S=*D->SpawnShape;
+        const auto Pos=Capsule->GetComponentLocation();
+        const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
+        const double Top=double(Physics->J1FloorBottom+Physics->J1FloorThickness)*10./Physics->J1Scale;
+        if(Pos.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Capsule->GetUpVector().Equals(FVector::UpVector,.001)||
+           Capsule->IsSimulatingPhysics()||!FMath::IsNearlyEqual(Radius,double(S.radius),.001)||
+           !FMath::IsNearlyEqual(Half,double(S.halfHeight),.001)||FMath::Abs(Pos.X-S.position.x)>.1||
+           Pos.Z-Half<Top||Pos.Z-Half>Top+100||
+           FMath::Abs(Pos.X-HostCapsule->GetComponentLocation().X)<Radius+HostCapsule->GetScaledCapsuleRadius()+1||
+           S.key!=d32::Key{Physics->Epoch,Physics->Solver->highWater()+1})return Fail(TEXT("constructed_capsule_shape"));
+        const d32::PawnAdmission Observed{S.key,Plane32(Pos),{0,0},float(Radius),float(Half),80};
+        if(!d32::terrain::j3::JoinAdmission::clearProductSpawn(B->bound,Observed))return Fail(TEXT("constructed_capsule_clearance"));
+        if(!Physics->BindJ2Product(Pin,Registry,Actual,Proof))return Fail(TEXT("owner_possession"));
+        UE_LOG(LogGP020C,Display,TEXT("GP050_J2_CONSTRUCTED_SHAPE serial=%llu x=%.3f z=%.3f radius=%.3f half=%.3f"),
+            (unsigned long long)Pin.serial,Pos.X,Pos.Z,Radius,Half);
         return true;
     });
     if(Attached)UE_LOG(LogGP020C,Display,TEXT("GP050_J2_BOUND serial=%llu"),(unsigned long long)Login.ActivePin()->serial);

@@ -986,6 +986,7 @@ struct FPWGv3DynamicWorld {
         std::optional<d32::terrain::j3::PeerPossession> Proof;
         std::optional<PWGv3J3UE::FNativeObjects> Actual;
         std::optional<FPawn32> Candidate;
+        std::optional<d32::PawnAdmission> SpawnShape; // provisional exact reservation, not solver membership
         TWeakObjectPtr<APWGv3SandboxController> RetiredController;
         TWeakObjectPtr<APlayerState> RetiredState;
         std::unique_ptr<d32::terrain::j3::gp050join::HostCapture> Capture;
@@ -4288,7 +4289,8 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                !PreparedPawnQuarantined(Candidate))return true;
             if(Candidate.bLocal||!Candidate.NativeIdentity||*Candidate.NativeIdentity!=*D.Actual||
                uint64_t(Candidate.PawnEpoch)!=D.Pin.generation||std::hypot(Shape.velocity.x,Shape.velocity.z)>3||
-               !JoinAdmission::clearProductSpawn(B->bound,Shape))return Cancel();
+               !D.SpawnShape||Shape.key!=D.SpawnShape->key||Shape.radius!=D.SpawnShape->radius||
+               Shape.halfHeight!=D.SpawnShape->halfHeight||!JoinAdmission::clearProductSpawn(B->bound,Shape))return Cancel();
             const auto Accounting=Joint->accounting();const auto Root=B->bound->finalRoot;
             if(!Accounting||!Root)return Cancel();
             namespace F=pwg::field;
