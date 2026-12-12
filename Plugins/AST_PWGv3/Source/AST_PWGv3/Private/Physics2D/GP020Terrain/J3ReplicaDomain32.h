@@ -3,6 +3,7 @@
 // A::J3ReplicaOwner, A::J1RenderOwner, A::J3FieldCodec::Lease.
 #pragma once
 #include "J3CutoverReceipt32.h"
+#include "R3ClientCheckpoint32.h"
 #include "JointBoundary32.h"
 #include "WorldField/J3ReplicaOwnerA.h"
 namespace d32::terrain::j3 {
@@ -27,6 +28,7 @@ class ReplicaDomain final {
     std::optional<Clock::time_point> preparedLimit_;
     std::unique_ptr<World> preparedTerrain_; // actual static geometry only; never stepped
     bool fieldOnlyCommitted_=false,fieldOnlyPresented_=false;
+    R3ClientCheckpoint::Lease checkpoint_; // exact worker result, no NP authorization
     // Separate frozen candidate; never the active gameplay owner while
     // PREPARED. The field-only world and display remain untouched.
     std::unique_ptr<ClientDomain> preparedPair_;
@@ -40,7 +42,7 @@ class ReplicaDomain final {
         token_.reset();if(field_)field_->discard();
         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();stagedGripIndex_.reset();
         fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
-        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();
+        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();checkpoint_.reset();
     }
     void close()noexcept{
         discard();closed_=true;waitingDisplay_=false;resume_.suspend();
@@ -72,7 +74,7 @@ public:
     bool healthy()const noexcept{return !closed_&&(!field_||field_->healthy());}
     bool busy()const noexcept{return bool(verified_)||waitingDisplay_;}
     bool presentationReady()const noexcept{return healthy()&&!fieldOnlyCommitted_&&!busy()&&active_->ready()&&installed().coherent();}
-    bool npAuthorized()const noexcept{return !requireNP_||(closure_&&resume_.allows(closure_->bound()->id.content.nextTx));}
+    bool npAuthorized()const noexcept{return !checkpoint_&&(!requireNP_||(closure_&&resume_.allows(closure_->bound()->id.content.nextTx)));}
     bool interactive()const noexcept{return presentationReady()&&npAuthorized();}
     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
     std::optional<j::FieldAccounting> accounting()const noexcept{return field_?field_->accounting():std::nullopt;}
@@ -94,6 +96,49 @@ public:
     // Terminal membership owner only: abandon staged work, never rollback a
     // committed field. Existing ordinary v3 suspend/recovery stays unchanged.
     void closeMembership()noexcept{close();}
+    // R3 field-only preparation through the SAME replica owner and existing
+    // renderer. No wire seed, no second field store, no gameplay or NP.
+    j::Code prepareCheckpoint(R3ClientCheckpoint::Lease checkpoint,
+            const pwg::gp050::catchup::TransferScope& actualScope,Clock::time_point limit){
+        const auto now=Clock::now();
+        if(!healthy()||busy()||field_||closure_||checkpoint_||!requireNP_||!productViewport_||
+           active_->profile()!=wire::Profile::Legacy||activeSet_.isLegacy()||active_->authority()||
+           limit<=now||limit-now>std::chrono::seconds(30)||!checkpoint||
+           checkpoint->recipient()!=recipient_||checkpoint->scope()!=actualScope)return j::Code::Invalid;
+        try{
+            const auto& v=checkpoint->field();const auto& pin=checkpoint->pin();
+            auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
+            if(!next)return j::Code::Invalid;
+            auto terrain=next->prepareCheckpointTerrain(pin);if(!terrain)return j::Code::Invalid;
+            field_=ReplicaOwner::create(v,allowMock_,{},activeSet_);
+            if(!field_)return j::Code::Invalid;
+            auto code=field_->stage(v);
+            if(code!=j::Code::Ok){field_.reset();return code;}
+            auto render=renderer_->stageReplica(v,field_->expectedLocal());
+            if(render.code!=j::Code::Ok||!render.token){
+                if(render.token)renderer_->discard(*render.token);
+                field_->discard();field_.reset();return render.code==j::Code::Ok?j::Code::Invalid:render.code;
+            }
+            token_=std::move(render.token);stagedClosure_=std::move(next);verified_=v;
+            preparedTerrain_=std::move(terrain);checkpoint_=std::move(checkpoint);
+            fieldPrepared_=true;preparedLimit_=limit;deadline_=std::min(limit,now+std::chrono::seconds(10));
+            return j::Code::Pending;
+        }catch(...){discard();field_.reset();return j::Code::Invalid;}
+    }
+    // Diagnostic AP witness only, minted from exact staged native records,
+    // the real CAS and displayed renderer. No barrier/ACK permission.
+    bool checkpointPresented(const R3ClientCheckpoint::Lease& expected,
+            const pwg::gp050::catchup::TransferScope& actualScope)const{
+        if(!healthy()||!checkpoint_||checkpoint_!=expected||checkpoint_->scope()!=actualScope||
+           !fieldOnlyCommitted_||!fieldOnlyPresented_||!preparedLimit_||Clock::now()>=*preparedLimit_||
+           !preparedTerrain_||!closure_||!field_||!installed().coherent()||npAuthorized()||active_->authority()||
+           closure_->bound()!=checkpoint_->field()->bound())return false;
+        try{
+            return bool(closure_->proveCheckpointTerrain(*preparedTerrain_,checkpoint_->pin(),[&](const j::FeatureKey& key,f::Run& out){
+                return field_->resolveFeature(closure_->bound()->finalRoot,key,out);
+            }));
+        }catch(...){return false;}
+    }
     // Initial Attached field preparation, before native member admission.
     // Reuse the SAME field owner/render token; no ClientDomain replacement,
     // synthetic physics ReadySet, CAS, gameplay root or NP authorization.
@@ -124,14 +169,14 @@ public:
     // Only staged native renderer resources and verified terrain version.
     // This is NOT a committed/displayed field or final install ACK.
     bool preparedFieldReady(const j::ActivationId& expected){
-        if(!healthy()||!fieldPrepared_||!preparedLimit_||Clock::now()>=*preparedLimit_||
+        if(!healthy()||checkpoint_||!fieldPrepared_||!preparedLimit_||Clock::now()>=*preparedLimit_||
            Clock::now()>=deadline_||!verified_||!token_||!field_||!stagedClosure_||
            field_->committedRoot()||field_->stagedBound()!=stagedClosure_->bound()||
            !(verified_->bound()->id==expected)||npAuthorized())return false;
         return renderer_->pollReady(*token_)==j::Code::Ok;
     }
     bool preparedFieldPresented(const j::ActivationId& expected){
-        if(!healthy()||!fieldOnlyCommitted_||!fieldOnlyPresented_||!preparedLimit_||
+        if(!healthy()||checkpoint_||!fieldOnlyCommitted_||!fieldOnlyPresented_||!preparedLimit_||
            Clock::now()>=*preparedLimit_||!preparedTerrain_||!closure_||!field_||
            !(closure_->bound()->id==expected)||!installed().coherent()||npAuthorized()||active_->authority())return false;
         try{
@@ -262,8 +307,10 @@ public:
             if(waitingDisplay_){
                 auto local=installed();
                 if(fieldOnlyCommitted_){
-                    if(local.coherent()&&preparedTerrain_&&closure_->proveTerrainOnly(*preparedTerrain_,
-                       [&](const j::FeatureKey& key,f::Run& out){return field_->resolveFeature(local.committedRoot,key,out);})){
+                    auto resolve=[&](const j::FeatureKey& key,f::Run& out){return field_->resolveFeature(local.committedRoot,key,out);};
+                    if(local.coherent()&&preparedTerrain_&&
+                       (checkpoint_?closure_->proveCheckpointTerrain(*preparedTerrain_,checkpoint_->pin(),resolve):
+                           closure_->proveTerrainOnly(*preparedTerrain_,resolve))){
                         waitingDisplay_=false;fieldOnlyPresented_=true;return j::Code::Pending;
                     }
                     if(Clock::now()>=deadline_){close();return j::Code::Poisoned;}
@@ -285,9 +332,9 @@ public:
                 if(ready==j::Code::Pending||ready==j::Code::NotReady)return j::Code::Pending;
                 if(ready!=j::Code::Ok){close();return ready;}
                 const auto b=stagedClosure_->bound();
-                auto proof=stagedClosure_->proveTerrainOnly(*preparedTerrain_,[&](const j::FeatureKey& key,f::Run& out){
-                    return field_->resolveStagedFeature(b,key,out);
-                });
+                auto resolve=[&](const j::FeatureKey& key,f::Run& out){return field_->resolveStagedFeature(b,key,out);};
+                auto proof=checkpoint_?stagedClosure_->proveCheckpointTerrain(*preparedTerrain_,checkpoint_->pin(),resolve):
+                    stagedClosure_->proveTerrainOnly(*preparedTerrain_,resolve);
                 if(!proof){close();return j::Code::Invalid;}
                 auto permit=j::CoordinatorAccess::permit(b->id,field_->expectedLocal(),++serial_);
                 auto seal=renderer_->seal(*token_,permit,b);
@@ -297,8 +344,17 @@ public:
                 auto receipts=j::CoordinatorAccess::ready(b,seal.receipt,
                     {b,serial_,proof->epoch,proof->revision,proof->high,proof->segments.size(),proof->records},
                     {b,serial_,proof->segments.size(),0});
-                auto c=field_->seal(permit,receipts);
-                if(c==j::Code::Ok)c=field_->commit(permit);
+                j::Code c;
+                if(checkpoint_){
+                    const auto& map=checkpoint_->pin().liveMap;
+                    auto cp=j::CoordinatorAccess::checkpoint(b,field_->expectedLocal(),
+                        {map.domain().epoch,map.domainBase(),map.nativeBase()},serial_);
+                    c=field_->commitCheckpoint(cp,receipts);
+                    j::CoordinatorAccess::close(cp);
+                }else{
+                    c=field_->seal(permit,receipts);
+                    if(c==j::Code::Ok)c=field_->commit(permit);
+                }
                 if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);close();return c;}
                 closure_.swap(stagedClosure_);display_.reset();
                 const bool published=renderer_->publishCommitted(*token_,b);

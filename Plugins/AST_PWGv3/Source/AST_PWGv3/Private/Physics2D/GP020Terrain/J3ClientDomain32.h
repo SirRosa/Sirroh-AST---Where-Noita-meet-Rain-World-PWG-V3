@@ -4,6 +4,7 @@
 // Fixed two-capsule, removal-only, fixed-origin slice; UE transport not wired.
 #pragma once
 #include "JointContentDigest32.h"
+#include "WorldField/GP050/FreshCheckpointMap.h"
 #include "../GP020Topology/AuthorityReceipt32.h"
 #include "../GP020Wire/TopologyWire32.h"
 #include <memory>
@@ -92,20 +93,42 @@ public:
         if(!bound_||!bound_->source)return {};
         const auto& c=bound_->id.content;
         if(c.baseTx||c.nextTx!=1||c.request.id||!bound_->source->invalidated.empty()||runs_.empty())return {};
-        auto world=std::make_unique<World>(c.request.domainEpoch);
+        return prepareTerrainAt(c.request.domainEpoch);
+    }
+    std::unique_ptr<World> prepareCheckpointTerrain(const pwg::gp050::fresh::CheckpointPin& pin)const{
+        if(!checkpointMatches(pin))return {};
+        return prepareTerrainAt(pin.liveMap.domain().epoch);
+    }
+    template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
+    proveTerrainOnly(const World& world,Resolve&& resolve)const{
+        if(!bound_||!bound_->source||!bound_->source->invalidated.empty())return {};
+        return proveTerrainAt(world,bound_->id.content.request.domainEpoch,std::forward<Resolve>(resolve));
+    }
+    template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
+    proveCheckpointTerrain(const World& world,const pwg::gp050::fresh::CheckpointPin& pin,Resolve&& resolve)const{
+        if(!checkpointMatches(pin))return {};
+        return proveTerrainAt(world,pin.liveMap.domain().epoch,std::forward<Resolve>(resolve));
+    }
+private:
+    bool checkpointMatches(const pwg::gp050::fresh::CheckpointPin& pin)const noexcept{
+        return bound_&&bound_->source&&bound_->finalRoot&&pin.archivedRoot==bound_->finalRoot&&
+            pin.archivedActivation==bound_->id&&pin.archivedReceipt.tx==bound_->id.content.nextTx&&
+            bound_->id.content.nextTx>2&&pin.liveMap.domain().epoch>bound_->id.content.request.domainEpoch&&
+            pin.liveMap.domainBase()>bound_->finalRoot->tick()&&!runs_.empty();
+    }
+    std::unique_ptr<World> prepareTerrainAt(uint64_t epoch)const{
+        auto world=std::make_unique<World>(epoch);
         for(size_t i=0;i<runs_.size();++i){
             const auto& s=runs_[i];
-            if(!world->chainSegment({c.request.domainEpoch,i+1},s.ghostBefore,s.a,s.b,s.ghostAfter,s.friction))return {};
+            if(!world->chainSegment({epoch,i+1},s.ghostBefore,s.a,s.b,s.ghostAfter,s.friction))return {};
         }
         return world;
     }
     template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
-    proveTerrainOnly(const World& world,Resolve&& resolve)const{
-        if(!bound_||!bound_->source)return {};
+    proveTerrainAt(const World& world,uint64_t epoch,Resolve&& resolve)const{
         auto proof=topology::AuthorityReceipt::captureTerrainOnly(world,transportProfile());
-        if(!proof||proof->epoch!=bound_->id.content.request.domainEpoch||
-           proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size()||
-           !bound_->source->invalidated.empty())return {};
+        if(!proof||proof->epoch!=epoch||
+           proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size())return {};
         for(size_t i=0;i<runs_.size();++i){
             // Exact native cm -> m -> cm representation used by the existing
             // chainSegment creation; no geometry tolerance or fake contacts.
@@ -122,6 +145,7 @@ public:
         }
         return proof;
     }
+public:
     wire::transport::Profile transportProfile()const{return active_.isLegacy()?wire::transport::Profile::Legacy:wire::transport::Profile::Scaled;}
     const j::BoundLease& bound()const noexcept{return bound_;}
     const wire::GeometryStamp& stamp()const noexcept{return stamp_;}
