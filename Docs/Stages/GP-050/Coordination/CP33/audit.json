@@ -1,0 +1,61 @@
+{
+  "base": "e25446ab7c3a0928f81ff9210aca5e7bd09ba9a8",
+  "release": {
+    "result": "FAIL",
+    "scenario": "A2_R2B_MERCHANT_OBSERVATION",
+    "resultTime": "04:52:55",
+    "rollbackTime": "04:52:55",
+    "closed": [
+      [
+        "P2",
+        "48688",
+        "0"
+      ],
+      [
+        "Host",
+        "48376",
+        "0"
+      ]
+    ],
+    "evidenceSHA256": {
+      "summary.txt": "1ede3ed06c90ae4153910c5190b7ed6e1c43bfb9903fada17d26f1ebdee40a9a",
+      "receipt.json": "27cba6282fdd06588b4e982b7b815222697ab7f479fca53a0dc8e1c25ade57ac",
+      "preimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8",
+      "postimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8"
+    }
+  },
+  "census": [],
+  "stage": {
+    "base": "e25446ab7c3a0928f81ff9210aca5e7bd09ba9a8",
+    "files": {
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h": {
+        "pre": "63e7629b0d6ef3b746851cb64c2a2a7ee155e46a",
+        "post": "0a0adf2a6bbdb31332649cad193cb51f7bee5d60",
+        "sha256": "cbf300508766810d586edb1ca4cbd2d8427f60d9600483ced9895f94fba15bcd"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h": {
+        "pre": "d57463a1e4a5f5c0e43e4b5652ade7d6c61a2d42",
+        "post": "2d634612cf0a16935a8249d24702a58cc9626eed",
+        "sha256": "db245aa809cc8d4a0465a5f9cdac429f981b8e1287b44e4c775707bbbb47166a"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h": {
+        "pre": "17a52155385c664a6c6df485d17653a8ca334608",
+        "post": "347db2ea5278abe34c959f86039288bfaa26c0a2",
+        "sha256": "2cca0ee7293ff2fd281c630717ea16b34aeac941928a23eda76c67908ce5d7f6"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": {
+        "pre": "893fb329311713c6769b8aede1f49787047d6fd2",
+        "post": "2b7b0fd5c8e58c65b55541a4ccabe3acc23809ba",
+        "sha256": "82f1c2cd4b38cae93d6fbf8cf29c4603075b8573095c97215476e10558649a2f"
+      },
+      "Tools/GP-050/R3CheckpointTransferTests.cpp": {
+        "pre": "5eef450be71852e725e95c9f8db42546f0916efe",
+        "post": "0d2a9e539623356b82077382a4e8865fa3a40a19",
+        "sha256": "61c38af4cbdffcce15e14cdba795107b8d64a2e5447c95a0ce570faddaaae8c8"
+      }
+    }
+  },
+  "firstFailureSHA256": "943f06e2461a4567ec1428558fef10d74ba5ef0017a12e845f9a8e861593ba91",
+  "passSHA256": "bc99621ffef9ebe8ce91e224d8372fd0b17c8c04bee24dcb8827b21b0b1afee4",
+  "runtime": "NOT_RUN"
+}

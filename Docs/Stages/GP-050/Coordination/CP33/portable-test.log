@@ -1,0 +1,2 @@
+R3_PORTABLE_PAIR_NEUTRAL_AND_ALIGNMENT_PASS checks=157 native=19 local=1 tx=4 gameplay_after_explicit_commit=1; not UE/NP evidence
+R3_AP_TRANSFER_PORTABLE_PASS 158 checks; actual archived snapshot, same replica CAS + real fresh Box2D static shapes, PortableMock only; no AP gameplay or NP ACK

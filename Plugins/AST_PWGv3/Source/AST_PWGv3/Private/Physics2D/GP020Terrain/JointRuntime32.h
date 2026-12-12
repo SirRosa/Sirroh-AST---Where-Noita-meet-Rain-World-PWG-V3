@@ -38,6 +38,9 @@ class JointRuntime final {
     std::optional<j::ActivationId> replayExpected_;
     std::optional<pwg::gp050::fresh::CheckpointPin> checkpoint_;
     j::BoundLease checkpointBound_;
+    struct CheckpointEmission {uint64_t frame,recipient;j::Digest digest;};
+    mutable std::deque<CheckpointEmission> checkpointEmissions_; // bounded actual emitted authority history
+    static constexpr size_t CheckpointEmissionCap=256;
     bool recoveredRemovalClaimed_=false;
     // Local cold-replay caller's explicit work budget. Never from a field
     // packet or client; the default historical pilot scope remains 3600.
@@ -163,6 +166,46 @@ public:
     }
     j::Root checkpointDisplayedRoot()const noexcept{
         auto b=checkpointDisplayedBound();return b?b->finalRoot:j::Root{};
+    }
+    // Called only by the existing authenticated native owner after the
+    // paired dormant presentation report and independent F5 confirmation.
+    // The following fixed callback still has to execute a neutral step.
+    bool releaseCheckpointNeutral(const pwg::gp050::fresh::Domain& actual,
+            const j::BoundLease& expected,int64_t native){
+        if(!healthy()||!checkpoint_||!boundary_||!clock_||request_||token_||
+           actual!=checkpoint_->liveMap.domain()||expected!=checkpointBound_||
+           !boundary_->releaseCheckpointNeutral(*checkpoint_,expected,native))return false;
+        checkpoint_.reset();checkpointBound_.reset();return true;
+    }
+    bool checkpointPairPending()const noexcept{return healthy()&&boundary_&&boundary_->checkpointPairPending_;}
+    // Trusted owner must independently match the actual AP-aligned report
+    // to an exact previously produced native NP receipt; no RPC can call
+    // this directly. Recheck the still-live roster and immutable head here.
+    bool completeCheckpointPair(const pwg::gp050::fresh::Domain& actual,
+            const j::BoundLease& expected,const wire::Packet& emitted,
+            const j3::Roster& roster,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled){
+        auto current=bundle();
+        if(!checkpointPairPending()||!clock_||!boundary_->checkpointMap_||
+           actual!=boundary_->checkpointMap_->liveMap.domain()||!expected||!current||
+           expected!=current->bound||!durability_||!durability_->recoveredHead(expected)||
+           !clock_->tick()||!clock_->healthy()||clock_->structuralOccupied()||clock_->admissionPending()||
+           !clock_->departures.empty()||emitted.seed.epoch!=actual.epoch||
+           emitted.seed.nativeOrigin!=clock_->origin()||!emitted.seed.frame||emitted.seed.frame>clock_->tick()||
+           emitted.seed.revision!=clock_->session.rev()||emitted.seed.high!=boundary_->w.highWater()||
+           emitted.geometry!=boundary_->geometryStamp()||
+           !j3::matchesRoster(emitted.seed,roster,emitted.seed.ownPlayer))return false;
+        const auto closure=j3::GeometryClosure::deriveVerified(expected,activeSet_,&*boundary_->checkpointMap_);
+        if(!closure||!closure->matches(emitted))return false;
+        const auto bytes=wire::encode(emitted,wire::Profile::Legacy,transportProfile(),traversal);
+        if(!bytes)return false;
+        const auto digest=field::a2::j3wire::hash(*bytes);
+        if(std::none_of(checkpointEmissions_.begin(),checkpointEmissions_.end(),[&](const auto& e){
+            return e.frame==emitted.seed.frame&&e.recipient==emitted.seed.ownPlayer&&e.digest==digest;
+        }))return false;
+        for(const auto& m:roster)if(!boundary_->w.bindingValid(m.capsule)||
+            std::count(clock_->session.members().begin(),clock_->session.members().end(),m.capsule)!=1)return false;
+        if(!boundary_->displayedBundle())return false;
+        boundary_->checkpointPairPending_=false;checkpointEmissions_.clear();return true;
     }
     bool begin(uint64_t domainEpoch,uint64_t fieldEpoch,j::Origin origin){
         if(failed_||checkpoint_||request_||boundary_||!domainEpoch||!fieldEpoch)return false;
@@ -344,9 +387,12 @@ public:
     // Authority supplies validated player ID, request tick and exact cell
     // stamps; never accepts a remote client geometry packet or mutable root.
     j::Outcome submit(const j::Request& r){
-        if(!healthy()||!interactive()||!clock_||!bundle()||r.intentTick>clock_->tick()||
-           r.key.domainEpoch!=bundle()->bound->id.content.request.domainEpoch||!r.authorityPlayer)
+        if(!healthy()||!interactive()||!clock_||!bundle()||!r.authorityPlayer)
             return {j::Code::NotReady,{}};
+        const auto fieldTick=boundary_->completedFieldTick();
+        const auto domain=boundary_->checkpointMap_?boundary_->checkpointMap_->liveMap.domain().epoch:
+            bundle()->bound->id.content.request.domainEpoch;
+        if(!fieldTick||r.intentTick>*fieldTick||r.key.domainEpoch!=domain)return {j::Code::NotReady,{}};
         if(clock_->admissionPending()||clock_->structuralOccupied())return {j::Code::Busy,{}};
         try{
             auto result=field_->submit(r);
@@ -491,7 +537,19 @@ public:
              wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         if(pendingAttached_||attachedProfile_)return {};
         auto p=captureRaw(std::move(registry),player);
-        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal)?p:std::nullopt;
+        if(!p)return {};
+        const auto bytes=wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal);
+        if(!bytes)return {};
+        if(checkpointPairPending()){
+            const auto digest=field::a2::j3wire::hash(*bytes);
+            if(std::none_of(checkpointEmissions_.begin(),checkpointEmissions_.end(),[&](const auto& e){
+                return e.frame==p->seed.frame&&e.recipient==player&&e.digest==digest;
+            })){
+                if(checkpointEmissions_.size()>=CheckpointEmissionCap)checkpointEmissions_.pop_front();
+                checkpointEmissions_.push_back({p->seed.frame,player,digest});
+            }
+        }
+        return p;
     }
     // Current native simulation output only. An async F5 commit has already
     // passed the durable WAL + canonical CAS before this read is possible.

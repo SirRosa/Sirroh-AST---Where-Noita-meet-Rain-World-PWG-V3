@@ -811,6 +811,22 @@ public:
             return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
         }catch(...){return {};}
     }
+    // R3: initial fresh topology, but a historical immutable field root.
+    // All topology and roster checks are the same as ordinary cutover.
+    std::unique_ptr<ClientDomain> prepareDetachedCheckpoint(std::span<const uint8_t> data,const Roster& roster,
+            const std::shared_ptr<const GeometryClosure>& target,const pwg::gp050::fresh::CheckpointPin& pin)const{
+        if(membershipClosed_||gate_.receipt()||world_||!blocked_||profile_!=wire::Profile::Legacy||!target||
+           target->bound()->finalRoot!=pin.archivedRoot||target->bound()->id!=pin.archivedActivation||
+           target->stamp().activationTick!=1)return {};
+        try{
+            const auto packet=decodeReceipt(data);
+            if(!packet||packet->seed.epoch!=pin.liveMap.domain().epoch||
+               packet->seed.nativeOrigin!=pin.liveMap.nativeBase()||!packet->seed.frame||
+               !target->matches(*packet)||!descriptor(*packet,roster))return {};
+            ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolve_,objects_);
+            return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
+        }catch(...){return {};}
+    }
     // Only the coordinator calls after the actual local CAS and exact render
     // observation. No allocation, no physics advance, no artificial witness.
     bool openCutover(const Roster& roster,const InstalledField& installed){

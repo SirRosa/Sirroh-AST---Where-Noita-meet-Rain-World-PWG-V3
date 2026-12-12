@@ -29,6 +29,9 @@ class ReplicaDomain final {
     std::unique_ptr<World> preparedTerrain_; // actual static geometry only; never stepped
     bool fieldOnlyCommitted_=false,fieldOnlyPresented_=false;
     R3ClientCheckpoint::Lease checkpoint_; // exact worker result, no NP authorization
+    // Retained immutable mapping for successor closures after the R3 pair
+    // opens. The archive root/activation themselves never become live IDs.
+    std::optional<pwg::gp050::fresh::CheckpointPin> checkpointProjection_;
     // Separate frozen candidate; never the active gameplay owner while
     // PREPARED. The field-only world and display remain untouched.
     std::unique_ptr<ClientDomain> preparedPair_;
@@ -42,7 +45,7 @@ class ReplicaDomain final {
         token_.reset();if(field_)field_->discard();
         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();stagedGripIndex_.reset();
         fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
-        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();checkpoint_.reset();
+        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();checkpoint_.reset();checkpointProjection_.reset();
     }
     void close()noexcept{
         discard();closed_=true;waitingDisplay_=false;resume_.suspend();
@@ -137,6 +140,43 @@ public:
             return bool(closure_->proveCheckpointTerrain(*preparedTerrain_,checkpoint_->pin(),[&](const j::FeatureKey& key,f::Run& out){
                 return field_->resolveFeature(closure_->bound()->finalRoot,key,out);
             }));
+        }catch(...){return false;}
+    }
+    // Only the actual NP call site may stage the aligned candidate after
+    // checking the real Mover/native pose and frame. Still no AP gameplay.
+    bool stageCheckpointPair(const R3ClientCheckpoint::Lease& expected,
+            const pwg::gp050::catchup::TransferScope& actualScope,std::span<const uint8_t> bytes,const Roster& roster){
+        if(preparedPair_||!checkpointPresented(expected,actualScope)||bytes.empty()||bytes.size()>active_->receiptCap())return false;
+        try{
+            auto next=active_->prepareDetachedCheckpoint(bytes,roster,closure_,expected->pin());
+            if(!next||next->ready()||!next->authority()||active_->authority()||npAuthorized())return false;
+            auto local=installed();local.kind=FieldInstall::Snapshot;
+            if(!next->openCutover(roster,local)||!next->alignExact(bytes,roster,local))return false;
+            preparedPair_=std::move(next);return true;
+        }catch(...){return false;}
+    }
+    // Separate authenticated host release, followed by another real aligned
+    // NP receipt. No new CAS or renderer install; atomically adopt candidate.
+    bool commitCheckpointPair(const R3ClientCheckpoint::Lease& expected,
+            const pwg::gp050::catchup::TransferScope& actualScope,std::span<const uint8_t> actual,const Roster& roster){
+        if(!preparedPair_||!checkpointPresented(expected,actualScope))return false;
+        try{
+            const auto* staged=preparedPair_->authority();auto p=preparedPair_->decodeReceipt(actual);
+            if(!staged||!p||!preparedPair_->admits(*p,roster,*closure_)||
+               p->geometry!=staged->geometry||p->seed.epoch!=staged->seed.epoch||
+               p->seed.nativeOrigin!=staged->seed.nativeOrigin||p->seed.revision!=staged->seed.revision||
+               p->seed.high!=staged->seed.high||p->seed.frame<staged->seed.frame)return false;
+            auto local=installed();local.kind=FieldInstall::Snapshot;
+            auto barrier=resume_;
+            if(!barrier.installed(p->geometry.transaction,staged->seed.frame))return false;
+            const auto outcome=preparedPair_->receive(actual,roster,local);
+            if(outcome==Receive::Rejected||outcome==Receive::WaitingGeometry||outcome==Receive::NeedSnapshot||
+               !preparedPair_->alignExact(actual,roster,local)||
+               !barrier.alignedAuthority(p->geometry.transaction,p->seed.frame)){close();return false;}
+            checkpointProjection_=expected->pin();
+            active_.swap(preparedPair_);preparedPair_.reset();resume_=barrier;
+            preparedTerrain_.reset();fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedLimit_.reset();checkpoint_.reset();
+            return interactive();
         }catch(...){return false;}
     }
     // Initial Attached field preparation, before native member admission.
@@ -251,7 +291,7 @@ public:
         try{
             if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>transport::cutover(transportProfile()))return j::Code::Invalid;
             const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
-            auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
+            auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_,checkpointProjection_?&*checkpointProjection_:nullptr);
             if(!next)return j::Code::Invalid;
             std::optional<gripcutover::Envelope> envelope;
             std::optional<gripcutover::NativeEnvelope> nativeEnvelope;

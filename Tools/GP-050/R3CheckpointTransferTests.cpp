@@ -189,6 +189,82 @@ int main(int argc,char** argv){
         check(!replica->gameplay(roster)&&!replica->advance({},roster)&&!replica->traversalClosure());
         check(replica->stage(lease,{},roster)==J::Code::NotReady);
         check(!replica->stagePreparedPair(lease,{},roster)&&!replica->commitPreparedPair({},roster));
+        // A genuine portable host checkpoint owner (separate root pointers
+        // and native solver); no receipt is fabricated by the AP test.
+        auto dest=scratch/"host-pair";check(Q::fs::create_directory(dest));
+        for(int n=1;n<=4;++n)for(auto suffix:{".record",".commit",".manifest"}){
+            auto name=std::to_string(n)+suffix;check(Q::fs::copy_file(dir/name,dest/name));
+        }
+        auto field=A::J1FieldOwner::create(cfg,reg,bounds[0]->source->base->chunks(),id.fieldEpoch,
+            [](std::function<void()> job){std::thread(std::move(job)).detach();return true;},true,{},10000,*active);
+        check(bool(field));auto anchor=field->diagnosticRoot();
+        auto physical=[](const Q::fs::path& p){return p.is_absolute()&&!Q::fs::is_symlink(p);};
+        Q::AsyncCommitGate durable(dest,physical,id,anchor,90,{},plan);
+        auto access=Q::P::Access::ServerInternal;
+        check(durable.queueCheckpoint(access,head));
+        auto wait=[&](auto poll){
+            auto limit=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+            for(;;){auto r=poll();if(r)return r;if(std::chrono::steady_clock::now()>=limit)throw std::runtime_error("host worker deadline");std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+        };
+        auto recovered=wait([&]{return durable.pollCheckpoint();});
+        check(recovered->status==Q::Status::Ok&&recovered->boundaryPrior);
+        auto hostBound=recovered->boundaryPrior;check(hostBound!=lease->bound()&&hostBound->id==lease->bound()->id);
+        D::World world(live.epoch);D::Key p1{live.epoch,1},p2{live.epoch,2};
+        check(world.capsule(p1,{-650,126},30,86,80)&&world.capsule(p2,{650,126},30,86,80));
+        check(world.setPawn(p1)&&world.setPawn(p2));
+        D::Session session(world,live.epoch,{p1,p2});D::Coordinator clock(session,live.epoch,native);
+        auto hostRenderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+        D::terrain::JointRuntime host(std::move(field),std::move(hostRenderer),anchor,
+            [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+            A::scaledfixture::FixtureLimits(*active),*active,&durable);
+        check(host.stageCheckpoint(hostBound,head,id,archived,live,base,native)==J::Code::Pending);
+        check(host.installCheckpoint(clock)==J::Code::Ok&&host.pump()==J::Code::Ok);
+        check(!host.releaseCheckpointNeutral(live,hostBound,native)); // F5 not confirmed
+        check(durable.queueCheckpointInstall(access,head,host.checkpointDisplayedRoot()));
+        check(wait([&]{return durable.pollCheckpointInstall();})==Q::Status::Ok);
+        check(!host.releaseCheckpointNeutral(archived,hostBound,native));
+        check(!host.releaseCheckpointNeutral(live,lease->bound(),native));
+        check(!host.releaseCheckpointNeutral(live,hostBound,native+1));
+        check(host.releaseCheckpointNeutral(live,hostBound,native));
+        check(host.checkpointPairPending()&&!host.interactive()&&host.bundle()->bound==hostBound);
+        check(!host.releaseCheckpointNeutral(live,hostBound,native)); // one-shot
+        std::vector<D::Event> events;
+        check(host.step(native,events).stepped&&clock.tick()==1&&!host.interactive());
+        check(clock.lastUsed().size()==2&&std::all_of(clock.lastUsed().begin(),clock.lastUsed().end(),[](const auto& u){return u.missing&&!u.input.active&&!u.input.targetX&&!u.input.jump;}));
+        D::topology::Registry registry;registry.bodies={p1,p2};registry.members={{40,7,p1},{41,7,p2}};
+        for(auto& member:registry.members){
+            auto u=std::find_if(clock.lastUsed().begin(),clock.lastUsed().end(),[&](const auto& used){return used.input.pawn==member.capsule;});
+            check(u!=clock.lastUsed().end()&&u->missing);
+            member.last=u->input;member.lastCommand=0;
+        }
+        roster={T::Participant{40,7,p1,30,86,80},T::Participant{41,7,p2,30,86,80}};
+        auto packet=host.capture(registry,41);
+        check(packet&&packet->seed.frame==1&&packet->seed.nativeOrigin==native&&packet->geometry.activationTick==1&&packet->geometry.transaction==4);
+        auto encoded=D::wire::encode(*packet,D::wire::Profile::Legacy,host.transportProfile());check(bool(encoded));
+        auto wrongRoster=roster;wrongRoster[1].generation++;
+        check(!replica->stageCheckpointPair(decoded,wrong,*encoded,roster));
+        check(!replica->stageCheckpointPair(decoded,scope,*encoded,wrongRoster));
+        auto wrongPacket=*packet;wrongPacket.seed.nativeOrigin++;
+        auto wrongWire=D::wire::encode(wrongPacket,D::wire::Profile::Legacy,host.transportProfile());check(bool(wrongWire));
+        check(!replica->stageCheckpointPair(decoded,scope,*wrongWire,roster));
+        check(replica->stageCheckpointPair(decoded,scope,*encoded,roster));
+        check(!replica->stageCheckpointPair(decoded,scope,*encoded,roster)&&!replica->interactive()&&!replica->npAuthorized());
+        check(!host.completeCheckpointPair(live,hostBound,*packet,wrongRoster));
+        check(!host.completeCheckpointPair(live,hostBound,wrongPacket,roster));
+        auto unissued=*packet;unissued.seed.bodies.front().pose.p.x+=1;
+        check(!host.completeCheckpointPair(live,hostBound,unissued,roster));
+        check(host.completeCheckpointPair(live,hostBound,*packet,roster)&&host.interactive());
+        check(!replica->commitCheckpointPair(decoded,scope,*encoded,wrongRoster));
+        check(replica->commitCheckpointPair(decoded,scope,*encoded,roster)&&replica->interactive()&&replica->npAuthorized());
+        check(replica->gameplay(roster)&&replica->committedBound()==lease->bound());
+        check(!replica->commitCheckpointPair(decoded,scope,*encoded,roster));
+        check(host.step(native+1,events).stepped&&clock.tick()==2);
+        check(hostBound->id==bounds[3]->id&&W::rootHash(*hostBound->finalRoot)==head.root);
+        check(!Q::fs::exists(dest/"5.record"));
+        for(int n=1;n<=4;++n)for(auto suffix:{".record",".commit",".manifest"}){
+            auto name=std::to_string(n)+suffix;check(read(dir/name)==read(dest/name));
+        }
+        std::cout<<"R3_PORTABLE_PAIR_NEUTRAL_AND_ALIGNMENT_PASS checks="<<checks<<" native=19 local=1 tx=4 gameplay_after_explicit_commit=1; not UE/NP evidence\n";
         replica->closeMembership();check(!replica->healthy()&&!replica->checkpointPresented(decoded,scope));
         std::cout<<"R3_AP_TRANSFER_PORTABLE_PASS "<<checks<<" checks; actual archived snapshot, same replica CAS + real fresh Box2D static shapes, PortableMock only; no AP gameplay or NP ACK\n";
         return 0;

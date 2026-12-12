@@ -66,6 +66,31 @@ class JointBoundary final {
     // Immutable fresh-clock map retained separately from historical field IDs.
     // Dormant startup still blocks all steps until the native barrier exists.
     std::optional<pwg::gp050::fresh::CheckpointPin> checkpointMap_;
+    bool checkpointPairPending_=false; // native steps only, no gameplay
+    // Owner-thread transition at the exact reserved native callback. Keep
+    // the archived lease and collider keys; no CAS, WAL append or new world.
+    bool releaseCheckpointNeutral(const pwg::gp050::fresh::CheckpointPin& pin,const j::BoundLease& expected,int64_t native){
+        if(!healthy()||!checkpointMap_||!active_||!active_->checkpoint||checkpointPairPending_||
+           !durability||!durability->readyForAdmission()||!durability->recoveredHead(expected)||
+           !expected||expected!=active_->bound||displayedBundle()!=active_||
+           pin.archivedRoot!=expected->finalRoot||pin.archivedActivation!=expected->id||
+           pin.archivedReceipt!=checkpointMap_->archivedReceipt||
+           pin.liveMap.domain()!=checkpointMap_->liveMap.domain()||
+           pin.liveMap.domainBase()!=checkpointMap_->liveMap.domainBase()||
+           native!=checkpointMap_->liveMap.nativeBase()||pin.liveMap.nativeBase()!=native||
+           native!=clock.nextNative()||clock.tick()||w.frame||w.epoch!=pin.liveMap.domain().epoch||
+           !ready()||clock.structuralOccupied()||clock.admissionPending()||!clock.departures.empty()||!clock.inbox.empty()||
+           session.members().size()!=2||w.records.size()!=active_->keys.size()+2)return false;
+        for(auto key:session.members())if(!w.bindingValid(key)||!w.find(key)||
+            !b2Shape_IsValid(w.find(key)->shape)||b2Shape_GetType(w.find(key)->shape)!=b2_capsuleShape)return false;
+        for(auto key:active_->keys)if(key.epoch!=w.epoch||!w.bindingValid(key))return false;
+        for(const auto& intent:w.intents)if(intent.action||intent.traversal||intent.active)return false;
+        try{
+            auto next=std::make_shared<ActiveBundle>(*active_);
+            next->checkpoint.reset();std::shared_ptr<const ActiveBundle> publish=std::move(next);
+            checkpointPairPending_=true;active_.swap(publish);return true;
+        }catch(...){return false;}
+    }
     std::optional<uint64_t> completedFieldTick()const noexcept{
         return checkpointMap_?checkpointMap_->liveMap.localCompleted(checkpointMap_->liveMap.domain(),w.frame,clock.nextNative()):
             std::optional<uint64_t>(w.frame);
@@ -738,7 +763,7 @@ public:
     // must use activeForGameplay(), not raw mutable native-world access.
     std::shared_ptr<const ActiveBundle> committed()const noexcept{return !staging&&!closed?active_:nullptr;}
     std::shared_ptr<const ActiveBundle> activeForGameplay()const noexcept{
-        if(!active_||active_->checkpoint||(durability&&!durability->readyForAdmission()))return {};
+        if(!active_||active_->checkpoint||checkpointPairPending_||(durability&&!durability->readyForAdmission()))return {};
         return displayedBundle();
     }
 private:
@@ -796,7 +821,8 @@ public:
     JointStep step(int64_t native,const j::ContentLease& candidate,j::RenderToken* render,std::vector<Event>& events,
                    std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,bool neutralWhenHidden=false,const AnchorLoss* loss=nullptr,
                    const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={}){
-        if((active_&&active_->checkpoint)||!ready()||native!=clock.nextNative()||(clock.attachedOccupied()&&(candidate||render)&&
+        if((active_&&active_->checkpoint)||(checkpointPairPending_&&(candidate||render))||
+           !ready()||native!=clock.nextNative()||(clock.attachedOccupied()&&(candidate||render)&&
            !(clock.attachedPending()&&!active_&&w.frame==0&&candidate&&render&&!candidate->id.request.id)&&
            !(loss&&candidate&&render&&exactOwnerForLoss(*loss))))return {j::Code::Invalid};
         j::Code code=j::Code::Pending;bool changed=false;
@@ -823,6 +849,11 @@ public:
             // A previously admitted command may have been queued before a
             // successful cutover closed the visibility gate. Neutralize ONLY
             // the actual current tick; rejection with old visible field keeps it.
+            if(checkpointPairPending_){
+                // During native catch-up no submitted command may cross the
+                // common pair barrier, even if it was queued after bootstrap.
+                clock.inbox.erase(native);
+            }
             if(neutralWhenHidden&&!activeForGameplay()){
                 // Keep ONLY the atomically migrated already held command.
                 // No other input or new action is authorized by this proof.
