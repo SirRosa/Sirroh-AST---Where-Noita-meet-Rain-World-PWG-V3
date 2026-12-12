@@ -46,6 +46,7 @@ class ICommitGate {
 public:
     virtual ~ICommitGate()=default;
     virtual bool deferred()const noexcept{return false;}
+    virtual bool productViewport()const noexcept{return false;}
     virtual uint64_t leadTicks()const noexcept{return 0;}
     virtual bool schedule(const J::BoundLease&){return false;}
     virtual bool pollIO()noexcept{return true;}

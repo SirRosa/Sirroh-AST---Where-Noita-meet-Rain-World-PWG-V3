@@ -266,12 +266,32 @@ inline std::optional<Receipt> decodeWitnessV2(std::span<const uint8_t> bytes,con
     return receipt;
 }
 struct RecoveredRequest {RequestMetadata metadata;J::ActivationId activation;Receipt receipt;};
+// Independently selected trusted server policy for ONE fresh-domain
+// boundary in this bounded journal. Never selected by record bytes.
+// Legacy callers do not supply a policy. This is not a new WAL owner.
+class DomainBoundaryPolicy {
+public:
+    virtual ~DomainBoundaryPolicy()=default;
+    virtual const W::Identity& successorIdentity()const noexcept=0;
+    virtual const Receipt& priorReceipt()const noexcept=0;
+    virtual uint64_t priorRequestHighwater()const noexcept=0;
+    virtual bool matchesArchive(const W::Identity&)const noexcept=0;
+    virtual bool validateArchive(const J::BoundLease&,const Receipt&,
+        const std::optional<RequestMetadata>&,uint64_t)const=0;
+    virtual bool validateLive(const J::BoundLease&,const RequestMetadata&)const noexcept=0;
+    virtual std::optional<Bytes> encodeBoundary(const J::BoundLease&,const J::BoundLease&,
+        const RequestMetadata&)const=0;
+    virtual std::optional<Envelope> decodeBoundary(std::span<const uint8_t>,const J::BoundLease&)const=0;
+};
 struct Recovery {
     Status status=Status::Corrupt;
     J::Root root;Ledger ledger{};
     Digest lastRecord{};bool tail=false,needsManifest=false;uint64_t highestRequest=0;
     // Derived only from the bounded committed prefix of this same WAL.
     std::vector<RecoveredRequest> requests;
+    // Only the explicit mixed-domain recovery needs this immutable prior
+    // lease. The default v1/v2 path retains no additional bound root.
+    J::BoundLease boundaryPrior;
     uint64_t sequenceHighwater(const gp050::RequestScope& s)const noexcept{
         uint64_t high=0;
         for(const auto& r:requests)if(r.metadata.key.scope==s)high=std::max(high,r.metadata.key.sequence);
@@ -321,14 +341,34 @@ public:
 class Journal {
     fs::path dir_;P::PhysicalPolicy policy_;W::Identity identity_;J::Root anchor_;
     bool enabled_;
+    const std::shared_ptr<const DomainBoundaryPolicy> transition_;
     mutable ExclusiveWriter writer_;
     const std::thread::id ownerThread_=std::this_thread::get_id();
     fs::path path(uint64_t tx,const char* suffix)const{return dir_/(std::to_string(tx)+suffix);}
     bool safe(const fs::path& p)const{return P::SafePhysical(p,policy_);}
+    bool boundaryEnabled()const noexcept{return bool(transition_);}
+    uint64_t boundaryTx()const noexcept{return transition_?transition_->priorReceipt().tx+1:0;}
+    size_t recordLimit()const noexcept{return boundaryEnabled()?MaxRecord+4096+64:MaxRecord;}
+    const W::Identity& identityFor(uint64_t tx)const noexcept{
+        return transition_&&tx>=boundaryTx()?transition_->successorIdentity():identity_;
+    }
+    bool policyValid()const noexcept{
+        return !transition_||(identity_.generalizedMaterials&&transition_->matchesArchive(identity_)&&
+            transition_->priorReceipt().tx>1&&transition_->priorReceipt().tx<MaxTransactions&&
+            transition_->priorRequestHighwater()!=0);
+    }
+    std::optional<Envelope> decodeRecord(std::span<const uint8_t> bytes,uint64_t tx,
+        const J::Root& old,Digest previous,const J::BoundLease& boundaryPrior)const{
+        auto e=transition_&&tx==boundaryTx()?transition_->decodeBoundary(bytes,boundaryPrior):
+            decode(bytes,identityFor(tx),old,previous);
+        if(!e||!e->bound||!e->bound->source||e->bound->source->base!=old)return {};
+        if(transition_&&tx>=boundaryTx()&&(!e->metadata||!transition_->validateLive(e->bound,*e->metadata)))return {};
+        return e;
+    }
     bool gate(P::Access a)const{
         std::error_code ec;
         return std::this_thread::get_id()==ownerThread_&&enabled_&&a==P::Access::ServerInternal&&safe(dir_)&&fs::is_directory(dir_,ec)&&!ec&&
-            anchor_&&identity_.valid()&&!anchor_->transaction()&&!anchor_->tick()&&W::validPrior(*anchor_,identity_)&&safe(dir_/".writer.lock")&&writer_.acquire(dir_/".writer.lock");
+            anchor_&&identity_.valid()&&policyValid()&&!anchor_->transaction()&&!anchor_->tick()&&W::validPrior(*anchor_,identity_)&&safe(dir_/".writer.lock")&&writer_.acquire(dir_/".writer.lock");
     }
     bool absent(const fs::path& p)const{return safe(p)&&P::IsAbsent(p);}
     std::optional<Bytes> read(const fs::path& p,size_t limit)const{
@@ -364,14 +404,16 @@ class Journal {
             if(!known||!safe(p)||!fs::is_regular_file(p,ec)||ec)return false;
             const auto size=fs::file_size(p,ec);
             const auto name=p.filename().string();
-            const auto limit=name.find(".record")!=std::string::npos?MaxRecord:markerLimit(identity_);
+            const auto limit=name.find(".record")!=std::string::npos?recordLimit():markerLimit(identity_);
             if(ec||size>limit)return false;
         }
         return !ec;
     }
 public:
-    Journal(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled):
-        dir_(std::move(dir)),policy_(std::move(policy)),identity_(std::move(identity)),anchor_(std::move(anchor)),enabled_(enabled){}
+    Journal(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled,
+            std::shared_ptr<const DomainBoundaryPolicy> transition={}):
+        dir_(std::move(dir)),policy_(std::move(policy)),identity_(std::move(identity)),anchor_(std::move(anchor)),enabled_(enabled),
+        transition_(std::move(transition)){}
     Journal(const Journal&)=delete;Journal& operator=(const Journal&)=delete;
     Recovery recover(P::Access a,const Receipt* expected=nullptr)const{
         if(!gate(a))return {Status::Denied};
@@ -387,19 +429,25 @@ public:
             if((rec&&rpnd)||(com&&cpnd)||(man&&mpnd)||(!rec&&(com||man||cpnd||mpnd))||(!com&&(man||mpnd)))
                 return {Status::Corrupt};
             if(!rec){out.tail=rpnd;ended=true;continue;}
-            auto bytes=read(rp,MaxRecord);if(!bytes)return {Status::Corrupt};
-            auto e=decode(*bytes,identity_,out.root,out.lastRecord);if(!e||e->bound->finalRoot->transaction()!=tx)return {Status::Corrupt};
+            auto bytes=read(rp,recordLimit());if(!bytes)return {Status::Corrupt};
+            auto e=decodeRecord(*bytes,tx,out.root,out.lastRecord,out.boundaryPrior);
+            if(!e||e->bound->finalRoot->transaction()!=tx)return {Status::Corrupt};
             const auto request=e->bound->id.content.request.id;
             if(tx>1&&request<=out.highestRequest)return {Status::Corrupt};
             if(!com){out.tail=true;ended=true;continue;}
             if(e->metadata&&e->metadata->key.sequence<=out.sequenceHighwater(e->metadata->key.scope))return {Status::Corrupt};
-            auto accumulated=accumulate(out.ledger,e->bound->source->sink,identity_);
+            auto accumulated=accumulate(out.ledger,e->bound->source->sink,identityFor(tx));
             if(!accumulated)return {Status::Corrupt};
             Ledger next=*accumulated;
             if(!matches(cp,marker(CommitMagic,tx,*e,next)))return {Status::Corrupt};
             if(man&&!matches(mp,marker(ManifestMagic,tx,*e,next)))return {Status::Corrupt};
             out.root=e->bound->finalRoot;out.ledger=next;out.lastRecord=e->recordHash;
             out.highestRequest=request;
+            if(transition_&&tx+1==boundaryTx()){
+                const Receipt prior{tx,out.lastRecord,W::rootHash(*out.root),out.ledger};
+                if(!transition_->validateArchive(e->bound,prior,e->metadata,out.highestRequest))return {Status::Corrupt};
+                out.boundaryPrior=e->bound;
+            }
             if(e->metadata)out.requests.push_back({*e->metadata,e->bound->id,
                 Receipt{tx,out.lastRecord,W::rootHash(*out.root),out.ledger}});
             if(expected&&tx==expected->tx){
@@ -408,7 +456,7 @@ public:
             }
             if(!man){out.needsManifest=true;ended=true;}
         }
-        if(!seenExpected)return {Status::Corrupt}; // acknowledged prefix missing or changed
+        if(!seenExpected||(transition_&&!out.boundaryPrior))return {Status::Corrupt}; // required acknowledged prefix missing or changed
         return out;
     }
     // Cold-start only: the pinned head was independently checked at admission.
@@ -420,6 +468,7 @@ public:
            head.root->transaction()!=pinnedHead.tx||!prior||
            prior->transaction()>=pinnedHead.tx)return {};
         const auto tx=prior->transaction()+1;
+        if(transition_&&tx>=boundaryTx())return {}; // requires explicit fresh activation
         auto raw=read(path(tx,".record"),MaxRecord);
         if(!raw)return {};
         auto e=decode(*raw,identity_,prior,priorRecord);
@@ -455,12 +504,25 @@ public:
         if(identity_.generalizedMaterials&&tx<=v.root->transaction()){
             if(!tx)return Status::Conflict;
             if(tx==1)previous={};
-            else {auto prior=read(path(tx-1,".record"),MaxRecord);if(!prior)return Status::Corrupt;previous=W::hash(*prior);}
+            else {auto prior=read(path(tx-1,".record"),recordLimit());if(!prior)return Status::Corrupt;previous=W::hash(*prior);}
         }
-        auto bytes=encode(bound,identity_,metadata,previous);if(!bytes)return Status::Invalid;
+        std::optional<Bytes> bytes;
+        if(transition_&&tx==boundaryTx()){
+            if(!v.boundaryPrior||!metadata||previous!=transition_->priorReceipt().record||
+               W::rootHash(*livePrior)!=transition_->priorReceipt().root)return Status::Conflict;
+            // Bind the independently verified archive to the caller's exact
+            // immutable live prior pointer, without changing its stamp.
+            auto pinned=std::make_shared<J::BoundView>(*v.boundaryPrior);
+            pinned->finalRoot=livePrior;
+            bytes=transition_->encodeBoundary(pinned,bound,*metadata);
+        }else{
+            if(transition_&&tx>=boundaryTx()&&(!metadata||!transition_->validateLive(bound,*metadata)))return Status::Invalid;
+            bytes=encode(bound,identityFor(tx),metadata,previous);
+        }
+        if(!bytes)return Status::Invalid;
         if(tx<=v.root->transaction()){
             if(!tx)return Status::Conflict;
-            auto existing=read(path(tx,".record"),MaxRecord);
+            auto existing=read(path(tx,".record"),recordLimit());
             // Old duplicates never change accounting, only latest yields a receipt.
             if(!existing||!equal(*existing,*bytes))return Status::Conflict;
             if(tx==v.root->transaction()&&!v.needsManifest){
@@ -475,9 +537,9 @@ public:
         if(tx>MaxTransactions)return Status::Full;
         if(tx!=v.root->transaction()+1||W::rootHash(*livePrior)!=W::rootHash(*v.root)||
            (tx>1&&bound->id.content.request.id<=v.highestRequest))return Status::Conflict;
-        auto e=decode(*bytes,identity_,v.root,v.lastRecord);if(!e)return Status::Invalid;
+        auto e=decodeRecord(*bytes,tx,v.root,v.lastRecord,v.boundaryPrior);if(!e)return Status::Invalid;
         if(e->metadata&&e->metadata->key.sequence<=v.sequenceHighwater(e->metadata->key.scope))return Status::Conflict;
-        auto accumulated=accumulate(v.ledger,e->bound->source->sink,identity_);
+        auto accumulated=accumulate(v.ledger,e->bound->source->sink,identityFor(tx));
         if(!accumulated)return Status::Full;
         Ledger next=*accumulated;
         auto hit=[&](Fault stage){if(fault!=stage)return false;if(stop)stop(stage);return true;};

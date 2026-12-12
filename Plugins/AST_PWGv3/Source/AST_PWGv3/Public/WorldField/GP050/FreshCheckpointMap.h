@@ -1,0 +1,61 @@
+#pragma once
+// R3 checked values only. No historical root/tick rewrite, native reset,
+// authority admission or second persistent store. A future existing owner
+// supplies a fresh actual session and the observed native anchor.
+#include "CatchupCheckpoint.h"
+#include <limits>
+namespace pwg::gp050::fresh {
+struct Domain {
+    ExactIdentity session;
+    uint64_t epoch=0;
+    bool valid()const noexcept{return session.valid()&&epoch!=0;}
+    bool operator==(const Domain&)const=default;
+};
+class FrameMap final {
+    Domain domain_;
+    uint64_t domainBase_=0;
+    int32_t nativeBase_=0;
+    FrameMap(Domain d,uint64_t base,int32_t native):domain_(std::move(d)),domainBase_(base),nativeBase_(native){}
+public:
+    static std::optional<FrameMap> create(const Domain& archived,const Domain& live,uint64_t archivedTick,
+                                          uint64_t domainBase,int64_t nativeBase)noexcept{
+        if(!archived.valid()||!live.valid()||live.session==archived.session||live.epoch<=archived.epoch||
+           !archivedTick||domainBase<=archivedTick||domainBase==UINT64_MAX||
+           nativeBase<0||nativeBase>=INT32_MAX)return {};
+        return FrameMap(live,domainBase,int32_t(nativeBase));
+    }
+    const Domain& domain()const noexcept{return domain_;}
+    uint64_t domainBase()const noexcept{return domainBase_;}
+    int32_t nativeBase()const noexcept{return nativeBase_;}
+    std::optional<int32_t> native(const Domain& d,uint64_t tick)const noexcept{
+        if(d!=domain_||tick<domainBase_)return {};
+        const auto offset=tick-domainBase_;
+        if(offset>uint64_t(INT32_MAX-nativeBase_))return {};
+        return int32_t(uint64_t(nativeBase_)+offset);
+    }
+    std::optional<uint64_t> logical(const Domain& d,int64_t frame)const noexcept{
+        if(d!=domain_||frame<nativeBase_||frame>INT32_MAX)return {};
+        const auto offset=uint64_t(frame-nativeBase_);
+        if(offset>UINT64_MAX-domainBase_)return {};
+        return domainBase_+offset;
+    }
+};
+// Read-only content pin. The exact trusted F5 receipt and archived field
+// activation remain unchanged. Live map is a distinct value and cannot be
+// passed to ordinary mutation code as a rewritten historical ActivationId.
+struct CheckpointPin {
+    catchup::J::Root archivedRoot;
+    catchup::J::ActivationId archivedActivation;
+    catchup::F::Receipt archivedReceipt;
+    FrameMap liveMap;
+    static std::optional<CheckpointPin> make(const catchup::J::BoundLease& bound,
+        const catchup::F::Receipt& receipt,const catchup::W::Identity& id,
+        const Domain& archived,const Domain& live,uint64_t domainBase,int64_t nativeBase){
+        if(!catchup::receiptMatches(bound,receipt,id)||!id.generalizedMaterials||
+           archived.epoch!=id.domainEpoch||!catchup::F::encodeWitnessV2(receipt,*id.registry))return {};
+        auto map=FrameMap::create(archived,live,bound->finalRoot->tick(),domainBase,nativeBase);
+        if(!map)return {};
+        return CheckpointPin{bound->finalRoot,bound->id,receipt,*map};
+    }
+};
+}
