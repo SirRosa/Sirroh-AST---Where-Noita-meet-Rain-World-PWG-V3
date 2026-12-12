@@ -117,6 +117,7 @@ public:
     bool J3R3Ready(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
     bool J3R3Presented(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
     bool J3R3PermitNeutral(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool GP050R3OutcomeDomainMatches(const APWGv3SandboxController& Controller,int64 DomainEpoch)const;
     bool J3R3Aligned(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
     bool J3R3Activated(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
     bool J1Interactive() const;

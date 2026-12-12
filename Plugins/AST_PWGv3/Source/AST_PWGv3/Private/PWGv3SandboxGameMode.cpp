@@ -811,7 +811,11 @@ void APWGv3SandboxController::ClientGP050ToolOutcome_Implementation(const FPWGv3
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     FGuid Session;
     if(!PS||!GS||!FGuid::Parse(GS->SessionId,Session)||Session!=O.Session||
-       PS->PawnEpoch!=O.PawnGeneration||GS->ReadyEpoch<0||O.DomainEpoch!=int64(GS->ReadyEpoch)+1)return;
+       PS->PawnEpoch!=O.PawnGeneration||GS->ReadyEpoch<0)return;
+    if(APWGv3DynamicPlayground::R3PairLiveRequested()){
+        const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+        if(!P||!P->GP050R3OutcomeDomainMatches(*this,O.DomainEpoch))return;
+    }else if(O.DomainEpoch!=int64(GS->ReadyEpoch)+1)return;
     // Success is the server's receipt, never inferred from delivery or
     // a local prediction. Only this status may include a nonzero Tx.
     if(O.Status==1){

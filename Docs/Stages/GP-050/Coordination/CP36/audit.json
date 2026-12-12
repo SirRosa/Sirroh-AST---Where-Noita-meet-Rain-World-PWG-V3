@@ -1,0 +1,102 @@
+{
+  "base": "9025218670930546dca3dcac72b6bd43ddb2a7b6",
+  "stage": {
+    "base": "9025218670930546dca3dcac72b6bd43ddb2a7b6",
+    "files": {
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/GP050/R3ToolClock.h": {
+        "pre": null,
+        "post": "40adb501792d4f5a89cc3b87580148c2cbdba2dd",
+        "sha256": "73db2716e7af53d147822c4cdfd51b4ef534c4520d7d542bd5166650d5c21ce2"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": {
+        "pre": "2b7b0fd5c8e58c65b55541a4ccabe3acc23809ba",
+        "post": "95824d55ec17bd210cd62b879622f1300c2dfb01",
+        "sha256": "77de3c041dc391431bc03f19d911a3c3b734e36c2abf6e290fe3916d9abf4a07"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h": {
+        "pre": "cf27f38248241d4ca01e45c89384f39c963604fe",
+        "post": "41998387de1275b6a805b708154cb52f2774fb03",
+        "sha256": "4c0c2ae36f6f2f7946768b2a399eeacd966d7afd1cb8c1f7ed3ff31b17f27575"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+        "pre": "5fd7845ce713b9032eaea585cacf237848213032",
+        "post": "56df02ea86c6a0cf6a719f5e3d7bf661fb039146",
+        "sha256": "1f010f7210cc51bd2e1b51fe479a5a8c52450c9cbb5884843275cc2e61b665bc"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+        "pre": "b0239f821aa037457b813347a251409a025fa5eb",
+        "post": "9b94d76f357d09f9605f5fa67ac31ac572076d86",
+        "sha256": "9b9bc14632c6782c2e4c90210ca1299aa117abf9ce33f70cc2cc5114dbf200c7"
+      },
+      "Tools/GP-050/R3Tx5ToolClockTests.cpp": {
+        "pre": null,
+        "post": "0670ad9a61ced2a21a204bb758ed96cd00aff7fb",
+        "sha256": "6ddf9958288ff808dc377f48a4e229f29fb89d983f46b93703269f980b11b169"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+        "pre": "6a641c62e1dc85be2ac2b20c82dbec929bebff04",
+        "post": "b30aca75f396ce0fdb954ebde7442ca9ed52960f",
+        "sha256": "48d67e38536f9c7e3c0defbe156c73e91949ce10557076727810e7e565c6f8ee"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+        "pre": "0f3f35a035e385f0bbf6e06d206131bb2cd21a5b",
+        "post": "24a3502aba1b6eadb40ff78169a8051f5f5f3215",
+        "sha256": "f0239993a4918a8f34e6fd8104d932ee6481db8f851199c43b09b1afc702cf0c"
+      }
+    }
+  },
+  "release": {
+    "result": "PASS_SCOPED",
+    "scenario": "A2_R2B_MERCHANT_SOURCE_OBSERVATION",
+    "resultTime": "05:10:28",
+    "rollbackTime": "05:10:27",
+    "closed": [
+      [
+        "P3",
+        "50712",
+        "0"
+      ],
+      [
+        "P2",
+        "51920",
+        "0"
+      ],
+      [
+        "Host",
+        "49012",
+        "0"
+      ]
+    ],
+    "evidenceSHA256": {
+      "summary.txt": "3c8b06c82b708d73154c63c02a0fcce10e80da18b099ed0730a9fb72fdeecd23",
+      "receipt.json": "5334dc526407a8398366e8a83e0591610b3ea7a332b513ad26d9a5bee838e0f0",
+      "preimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8",
+      "postimage.json": "8c1455b088013035e242ee2e1ff8d13c4d587b5c5e7d9e52434d6be3f5eea0e8"
+    }
+  },
+  "prefix": {
+    "1.record": "e6e631d2acc47a81a1322d4a197a7a1ebe49b5d23064b44b8d3826db510b5e4d",
+    "1.commit": "0a71831a974d0247175000bf329b8c9ebb1f2f69296f82bb58ed4cdeef582282",
+    "1.manifest": "6e3d548da295a3339af7c0687f65f99f427d1979ff6d36d74d9aa40ed24cc1ed",
+    "2.record": "86cf7b5e37944f82626940cf8d5012f19e74c1e93261e17473be6f985706cd26",
+    "2.commit": "ba1884829b3920839e284958341b27151b4f3dfc5325bda3863a2472aa53daf6",
+    "2.manifest": "cb34ee6f5b455ded3aad77d5b8e4ee6071501bb5f93a2dd28f2aaa8e25ee98a2",
+    "3.record": "324fe38fab06eed76ce83b9cc86cd866af52b7547f7b6e661aa24d9dc69f134b",
+    "3.commit": "57beb6a223a2a1767895efc5b4364dc2ff7077f1e61d6d2cf6f95bf1bf616a6e",
+    "3.manifest": "f2d5163a42700c35e96c2b336f727b2c2471d921c0e1339c1f2e43718fbd6734",
+    "4.record": "0a1c7cd4fdc0bd52f5b32d24b59239d34d6a561b4a5df32c6150eb2eac013294",
+    "4.commit": "76607beed88a7d8a3111942767451356edee0fede72d79e99bb0a6b2981a116b",
+    "4.manifest": "4c3582961b833a071545b0f314575bb31a047d2f5c1d262fcb67ff8038c59337"
+  },
+  "scratch": "D:\\0 Sirro\\Reports\\GP-050-MAIN\\CP12\\CP36-Tx5-copy-20719-26703",
+  "tx5SHA256": {
+    "5.record": "053b2011da345777b1454ed66ed5d62177707affa2beb97a6c7bc369b5ba620d",
+    "5.commit": "9af1448683570d308fd9b30bfaa4150f26e367b1813e7281767f840ec1bde13c",
+    "5.manifest": "b110ae794a391a0ad6bbc017e6ecb81fc80210b8b670bdc3b27ee0176fbe6f03"
+  },
+  "firstTest": "FAIL check78 line169 codec input detached root pointer mismatch",
+  "finalTest": "PASS 123",
+  "ubt": "NOT_RUN known CP35 failure unchanged",
+  "runtime": "NOT_RUN",
+  "existingDLL": "f02a1d18c3ca52e3b094dde4fe204af0eb9db4755f98bb641de6efa207d0f18c"
+}

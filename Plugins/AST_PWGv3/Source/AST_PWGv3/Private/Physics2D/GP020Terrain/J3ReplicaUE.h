@@ -241,6 +241,10 @@ public:
     bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
     bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx&&
         (!Identity.generalizedMaterials||(Subscription.live()&&!Subscription.needsSnapshot()));}
+    std::optional<uint64_t> GP050ToolDomainEpoch()const noexcept{
+        const auto e=Interactive()?Domain->toolDomainEpoch():std::nullopt;
+        return e&&*e==Channel.domainEpoch?e:std::nullopt;
+    }
     bool AwaitGripDependency(std::span<const uint8_t> Bytes,uint8_t Protocol,const C::NPStamp& Stamp,const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy()||PreparedField||R3Field||
            !Contract.awaitsGripDependency(Bytes,Protocol,Stamp,Roster,Bound(),ConfirmedFrame()))return false;

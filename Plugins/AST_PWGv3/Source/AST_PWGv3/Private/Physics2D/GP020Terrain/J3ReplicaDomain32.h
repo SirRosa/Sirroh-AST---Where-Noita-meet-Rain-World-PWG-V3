@@ -4,6 +4,7 @@
 #pragma once
 #include "J3CutoverReceipt32.h"
 #include "R3ClientCheckpoint32.h"
+#include "WorldField/GP050/R3ToolClock.h"
 #include "JointBoundary32.h"
 #include "WorldField/J3ReplicaOwnerA.h"
 namespace d32::terrain::j3 {
@@ -83,6 +84,9 @@ public:
     std::optional<j::FieldAccounting> accounting()const noexcept{return field_?field_->accounting():std::nullopt;}
     size_t historyBytes()const noexcept{return active_?active_->historyBytes():0;}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
+    std::optional<uint64_t> toolDomainEpoch()const noexcept{
+        return interactive()?pwg::gp050::fresh::toolDomainEpoch(committedBound(),checkpointProjection_?&*checkpointProjection_:nullptr):std::nullopt;
+    }
     std::shared_ptr<const GeometryClosure> traversalClosure()const noexcept{
         return interactive()?closure_:nullptr;
     }

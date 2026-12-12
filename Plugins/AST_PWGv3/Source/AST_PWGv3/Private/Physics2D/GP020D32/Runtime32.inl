@@ -38,6 +38,7 @@
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/GP050/R3StartupSpec.h"
+#include "WorldField/GP050/R3ToolClock.h"
 #include "WorldField/Traversal/NativeStandingSupport32.h"
 #include "Components/SceneComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -1794,7 +1795,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             Joint->pump([&](pwg::j1::RequestKey Key){
                 const auto* E=GP050Queue.front();
                 const bool Allowed=E&&GP050InFlight&&GP050InFlight->key==Key&&E->request==Key&&
-                    !GP050Queue.expired(Solver?Solver->tick():UINT64_MAX)&&RecheckGP050Intent(E->intent);
+                    !GP050Queue.expired(GP050CompletedTick().value_or(UINT64_MAX))&&RecheckGP050Intent(E->intent);
                 UE_LOG(LogGP020C,Display,TEXT("GP050_PRESEAL request=%llu allowed=%d"),(unsigned long long)Key.id,int32(Allowed));
                 return Allowed;
             });
@@ -3901,6 +3902,24 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         return true;
     }
+    std::optional<uint64_t> GP050CompletedTick()const noexcept{
+        if(!Solver||!Clock||!Clock->healthy()||Solver->tick()!=Clock->tick())return {};
+        const auto Local=Clock->tick();
+        if(!R3Spec)return Local?std::optional<uint64_t>(Local):std::nullopt;
+        if(!R3Map||R3Map->domain().epoch!=Epoch)return {};
+        return pwg::gp050::fresh::toolCompletedTick(Local,Clock->nextNative(),R3Map->domain(),&*R3Map);
+    }
+    std::optional<uint64_t> GP050ToolDomainEpoch(const pwg::j1::BoundLease& B)const noexcept{
+        namespace R=pwg::gp050::fresh;
+        if(!R3Spec){
+            auto E=R::toolDomainEpoch(B);return E&&*E==Epoch?E:std::nullopt;
+        }
+        if(!R3Map||!R3RecoveredBound||!R3RecoveredRoot||!bR3ActivatedSent||
+           R3Map->domain().epoch!=Epoch||!B)return {};
+        const R::CheckpointPin Pin{R3RecoveredRoot,R3RecoveredBound->id,R3Spec->head,*R3Map};
+        auto E=R::toolDomainEpoch(B,&Pin);
+        return E&&*E==Epoch?E:std::nullopt;
+    }
     void GP050Notify(const pwg::gp050::ValidatedIntent& I,const pwg::gp050::RequestOutcome& Result){
         if(!F5||!F5->ProductMode())return;
         auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return uint64(X.PlayerId)==I.key.principal&&uint64(X.PawnEpoch)==I.key.pawnGeneration;});
@@ -3961,7 +3980,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const auto& Tool=G::SandboxRemovalV1;
         if(Q.ToolId!=int32(Tool.id)||Q.ToolRevision!=int32(Tool.revision))return Reject(G::IntakeCode::WrongTool);
         if(!GS->bFixtureReady||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Tool")))return Reject(G::IntakeCode::NoPermission);
-        const auto Now=Solver->tick();
+        const auto LocalNow=Solver->tick();
+        const auto AcceptedNow=GP050CompletedTick();
+        if(!AcceptedNow||(R3Spec&&(!R3Map||R3Map->domain().session!=G::ExactIdentity(TCHAR_TO_UTF8(*GS->SessionId)))))
+            return Reject(G::IntakeCode::NotReady);
+        const auto Now=*AcceptedNow;
         if(Q.Sequence<=0)return Reject(G::IntakeCode::DuplicateOrOld);
         if(Q.CellX<0||Q.CellZ<0||Q.CellX>=J1Active.side()||Q.CellZ>=J1Active.side()||
            Q.OffsetXmm<0||Q.OffsetZmm<0||Q.OffsetXmm>=int32(J1Active.side()==128?100:50)||
@@ -3998,9 +4021,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         if(!B||!B->bound||!B->bound->finalRoot||!JointInteractive())return Reject(G::IntakeCode::NotReady);
         const auto& Id=B->bound->id.content;
-        if(I.world!=Id.request.world||I.fieldEpoch!=Id.request.fieldEpoch||I.key.domainEpoch!=Id.request.domainEpoch||
+        const auto Domain=GP050ToolDomainEpoch(B->bound);
+        if(!Domain||I.world!=Id.request.world||I.fieldEpoch!=Id.request.fieldEpoch||I.key.domainEpoch!=*Domain||
            Q.Tx<=0||uint64(Q.Tx)!=Before)return Reject(G::IntakeCode::WrongEpoch);
-        if(!Recheck&&(Q.Tick<=0||uint64(Q.Tick)>Now||Now-uint64(Q.Tick)>30))return Reject(G::IntakeCode::StaleTick);
+        // Keep the on-wire NP age check local; the authority acceptance,
+        // queue expiry, cooldown and WAL metadata all use mapped time.
+        if(!Recheck&&(Q.Tick<=0||!G::fresh::recentToolIntent(uint64(Q.Tick),LocalNow)))return Reject(G::IntakeCode::StaleTick);
         if(!Recheck){
         // Bound expensive LOS work even for rejected fresh packets; at most
         // eight checks per member per 15-tick window. No change to Tx.
@@ -4093,7 +4119,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(R.blocked)return Reject(G::IntakeCode::Occluded);
         if(Recheck)return true;
         if(!GP050Identity){
-            GP050Identity=std::make_unique<G::RequestIdentity<>>(I.world,I.fieldEpoch,G::ExactIdentity(I.key.sessionEpoch),I.key.domainEpoch,Id.request.id);
+            if(R3Spec&&(!R3RecoveredBound||Id.request.id!=R3Spec->requestHighWater||
+               B->bound!=R3RecoveredBound))return Reject(G::IntakeCode::NotReady);
+            const auto High=R3Spec?R3Spec->requestHighWater:Id.request.id;
+            GP050Identity=std::make_unique<G::RequestIdentity<>>(I.world,I.fieldEpoch,G::ExactIdentity(I.key.sessionEpoch),I.key.domainEpoch,High);
             if(!GP050Identity->bind(G::scopeOf(I.key)))return Reject(G::IntakeCode::WrongOwner);
         }
         const bool Product=F5&&F5->ProductMode();
@@ -4112,6 +4141,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         GP050Notify(I,Admission.outcome);
         V->GP050LastAccepted=std::move(I);
         UE_LOG(LogGP020C,Display,TEXT("GP050_D1_ACCEPT player=%d local=%d seq=%lld tick=%llu tx=%llu chunk=%lld,%lld cell=%d,%d"),V->PlayerId,int32(V->bLocal),Q.Sequence,(unsigned long long)Now,(unsigned long long)Before,Q.ChunkX,Q.ChunkZ,Q.CellX,Q.CellZ);
+        if(R3Spec)UE_LOG(LogGP020C,Display,TEXT("GP050_R3_TOOL_CLOCK np=%llu accepted=%llu epoch=%llu field=%llu request=%llu"),
+            (unsigned long long)LocalNow,(unsigned long long)Now,(unsigned long long)*Domain,
+            (unsigned long long)Id.request.fieldEpoch,(unsigned long long)Admission.outcome.j1.id);
         return true;
     }
     bool RecheckGP050Intent(const pwg::gp050::ValidatedIntent& I){
@@ -4165,7 +4197,8 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             GP050NotifyRetained(E->intent);
             GP050InFlight.reset();return GP050Queue.pop(Id);
         }
-        const auto Now=Solver->tick();
+        const auto AcceptedNow=GP050CompletedTick();if(!AcceptedNow)return false;
+        const auto Now=*AcceptedNow;
         if(GP050Queue.expired(Now))return Finish(false);
         if(Joint->busy()||!JointInteractive())return true;
         auto B=Joint->bundle();if(!B||!B->bound)return false;

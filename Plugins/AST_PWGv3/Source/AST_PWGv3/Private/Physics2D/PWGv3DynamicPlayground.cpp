@@ -918,6 +918,27 @@ bool APWGv3DynamicPlayground::GP050Tool(APWGv3SandboxController& Controller,cons
     return false;
 #endif
 }
+// Local outcome observation only. Do not derive the fresh physics domain
+// from fixture ReadyEpoch or the historical field activation.
+bool APWGv3DynamicPlayground::GP050R3OutcomeDomainMatches(const APWGv3SandboxController& Controller,int64 DomainEpoch)const{
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!R3PairLiveRequested()||J3ResetBlocked()||DomainEpoch<=0||
+       Controller.GetWorld()!=GetWorld()||!Controller.IsLocalController())return false;
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    if(!GS||!GS->bFixtureReady)return false;
+    if(HasAuthority()){
+        if(!bActive||!Physics||!Physics->R3Spec||!Physics->R3Map||!Physics->bR3ActivatedSent||
+           !Physics->FixtureEpochMatches(*GS)||Physics->Epoch!=uint64_t(DomainEpoch)||
+           Physics->R3Map->domain().session!=pwg::gp050::ExactIdentity(TCHAR_TO_UTF8(*GS->SessionId)))return false;
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Controller.Get()==&Controller;});
+        return V&&V->bLocal&&Physics->J3NativeMatches(*V);
+    }
+    return J3Client&&J3Client->R3Offer&&J3Client->bR3Activated&&
+        J3Client->Owner.Get()==&Controller&&J3Client->Admission.Epoch==DomainEpoch&&bool(J3Client->CurrentRoster());
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request,bool bAdjacent)const{
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!Controller.IsLocalController()||!J3RemovalStamp(Request.Tx,Request.Tick))return false;
@@ -926,13 +947,15 @@ bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxControlle
     const auto* Pawn=Controller.GetPawn().Get();
     const auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
     if(!PS||PS->PawnEpoch<=0||!GS||!FGuid::Parse(GS->SessionId,Request.Session)||!Capsule)return false;
-    pwg::j1::BoundLease Bound;
+    pwg::j1::BoundLease Bound;std::optional<uint64_t> Domain;
     if(HasAuthority()){
         auto B=Physics->Joint->bundle();if(!B)return false;Bound=B->bound;
+        Domain=Physics->GP050ToolDomainEpoch(Bound);
     }else{
         if(!J3Client||!J3Client->Replica)return false;Bound=J3Client->Replica->Bound();
+        Domain=J3Client->Replica->GP050ToolDomainEpoch();
     }
-    if(!Bound||!Bound->finalRoot)return false;
+    if(!Bound||!Bound->finalRoot||!Domain||*Domain>uint64_t(MAX_int64))return false;
     const auto& Id=Bound->id.content;
     const auto& Cfg=Bound->finalRoot->config();
     // Initial Sandbox tool keeps the original F10 underfoot targeting semantics.
@@ -956,7 +979,7 @@ bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxControlle
     auto RZ=pwg::field::relativeAxis(Target->chunk.z,Id.origin.chunk.z,Target->z,Cfg.side,Id.origin.radius);
     if(!RX||!RZ)return false;
     const double Cell=Cfg.cellCmNumerator;
-    Request.World=int64(Id.request.world);Request.FieldEpoch=int64(Id.request.fieldEpoch);Request.DomainEpoch=int64(Id.request.domainEpoch);
+    Request.World=int64(Id.request.world);Request.FieldEpoch=int64(Id.request.fieldEpoch);Request.DomainEpoch=int64(*Domain);
     Request.PawnGeneration=PS->PawnEpoch;Request.ChunkX=Target->chunk.x;Request.ChunkZ=Target->chunk.z;
     Request.CellX=Target->x;Request.CellZ=Target->z;
     Request.OffsetXmm=FMath::Clamp(FMath::FloorToInt((X-double(*RX)*Cell)*10.),0,int32(Cell*10)-1);
