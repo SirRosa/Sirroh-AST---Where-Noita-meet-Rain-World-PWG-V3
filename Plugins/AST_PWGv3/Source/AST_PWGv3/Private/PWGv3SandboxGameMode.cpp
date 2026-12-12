@@ -683,6 +683,23 @@ void APWGv3SandboxController::ServerJ3R3Presented_Implementation(const FPWGv3J3R
        !APWGv3DynamicPlayground::R3PairRequested()||!CanRunController(GetWorld())||!Offer.Valid())return;
     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3R3Presented(*this,Offer);
 }
+void APWGv3SandboxController::ClientJ3R3PermitNeutral_Implementation(const FPWGv3J3R3Offer& Offer){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::R3PairLiveRequested()||!CanRunController(GetWorld())||!Offer.Valid()||!bJ3R3AdmissionAccepted)return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3R3PermitNeutral(*this,Offer);
+}
+void APWGv3SandboxController::ServerJ3R3Aligned_Implementation(const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::R3PairLiveRequested()||!CanRunController(GetWorld())||!Offer.Valid()||
+       !Authority.Valid()||!Output.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3R3Aligned(*this,Offer,Authority,Output);
+}
+void APWGv3SandboxController::ClientJ3R3Activated_Implementation(const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::R3PairLiveRequested()||!CanRunController(GetWorld())||!Offer.Valid()||
+       !Authority.Valid()||!Output.Valid()||!bJ3R3AdmissionAccepted)return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3R3Activated(*this,Offer,Authority,Output);
+}
 void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Part)
 {
     if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked()&&!W->IsJ3ResetClientTransfer(*this,Part.Epoch))return;
@@ -690,7 +707,8 @@ void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Pa
        !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
     auto* P=APWGv3DynamicPlayground::Find(GetWorld());
     if(Part.bR3Checkpoint||APWGv3DynamicPlayground::R3PairRequested()){
-        if(!Part.bR3Checkpoint||!APWGv3DynamicPlayground::R3PairRequested()||!bJ3R3AdmissionAccepted||!P||!P->ReceiveJ3Part(*this,Part))
+        if(!APWGv3DynamicPlayground::R3PairRequested()||(!Part.bR3Checkpoint&&!APWGv3DynamicPlayground::R3PairLiveRequested())||
+           !bJ3R3AdmissionAccepted||!P||!P->ReceiveJ3Part(*this,Part))
             FPlatformMisc::RequestExitWithStatus(false,43,TEXT("R3Part"));
         return;
     }

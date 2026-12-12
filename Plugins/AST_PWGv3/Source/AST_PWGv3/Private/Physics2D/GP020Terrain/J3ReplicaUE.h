@@ -38,6 +38,7 @@ class FReplica final {
     };
     std::shared_ptr<R3Mailbox> R3Work;
     C::R3ClientCheckpoint::Lease R3Verified;
+    Clock::time_point R3PresentedDeadline{};
     uint64_t PreparedPairFrame=0;
     bool bPreparedPairCommit=false;
     C::CutoverReceipt Cutover;
@@ -138,6 +139,27 @@ public:
     bool R3CheckpointPresented(const C::r3transfer::Pin& Actual)const{
         return IsInGameThread()&&Healthy()&&R3Field&&R3Verified&&R3Field->pin()==Actual&&
             Domain->checkpointPresented(R3Verified,Actual.scope)&&!Domain->npAuthorized();
+    }
+    // A real native authority correction, not the reliable permit alone,
+    // supplies these bytes. Adopt the existing field and completed cursor
+    // without re-CAS/re-rendering the archive. External input stays fenced
+    // by the native FPWGv3J3Client until final authority activation.
+    bool CommitR3Checkpoint(const C::r3transfer::Pin& Actual,std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!R3CheckpointPresented(Actual)||!R3PresentedDeadline.time_since_epoch().count()||
+           Clock::now()>=R3PresentedDeadline)return false;
+        const auto P=Contract.decode(Bytes,Roster);
+        const auto Done=R3Field->completed();
+        if(!P||!Done||P->geometry.transaction!=Actual.id.transaction||!P->seed.frame)return false;
+        try{
+            d32::wire::Bytes Copy(Bytes.begin(),Bytes.end());
+            if(!Domain->stageCheckpointPair(R3Verified,Actual.scope,Bytes,Roster))return false;
+            if(!Domain->commitCheckpointPair(R3Verified,Actual.scope,Bytes,Roster)||
+               !Done->adoptClient(Actual,Subscription,Recovery,ScaledProgress)){Close();return false;}
+            Transfer=Actual.id;PresentedSerial=Transfer.serial;
+            Latest=std::move(Copy);LatestFrame=P->seed.frame;LatestTx=P->geometry.transaction;
+            bSnapshot=false;bInstallingSnapshot=false;R3Field.reset();R3Verified.reset();R3Work.reset();
+            return Interactive();
+        }catch(...){Close();return false;}
     }
     // Trusted receiver owner supplies exact independent reservation pins;
     // never arm from a part header or the received field bytes.
@@ -464,7 +486,9 @@ public:
     J::Code Pump(const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
         if(R3Field){
-            if(R3Field->expired()){Close();return J::Code::Cancelled;}
+            if((R3PresentedDeadline.time_since_epoch().count()?Clock::now()>=R3PresentedDeadline:R3Field->expired())){
+                Close();return J::Code::Cancelled;
+            }
             if(R3Work){
                 if(!R3Work->done.load(std::memory_order_acquire))return J::Code::Pending;
                 if(!R3Work->result){Close();return J::Code::Invalid;}
@@ -476,6 +500,11 @@ public:
             if(!R3Verified)return J::Code::Pending;
             auto Result=Domain->pump(Roster);Viewport->Pump(*Domain);
             if(Result!=J::Code::Ok&&Result!=J::Code::Pending&&Result!=J::Code::NotReady){Close();return Result;}
+            // Bounded post-presentation grace ONLY in explicit live trial.
+            if(!R3PresentedDeadline.time_since_epoch().count()&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3PairLive"))&&
+               Domain->checkpointPresented(R3Verified,R3Field->pin().scope))
+                R3PresentedDeadline=Clock::now()+std::chrono::seconds(35);
             return J::Code::Pending; // no ordinary Installed, NP or input
         }
         if(PreparedField){

@@ -112,9 +112,13 @@ public:
     static bool TraversalNPRequested();
     static bool GP050ProductRequested();
     static bool R3PairRequested();
+    static bool R3PairLiveRequested();
     bool AcceptJ3R3Offer(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
     bool J3R3Ready(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
     bool J3R3Presented(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool J3R3PermitNeutral(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool J3R3Aligned(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
+    bool J3R3Activated(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
     bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly=false)const;

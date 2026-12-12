@@ -579,6 +579,9 @@ bool APWGv3DynamicPlayground::R3PairRequested(){
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::R3PairLiveRequested(){
+    return R3PairRequested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3PairLive"));
+}
 bool APWGv3DynamicPlayground::AcceptJ3R3Offer(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer){
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!R3PairRequested()||J3ResetBlocked()||HasAuthority()||GetNetMode()!=NM_Client||
@@ -613,6 +616,29 @@ bool APWGv3DynamicPlayground::J3R3Presented(APWGv3SandboxController& Controller,
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
     return IsInGameThread()&&R3PairRequested()&&!J3ResetBlocked()&&HasAuthority()&&!bActive&&Physics&&GS&&
         Controller.GetWorld()==GetWorld()&&Physics->R3Presented(Controller,*GS,Offer);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3R3PermitNeutral(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&R3PairLiveRequested()&&!HasAuthority()&&J3Client&&!J3ResetBlocked()&&J3Client->R3PermitNeutral(Controller,Offer);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3R3Aligned(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output){
+#if PWGV3_WITH_BOX2D32
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return IsInGameThread()&&R3PairLiveRequested()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
+        Physics->R3Aligned(*GS,Controller,Offer,Authority,Output);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3R3Activated(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&R3PairLiveRequested()&&!HasAuthority()&&J3Client&&!J3ResetBlocked()&&J3Client->R3Activated(Controller,Offer,Authority,Output);
 #else
     return false;
 #endif
@@ -664,7 +690,7 @@ bool APWGv3DynamicPlayground::AckJ3TraversalDependency(APWGv3SandboxController& 
 bool APWGv3DynamicPlayground::J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index){
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
-    if(R3PairRequested()){
+    if(R3PairRequested()&&!bActive){
         const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
         return IsInGameThread()&&HasAuthority()&&!bActive&&Physics&&GS&&Controller.GetWorld()==GetWorld()&&
             Physics->R3PartAck(Controller,*GS,Serial,Index);
@@ -1895,7 +1921,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     auto* Pawn=Cast<APawn>(M.GetOwner());
     if(!IsInGameThread()||!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||!Prior.Valid())return Result::Rejected;
     const auto* GS=M.GetWorld()->GetGameState<APWGv3SandboxGameState>();
-    if(!GS||!GS->bFixtureReady||int64(GS->ReadyEpoch)+1!=Prior.Epoch)return Result::AwaitAuthority;
+    if(!GS||!GS->bFixtureReady||(!R3PairLiveRequested()&&int64(GS->ReadyEpoch)+1!=Prior.Epoch))return Result::AwaitAuthority;
     if(Prior.LocalResyncTicks>0&&!Prior.bAuthorityBundle)return Result::AwaitAuthority;
     auto* Owner=Find(M.GetWorld());
     if(!Owner)return Result::AwaitAuthority;
@@ -2030,7 +2056,7 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         const bool NativeContext=NP&&GS&&GS->bFixtureReady&&StepMs==16&&NP->GetFixedTickState().Offset==0&&
             NP->GetFixedTickState().PendingFrame==NativeFrame&&
             FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f);
-        if(Physics->R3Spec){
+        if(Physics->R3Spec&&!Physics->bR3NeutralStarted){
             if(!Physics->R3Map||Physics->bR3HostWitness)return;
             if(NativeFrame<Physics->R3Map->nativeBase())return;
             const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
@@ -2038,9 +2064,16 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
                !Physics->R3DormantContext(*GS,NativeFrame)){
                 UE_LOG(LogGP020C,Error,TEXT("GP050_R3_DORMANT_DENY native=%d"),NativeFrame);
                 if(Physics->Joint)Physics->Joint->stop();
-                FPlatformMisc::RequestExitWithStatus(false,43,TEXT("R3Dormant"));
+                FPlatformMisc::RequestExitWithStatus(false,43,TEXT("R3Dormant"));return;
             }
-            return; // no ordinary F5 release, no native solver advance
+            if(!R3PairLiveRequested())return;
+            if(!Physics->BeginR3Neutral(*GS,NativeFrame)||!Physics->StepDomain(*GS,NativeFrame)||Physics->Clock->tick()!=1){
+                UE_LOG(LogGP020C,Error,TEXT("GP050_R3_NEUTRAL_DENY native=%d"),NativeFrame);
+                Physics->Joint->stop();FPlatformMisc::RequestExitWithStatus(false,43,TEXT("R3Neutral"));return;
+            }
+            bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R3_NEUTRAL_NATIVE_START native=%d frame=1 gameplay=0"),NativeFrame);
+            return; // first actual native step, AP alignment and gameplay still closed
         }
         if(!bActive){
             if(!Physics->F5||!Physics->Clock)return;

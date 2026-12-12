@@ -160,7 +160,9 @@ public:
     // Even exact displayed content is still dormant and cannot advance NP.
     j::BoundLease checkpointDisplayedBound()const noexcept{
         if(!healthy()||!checkpoint_||!boundary_||!durability_||
-           !durability_->checkpointReady(checkpointBound_,checkpoint_->archivedReceipt))return {};
+           (!durability_->checkpointReady(checkpointBound_,checkpoint_->archivedReceipt)&&
+            (!durability_->recoveredHead(checkpointBound_)||
+             durability_->publishedReceipt(checkpointBound_)!=checkpoint_->archivedReceipt)))return {};
         auto active=boundary_->displayedBundle();
         return active&&active->checkpoint&&active->bound==checkpointBound_?active->bound:j::BoundLease{};
     }

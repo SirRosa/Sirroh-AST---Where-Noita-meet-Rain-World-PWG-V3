@@ -100,6 +100,10 @@ public:
         bPresented=true;return true; // presentation report, NOT activation grant
     }
     bool IsPresented()const noexcept{return bPresented;}
+    const FPWGv3J3R3Offer& GetOffer()const noexcept{return Offer;}
+    std::optional<R3X::Completed> Completed()const{
+        return bPresented&&Sender?Sender->completed():std::nullopt;
+    }
     bool Pump(APWGv3SandboxController& PC,const APWGv3SandboxGameState& GS){
         if(!Matches(PC,GS))return false;
         if(bPresented)return true;

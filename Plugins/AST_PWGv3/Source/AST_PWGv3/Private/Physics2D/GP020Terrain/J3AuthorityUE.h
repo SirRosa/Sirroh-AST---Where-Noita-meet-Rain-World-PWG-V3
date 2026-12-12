@@ -3,6 +3,7 @@
 #pragma once
 #include "J3TransferWindow32.h"
 #include "J3GP050Subscription32.h"
+#include "R3CheckpointTransfer32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
 #include "J3GP050NegotiationUE.h"
@@ -81,6 +82,8 @@ class FAuthorityPeer final {
     const std::optional<d32::terrain::j3::PeerPossession> PreparedRemote;
     const std::optional<FPWGv3J3PreparedAlignedReceipt> PreparedReceipt;
     bool bPreparedActivationSent=false;
+    std::optional<d32::terrain::j3::r3transfer::Pin> R3Adopted;
+    pwg::j1::BoundLease R3ArchivedHead;
     std::vector<uint8_t> Payload,Cutover;
     d32::terrain::j3::gripcutover::PinnedCutover GripPin;
     pwg::j1::Digest Digest{},CutoverDigest{};
@@ -238,6 +241,22 @@ public:
            (ObjectContract&&(!ObjectContract->valid()||ObjectContract->world!=uint64_t(Admission.World)||
                ObjectContract->fieldEpoch!=uint64_t(Admission.Epoch)||ObjectContract->domainEpoch!=uint64_t(Admission.Epoch)))||
            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
+    }
+    // Existing owner adopts the exact completed R3 transfer only after
+    // the live-pair admission caller has validated the real NP report.
+    // No second admission or TX1 snapshot; next serial remains monotonic.
+    bool AdoptR3Checkpoint(APWGv3SandboxController& PC,const d32::terrain::j3::r3transfer::Completed& Completed,
+            const d32::terrain::j3::r3transfer::Pin& Actual,const pwg::j1::BoundLease& B){
+        if(!IsInGameThread()||!Owns(PC)||!ProductOffer||Profile!=d32::wire::Profile::Legacy||
+           Traversal!=d32::wire::TraversalReceipt::Version1||Active.isLegacy()||R3Adopted||
+           bAdmissionSent||bReady||Serial||AckedTx||SentTx||!B||!B->source||
+           Actual.id.world!=uint64_t(Admission.World)||Actual.id.domainEpoch!=uint64_t(Admission.Epoch)||
+           Actual.id.player!=uint64_t(Admission.Recipient)||Actual.id.pawnGeneration!=uint64_t(Member().Generation)||
+           Actual.id.fieldEpoch!=B->id.content.request.fieldEpoch||Actual.id.world!=B->id.content.request.world||
+           Actual.id.transaction!=B->id.content.nextTx||B->id.content.request.domainEpoch+1!=Actual.id.domainEpoch||
+           !Completed.adoptHost(Actual,Subscription))return false;
+        R3Adopted=Actual;R3ArchivedHead=B;Serial=1;AckedTx=int64(Actual.id.transaction);
+        bAdmissionSent=true;bReady=true;bSnapshot=false;return true;
     }
     // Logout occurs after native unpossession. Match the immutable admitted
     // channel/controller/state/pawn identities, not a fresh possession query.
@@ -436,8 +455,11 @@ public:
         auto* PC=Owner.Get();
         if(!PC||!Owns(*PC)||!B||!B->source)return false;
         const auto& id=B->id.content;
-        if(id.request.world!=uint64_t(Admission.World)||id.request.fieldEpoch!=uint64_t(Admission.Epoch)||
-           id.request.domainEpoch!=uint64_t(Admission.Epoch)||id.nextTx>uint64_t(MAX_int64))return false;
+        const auto FieldEpoch=R3Adopted?R3Adopted->id.fieldEpoch:uint64_t(Admission.Epoch);
+        const bool Archive=R3Adopted&&B==R3ArchivedHead&&id.nextTx==R3Adopted->id.transaction;
+        if(id.request.world!=uint64_t(Admission.World)||id.request.fieldEpoch!=FieldEpoch||
+           (!Archive&&id.request.domainEpoch!=uint64_t(Admission.Epoch))||
+           (R3Adopted&&!Archive&&id.nextTx<=R3Adopted->id.transaction)||id.nextTx>uint64_t(MAX_int64))return false;
         const auto now=Clock::now();
         if(PreparedOffer&&bResetProof)return false; // no initial reset offer fabricated for adopted peer
         if(PreparedOffer&&!bPreparedActivationSent){
