@@ -9190,16 +9190,23 @@ struct FPWGv3J3Client {
         if(!J2Pin||!J2Readback||!J2Readback->MoverCommitted||!Replica||!Replica->Healthy())return false;
         if(Replica->J2LocalFinished())return true;
         if(Start&&!J2MatchesOutput(M,*Start))return false;
+        // Exact next actual NP StartState is the replay consumption witness.
+        // For ordinary ticks retain the independent pending liaison check.
+        const bool bReplayConsumed=Start&&J2Readback->ReplayCandidate;
         auto* P=LocalPawn.Get();auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
         FMoverSyncState Pending;
-        if(!L||!L->ReadPendingSyncState(Pending)||!J2MatchesOutput(M,Pending))return false;
+        if(!L||(!bReplayConsumed&&(!L->ReadPendingSyncState(Pending)||!J2MatchesOutput(M,Pending))))return false;
         const auto Msg=J2Readback->Message;
-        return Replica->FinishJ2LocalAlignment(*J2Pin,[&](const auto& B,uint64_t Frame,const auto& Bytes){
+        const bool Ok=Replica->FinishJ2LocalAlignment(*J2Pin,[&](const auto& B,uint64_t Frame,const auto& Bytes){
             const auto& R=Msg.Receipt;
             return R.Offer==PreparedDigestTag32(R.Offer.Serial,int32(B.domainTick),B.nativeDigest)&&
                 Frame==uint64_t(R.Authority.Frame)&&PreparedBytesTag32(R.Offer.Serial,int32(Frame),Bytes)==R.Authority&&
-                J2MatchesOutput(M,Pending)&&(!Start||J2MatchesOutput(M,*Start));
+                (bReplayConsumed?J2MatchesOutput(M,*Start):J2MatchesOutput(M,Pending))&&
+                (!Start||J2MatchesOutput(M,*Start));
         });
+        if(Ok&&bReplayConsumed)UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_REPLAY_CONSUMED authority=%d output=%d"),
+            Msg.Receipt.Authority.Frame,Msg.Receipt.Output.Frame);
+        return Ok;
     }
     bool J2Released(APWGv3SandboxController& PC,const FPWGv3J3J2Alignment& Msg){
         if(!J2Offer||!J2Pin||!bJ2AlignedSent||!J2Readback||Owner.Get()!=&PC||!CurrentRoster()||
@@ -9541,10 +9548,15 @@ struct FPWGv3J3Client {
     }
     // Called only after real A::Commit and insertion of the actual NP5
     // into the output collection. A proposed Predict result is not enough.
-    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
+    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame,bool bResim){
         if(J2Offer&&J2Readback&&!bJ2AlignedSent&&Replica&&!Replica->J2LocalFinished()&&
+           J2Readback->ReplayCandidate==bResim&&
            int64(NativeFrame)==int64(J2Readback->Message.Receipt.NativeOrigin)+J2Readback->Message.Receipt.Authority.Frame&&
-           J2MatchesOutput(M,Actual))J2Readback->MoverCommitted=true;
+           J2MatchesOutput(M,Actual)){
+            J2Readback->MoverCommitted=true;
+        }
+        // Only J2 has a bounded replay readback contract; leave earlier paths intact.
+        if(bResim)return;
         if(R3Offer&&R3Readback&&int64(NativeFrame)==int64(R3Offer->NativeBase)+R3Readback->Authority.Frame&&
            R3MatchesOutput(M,Actual))R3Readback->MoverCommitted=true;
         if(!PendingAlignedOutput)return;
@@ -10223,18 +10235,20 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
            Prior.ProtocolVersion!=9||Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return Trace(1u,TEXT("identity"),Result::Rejected);
         if(Prior.LocalResyncTicks)return Trace(2u,TEXT("held"),Result::AwaitAuthority);
         if(int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)return Trace(4u,TEXT("clock"),Result::AwaitAuthority);
-        // The first real NP correction can be replayed by NetworkPrediction.
-        // Only the exact presented authority seed may produce one neutral
-        // proposal in replay; no local finish, ACK or release in that callback.
-        if(Params.TimeStep.bIsResimulating){
-            if(Replica->J2LocalFinished()||!Prior.bAuthorityBundle||!Replica->J2Presented(*J2Pin))
+        if(Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0||
+           Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone)return Trace(16u,TEXT("pending_input"),Result::AwaitAuthority);
+        // Replay can consume the actual preceding committed output before
+        // the liaison's pending slot has advanced. The next NP StartState
+        // is independently matched against that exact output and pawn pose.
+        if(!bJ2ReleaseObserved&&!Replica->J2LocalFinished()&&J2Readback&&J2Readback->MoverCommitted){
+            if(!Params.TimeStep.bIsResimulating||J2Readback->ReplayCandidate)
+                (void)TryFinishJ2LocalReadback(M,&Params.StartState.SyncState);
+        }
+        if(Params.TimeStep.bIsResimulating&&!bJ2ReleaseObserved&&!Replica->J2LocalFinished()){
+            if(!Prior.bAuthorityBundle||!Replica->J2Presented(*J2Pin))
                 return Trace(8u,TEXT("resim_not_presented_authority"),Result::AwaitAuthority);
             (void)Trace(16384u,TEXT("resim_presented_authority"),Result::Solved);
         }
-        if(Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0||
-           Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone)return Trace(16u,TEXT("pending_input"),Result::AwaitAuthority);
-        if(!Params.TimeStep.bIsResimulating&&!Replica->J2LocalFinished()&&J2Readback&&J2Readback->MoverCommitted)
-            (void)TryFinishJ2LocalReadback(M,&Params.StartState.SyncState);
         if(!Replica->Healthy())return Result::Rejected;
         const auto Bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
         const d32::terrain::j3::NPStamp Stamp{Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle};
@@ -10291,7 +10305,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));
         Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;Seed.PendingAstTransition=FPWGv3D32SyncState::AstNone;
         if(!Seed.Valid())return Result::Rejected;
-        if(!Replica->J2LocalFinished()&&Prior.bAuthorityBundle&&Seed.J3LastAuthorityFrame==Prior.Frame){
+        if(!bJ2ReleaseObserved&&!Replica->J2LocalFinished()&&Prior.bAuthorityBundle&&Seed.J3LastAuthorityFrame==Prior.Frame){
             const auto& B=Replica->J2BarrierWitness();if(!B)return Result::Rejected;
             FPWGv3J3J2Alignment Msg;auto& Ack=Msg.Receipt;
             Ack.Offer=PreparedDigestTag32(J2Offer->Serial,int32(B->domainTick),B->nativeDigest);
