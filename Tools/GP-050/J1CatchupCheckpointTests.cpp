@@ -1,5 +1,6 @@
 #include "WorldField/GP050/CatchupCheckpoint.h"
 #include "WorldField/GP050/FreshCheckpointMap.h"
+#include "WorldField/GP050/CheckpointActivationEnvelope.h"
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/Visual/SceneMode.h"
 #include <iostream>
@@ -160,6 +161,31 @@ int main(int argc,char** argv){
         check(!R::CheckpointPin::make(bounds[3],forged,id,archived,live,tick+1,19));
         check(!R::CheckpointPin::make(bounds[3],receipts[3],id,{archived.session,2},live,tick+1,19));
         std::cout<<"R3_ACTUAL_I1K_FRAME_MAP_PASS "<<(checks-j1Checks)<<" checks; archived Tx4/tick5497 unchanged; no live activation\n";
+        const auto r3Checks=checks;
+        auto envelope=R::ActivationEnvelope::encode(bounds[3],receipts[3],id,archived,live,tick+1,19);
+        check(bool(envelope));
+        auto verify=[&](std::span<const uint8_t> bytes){
+            return R::ActivationEnvelope::verify(bytes,bounds[3],receipts[3],id,archived,live,tick+1,19);
+        };
+        auto accepted=verify(*envelope);
+        check(accepted&&accepted->archivedRoot==bounds[3]->finalRoot&&accepted->archivedActivation==bounds[3]->id&&accepted->liveMap.native(live,tick+1)==19);
+        for(size_t n=0;n<envelope->size();++n){
+            auto corrupt=*envelope;corrupt[n]^=1;check(!verify(corrupt));
+            check(!verify(std::span<const uint8_t>(*envelope).first(n)));
+        }
+        // Re-seal the changed envelope; integrity alone is not trust.
+        for(size_t n=0;n<envelope->size()-32;++n){
+            auto forgedBytes=*envelope;forgedBytes.resize(forgedBytes.size()-32);forgedBytes[n]^=1;
+            W::Writer writer;writer.bytes=std::move(forgedBytes);Q::seal(writer);check(!verify(writer.bytes));
+        }
+        auto trailing=*envelope;trailing.push_back(0);check(!verify(trailing));
+        auto stale=R::ActivationEnvelope::encode(bounds[3],receipts[3],id,archived,{pwg::gp050::ExactIdentity("other-session"),3},tick+2,20);
+        check(stale&&!verify(*stale));
+        check(!R::ActivationEnvelope::verify(*envelope,bounds[3],receipts[3],id,archived,live,tick+1,20));
+        check(!R::ActivationEnvelope::verify(*envelope,bounds[2],receipts[2],id,archived,live,tick+1,19));
+        check(!R::ActivationEnvelope::encode(bounds[3],receipts[3],id,archived,archived,tick+1,19));
+        check(pin->archivedRoot->tick()==5497&&W::rootHash(*pin->archivedRoot)==hex(roots[3]));
+        std::cout<<"R3_CHECKPOINT_ENVELOPE_PASS "<<(checks-r3Checks)<<" checks; exact immutable archived identity and independent live anchors; bytes "<<envelope->size()<<"\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
 }
