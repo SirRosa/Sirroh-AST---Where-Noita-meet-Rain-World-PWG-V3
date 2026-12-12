@@ -4198,7 +4198,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             C.sender(),C.pin(),J1Active,*Registry,NativeFrame,SelectedTraversalReceipt32());
         if(!Seal)return Cancel(TEXT("prepare_publication"));
         if(!J2NativeOutput(*R,true,&Seal->checkpoint.authority,&Reason))return Cancel(Reason);
-        auto Control=PWGv3J3UE::J2Control(X::control::encodeBarrier(Seal->barrier,C.identity()));
+        auto Control=PWGv3J3UE::J2Control(X::control::encodeCompactBarrier(Seal->barrier,C.identity()));
         if(!Control)return Cancel(TEXT("barrier_control"));
         D.Barrier=Seal->barrier;D.BarrierControl=std::move(*Control);
         const auto Tag=ObserveJ2NativeTag(*R,int64(D.Pin.serial));
@@ -8779,6 +8779,7 @@ struct FPWGv3J3Client {
     TWeakObjectPtr<UNetConnection> J2Server;
     TArray<FPWGv3J3J2Control> J2ControlQueue;
     uint64_t J2ReadySerial=0;
+    std::optional<d32::terrain::j3::gp050join::Ready> J2SentReady;
     bool bJ2OfferAckSent=false,bJ2AlignedSent=false,bJ2ReleaseObserved=false;
     double J2AckDiagnosticTime=-1.;
     uint32 J2PredictTraceMask=0;
@@ -9158,10 +9159,12 @@ struct FPWGv3J3Client {
     }
     bool J2ReceiveBarrier(APWGv3SandboxController& PC,const FPWGv3J3J2Control& Msg){
         namespace X=d32::terrain::j3::gp050join;
-        if(!J2Offer||!J2Pin||!bJ2OfferAckSent||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Msg.Valid())return false;
-        const auto B=X::control::decodeBarrier(std::span<const uint8_t>(Msg.Payload.GetData(),size_t(Msg.Payload.Num())),
-            *J2Pin,J2Pin->client,Replica->J2Identity());
-        return B&&B->ready.wireSerial==J2ReadySerial&&Replica->ExpectJ2Barrier(*J2Pin,*B);
+        if(!J2Offer||!J2Pin||!J2SentReady||!bJ2OfferAckSent||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Msg.Valid())return false;
+        const auto B=X::control::decodeCompactBarrier(std::span<const uint8_t>(Msg.Payload.GetData(),size_t(Msg.Payload.Num())),
+            *J2Pin,J2Pin->client,Replica->J2Identity(),*J2SentReady);
+        const bool Ok=B&&B->ready.wireSerial==J2ReadySerial&&Replica->ExpectJ2Barrier(*J2Pin,*B);
+        UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_COMPACT_BARRIER accepted=%d bytes=%d"),int32(Ok),Msg.Payload.Num());
+        return Ok;
     }
     bool J2MatchesOutput(UMoverComponent& M,const FMoverSyncState& Actual)const{
         if(!J2Offer||!J2Pin||!J2Readback||!CurrentRoster()||!Replica||!Replica->J2Presented(*J2Pin))return false;
@@ -9236,7 +9239,7 @@ struct FPWGv3J3Client {
                 AckedSerial=Replica->InstalledSerial();InitialPartSerial=AckedSerial;
                 UE_LOG(LogGP020C,Display,TEXT("GP050_J2_AP_ACTIVE serial=%lld release=%d tx=%lld"),
                     J2Release->Receipt.Offer.Serial,J2Release->ReleaseFrame,J2Release->Receipt.Transaction);
-                J2Offer.reset();J2Pin.reset();J2Readback.reset();J2Release.reset();J2Server.Reset();
+                J2Offer.reset();J2Pin.reset();J2Readback.reset();J2Release.reset();J2SentReady.reset();J2Server.Reset();
             }
             return true;
         }
@@ -9271,7 +9274,7 @@ struct FPWGv3J3Client {
             auto Msg=PWGv3J3UE::J2Control(X::control::encodeReady(*Ready,Replica->J2Identity()));
             if(!Msg)return false;
             if(PWGv3J3UE::J2APCredit(*Conn,*Msg)){
-                J2ReadySerial=Ready->wireSerial;PC.ServerJ3J2Control(*Msg);
+                J2SentReady=*Ready;J2ReadySerial=Ready->wireSerial;PC.ServerJ3J2Control(*Msg);
             }
         }
         return true;
