@@ -5597,7 +5597,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            F5->Metrics().flushes||F5->Metrics().renames)return false;
         if(!bR3PermitSent){
             if(!Joint->checkpointPairPending()||J3Peer)return false;
-            bR3PermitSent=true;Remote->ClientJ3R3PermitNeutral(R3Peer->GetOffer());return true;
+            bR3PermitSent=true;Remote->ClientJ3R3PermitNeutral(R3Peer->GetOffer());
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R3_NEUTRAL_PERMIT_SENT tx=%llu frame=%llu"),(unsigned long long)R3Spec->head.tx,(unsigned long long)Clock->tick());
+            return true;
         }
         if(Joint->checkpointPairPending())return !J3Peer;
         if(!J3Peer||!R3AlignedAuthority||!R3AlignedOutput||!Joint->interactive()||
@@ -8961,7 +8963,11 @@ struct FPWGv3J3Client {
     TWeakObjectPtr<UNetConnection> R3Server;
     bool bR3PresentedSent=false,bR3NeutralPermit=false,bR3Committed=false,bR3AlignedSent=false,bR3Activated=false;
     double R3ClientDeadline=0.;
-    struct FR3AlignedReadback{FPWGv3J3PreparedPairTag Authority,Output;FVector Position,Velocity;bool MoverCommitted=false;};
+    int32 R3LastWaitFrame=INDEX_NONE;
+    struct FR3AlignedReadback{
+        FPWGv3J3PreparedPairTag Authority,Output;FVector Position,Velocity;
+        bool MoverCommitted=false,ReplayCandidate=false,ReadbackConfirmed=false;
+    };
     std::optional<FR3AlignedReadback> R3Readback;
     TWeakObjectPtr<UNetConnection> PreparedServer;
     std::chrono::steady_clock::time_point PreparedDeadline{};
@@ -9458,7 +9464,11 @@ struct FPWGv3J3Client {
     bool R3PermitNeutral(APWGv3SandboxController& PC,const FPWGv3J3R3Offer& Offer){
         if(!R3Offer||!R3Pin||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!(Offer==*R3Offer)||
            !bR3PresentedSent||bR3Committed||!Replica->R3CheckpointPresented(*R3Pin))return false;
-        if(!bR3NeutralPermit){bR3NeutralPermit=true;R3ClientDeadline=FPlatformTime::Seconds()+15.;}
+        if(!bR3NeutralPermit){
+            if(!Replica->BeginR3NeutralWindow(*R3Pin))return false;
+            bR3NeutralPermit=true;R3ClientDeadline=FPlatformTime::Seconds()+15.;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R3_NEUTRAL_PERMIT_RECEIVED tx=%lld"),Offer.Transaction);
+        }
         return true;
     }
     bool R3MatchesOutput(UMoverComponent& M,const FMoverSyncState& Actual)const{
@@ -9469,7 +9479,7 @@ struct FPWGv3J3Client {
         const auto* Pose=Actual.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
         const auto* Seed=Actual.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
         const auto& A=*R3Readback;const auto& Member=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
-        if(!Pose||!Seed||!Seed->Valid()||Seed->ProtocolVersion!=9||Seed->bAuthorityBundle||
+        if(!Pose||!Seed||!Seed->Valid()||Seed->ProtocolVersion!=9||Seed->bAuthorityBundle||Seed->bColdReseed||
            Seed->LocalResyncTicks||Seed->Epoch!=Admission.Epoch||Seed->OwnId!=Member.Capsule||
            Seed->NativeOrigin!=R3Offer->NativeBase||Seed->Frame!=A.Output.Frame||Seed->J3LastAuthorityFrame!=A.Authority.Frame||
            Seed->PendingTarget!=0||Seed->PendingJump!=0||Seed->bPendingActive||
@@ -9480,11 +9490,16 @@ struct FPWGv3J3Client {
         return true;
     }
     void PumpR3Aligned(APWGv3SandboxController& PC){
-        if(!R3Readback||!R3Readback->MoverCommitted||bR3AlignedSent||!R3Offer||Owner.Get()!=&PC)return;
+        if(!R3Readback||!R3Readback->MoverCommitted||bR3AlignedSent||!R3Offer||Owner.Get()!=&PC||
+           !CurrentRoster()||!Replica||!Replica->Interactive()||FPlatformTime::Seconds()>=R3ClientDeadline)return;
         auto* P=LocalPawn.Get();auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
         auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
-        FMoverSyncState Pending;
-        if(!M||!L||!L->ReadPendingSyncState(Pending)||!R3MatchesOutput(*M,Pending))return;
+        if(!M||!L)return;
+        if(!R3Readback->ReadbackConfirmed){
+            FMoverSyncState Pending;
+            if(!L->ReadPendingSyncState(Pending)||!R3MatchesOutput(*M,Pending))return;
+            R3Readback->ReadbackConfirmed=true;
+        }
         bR3AlignedSent=true;
         PC.ServerJ3R3Aligned(*R3Offer,R3Readback->Authority,R3Readback->Output);
         UE_LOG(LogGP020C,Display,TEXT("GP050_R3_AP_NATIVE_ALIGNED authority=%d output=%d tx=%lld"),R3Readback->Authority.Frame,R3Readback->Output.Frame,R3Offer->Transaction);
@@ -9724,10 +9739,13 @@ struct FPWGv3J3Client {
            J2MatchesOutput(M,Actual)){
             J2Readback->MoverCommitted=true;
         }
-        // Only J2 has a bounded replay readback contract; leave earlier paths intact.
-        if(bResim)return;
-        if(R3Offer&&R3Readback&&int64(NativeFrame)==int64(R3Offer->NativeBase)+R3Readback->Authority.Frame&&
+        // R3 also consumes only an actual committed native replay output.
+        // No callback sends an ACK or opens the pair. The subsequent exact
+        // StartState or independently read pending state is required.
+        if(R3Offer&&R3Readback&&R3Readback->ReplayCandidate==bResim&&
+           int64(NativeFrame)==int64(R3Offer->NativeBase)+R3Readback->Authority.Frame&&
            R3MatchesOutput(M,Actual))R3Readback->MoverCommitted=true;
+        if(bResim)return;
         if(!PendingAlignedOutput)return;
         const auto& Ack=PendingAlignedOutput->Receipt;
         if(int64(NativeFrame)!=int64(Ack.NativeOrigin)+Ack.Authority.Frame||
@@ -10491,16 +10509,33 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
     Result Predict(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
         if(J2Offer)return PredictJ2(M,Params,MinGroundNormal,Prior,R,Seed);
         if(ResetId.IsValid())return Result::AwaitAuthority;
+        // A replay output may already have been consumed by the next real
+        // NP simulation before the actor pump runs. Preserve that exact
+        // witness, not a proposed result or an interpolated pose.
+        if(R3Offer&&R3Readback&&R3Readback->ReplayCandidate&&R3Readback->MoverCommitted&&
+           !R3Readback->ReadbackConfirmed&&!bR3AlignedSent&&
+           int64(Params.TimeStep.ServerFrame)==int64(R3Offer->NativeBase)+R3Readback->Output.Frame&&
+           R3MatchesOutput(M,Params.StartState.SyncState)){
+            R3Readback->ReadbackConfirmed=true;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R3_AP_REPLAY_CONSUMED authority=%d output=%d"),R3Readback->Authority.Frame,R3Readback->Output.Frame);
+        }
         if(ResetContinuation.IsSet()){
             const auto& Point=ResetContinuation.GetValue();
             if(Prior.Epoch!=Point.Offer.Admission.Epoch||Prior.NativeOrigin!=Point.SnapshotOrigin||Prior.Frame<2||
                int64(Point.FirstServerFrame)+Prior.Frame-1!=Params.TimeStep.ServerFrame)return Result::AwaitAuthority;
         }
+        auto R3Wait=[&](const TCHAR* Why,Result Outcome=Result::AwaitAuthority){
+            if(R3Offer&&!bR3Activated&&Prior.bAuthorityBundle&&R3LastWaitFrame!=Prior.Frame){
+                R3LastWaitFrame=Prior.Frame;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R3_AP_WAIT reason=%s authority=%d native=%d origin=%d resim=%d permit=%d committed=%d"),Why,Prior.Frame,Params.TimeStep.ServerFrame,Prior.NativeOrigin,int32(Params.TimeStep.bIsResimulating),int32(bR3NeutralPermit),int32(bR3Committed));
+            }
+            return Outcome;
+        };
         auto roster=CurrentRoster();
         auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
         const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
         if(!roster||!C||!Sync||M.GetOwner()!=LocalPawn.Get()||Prior.ProtocolVersion!=Replica->ProfileContract().protocol()||
-           Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return Result::Rejected;
+           Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return R3Wait(TEXT("native_context"),Result::Rejected);
         const auto bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
         // Feed authentic NP receipts while waiting for the field, before any
         // frame/pose checks for speculative motion. Never trust local history.
@@ -10534,10 +10569,10 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         // remains closed until the atomic pointer transition succeeds.
         const bool R3Pending=R3Offer&&!bR3Activated;
         const bool R3Initial=R3Pending&&!bR3Committed;
-        if(R3Pending&&(!bR3NeutralPermit||FPlatformTime::Seconds()>=R3ClientDeadline))return Result::AwaitAuthority;
+        if(R3Pending&&(!bR3NeutralPermit||FPlatformTime::Seconds()>=R3ClientDeadline))return R3Wait(TEXT("neutral_permit"));
         if(!R3Initial&&!PreparedContract&&Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster)){VaultTrace(TEXT("authority"),false);return Result::AwaitAuthority;}
         if((!R3Initial&&!PreparedContract&&!Replica->PresentationReady())||(!ResetContinuation.IsSet()&&int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)||
-           Prior.LocalResyncTicks>0){VaultTrace(TEXT("readiness"),false);return Result::AwaitAuthority;}
+           Prior.LocalResyncTicks>0){VaultTrace(TEXT("readiness"),false);return R3Wait(TEXT("frame_or_readiness"));}
         if(PreparedContract&&(!Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||
            !PreparedMinLiveFrame||Prior.Frame<PreparedMinLiveFrame||
            Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0))return Result::AwaitAuthority;
@@ -10550,13 +10585,17 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||
            !Pos.Equals(C->GetComponentLocation(),.1)){VaultTrace(TEXT("native_pose"),false);return Result::Rejected;}
         const auto body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
-        if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1)){VaultTrace(TEXT("packet_pose"),false);return Result::AwaitAuthority;}
+        if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1)){VaultTrace(TEXT("packet_pose"),false);return R3Wait(TEXT("packet_pose"));}
         if(R3Initial){
-            if(!Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||Prior.NativeOrigin!=R3Offer->NativeBase||
+            // The first real server correction is ordinarily consumed in
+            // NP rollback/replay, not an ordinary forward tick. It still
+            // carries the exact authenticated authority bundle and pose.
+            if(!Prior.bAuthorityBundle||Prior.NativeOrigin!=R3Offer->NativeBase||
                Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0||
-               Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone||!R3Pin||
-               !Replica->CommitR3Checkpoint(*R3Pin,bytes,*roster))return Result::AwaitAuthority;
+               Prior.PendingAstTransition!=FPWGv3D32SyncState::AstNone||!R3Pin)return R3Wait(TEXT("initial_authority_context"));
+            if(!Replica->CommitR3Checkpoint(*R3Pin,bytes,*roster))return R3Wait(TEXT("checkpoint_commit"));
             bR3Committed=true;AckedSerial=1;InitialPartSerial=1;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R3_AP_CHECKPOINT_COMMITTED authority=%d resim=%d"),Prior.Frame,int32(Params.TimeStep.bIsResimulating));
         }
         if(PreparedContract){
             // All existing actual NP/native pose and frame checks above
@@ -10564,7 +10603,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
             if(!Replica->CommitPreparedPair(PreparedContract->Field,bytes,*roster))return Result::AwaitAuthority;
             bPreparedPairCommitted=true;PreparedContract.reset(); // keep exact tag, channel and original deadline
         }
-        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle)){VaultTrace(TEXT("align"),false);return Result::AwaitAuthority;}
+        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle)){VaultTrace(TEXT("align"),false);return R3Wait(TEXT("align"));}
         // Never advance the watermark during resimulation: a later observed
         // match must not invalidate earlier history the NP rollback is using.
         if(!Params.TimeStep.bIsResimulating&&!Prior.bAuthorityBundle){
@@ -10584,7 +10623,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         if(!R3Pending&&(TraversalProtocol==9||TraversalProtocol==10)&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input)){VaultTrace(TEXT("prepare"),false);return Result::AwaitAuthority;}
         const double AdvanceBegin=VaultAudit?FPlatformTime::Seconds():0.;
         const double PrepareMs=(AdvanceBegin-PrepareBegin)*1000.;
-        if(!Replica->Advance(Input,*roster)){VaultTrace(TEXT("advance"),false,PrepareMs);return Result::AwaitAuthority;}
+        if(!Replica->Advance(Input,*roster)){VaultTrace(TEXT("advance"),false,PrepareMs);return R3Wait(TEXT("advance"));}
         if(VaultAudit)VaultTrace(TEXT("advanced"),true,PrepareMs,(FPlatformTime::Seconds()-AdvanceBegin)*1000.);
         // A terminal can occur on a forward tick outside the sampling
         // cadence. Always record it; never count a presentation clear as
@@ -10694,10 +10733,11 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         }
         if(R3Pending){
             Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;Seed.PendingAstTransition=FPWGv3D32SyncState::AstNone;
-            if(!bR3AlignedSent&&Prior.bAuthorityBundle&&!Params.TimeStep.bIsResimulating&&
+            if(!bR3AlignedSent&&(!R3Readback||!R3Readback->ReadbackConfirmed)&&Prior.bAuthorityBundle&&
                Prior.Frame<MAX_int32&&Seed.Valid()&&Seed.J3LastAuthorityFrame==Prior.Frame&&Seed.Frame==Prior.Frame+1){
                 R3Readback=FR3AlignedReadback{PreparedBytesTag32(R3Offer->Serial,Prior.Frame,bytes),
-                    PreparedBytesTag32(R3Offer->Serial,Seed.Frame,*Encoded),Vector32(Pose.p),Vector32(Pose.v)};
+                    PreparedBytesTag32(R3Offer->Serial,Seed.Frame,*Encoded),Vector32(Pose.p),Vector32(Pose.v),false,Params.TimeStep.bIsResimulating!=0,false};
+                UE_LOG(LogGP020C,Display,TEXT("GP050_R3_AP_READBACK_PROPOSED authority=%d output=%d resim=%d"),Prior.Frame,Seed.Frame,int32(Params.TimeStep.bIsResimulating));
             }
         }
         // No remote input just because the local staged replica aligned.
