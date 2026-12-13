@@ -1511,12 +1511,13 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
                     {
                         ObservedWriterPawnEpoch=PS->PawnEpoch;
                         ObservedWriterReadyEpoch=GS->ReadyEpoch;
-                        if(bManualSP)
+                        if(bManualSP) {
                             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_COURSE_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
                                 FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
-                        else
+                        } else {
                             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_MANUAL_R3_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
                                 FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
+                        }
                         UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=%d ready_epoch=%d"),
                             PS->PawnEpoch,GS->ReadyEpoch);
                     }
@@ -1524,8 +1525,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
                 else
                 {
                     NextWriterPoll=TNumericLimits<double>::Max();
-                    if(bManualSP)UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_STEP_COURSE_NATIVE_WRITER_DENIED"));
-                    else UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_MANUAL_R3_NATIVE_WRITER_DENIED"));
+                    if(bManualSP) { UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_STEP_COURSE_NATIVE_WRITER_DENIED")); }
+                    else { UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_MANUAL_R3_NATIVE_WRITER_DENIED")); }
                 }
             }
         }
