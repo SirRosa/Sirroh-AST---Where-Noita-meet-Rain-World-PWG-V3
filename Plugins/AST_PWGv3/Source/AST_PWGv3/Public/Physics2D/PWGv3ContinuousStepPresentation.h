@@ -1,0 +1,19 @@
+#pragma once
+#include "CoreMinimal.h"
+class APawn;
+
+// Game-thread presentation sample from the sole native owner.
+// A modeled stance is not a capsule contact or movement-mode authority.
+struct FPWGv3ContinuousStepRead
+{
+    uint64 Epoch=0,Geometry=0,SourceKey=0,TargetKey=0,Frame=0;
+    FVector2D SourceXZ=FVector2D::ZeroVector,TargetXZ=FVector2D::ZeroVector;
+    float Progress=0;
+    bool bTargetStance=false;
+    uint8 Kind=0;
+};
+namespace PWGv3ContinuousStep
+{
+    AST_PWGV3_API bool StandaloneRequested();
+    AST_PWGV3_API bool Read(const APawn& Pawn,FPWGv3ContinuousStepRead& Out);
+}
