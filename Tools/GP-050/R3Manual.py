@@ -28,9 +28,9 @@ SRC = P / "Plugins/AST_PWGv3/Source/AST_PWGv3"
 DLL = P / "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME = P / "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
 OLD = P / "Docs/Backups/GP050-MAIN5-CP87"
-BACK = P / "Docs/Backups/GP050-MAIN7-CP98"
-SOURCE = "da0bd468b9d8b832da37f2a65efdf4926484014e"
-RUN = "20261213-GP050-R3-MAIN7-F"
+BACK = P / "Docs/Backups/GP050-MAIN7-CP100"
+SOURCE = "7e4aaaec42358aa57b9caee2ecbfdc815b940cab"
+RUN = "20261213-GP050-R3-MAIN7-G"
 OUT = Path("D:/PWGT") / RUN
 ROOT = P / "Saved/ChatGPT/PWGv3/GP-010" / RUN / "GP-010-B/roles"
 WAL = OUT / "F5-Isolated/TerrainJournal"
@@ -43,14 +43,14 @@ STARTUP = O / "CP26-Startup-182-30359/trusted-startup-spec.txt"
 MAP = "/AST_PWGv3/Maps/L_PWGv3_Sandbox"
 ROLES = ("host", "client")
 DELTA = {
-    "Private/Physics2D/GP020D32/World32.h": "440d9e1c24a544909945eee443eb6ffb500a8e7c868960fc15ebf36d164d0706",
+    "Private/Physics2D/GP020D32/World32.h": "9eb276cc01278840f35519233bab2cdad5060074ca8ba91f54ab62b92c32c616",
     "Private/Physics2D/GP020D32/Runtime32.inl": "e62ad346b08e368600bda650759a0b8dcde464a91eb8c858e4a4964116e04ce0",
     "Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": "eabc203ffeb73d643558957950f7a9884998be1aa520262324439ce2544c3ac0",
     "Private/Physics2D/GP020Terrain/J3ReplicaUE.h": "ac741b1e521905b71b2a0aa7b19ef2e930e6f27df0734fe97be7b7db9d7a885b",
     "Private/AST_PWGv3.cpp": "699a855453529ef3483c9371031740d5d19623a836ff4967ae5e7c53f448975f",
     "Private/Instrumentation/ManualR3Witness.cpp": "e6433978380b1cdeb6593f59a8690211cc16274cea4e1cd04d6b5a717709c801",
     "Private/Instrumentation/ManualR3Witness.h": "76ffad5852593eb887f4095cd7dc20aebe43c7cb020547f8fc87362e895eb120",
-    "Private/PWGv3SandboxGameMode.cpp": "7b2394cd1c75ef292d49954d91f060391b6cd0a1fb9f9f43f4461c387bda7fd8",
+    "Private/PWGv3SandboxGameMode.cpp": "bf2ec993bddae385020cebfe6d8e384b81a8e061c5ae0aafa0dc0b88851d372b",
     "Private/Persistence/PWGv3D2Runtime.cpp": "c00849e19fa6c538ff3f4c35eb1725a66dfb598a3e2234e57f2c1612b08188a1",
 }
 PROTECTED = {
@@ -145,11 +145,11 @@ def argv(role, directory, nonce, build, spec):
          else ["-PWGv3CombatRigSlicedStartup", "-PWGv3CombatPrewarmPilot", "-PWGv3GP050R3Client="+spec])
 
 def ensure_build(expect):
-    receipt=BACK/"build-CP98.json"
+    receipt=BACK/"build-CP100.json"
     if receipt.exists():
         return prepare_build(expect)
     slot(build_only=True)
-    old=load(P/"Docs/Backups/GP050-MAIN7-CP97/build-CP97.json")
+    old=load(P/"Docs/Backups/GP050-MAIN7-CP98/build-CP98.json")
     need(sha(DLL)==old["dllSHA256"] and sha(GAME)==old["gameSHA256"],"unexpected prebuild DLL")
     tag=uuid.uuid4().hex
     binary_backup=BACK/("prebuild-"+tag)
@@ -158,8 +158,8 @@ def ensure_build(expect):
         dest=binary_backup/(("plugin-" if f.parent==DLL.parent else "game-")+f.name)
         shutil.copyfile(f,dest)
         need(sha(dest)==sha(f),"backup mismatch")
-    log=BACK/("UBT-CP98-"+tag+".log")
-    print("BUILD CP98: actual compilation, no game before PASS",flush=True)
+    log=BACK/("UBT-CP100-"+tag+".log")
+    print("BUILD CP100: actual compilation, no game before PASS",flush=True)
     env=dict(os.environ,PWGV3_BOX2D_VERSION="3.2.0")
     result=subprocess.run([str(DOTNET),str(UBT),"AST_V1_18Editor","Win64","Development",
                            "-Project="+str(PROJECT),"-WaitMutex","-NoHotReloadFromIDE","-Log="+str(log)],
@@ -174,11 +174,11 @@ def ensure_build(expect):
     return prepare_build(expect)
 
 def prepare_build(expect):
-    r=load(BACK/"build-CP98.json")
-    need(re.fullmatch(r"UBT-CP98(?:-final|-[0-9a-f]{32})?\.log",r["logName"]),"build log name")
+    r=load(BACK/"build-CP100.json")
+    need(re.fullmatch(r"UBT-CP100(?:-final|-[0-9a-f]{32})?\.log",r["logName"]),"build log name")
     log=BACK/r["logName"]
     need(r["exit"]==0 and r["commit"]==SOURCE and r["logSHA256"]==sha(log) and
-         b"Result: Succeeded" in log.read_bytes(), "verified CP98 build missing")
+         b"Result: Succeeded" in log.read_bytes(), "verified CP100 build missing")
     need(r["dllSHA256"]==sha(DLL) and r["gameSHA256"]==sha(GAME), "compiled DLL pins changed")
     need(source_pins()==expect and protected()==PROTECTED, "source or original saves changed")
     need(load(DLL.parent/"UnrealEditor.modules")["BuildId"]==load(GAME.parent/"UnrealEditor.modules")["BuildId"], "module BuildId mismatch")
@@ -188,7 +188,9 @@ def inputs():
     # Physical inputs relevant to this specific run; no source or save rewriting.
     paths = [PROJECT,DLL,GAME,P/"Config/DefaultEngine.ini",
              P/"Plugins/AST_PWGv3/Content/Maps/L_PWGv3_Sandbox.umap",
-             P/"Plugins/AST_ParkourSystem/Content/Character/Animation/Rigs/CR_ParkourIK.uasset"]
+             P/"Plugins/AST_ParkourSystem/Content/Character/Animation/Rigs/CR_ParkourIK.uasset",
+             P/"Content/Blueprints/SandboxCharacter_Mover_ABP.uasset",
+             P/"Content/Blueprints/ControlRigs/CR_Biped_FootPlacement.uasset"]
     return dict(source=source_pins(),files={str(x):sha(x) for x in paths})
 
 def log(q):
@@ -254,7 +256,7 @@ def observe_walk(e,roles,build,evidence):
     for r,s in states.items():write(evidence/(r+"-ready.json"),{"state":s})
     print("READY: Walk left and right across the uneven lower floor in both windows.",flush=True)
     print("Test walking out of the notches WITHOUT jump. No F10 required. Close both windows when finished.",flush=True)
-    last={};counts={r:0 for r in ROLES};bounds={}
+    last={};counts={r:0 for r in ROLES};bounds={};ikCounts={r:0 for r in ROLES};surfaceHits={r:0 for r in ROLES}
     with (evidence/"host-walk.jsonl").open("x",encoding="utf-8") as host, (evidence/"client-walk.jsonl").open("x",encoding="utf-8") as client:
         files=dict(host=host,client=client)
         while all(q["proc"].poll() is None for q in roles.values()):
@@ -263,14 +265,21 @@ def observe_walk(e,roles,build,evidence):
                 s=C.read_state(q["root"]/"bridge/state.json")
                 if not s or not C.fresh(s,now,e.stamp) or e.stamp(s["utc"])<=after:continue
                 if r in last and s["seq"]<=last[r]["seq"]:continue
-                need(all(s.get(k)==v for k,v in expected[r].items()),"walking sample scope changed")
+                immutable=("version","pid","run_id","role","nonce","map","commit","build_id")
+                need(all(s.get(k)==expected[r][k] for k in immutable),"walking process identity changed")
+                if s["phase"]!="gameplay" or not s["possessed"] or not s["input_enabled"]:continue
+                need(all(s.get(k)==v for k,v in expected[r].items()),"walking sample scope changed: "+repr([k for k,v in expected[r].items() if s.get(k)!=v]))
                 v=s["state"];d=v["dynamic2d"]
-                if not d["active"] or s["phase"]!="gameplay":continue
+                if not d["active"]:continue
+                need(all(v[k]==states[r]["state"][k] for k in ("session_id","world_id")),"walking world changed")
                 roots=[{k:x[k] for k in ("player_id","role","x","z","vx","vz","mover_last_tick_frame")} for x in d["actual_roots"]]
                 need({x["player_id"] for x in roots}=={x["native"] for x in binding.values()},"walking native roster changed")
                 sample=dict(seq=s["seq"],utc=s["utc"],pid=s["pid"],position=v["position_cm"],velocity=v["velocity_cm_s"],
                             grounded=v["grounded"],mode=v["movement_state"],half=v["capsule_half_height_cm"],
-                            nativeSequence=d["sequence"],roots=roots)
+                            nativeSequence=d["sequence"],roots=roots,walkingIK=v.get("walking_ik",{}))
+                ik=sample["walkingIK"]
+                if ik.get("cvar_mode")==2 and ik.get("anim_mode")==2:ikCounts[r]+=1
+                surfaceHits[r]+=sum(bool(ik.get(b,{}).get("pwg_surface")) for b in ("foot_l","foot_r","ball_l","ball_r"))
                 files[r].write(json.dumps(sample,separators=(",",":"),allow_nan=False)+"\n")
                 files[r].flush()
                 counts[r]+=1;last[r]=s
@@ -280,7 +289,7 @@ def observe_walk(e,roles,build,evidence):
             time.sleep(.15)
     for r,s in last.items():write(evidence/(r+"-last.json"),{"state":s})
     need(all(counts.values()),"no actual paired walking samples")
-    return dict(status="STEP_WALK_OBSERVED",counts=counts,boundsCm=bounds,nativeBindings=binding,
+    return dict(status="STEP_WALK_OBSERVED",counts=counts,boundsCm=bounds,nativeBindings=binding,actualMode2Samples=ikCounts,pwgFootTraceHits=surfaceHits,
                 note="Raw native commits and observed states; operator acceptance still required.")
 
 def start(e,spec,expect,walk_only=False):
@@ -289,7 +298,7 @@ def start(e,spec,expect,walk_only=False):
     snapshot=inputs()
     slot()
     write(OUT/"manual-attempt.json",dict(status="START_REQUESTED_BY_LOCAL_OPERATOR",utc=dt.datetime.now(dt.timezone.utc).isoformat(),source=SOURCE,test="STEP_WALK" if walk_only else "R3"))
-    write(OUT/"manual-build.json",load(BACK/"build-CP98.json"))
+    write(OUT/"manual-build.json",load(BACK/"build-CP100.json"))
     write(OUT/"manual-inputs.json",snapshot)
     roles={}
     reason=None
@@ -309,6 +318,7 @@ def start(e,spec,expect,walk_only=False):
             (directory/"bridge").mkdir()
             nonce=uuid.uuid4().hex
             args=argv(role,directory,nonce,build,spec)
+            if walk_only:args.append("-PWGv3GP050StepWalk")
             write(directory/"launch.json",args)
             with (directory/"stdout.log").open("xb") as f:
                 proc=subprocess.Popen(args,cwd=P,stdout=f,stderr=subprocess.STDOUT)
@@ -438,7 +448,7 @@ if __name__=="__main__":
         need(("-PWGv3GP050R3PairLive" in a) and ("-PWGv3GP050ManualR3" in a),"manual flags missing")
         need(any(x.startswith("-PWGv3GP031F5Root=") for x in a)==(role=="host"),"host-only F5 root")
     inputs()
-    if (BACK/"build-CP98.json").exists():
+    if (BACK/"build-CP100.json").exists():
         prepare_build(expect)
         print("PLAN_VALIDATED; UBT PASS; actual gameplay NOT_RUN. No launch or ACL change.",flush=True)
     else:
