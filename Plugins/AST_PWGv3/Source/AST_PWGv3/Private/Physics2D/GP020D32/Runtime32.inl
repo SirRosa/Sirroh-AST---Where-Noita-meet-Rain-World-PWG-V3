@@ -10724,7 +10724,9 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(Sync->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
         R.Substeps=4;R.Revision=int32(Next->revision);R.bReady=true;
-        const auto Encoded=Replica->ProfileContract().prediction(*Packet,*Next,*roster);if(!Encoded)return Result::Rejected;
+        const auto Steps=TraversalProtocol==d32::terrain::j3::TraversalStepsScaledNP?
+            Replica->CurrentSteps(*Next,*roster):std::nullopt;
+        const auto Encoded=Replica->ProfileContract().prediction(*Packet,*Next,*roster,Steps?&*Steps:nullptr);if(!Encoded)return Result::Rejected;
         Seed=Prior;Seed.Frame=int32(Next->frame);Seed.bAuthorityBundle=false;Seed.LocalResyncTicks=0;Seed.bColdReseed=false;
         Seed.J3LastAuthorityFrame=int32(Replica->ConfirmedFrame());Seed.J3ExactInbox=ExactInbox;
         Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));

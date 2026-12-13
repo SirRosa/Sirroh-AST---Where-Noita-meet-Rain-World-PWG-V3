@@ -92,7 +92,7 @@ public:
              std::shared_ptr<C::gripcutover::IndexOwner> GripIndex={},C::gripcutover::ProfileLookup GripProfile={},
               std::shared_ptr<const C::ObjectAdmission> Objects={},
               std::optional<d32::wire::TraversalReceipt> PeerTraversal={}):
-        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),Resolve,Objects),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,PeerTraversal.value_or((Traversal==d32::wire::TraversalReceipt::Version2Owners||d32::wire::hasSteps(Traversal))?d32::wire::TraversalReceipt::Disabled:Traversal),Resolve,Objects),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
         Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,Traversal,Objects),
         Recovery(Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
         ScaledProgress(Recovered?pwg::j3pace::ProgressWindow::Start::RecoveredTX2:pwg::j3pace::ProgressWindow::Start::Fresh),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
@@ -114,7 +114,7 @@ public:
         if(!Probe::PrepareScene(Owner))throw std::runtime_error("J3 replica scene admission");
         auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner,Identity.active);
         if(!Renderer)throw std::runtime_error("J3 replica renderer");
-        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active,Traversal,PeerTraversal.value_or(Traversal==d32::wire::TraversalReceipt::Version2Owners?d32::wire::TraversalReceipt::Disabled:Traversal),std::move(Resolve),std::move(GripIndex),std::move(GripProfile),std::move(Objects),Identity.generalizedMaterials);
+        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active,Traversal,PeerTraversal.value_or((Traversal==d32::wire::TraversalReceipt::Version2Owners||d32::wire::hasSteps(Traversal))?d32::wire::TraversalReceipt::Disabled:Traversal),std::move(Resolve),std::move(GripIndex),std::move(GripProfile),std::move(Objects),Identity.generalizedMaterials);
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
     // The existing owning client callback must independently establish
@@ -778,6 +778,9 @@ public:
     const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
     std::optional<C::ClientDomain::RemoteGroundFrame> RemoteGroundFrame(uint64_t Player,uint64_t Generation,uint64_t Start,const C::Roster& Roster){
         return IsInGameThread()&&Interactive()?Domain->remoteGroundFrame(Player,Generation,Start,Roster):std::nullopt;
+    }
+    std::optional<d32::topology::ContinuousDomainState> CurrentSteps(const d32::topology::Seed& Seed,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()?Domain->currentSteps(Seed,Roster):std::nullopt;
     }
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){

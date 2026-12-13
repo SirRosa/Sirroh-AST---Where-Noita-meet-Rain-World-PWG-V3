@@ -1030,6 +1030,14 @@ public:
         if(!world_->restore(frame)){blocked_=true;return false;}
         return true;
     }
+    // Exact current native history, copied before any subsequent simulation.
+    // No received plan or stale frame can be used as predicted output.
+    std::optional<topology::ContinuousDomainState> currentSteps(const topology::Seed& expected,const Roster& roster,const InstalledField& installed){
+        if(!wire::hasSteps(traversal_)||!checkLocal(roster,installed)||&world_->receipt()!=&expected)return {};
+        const auto* side=world_->experimentalStepsAt(expected.frame);
+        if(!side||side->epoch!=expected.epoch||side->frame!=expected.frame||side->geometryRevision!=expected.geometryRevision)return {};
+        return *side;
+    }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
     bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->beamEntryRay(pawn,beam,start,delta);

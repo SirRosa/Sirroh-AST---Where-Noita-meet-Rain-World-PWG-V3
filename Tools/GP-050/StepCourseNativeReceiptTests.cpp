@@ -60,7 +60,15 @@ int main(){
   auto result=ap.receive(*bytes,roster,installed);CHECK(result==C::Receive::Reseeded||result==C::Receive::Reused||result==C::Receive::Restored);
   CHECK(ap.alignExact(*bytes,roster,installed));
   CHECK(ap.confirmExact(*bytes,roster,installed));
-  if(i<319)CHECK(ap.advance({p1,-v,0,v!=0},roster,installed));
+  auto current=ap.gameplay(roster,installed);CHECK(current);
+  auto steps=ap.currentSteps(*current,roster,installed);CHECK(steps&&steps->plans==p->steps->plans);
+  auto copy=*current;CHECK(!ap.currentSteps(copy,roster,installed));
+  if(i<319){
+   CHECK(ap.advance({p1,-v,0,v!=0},roster,installed));
+   auto next=ap.gameplay(roster,installed);CHECK(next&&next->frame==steps->frame+1);
+   auto predicted=ap.currentSteps(*next,roster,installed);CHECK(predicted&&predicted->frame==next->frame);
+   CHECK(!ap.currentSteps(copy,roster,installed));
+  }
   for(auto& row:p->steps->plans)plans+=row.second.phase!=0;
   auto legacy=runtime.capture(ledger,1,W::TraversalReceipt::Version2Owners);CHECK(legacy&&!legacy->steps);
   ++frames;
