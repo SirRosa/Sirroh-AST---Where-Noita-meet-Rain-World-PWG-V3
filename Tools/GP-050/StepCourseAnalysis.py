@@ -26,7 +26,7 @@ def analyze(root):
             phase=int(m[1]);phaseStarts.append(dict(phase=phase,x=float(m[2]),frame=int(m[3])))
         if m:=PHYSICS.search(l):
             row=(int(m[1]),*map(float,m.groups()[1:]))
-            physical[row[0]]=row[1:];segments.setdefault(phase,[]).append(row[1:])
+            physical[row[0]]=row[1:];segments.setdefault(phase,[]).append((*row[1:],row[0]))
         if m:=POSE.search(l):
             poses[int(m[1])]=(phase,m[2],float(m[3]),tuple(map(float,m.groups()[3:6])),tuple(map(float,m.groups()[6:9])))
         if m:=CONTACT.search(l):
@@ -47,7 +47,12 @@ def analyze(root):
     route={}
     for ph,rows in segments.items():
         if ph not in (3,5,7,9):continue
+        adjacent=[(a,b) for a,b in zip(rows,rows[1:]) if b[5]==a[5]+1]
+        deltaV=[abs(b[3]-a[3]) for a,b in adjacent]
+        deltaZ=[abs(b[2]-a[2]) for a,b in adjacent]
         route[str(ph)]=dict(samples=len(rows),xRange=[min(r[0] for r in rows),max(r[0] for r in rows)],
+          adjacentNativePairs=len(adjacent),deltaVx=summary(deltaV),deltaZ=summary(deltaZ),
+          velocityJoltsOver16=sum(v>16 for v in deltaV),verticalJoltsOver4_5=sum(v>4.5 for v in deltaZ),
           peakAbsVx=max(abs(r[3]) for r in rows),peakAbsVz=max(abs(r[4]) for r in rows),
           plateaus=[cover(rows,p) for p in PLATEAUS],dense=[cover(rows,p) for p in DENSE])
     pelvis=[];stanceDrift=[];last=None
