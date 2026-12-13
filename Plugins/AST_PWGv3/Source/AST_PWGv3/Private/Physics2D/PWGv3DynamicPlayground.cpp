@@ -554,6 +554,27 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
     return false;
 #endif
 }
+bool PWGv3ContinuousStep::ReadStaticFloor(const APawn& Pawn,uint64 Frame,double XCm,double& ZCm,uint64& SurfaceKey){
+    ZCm=0;SurfaceKey=0;
+    if(!IsInGameThread()||!StandaloneRequested()||Pawn.GetNetMode()!=NM_Standalone)return false;
+    const auto* World=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    return World&&World->ReadContinuousStaticFloor(Pawn,Frame,XCm,ZCm,SurfaceKey);
+}
+bool APWGv3DynamicPlayground::ReadContinuousStaticFloor(const APawn& Pawn,uint64 Frame,double XCm,double& ZCm,uint64& SurfaceKey)const{
+    ZCm=0;SurfaceKey=0;
+#if PWGV3_WITH_BOX2D32
+    FPWGv3ContinuousStepRead Step;
+    if(!FMath::IsFinite(XCm)||!ReadContinuousStep(Pawn,Step)||Step.Frame!=Frame)return false;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&PS&&X.PawnEpoch==PS->PawnEpoch;});
+    if(!V)return false;
+    float Height=0;d32::Key Surface{};
+    if(!Physics->Solver->continuousStaticFloor(V->Key,float(XCm),Height,Surface)||Surface.epoch!=Step.Epoch)return false;
+    ZCm=Height;SurfaceKey=Surface.id;return true;
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly)const{
     Out={};
 #if PWGV3_WITH_BOX2D32

@@ -16,4 +16,6 @@ namespace PWGv3ContinuousStep
 {
     AST_PWGV3_API bool StandaloneRequested();
     AST_PWGV3_API bool Read(const APawn& Pawn,FPWGv3ContinuousStepRead& Out);
+    // Exact current native frame only, standalone, read-only static surface.
+    AST_PWGV3_API bool ReadStaticFloor(const APawn& Pawn,uint64 Frame,double XCm,double& ZCm,uint64& Key);
 }

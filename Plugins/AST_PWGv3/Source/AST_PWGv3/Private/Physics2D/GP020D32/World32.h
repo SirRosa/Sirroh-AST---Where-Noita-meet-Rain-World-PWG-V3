@@ -1259,6 +1259,21 @@ public:
             cm({upper?p.lowerX:p.upperX,upper?p.lowerHeight:continuousTargetHeight(p)}),
             std::clamp((pos.x-p.start)*p.dir/std::abs(p.edge-p.start),0.f,1.f),upper,p.kind,p.phase};
     }
+    // Read-only, bounded presentation witness of native static terrain.
+    // No synthetic contact or changes to the authoritative solver.
+    bool continuousStaticFloor(Key k,float xCm,float& zCm,Key& surface)const{
+        zCm=0;surface={};
+        const auto* r=find(k);
+        if(!continuousSteps||poisoned||!intentForConst(k)||!r||!b2Body_IsValid(r->body)||
+           !b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_capsuleShape||!std::isfinite(xCm))return false;
+        const auto pos=b2Body_GetPosition(r->body);
+        const auto cap=b2Shape_GetCapsule(r->shape);
+        const float x=xCm*.01f,half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        if(std::abs(x-pos.x)>1.5f)return false;
+        float z=0;Key hit{};
+        if(!continuousFloor(r->body,b2Shape_GetFilter(r->shape),x,pos.y-half,z,hit,.96f))return false;
+        zCm=z*100.f;surface=hit;return true;
+    }
     bool seedContinuousStep(Key k,const ContinuousStepState& state){
         auto* i=intentFor(k);
         if(!continuousSteps||poisoned||frame||!i||i->step.phase||state.phase==0||state.phase>2)return false;

@@ -6,6 +6,7 @@ CONTACT=re.compile(r"GP050_STEP_RENDER_CONTACT frame=(\d+) bone=(\w+) point=X=([
 PHYSICS=re.compile(r"GP020D32_COMMIT .*?native_frame=(\d+) .*? x=([-\d.]+) y=([-\d.]+) z=([-\d.]+) vx=([-\d.]+) vz=([-\d.]+)")
 PHASE=re.compile(r"GP050_STEP_AUTO_PHASE phase=(\d+) x=([-\d.]+) frame=(\d+)")
 BLEND=re.compile(r"GP050_STEP_BLEND render=")
+NATIVE_CONTACT=re.compile(r"GP050_STEP_NATIVE_CONTACT frame=(\d+) bone=(\w+) hit=(\d) key=(\d+) expected=(\d+) x=([-\d.]+) floor=([-\d.]+) ref_z=([-\d.]+) gap=([-\d.]+)")
 PLATEAUS=[(-1040,-880,10),(-760,-600,20),(-300,-140,30),(20,180,40)]
 DENSE=[(600+40*i,640+40*i,h) for i,h in enumerate((10,20,30,40,30,20,10,20,30,20,10))]
 def summary(values):
@@ -19,7 +20,7 @@ def analyze(root):
     attempt=json.loads((root/"attempt.json").read_bytes())
     if receipt["logSHA256"]!=hashlib.sha256(raw).hexdigest(): raise RuntimeError("final log digest mismatch")
     s=raw.decode("utf-8-sig",errors="replace")
-    phase=0; poses={}; contacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]
+    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]
     for l in s.splitlines():
         if "Command Line:" in l: continue
         if m:=PHASE.search(l):
@@ -31,6 +32,10 @@ def analyze(root):
             poses[int(m[1])]=(phase,m[2],float(m[3]),tuple(map(float,m.groups()[3:6])),tuple(map(float,m.groups()[6:9])))
         if m:=CONTACT.search(l):
             contacts[(int(m[1]),m[2])]=(tuple(map(float,m.groups()[2:5])),int(m[6]))
+        if m:=NATIVE_CONTACT.search(l):
+            nativeContacts[(int(m[1]),m[2])]=dict(hit=int(m[3]),key=int(m[4]),expected=int(m[5]),gap=float(m[9]))
+        if 'GP050_STEP_LEG_BIND frame=' in l:
+            legBindings.append(dict(re.findall(r'(\w+)=([-\d.]+)',l)))
         if BLEND.search(l):
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             required=("dt","base_delta_deg","output_delta_deg","output_delta_cm","correction_delta_deg","correction_delta_cm")
@@ -67,6 +72,12 @@ def analyze(root):
                 stanceDrift.append(math.dist(contacts[(f,foot)][0],contacts[(f-1,foot)][0]))
         last=(f,p)
     failures=[b for b in blend if b["correction_delta_cm"]>90*min(max(b["dt"],0),1/30)+.02 or b["correction_delta_deg"]>720*min(max(b["dt"],0),1/30)+.05]
+    stance=[v for v in nativeContacts.values() if v['expected']]
+    stanceHit=[v for v in stance if v['hit']]
+    nativeWitness=dict(samples=len(nativeContacts),hits=sum(v['hit'] for v in nativeContacts.values()),
+        stanceSamples=len(stance),stanceHits=len(stanceHit),stanceSameSurface=sum(v['key']==v['expected'] for v in stanceHit),
+        stanceReferenceBoneGap=summary([v['gap'] for v in stanceHit]),
+        stanceReferenceBoneAbsGap=summary([abs(v['gap']) for v in stanceHit]))
     screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))
     return dict(run=attempt["run"],source=attempt["commit"],logSHA256=receipt["logSHA256"],
         processStatus=receipt["status"],autoComplete=receipt.get("autoComplete",False),phaseStarts=phaseStarts,
@@ -74,6 +85,7 @@ def analyze(root):
         pelvisAdjacentRelativeDelta=summary(pelvis),sameStanceAdjacentFootDelta=summary(stanceDrift),
         unrealTraceHits=sum(v[1] for v in contacts.values()),unrealTraceSamples=len(contacts),
         blendSamples=len(blend),correctionBudgetViolations=len(failures),blendMax={k:max(b[k] for b in blend) for k in blend[0]} if blend else {},
+        nativeFloorWitness=nativeWitness,legBindings=legBindings,
         screenshots=screenshots,visualAcceptance="UNASSESSED",nativeContactAcceptance="UNASSESSED")
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("root");a=p.parse_args()

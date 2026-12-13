@@ -108,6 +108,8 @@ private:
     uint64 StepEpoch=0,StepGeometry=0,StepSourceKey=0,StepTargetKey=0,StepFrame=0;
     FVector2D StepSourceXZ=FVector2D::ZeroVector,StepTargetXZ=FVector2D::ZeroVector;
     int32 StepSourceLeg=INDEX_NONE;
+    FVector StepVisibleFeet[2]={FVector::ZeroVector,FVector::ZeroVector};
+    uint64 StepVisibleFrame=MAX_uint64;
     double StepFootY[2]={0,0};
     FQuat StepFootRotation[2]={FQuat::Identity,FQuat::Identity};
     bool bStepPoseApplied=false,bStepRun=false,bStepTransferred=false;

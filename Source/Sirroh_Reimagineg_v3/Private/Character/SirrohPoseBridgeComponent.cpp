@@ -5,6 +5,7 @@
 #include "PhysicsEngine/BodyInstance.h"
 #include "Locomotion/PWGStepPoseSolver.h"
 #include "Locomotion/PWGStepPoseContinuity.h"
+#include "Locomotion/PWGStepLegBinding.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "GameFramework/Pawn.h"
 #include "Animation/AnimInstance.h"
@@ -387,7 +388,7 @@ void USirrohPoseBridgeComponent::ResetStepPresentation()
 {
     StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;
     bStepTransferred=false;bStepPoseApplied=false;bStepWasCandidate=false;StepTransferProgress=.45;
-    StepReadbackFoot=NAME_None;StepLastContactFrame=StepLastBlendFrame=MAX_uint64;
+    StepReadbackFoot=NAME_None;StepLastContactFrame=StepLastBlendFrame=StepVisibleFrame=MAX_uint64;
     if(StepHistory)StepHistory->Reset();
     if(StepContinuity)StepContinuity->Reset();
 }
@@ -425,8 +426,9 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
     const auto* Pawn=Cast<APawn>(GetOwner());
     FPWGv3ContinuousStepRead Sample;
     auto Clear=[&](){StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;bStepTransferred=false;StepTransferProgress=.45;if(StepHistory)StepHistory->Reset();};
-    if(!Pawn||!CombatPose.IsEmpty()||!SourceMesh||!VisualMesh||!SourceMesh->GetSkeletalMeshAsset()||
-       !PWGv3ContinuousStep::Read(*Pawn,Sample)){Clear();return;}
+    if(!Pawn||!CombatPose.IsEmpty()||!SourceMesh||!VisualMesh||!SourceMesh->GetSkeletalMeshAsset()){Clear();return;}
+    // Do not apply a stale plan. Keep its identity across a short publication gap.
+    if(!PWGv3ContinuousStep::Read(*Pawn,Sample))return;
     // Do not stack the active trace-based biped Control Rig with direct
     // targets. This experiment uses the existing authored pose as input;
     // explicit target solve is the sole final locomotion correction.
@@ -457,21 +459,31 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
     }
     const bool bNew=StepSourceLeg==INDEX_NONE||StepEpoch!=Sample.Epoch||StepGeometry!=Sample.Geometry||
         StepSourceKey!=Sample.SourceKey||StepTargetKey!=Sample.TargetKey||StepFrame>Sample.Frame||
+        (Sample.Frame>=StepFrame&&Sample.Frame-StepFrame>4)||
         !StepSourceXZ.Equals(Sample.SourceXZ,.01)||!StepTargetXZ.Equals(Sample.TargetXZ,.01);
     if(bNew)
     {
-        double Best=MAX_dbl;
+        const bool bSameOwner=StepSourceLeg!=INDEX_NONE&&StepEpoch==Sample.Epoch&&StepGeometry==Sample.Geometry&&StepFrame<=Sample.Frame&&Sample.Frame-StepFrame<=4;
+        const int32 PreviousLeg=bSameOwner?(bStepTransferred?1-StepSourceLeg:StepSourceLeg):INDEX_NONE;
+        const uint64 PreviousKey=bStepTransferred?StepTargetKey:StepSourceKey;
+        const FVector2D PreviousAnchor=bStepTransferred?StepTargetXZ:StepSourceXZ;
+        const bool bSameContact=bSameOwner&&PreviousKey==Sample.SourceKey&&FVector2D::Distance(PreviousAnchor,Sample.SourceXZ)<=12.;
+        const bool bFreshVisible=StepVisibleFrame!=MAX_uint64&&StepVisibleFrame<=GFrameCounter&&GFrameCounter-StepVisibleFrame<=1;
+        double Distance[2]={MAX_dbl,MAX_dbl};
         for(int32 Side=0;Side<2;++Side)
         {
             const auto World=Pose[Binding.Legs[Side].Foot]*MeshToWorld;
             const auto Rest=Reference[Binding.Legs[Side].Foot]*MeshToWorld;
-            const FVector2D Foot(World.GetLocation().X,World.GetLocation().Z-Binding.Legs[Side].AnkleHeightCm);
-            const double D=FVector2D::DistSquared(Foot,Sample.SourceXZ);
-            if(D<Best){Best=D;StepSourceLeg=Side;}
+            const FVector Point=bFreshVisible?StepVisibleFeet[Side]:World.GetLocation();
+            const FVector2D Foot(Point.X,Point.Z-Binding.Legs[Side].AnkleHeightCm);
+            Distance[Side]=FVector2D::Distance(Foot,Sample.SourceXZ);
             StepFootY[Side]=Rest.GetLocation().Y;
             StepFootRotation[Side]=Rest.GetRotation().GetNormalized();
         }
-        const bool bSameOwner=StepEpoch==Sample.Epoch&&StepGeometry==Sample.Geometry&&StepFrame<=Sample.Frame&&Sample.Frame-StepFrame<=4;
+        StepSourceLeg=SelectSourceLeg(Distance[0],Distance[1],PreviousLeg,bSameContact);
+        if(StepSourceLeg==INDEX_NONE){Clear();return;}
+        UE_LOG(LogTemp,Display,TEXT("GP050_STEP_LEG_BIND frame=%llu source=%llu leg=%d previous=%d same_contact=%d visible=%d left=%.3f right=%.3f"),
+            Sample.Frame,Sample.SourceKey,StepSourceLeg,PreviousLeg,int32(bSameContact),int32(bFreshVisible),Distance[0],Distance[1]);
         StepEpoch=Sample.Epoch;StepGeometry=Sample.Geometry;StepSourceKey=Sample.SourceKey;StepTargetKey=Sample.TargetKey;
         StepSourceXZ=Sample.SourceXZ;StepTargetXZ=Sample.TargetXZ;
         bStepRun=FMath::Abs(Pawn->GetVelocity().X)>200.;
@@ -634,6 +646,14 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
 
 
     VisualMesh->RefreshBoneTransforms();
+    if(!bInvalidVisual&&CombatPose.IsEmpty()&&PWGv3ContinuousStep::StandaloneRequested()&&
+       VisualMesh->GetBoneIndex(TEXT("foot_l"))!=INDEX_NONE&&VisualMesh->GetBoneIndex(TEXT("foot_r"))!=INDEX_NONE)
+    {
+        StepVisibleFeet[0]=VisualMesh->GetBoneTransformByName(TEXT("foot_l"),EBoneSpaces::WorldSpace).GetLocation();
+        StepVisibleFeet[1]=VisualMesh->GetBoneTransformByName(TEXT("foot_r"),EBoneSpaces::WorldSpace).GetLocation();
+        StepVisibleFrame=GFrameCounter;
+    }
+    else StepVisibleFrame=MAX_uint64;
     if(bStepPoseApplied&&!bInvalidVisual&&!StepReadbackFoot.IsNone())
     {
         const FVector Actual=VisualMesh->GetBoneTransformByName(StepReadbackFoot,EBoneSpaces::WorldSpace).GetLocation();
@@ -654,6 +674,19 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
                 FHitResult Hit;
                 const bool bHit=GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,60),P-FVector(0,0,80),UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1),Params);
                 UE_LOG(LogTemp,Display,TEXT("GP050_STEP_RENDER_CONTACT frame=%llu bone=%s point=%s hit=%d ground=%s normal_z=%.4f gap=%.4f"),StepFrame,*Bone.ToString(),*P.ToString(),int32(bHit),*Hit.ImpactPoint.ToString(),Hit.ImpactNormal.Z,bHit?P.Z-Hit.ImpactPoint.Z:0.0);
+                if(const auto* Pawn=Cast<APawn>(GetOwner()))
+                {
+                    double FloorZ=0.;uint64 SurfaceKey=0;
+                    const bool bNative=PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,P.X,FloorZ,SurfaceKey);
+                    const int32 Index=Skeleton.FindBoneIndex(Bone);
+                    FTransform RefWorld=FTransform::Identity;
+                    for(int32 I=Index;I!=INDEX_NONE;I=Skeleton.GetParentIndex(I))
+                        RefWorld=RefWorld*Reference[I];
+                    const double RefZ=RefWorld.GetLocation().Z;
+                    const uint64 ExpectedKey=Bone==StepReadbackFoot?(bStepTransferred?StepTargetKey:StepSourceKey):0;
+                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_NATIVE_CONTACT frame=%llu bone=%s hit=%d key=%llu expected=%llu x=%.4f floor=%.4f ref_z=%.4f gap=%.4f"),
+                        StepFrame,*Bone.ToString(),int32(bNative),SurfaceKey,ExpectedKey,P.X,FloorZ,RefZ,bNative?P.Z-RefZ-FloorZ:0.);
+                }
             }
         }
     }
