@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import datetime
 import StepCourseManual as SP
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140"}
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -26,7 +26,7 @@ def preflight(checkpoint):
 def log(q):
     p=q["root"]/"UE.log"
     return p.read_text(encoding="utf-8-sig",errors="replace") if p.is_file() else ""
-def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup):
+def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup,temporal):
     a=SP.argv(root,run,nonce,r["dllSHA256"])
     a[2]="/AST_PWGv3/Maps/L_PWGv3_Sandbox?listen" if role=="host" else "127.0.0.1:"+str(PORT)
     a=[x for x in a if x not in ("-PWGv3GP050ContinuousStepSP","-PWGv3GP050StepCourseCloseup") and not x.startswith(("-PWGv3Role=","-PWGv3Commit=","-ResX=","-ResY="))]
@@ -36,8 +36,8 @@ def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup):
       "-ResX=1280","-ResY=720","-WinY=40","-WinX="+("10" if role=="host" else "920"),
       "-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]+(
       ["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"] if role=="client" else [])+(
-      ["-PWGv3GP050StepCourseMutation"]+(["-PWGv3GP050StepCourseMutationOnly"] if mutation_only else ["-PWGv3GP050StepCourseCloseup"]) if mutation else [])+(["-PWGv3GP050StepCourseCloseup"] if closeup and not mutation else [])
-def start(r,side,checkpoint,mutation,mutation_only,closeup):
+      ["-PWGv3GP050StepCourseMutation"]+(["-PWGv3GP050StepCourseMutationOnly"] if mutation_only else ["-PWGv3GP050StepCourseCloseup"]) if mutation else [])+(["-PWGv3GP050StepCourseCloseup"] if closeup and not mutation else [])+(["-PWGv3GP050StepCourseTemporal"] if temporal else [])
+def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal):
     need(not SP.conflicts(),"conflict: "+repr(SP.conflicts()))
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe: probe.bind(("127.0.0.1",PORT))
     run=datetime.now().strftime("%Y%m%d")+"-GP050-MP-"+checkpoint+"-"+uuid.uuid4().hex[:12]
@@ -52,7 +52,7 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup):
             (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
             (directory/"bridge").mkdir()
             nonce=uuid.uuid4().hex
-            args=argv(role,directory,run,nonce,r,side,mutation,mutation_only,closeup)
+            args=argv(role,directory,run,nonce,r,side,mutation,mutation_only,closeup,temporal)
             SP.write(directory/"launch.json",args)
             with (directory/"stdout.log").open("xb") as f:
                 proc=subprocess.Popen(args,cwd=P,stdout=f,stderr=subprocess.STDOUT)
@@ -93,6 +93,7 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup):
               active=("GP050_STEP_MUTATION_ONLY_READY" if mutation_only else "GP050_STEP_AUTO_RESULT complete=1 phase=10") in s,
               terrainViewRestored="GP050_STEP_MUTATION_TERRAIN_VIEW restored=1 skeletal=1" in s,
               remoteFloorOnly=len(re.findall(r"GP050_STEP_REMOTE_PRESENT .*?floor_only=1",s)),
+              temporalDraws=len(re.findall(r"GP050_STEP_TEMPORAL_DRAW .*?saved=1 ",s)),
               mutation="GP050_STEP_MP_MUTATION_RESULT complete=1 tx=2" in s,
               pixels2=bool(re.search(r"J2_VIEWPORT_OBSERVED result=1 .*tx=2 ",s)),
               supportInvalidated="J2_SUPPORT_AFTER old_tx=1 tx=2" in s and "old_lease_rejected=1 old_feature_rejected=1 native_key_retired=1 no_stale_ground=1 current_controls=1 next_revision=1" in s,
@@ -113,7 +114,7 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup):
         if mutation:complete=complete and all(r["mutation"] and r["pixels2"] for r in records.values()) and records["host"]["supportInvalidated"]
         if mutation_only:complete=complete and records["client"]["terrainViewRestored"]
         if closeup:complete=complete and records["client"]["remoteFloorOnly"]>0
-        result=dict(scope="MUTATION_ONLY" if mutation_only else ("VISUAL_DELTA" if closeup else "COURSE"),status="OBSERVATION_ONLY" if complete else "INCOMPLETE",reason=reason,protectedUnchanged=unchanged,role=records,shutdown="owned processes after receipts; not graceful-exit proof")
+        result=dict(scope="MUTATION_ONLY" if mutation_only else ("TEMPORAL" if temporal else ("VISUAL_DELTA" if closeup else "COURSE")),status="OBSERVATION_ONLY" if complete else "INCOMPLETE",reason=reason,protectedUnchanged=unchanged,role=records,shutdown="owned processes after receipts; not graceful-exit proof")
         if root.exists():SP.write(root/"result.json",result)
         print(json.dumps(result),flush=True)
     return 0 if complete else 1
@@ -122,9 +123,11 @@ if __name__=="__main__":
     a.add_argument("--mutation",action="store_true")
     a.add_argument("--mutation-only",action="store_true")
     a.add_argument("--closeup",action="store_true")
+    a.add_argument("--temporal",action="store_true")
     args=a.parse_args()
     need(not args.mutation or args.checkpoint in ("CP136","CP137","CP139"),"mutation requires verified mutation build")
     need(not args.mutation_only or (args.mutation and args.checkpoint in ("CP137","CP139")),"mutation-only requires CP137 or CP139")
-    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140") and not args.mutation),"closeup delta requires verified presentation build")
+    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141") and not args.mutation),"closeup delta requires verified presentation build")
+    need(not args.temporal or (args.checkpoint=="CP141" and args.closeup and not args.mutation),"temporal requires CP141 closeup")
     r=preflight(args.checkpoint);print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
-    if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation,args.mutation_only,args.closeup))
+    if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation,args.mutation_only,args.closeup,args.temporal))

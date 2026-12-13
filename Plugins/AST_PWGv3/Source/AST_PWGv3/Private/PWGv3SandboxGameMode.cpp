@@ -462,6 +462,8 @@ void APWGv3SandboxController::SetPawn(APawn* InPawn)
 }
 void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if(StepTemporalHandle.IsValid())FScreenshotRequest::OnScreenshotRequestProcessed().Remove(StepTemporalHandle);
+    StepTemporalHandle.Reset();
     PWGv3E::End(this);
     CloseSandboxPanel();
     InvalidateReadiness(TEXT("teardown"), true);
@@ -1202,6 +1204,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
        (MP?(GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client):(!HasAuthority()||GetNetMode()!=NM_Standalone))||
        StepAutoPhase>=(bMutation?17:11))return;
     const bool bMPClient=MP&&GetNetMode()==NM_Client;
+    const bool bTemporal=MP&&!bMutation&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseTemporal"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseCloseup"));
     auto Left=[&](){return MP?(bMPClient?(StepAutoPhase==5||StepAutoPhase==9):(StepAutoPhase==3||StepAutoPhase==7)):
                                 (StepAutoPhase==3||StepAutoPhase==7);};
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
@@ -1234,6 +1238,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     auto Phase=[&](int32 Next){
         StepAutoPhase=Next;StepAutoSince=Now;StepAutoStartX=X;StepAutoPeakSpeed=0.;
         bStepAutoCaptureA=bStepAutoCaptureB=false;
+        StepTemporalLocalCount=StepTemporalRemoteCount=0;StepTemporalNext=0.;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_PHASE phase=%d x=%.3f frame=%llu"),Next,X,GFrameCounter);
     };
     auto Key=[&](const FKey& K,EInputEvent Event){
@@ -1272,6 +1277,20 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_CAPTURE phase=%d x=%.3f file=%s"),StepAutoPhase,X,*File);
         return true;
     };
+    if(bTemporal&&!StepTemporalHandle.IsValid()){
+        StepTemporalHandle=FScreenshotRequest::OnScreenshotRequestProcessed().AddWeakLambda(this,[this](){
+            if(StepTemporalPending.IsEmpty())return;
+            const auto* Subject=StepTemporalSubject.Get();
+            const auto* State=Subject?Subject->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+            const bool Saved=IFileManager::Get().FileExists(*StepTemporalPending);
+            const auto Pos=Subject?Subject->GetActorLocation():FVector::ZeroVector;
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_TEMPORAL_DRAW phase=%d index=%d request=%llu draw=%llu time=%.6f player=%d generation=%d role=%d x=%.3f z=%.3f vx=%.3f saved=%d file=%s"),
+                StepTemporalPhase,StepTemporalIndex,(unsigned long long)StepTemporalRequestFrame,(unsigned long long)GFrameCounter,
+                FPlatformTime::Seconds(),State?State->GetPlayerId():INDEX_NONE,State?State->PawnEpoch:INDEX_NONE,
+                Subject?int32(Subject->GetLocalRole()):0,Pos.X,Pos.Z,Subject?Subject->GetVelocity().X:0.,int32(Saved),*StepTemporalPending);
+            StepTemporalPending.Reset();StepTemporalSubject.Reset();
+        });
+    }
     if(StepAutoPhase==0){
         if(!bMPClient&&W->J1Interactive()){Fail(TEXT("unexpected_prior_activation"));return;}
         const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
@@ -1373,6 +1392,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     // Diagnostic camera only after the actual terrain pixel/owner gate.
     // Keep the original orthographic orientation, input mapping and game state.
     double CaptureX=X;
+    APawn* CapturePawn=P;
     bool bWatchRemote=false;
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseCloseup")))
     {
@@ -1386,13 +1406,13 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(MP&&bFirst&&GEngine&&GEngine->GameViewport)
             GEngine->GameViewport->SetViewMode(VMI_Unlit);
         APawn* Watched=P;
-        if(bMPClient&&(StepAutoPhase==3||StepAutoPhase==7)){
+        if(bMPClient&&(StepAutoPhase==3||StepAutoPhase==7)&&(!bTemporal||StepTemporalRemoteCount<8)){
             for(const auto& State:GS->PlayerArray){
                 auto* Peer=State?State->GetPawn():nullptr;
                 if(Peer&&Peer!=P&&Peer->GetLocalRole()==ROLE_SimulatedProxy){Watched=Peer;bWatchRemote=true;break;}
             }
         }
-        CaptureX=Watched->GetActorLocation().X;
+        CapturePawn=Watched;CaptureX=Watched->GetActorLocation().X;
         C->SetOrthoWidth(600.f);
         Camera->SetActorLocation(FVector(CaptureX,Old.Y,Watched->GetActorLocation().Z+20.),false);
         if(bFirst)UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_CLOSEUP width=600 phase=%d x=%.3f"),StepAutoPhase,CaptureX);
@@ -1421,6 +1441,20 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             if(!MP)FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050StepCourseAuto"));
             return;
         }
+        if(bTemporal){
+            // Synchronize diagnostic route starts using only the actual
+            // peer's visible arrival at the preceding endpoint. This is
+            // not a movement, NP, field, or readiness grant.
+            const double PeerTarget=bMPClient?
+                ((StepAutoPhase==4||StepAutoPhase==8)?-1100.:-550.):
+                ((StepAutoPhase==4||StepAutoPhase==8)?1100.:-350.);
+            bool Arrived=false;
+            for(const auto& State:GS->PlayerArray){
+                const auto* Peer=State?State->GetPawn():nullptr;
+                if(Peer&&Peer!=P&&FMath::Abs(Peer->GetActorLocation().X-PeerTarget)<100.)Arrived=true;
+            }
+            if(!Arrived){if(Now-StepAutoSince>45.)Fail(TEXT("temporal_peer_arrival"));return;}
+        }
         Phase(StepAutoPhase+1);
         const bool bLeft=Left();
         StepAutoMoveKey=bLeft?EKeys::A:EKeys::D;
@@ -1434,11 +1468,31 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     StepAutoPeakSpeed=FMath::Max(StepAutoPeakSpeed,Speed);
     if(Now-StepAutoSince>3.&&((X-StepAutoStartX)*(bLeft?-1.:1.))<20.){Fail(TEXT("no_expected_motion"));return;}
     if(Now-StepAutoSince>(MP?60.:35.)){Fail(TEXT("route_timeout"));return;}
+    // Temporal mode captures a short sequence from the actual viewport,
+    // with an observed screenshot-processed callback, not a synthetic pose
+    // or an inferred frame number. Sampling overhead remains explicit.
+    if(bTemporal){
+        int32& Count=bWatchRemote?StepTemporalRemoteCount:StepTemporalLocalCount;
+        const bool InRange=bWatchRemote?CaptureX<-610.&&CaptureX>-1090.:
+            FMath::Abs(X-StepAutoStartX)>60.&&FMath::Abs(X-Target)>35.;
+        if(Count<8&&InRange&&FMath::Abs(CapturePawn->GetVelocity().X)>30.&&Now>=StepTemporalNext&&
+           StepTemporalPending.IsEmpty()&&!FScreenshotRequest::IsScreenshotRequested()){
+            const FString Dir=FPaths::ProjectSavedDir()/TEXT("ChatGPT/StepCourseAuto");
+            if(!IFileManager::Get().MakeDirectory(*Dir,true)){Fail(TEXT("temporal_directory"));return;}
+            const FString Name=FString::Printf(TEXT("phase-%02d-temporal-%s-%02d.png"),StepAutoPhase,bWatchRemote?TEXT("remote"):TEXT("local"),Count);
+            const FString File=Dir/Name;
+            if(IFileManager::Get().FileExists(*File)){Fail(TEXT("temporal_existing_capture"));return;}
+            StepTemporalPending=File;StepTemporalSubject=CapturePawn;
+            StepTemporalPhase=StepAutoPhase;StepTemporalIndex=Count;StepTemporalRequestFrame=GFrameCounter;
+            StepTemporalNext=Now+.08;++Count;
+            FScreenshotRequest::RequestScreenshot(File,false,false,false,FIntRect(),true);
+        }
+    }
     // Captures are additional evidence; they never replace actual position.
-    if(bWatchRemote){
+    if(!bTemporal&&bWatchRemote){
         if(!bStepAutoCaptureA&&CaptureX<-680.)bStepAutoCaptureA=Capture(TEXT("remote-moving-a"));
         if(!bStepAutoCaptureB&&CaptureX<-980.)bStepAutoCaptureB=Capture(TEXT("remote-moving-b"));
-    }else{
+    }else if(!bTemporal){
         if(!bStepAutoCaptureA&&((bLeft&&X<-680.)||(!bLeft&&X>-250.)))bStepAutoCaptureA=Capture(TEXT("moving-a"));
         if(!bStepAutoCaptureB&&((bLeft&&X<-980.)||(!bLeft&&X>700.)))bStepAutoCaptureB=Capture(TEXT("moving-b"));
     }

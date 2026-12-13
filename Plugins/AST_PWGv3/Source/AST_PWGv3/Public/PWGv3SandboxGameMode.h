@@ -277,6 +277,13 @@ private:
     double StepAutoSince=0.,StepAutoStartX=0.,StepAutoPeakSpeed=0.;
     FKey StepAutoMoveKey,StepAutoSprintKey;
     bool bStepAutoSprintDown=false,bStepAutoCaptureA=false,bStepAutoCaptureB=false;
+    // Optional bounded temporal observation of actual screenshot draws.
+    FDelegateHandle StepTemporalHandle;
+    TWeakObjectPtr<APawn> StepTemporalSubject;
+    FString StepTemporalPending;
+    uint64 StepTemporalRequestFrame=0;
+    int32 StepTemporalPhase=0,StepTemporalIndex=0,StepTemporalLocalCount=0,StepTemporalRemoteCount=0;
+    double StepTemporalNext=0.;
     bool ScheduleGP020Fixture();
     bool bD2SaveProbeSent = false;
     bool bAcceptingRoleWriterEvidence = false;
