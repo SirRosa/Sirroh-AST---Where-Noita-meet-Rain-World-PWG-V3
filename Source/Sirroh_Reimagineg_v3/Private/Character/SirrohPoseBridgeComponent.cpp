@@ -401,6 +401,7 @@ void USirrohPoseBridgeComponent::ResetStepPresentation()
     if(StepHistory)StepHistory->Reset();
     if(StepContinuity)StepContinuity->Reset();
     StepFloorLeg=INDEX_NONE;StepFloorFrame=StepFloorLockId=StepFloorKey=0;
+    StepFloorRenderFrame=MAX_uint64;
     StepFloorAnchor=FVector::ZeroVector;StepFloorDirection=0.;
 }
 void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>& Base,TArray<FTransform>& Locals,float DeltaTime)
@@ -642,7 +643,8 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         // or excessive divergence from the authored trajectory.
         const double Direction=Sample.bFloorOnly?Sample.FloorDirection:FMath::Sign(Sample.TargetXZ.X-Sample.SourceXZ.X);
         const bool bPrior=StepFloorLeg!=INDEX_NONE&&StepEpoch==Sample.Epoch&&StepGeometry==Sample.Geometry&&
-            StepFloorFrame<=Sample.Frame&&Sample.Frame-StepFloorFrame<=4&&StepFloorDirection==Direction;
+            FloorPlantHistoryCompatible(PWGv3ContinuousStep::NetworkRequested(),StepFloorFrame,Sample.Frame,
+                StepFloorRenderFrame,GFrameCounter)&&StepFloorDirection==Direction;
         const int32 Previous=bPrior?StepFloorLeg:INDEX_NONE;
         int32 Plant=SelectFloorPlant(Clearances[0],Clearances[1],Previous);
         uint64 LockId=0,LockKey=0;
@@ -713,7 +715,7 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
             Candidate.Add(Local);
         }
         Locals=MoveTemp(Candidate);bStepPoseApplied=true;
-        StepFloorLeg=Plant;StepFloorFrame=Sample.Frame;StepFloorDirection=Direction;
+        StepFloorLeg=Plant;StepFloorFrame=Sample.Frame;StepFloorRenderFrame=GFrameCounter;StepFloorDirection=Direction;
         StepFloorLockId=LockId;StepFloorKey=LockKey;StepFloorAnchor=Lock;
         StepFrame=Sample.Frame;StepEpoch=Sample.Epoch;StepGeometry=Sample.Geometry;
         StepSourceKey=Sample.SourceKey;StepTargetKey=Sample.TargetKey;bStepTransferred=Sample.bTargetStance;

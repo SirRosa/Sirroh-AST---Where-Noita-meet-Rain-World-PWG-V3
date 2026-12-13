@@ -124,6 +124,7 @@ private:
     // Visual-only authored gait support, independent of the native mathematical anchor.
     int32 StepFloorLeg=INDEX_NONE;
     uint64 StepFloorFrame=0,StepFloorLockId=0,StepFloorKey=0;
+    uint64 StepFloorRenderFrame=MAX_uint64;
     FVector StepFloorAnchor=FVector::ZeroVector;
     double StepFloorDirection=0.;
     void ResetStepPresentation();

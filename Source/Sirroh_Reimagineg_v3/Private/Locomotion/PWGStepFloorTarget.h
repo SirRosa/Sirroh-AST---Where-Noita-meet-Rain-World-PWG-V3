@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace PWGStepPose
 {
@@ -20,6 +21,19 @@ inline bool FloorTarget(double AuthoredZ,double RootBase,double Floor,double Ank
     const double Z=Floor+Ankle+Clearance;
     if(std::abs(Z-AuthoredZ)>40.5)return false;
     Out={Clearance,Z};return true;
+}
+// Render-only identity continuity. A real network receipt can advance
+// several native ticks between adjacent render evaluations. Never infer
+// a missing native plan, carry a plant across a geometry change, rewind,
+// or preserve a visual anchor across a missing render frame. The caller
+// independently revalidates the same static floor key, height and reach.
+inline bool FloorPlantHistoryCompatible(bool MP,uint64_t PreviousNative,uint64_t Native,
+        uint64_t PreviousRender,uint64_t Render)
+{
+    if(!PreviousNative||Native<PreviousNative)return false;
+    const auto Gap=Native-PreviousNative;
+    if(!MP)return Gap<=4;
+    return Gap<=30&&PreviousRender!=UINT64_MAX&&Render>=PreviousRender&&Render-PreviousRender<=1;
 }
 // Hysteresis preserves the authored support phase, without locking a
 // leg during an authored flight phase. A previous lock is retained only
