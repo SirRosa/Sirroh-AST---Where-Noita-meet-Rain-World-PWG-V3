@@ -10,7 +10,7 @@ class AActor;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UPoseableMeshComponent;
-namespace PWGStepPose { struct FLocomotionClip; }
+namespace PWGStepPose { struct FLocomotionClip; struct FFrameHistory; }
 
 
 /**
@@ -112,6 +112,7 @@ private:
     FQuat StepFootRotation[2]={FQuat::Identity,FQuat::Identity};
     bool bStepPoseApplied=false,bStepRun=false,bStepTransferred=false,bStepClipsAttempted=false;
     double StepTransferProgress=.45;
+    TSharedPtr<PWGStepPose::FFrameHistory> StepHistory;
     TSharedPtr<const PWGStepPose::FLocomotionClip> StepClips[2];
     FName StepReadbackFoot=NAME_None;
     FVector StepReadbackTarget=FVector::ZeroVector;
