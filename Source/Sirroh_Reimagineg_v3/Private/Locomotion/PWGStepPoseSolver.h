@@ -30,12 +30,51 @@ struct FRequest
     double Progress=0,TransferProgress=.45;
     int32 SourceLeg=0;
     bool bTargetStance=false;
+    // Previous committed visual pelvis relative to the mesh origin in
+    // world axes. Presentation-only continuity; never changes the root.
+    bool bHasPreviousPelvis=false;
+    FVector2D PreviousPelvisRelativeXZ=FVector2D::ZeroVector;
+    double MaxRelativeAxisDeltaCm=3.;
 };
 struct FResult
 {
     double PelvisDipCm=0,PelvisShiftCm=0,StanceErrorCm=0;
     int32 StanceLeg=INDEX_NONE;
+    bool bContinuityLimited=false,bContinuityInfeasible=false;
+    FVector2D PelvisRelativeXZ=FVector2D::ZeroVector;
     FVector RequestedWorld=FVector::ZeroVector,SolvedWorld=FVector::ZeroVector;
+};
+// Per-plan presentation history. A render frame can be evaluated more
+// than once for the same native tick; never accumulate a movement budget
+// by treating repeated evaluations as new ticks.
+struct FFrameHistory
+{
+    uint64 Frame=0,BaseFrame=0;
+    FVector2D Current=FVector2D::ZeroVector,Base=FVector2D::ZeroVector;
+    bool bCurrent=false,bBase=false;
+    void Reset(){*this=FFrameHistory{};}
+    bool Prepare(uint64 Next,FRequest& R)const
+    {
+        if(bCurrent&&Next<Frame)return false;
+        const bool bRepeat=bCurrent&&Next==Frame;
+        R.bHasPreviousPelvis=bRepeat?bBase:bCurrent;
+        R.PreviousPelvisRelativeXZ=bRepeat?Base:Current;
+        const uint64 PreviousFrame=bRepeat?BaseFrame:Frame;
+        R.MaxRelativeAxisDeltaCm=3.;
+        if(R.bHasPreviousPelvis){
+            if(Next<=PreviousFrame)return false;
+            R.MaxRelativeAxisDeltaCm=3.*double(FMath::Min<uint64>(Next-PreviousFrame,4));
+        }
+        return true;
+    }
+    void Commit(uint64 Next,const FResult& Result)
+    {
+        if(bCurrent&&Next<Frame)return;
+        if(!bCurrent||Next!=Frame){
+            Base=Current;BaseFrame=Frame;bBase=bCurrent;
+        }
+        Current=Result.PelvisRelativeXZ;Frame=Next;bCurrent=true;
+    }
 };
 bool Solve(const FBinding& Binding,const FRequest& Request,TArray<FTransform>& ComponentPose,FResult& Out);
 }
