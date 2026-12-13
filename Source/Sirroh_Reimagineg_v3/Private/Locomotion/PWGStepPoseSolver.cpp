@@ -30,7 +30,7 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
        R.SourceLeg<0||R.SourceLeg>1||!FMath::IsFinite(R.Progress)||R.Progress<0||R.Progress>1||
        R.SourceXZ.ContainsNaN()||R.TargetXZ.ContainsNaN())return false;
     TArray<FTransform> Pose=ComponentPose; // fail atomically, no partial solve
-    FVector Goals[2];double Lengths[2][2];double Dip=0;
+    FVector Goals[2];double Lengths[2][2];double Weights[2];double Dip=0;
     const int32 Stance=R.bTargetStance?1-R.SourceLeg:R.SourceLeg;
     for(int32 Side=0;Side<2;++Side)
     {
@@ -41,7 +41,9 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
         Lengths[Side][0]=FVector::Distance(A,K);Lengths[Side][1]=FVector::Distance(K,F);
         if(Lengths[Side][0]<1||Lengths[Side][1]<1)return false;
         const FVector2D Anchor=Side==R.SourceLeg?R.SourceXZ:R.TargetXZ;
-        const FVector Target(Anchor.X,F.Y,Anchor.Y+L.AnkleHeightCm);
+        if(!FMath::IsFinite(R.FootWorldY[Side])||R.FootWorldRotation[Side].ContainsNaN()||
+           !R.FootWorldRotation[Side].IsNormalized())return false;
+        const FVector Target(Anchor.X,R.FootWorldY[Side],Anchor.Y+L.AnkleHeightCm);
         // Keep the stance foot fully locked. Prepare the next plant
         // before switching; release the old plant back to authored pose.
         double Weight=1.0;
@@ -49,12 +51,20 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
             Weight=R.bTargetStance?1.0-FMath::Clamp((R.Progress-.45)/.55,0.0,1.0):
                 FMath::Clamp(R.Progress/.45,0.0,1.0);
         const double Smooth=Weight*Weight*(3.0-2.0*Weight);
+        Weights[Side]=Smooth;
         Goals[Side]=FMath::Lerp(F,Target,Smooth);
+        if(Side!=Stance&&!R.bTargetStance)
+            Goals[Side].Z+=8.0*FMath::Sin(PI*FMath::Clamp(R.Progress/.45,0.0,1.0));
         const FVector Delta=A-Goals[Side];
         const double Reach=(Lengths[Side][0]+Lengths[Side][1])*.98;
         const double Horizontal=FVector2D(Delta.X,Delta.Y).Size();
-        if(Horizontal>=Reach)return false;
-        Dip=FMath::Max(Dip,Delta.Z-FMath::Sqrt(FMath::Max(0.0,Reach*Reach-Horizontal*Horizontal)));
+        // Only the planted leg may demand pelvic movement. The released
+        // foot follows a feasible swing arc, not a second rigid lock.
+        if(Side==Stance)
+        {
+            if(Horizontal>=Reach)return false;
+            Dip=FMath::Max(Dip,Delta.Z-FMath::Sqrt(FMath::Max(0.0,Reach*Reach-Horizontal*Horizontal)));
+        }
     }
     if(!FMath::IsFinite(Dip)||Dip>20.0)return false;
     const FVector Offset=R.MeshToWorld.InverseTransformVectorNoScale(FVector(0,0,-Dip));
@@ -63,7 +73,7 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
     {
         const auto& L=B.Legs[Side];
         const FTransform OldA=Pose[L.Thigh],OldK=Pose[L.Calf],OldF=Pose[L.Foot];
-        const FVector Goal=R.MeshToWorld.InverseTransformPosition(Goals[Side]);
+        FVector Goal=R.MeshToWorld.InverseTransformPosition(Goals[Side]);
         const FVector Axis=(OldF.GetLocation()-OldA.GetLocation()).GetSafeNormal();
         FVector Bend=FVector::VectorPlaneProject(OldK.GetLocation()-OldA.GetLocation(),Axis);
         // Existing authored knee plane first; deterministic forward fallback
@@ -73,12 +83,22 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
         if(Bend.SizeSquared()<1)Bend=FVector::VectorPlaneProject(Forward,Axis);
         if(Bend.IsNearlyZero())return false;
         const double Total=Lengths[Side][0]+Lengths[Side][1];
-        const double Dist=FVector::Distance(Goal,OldA.GetLocation());
-        if(Dist>Total*.9801||Dist<FMath::Abs(Lengths[Side][0]-Lengths[Side][1])+.01)return false;
+        FVector Ray=Goal-OldA.GetLocation();
+        const double Dist=Ray.Size();
+        const double Minimum=FMath::Abs(Lengths[Side][0]-Lengths[Side][1])+.01;
+        if(Side!=Stance)
+        {
+            // No sliding of the supporting foot. Only the free limb may
+            // shorten its trajectory when the authored pose is too far.
+            Goal=OldA.GetLocation()+Ray.GetSafeNormal(UE_SMALL_NUMBER,Axis)*
+                FMath::Clamp(Dist,Minimum,Total*.979);
+        }
+        else if(Dist>Total*.9801||Dist<Minimum)return false;
         const FVector Pole=OldA.GetLocation()+Bend.GetSafeNormal()*Total;
         UDragonIK_Library::Solve_Modified_Direct_TwoBoneIK_3(FTransform::Identity,0,
             Pose[L.Thigh],Pose[L.Calf],Pose[L.Foot],Pole,Goal,Lengths[Side][0],Lengths[Side][1],false,1.f,1.f,.5f,false);
-        Pose[L.Foot].SetRotation(OldF.GetRotation());
+        const FQuat Ground=R.MeshToWorld.GetRotation().Inverse()*R.FootWorldRotation[Side];
+        Pose[L.Foot].SetRotation(FQuat::Slerp(OldF.GetRotation(),Ground,Weights[Side]).GetNormalized());
         if(Pose[L.Thigh].ContainsNaN()||Pose[L.Calf].ContainsNaN()||Pose[L.Foot].ContainsNaN())return false;
         if(FMath::Abs(FVector::Distance(Pose[L.Thigh].GetLocation(),Pose[L.Calf].GetLocation())-Lengths[Side][0])>.1||
            FMath::Abs(FVector::Distance(Pose[L.Calf].GetLocation(),Pose[L.Foot].GetLocation())-Lengths[Side][1])>.1||
@@ -100,7 +120,7 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGStepPoseSolverTest,"PWG.GP050.ContinuousStep.DragonDirectPose",
-    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::EngineFilter)
 bool FPWGStepPoseSolverTest::RunTest(const FString&)
 {
     using namespace PWGStepPose;
@@ -130,11 +150,20 @@ bool FPWGStepPoseSolverTest::RunTest(const FString&)
         R.MeshToWorld=FTransform(FRotator(0,Dir>0?-90.:90.,0),FVector(Dir*60.*U,0,Rise*U));
         R.SourceXZ=FVector2D(0,0);R.TargetXZ=FVector2D(Dir*60.,Rise);
         R.Progress=U;R.SourceLeg=SourceLeg;R.bTargetStance=U>=.45;
+        for(int32 Side=0;Side<2;++Side)
+        {
+            const auto World=Reference[B.Legs[Side].Foot]*R.MeshToWorld;
+            R.FootWorldY[Side]=World.GetLocation().Y;
+            R.FootWorldRotation[Side]=World.GetRotation();
+        }
         auto Pose=Reference;FResult Result;
         const bool Ok=Solve(B,R,Pose,Result);
         if(TestTrue(FString::Printf(TEXT("Actual bone solve dir=%d leg=%d rise=%.0f progress=%.2f"),Dir,SourceLeg,Rise,U),Ok)){
             ++Passed;MaxError=FMath::Max(MaxError,Result.StanceErrorCm);MaxDip=FMath::Max(MaxDip,Result.PelvisDipCm);
             TestTrue(TEXT("Stance anchored"),Result.StanceErrorCm<.2);
+            TestTrue(TEXT("Frozen lateral stance"),FMath::Abs(Result.SolvedWorld.Y-R.FootWorldY[Result.StanceLeg])<.2);
+            const auto Actual=Pose[B.Legs[Result.StanceLeg].Foot]*R.MeshToWorld;
+            TestTrue(TEXT("Frozen stance rotation"),Actual.GetRotation().Equals(R.FootWorldRotation[Result.StanceLeg],.001));
         }
     }
     FRequest Bad;Bad.TargetXZ=FVector2D(500,100);Bad.Progress=.6;Bad.bTargetStance=true;
