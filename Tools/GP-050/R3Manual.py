@@ -1,5 +1,5 @@
 """Operator-launched R3 test. No input simulation, private D2 commands or ACL changes.
-Default is read-only preflight; --start launches the precompiled games
+Default is read-only preflight; --start validates or builds the pinned candidate then launches the games
 only on the operator's explicit request and a free machine.
 """
 import argparse
@@ -28,9 +28,9 @@ SRC = P / "Plugins/AST_PWGv3/Source/AST_PWGv3"
 DLL = P / "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME = P / "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
 OLD = P / "Docs/Backups/GP050-MAIN5-CP87"
-BACK = P / "Docs/Backups/GP050-MAIN7-CP94"
-SOURCE = "c5d7ed925666b6431fe9fedcc590eac1ffae7339"
-RUN = "20261213-GP050-R3-MAIN7-C"
+BACK = P / "Docs/Backups/GP050-MAIN7-CP95"
+SOURCE = "1235eea7a0fdb85124be5f80da2020fedc1ef3b3"
+RUN = "20261213-GP050-R3-MAIN7-D"
 OUT = Path("D:/PWGT") / RUN
 ROOT = P / "Saved/ChatGPT/PWGv3/GP-010" / RUN / "GP-010-B/roles"
 WAL = OUT / "F5-Isolated/TerrainJournal"
@@ -43,7 +43,9 @@ STARTUP = O / "CP26-Startup-182-30359/trusted-startup-spec.txt"
 MAP = "/AST_PWGv3/Maps/L_PWGv3_Sandbox"
 ROLES = ("host", "client")
 DELTA = {
-    "Private/Physics2D/GP020D32/Runtime32.inl": "db8b5538027a82945ac63ebbe338dc0caf6eb4a1b04959b51dac9c67d3244afb",
+    "Private/Physics2D/GP020D32/Runtime32.inl": "e62ad346b08e368600bda650759a0b8dcde464a91eb8c858e4a4964116e04ce0",
+    "Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": "eabc203ffeb73d643558957950f7a9884998be1aa520262324439ce2544c3ac0",
+    "Private/Physics2D/GP020Terrain/J3ReplicaUE.h": "ac741b1e521905b71b2a0aa7b19ef2e930e6f27df0734fe97be7b7db9d7a885b",
     "Private/AST_PWGv3.cpp": "699a855453529ef3483c9371031740d5d19623a836ff4967ae5e7c53f448975f",
     "Private/Instrumentation/ManualR3Witness.cpp": "e6433978380b1cdeb6593f59a8690211cc16274cea4e1cd04d6b5a717709c801",
     "Private/Instrumentation/ManualR3Witness.h": "76ffad5852593eb887f4095cd7dc20aebe43c7cb020547f8fc87362e895eb120",
@@ -139,11 +141,41 @@ def argv(role, directory, nonce, build, spec):
     ] + (["-PWGv3GP031F5Root="+str(WAL.parent), "-PWGv3GP050R3Dormant="+spec] if role=="host"
          else ["-PWGv3CombatRigSlicedStartup", "-PWGv3CombatPrewarmPilot", "-PWGv3GP050R3Client="+spec])
 
+def ensure_build(expect):
+    receipt=BACK/"build-CP95.json"
+    if receipt.exists():
+        return prepare_build(expect)
+    slot()
+    old=load(P/"Docs/Backups/GP050-MAIN7-CP94/build-CP94.json")
+    need(sha(DLL)==old["dllSHA256"] and sha(GAME)==old["gameSHA256"],"unexpected prebuild DLL")
+    tag=uuid.uuid4().hex
+    binary_backup=BACK/("prebuild-"+tag)
+    binary_backup.mkdir(exist_ok=False)
+    for f in (DLL,GAME,DLL.parent/"UnrealEditor.modules",GAME.parent/"UnrealEditor.modules"):
+        dest=binary_backup/(("plugin-" if f.parent==DLL.parent else "game-")+f.name)
+        shutil.copyfile(f,dest)
+        need(sha(dest)==sha(f),"backup mismatch")
+    log=BACK/("UBT-CP95-"+tag+".log")
+    print("BUILD CP95: actual compilation, no game before PASS",flush=True)
+    env=dict(os.environ,PWGV3_BOX2D_VERSION="3.2.0")
+    result=subprocess.run([str(DOTNET),str(UBT),"AST_V1_18Editor","Win64","Development",
+                           "-Project="+str(PROJECT),"-WaitMutex","-NoHotReloadFromIDE","-Log="+str(log)],
+                          cwd=P,env=env)
+    need(result.returncode==0 and log.is_file() and b"Result: Succeeded" in log.read_bytes(),"UBT failed: "+str(log))
+    need(source_pins()==expect and protected()==PROTECTED,"source or saves changed during build")
+    build=sha(DLL)
+    need(build!=old["dllSHA256"],"candidate not rebuilt")
+    need(load(DLL.parent/"UnrealEditor.modules")["BuildId"]==load(GAME.parent/"UnrealEditor.modules")["BuildId"],"module BuildId mismatch")
+    write(receipt,dict(exit=0,commit=SOURCE,dllSHA256=build,gameSHA256=sha(GAME),
+                       logName=log.name,logSHA256=sha(log),scaledSide=128))
+    return prepare_build(expect)
+
 def prepare_build(expect):
-    log=BACK/"UBT-CP94.log"
-    r=load(BACK/"build-CP94.json")
+    r=load(BACK/"build-CP95.json")
+    need(re.fullmatch(r"UBT-CP95(?:-[0-9a-f]{32})?\.log",r["logName"]),"build log name")
+    log=BACK/r["logName"]
     need(r["exit"]==0 and r["commit"]==SOURCE and r["logSHA256"]==sha(log) and
-         b"Result: Succeeded" in log.read_bytes(), "verified CP94 build missing")
+         b"Result: Succeeded" in log.read_bytes(), "verified CP95 build missing")
     need(r["dllSHA256"]==sha(DLL) and r["gameSHA256"]==sha(GAME), "compiled DLL pins changed")
     need(source_pins()==expect and protected()==PROTECTED, "source or original saves changed")
     need(load(DLL.parent/"UnrealEditor.modules")["BuildId"]==load(GAME.parent/"UnrealEditor.modules")["BuildId"], "module BuildId mismatch")
@@ -190,11 +222,11 @@ def full_ready(q, build, e):
 
 def start(e,spec,expect):
     slot()
-    build=prepare_build(expect)
+    build=ensure_build(expect)
     snapshot=inputs()
     slot()
     write(OUT/"manual-attempt.json",dict(status="START_REQUESTED_BY_LOCAL_OPERATOR",utc=dt.datetime.now(dt.timezone.utc).isoformat(),source=SOURCE))
-    write(OUT/"manual-build.json",load(BACK/"build-CP94.json"))
+    write(OUT/"manual-build.json",load(BACK/"build-CP95.json"))
     write(OUT/"manual-inputs.json",snapshot)
     roles={}
     reason=None
@@ -309,11 +341,16 @@ def start(e,spec,expect):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--start",action="store_true")
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--start",action="store_true")
+    modes.add_argument("--build-only",action="store_true")
     args=p.parse_args()
     e,spec,expect=preflight()
     print("Preflight: exact source, isolated archive, original saves and engine paths OK.",flush=True)
     print("Current conflicting processes:",conflicts(),flush=True)
+    if args.build_only:
+        print("UBT PASS:",ensure_build(expect),flush=True)
+        sys.exit(0)
     if args.start:
         sys.exit(start(e,spec,expect))
     for role in ROLES:
@@ -321,6 +358,9 @@ if __name__=="__main__":
         need("-PWGv3D2Pilot" not in a and "-PWGv3Persistence" not in a,"private command/persistence enabled")
         need(("-PWGv3GP050R3PairLive" in a) and ("-PWGv3GP050ManualR3" in a),"manual flags missing")
         need(any(x.startswith("-PWGv3GP031F5Root=") for x in a)==(role=="host"),"host-only F5 root")
-    prepare_build(expect)
     inputs()
-    print("PLAN_VALIDATED; UBT PASS; actual gameplay NOT_RUN. No launch or ACL change.",flush=True)
+    if (BACK/"build-CP95.json").exists():
+        prepare_build(expect)
+        print("PLAN_VALIDATED; UBT PASS; actual gameplay NOT_RUN. No launch or ACL change.",flush=True)
+    else:
+        print("PLAN_VALIDATED; UBT NOT_RUN; actual gameplay NOT_RUN. No launch or ACL change.",flush=True)
