@@ -704,6 +704,24 @@ class ClientDomain final {
     bool geometryMatches(const wire::Packet& p,const GeometryClosure& closure)const{
         return closure.matches(p)&&(!attached_||attached_->geometry(p,closure));
     }
+    // The local native history is the sole source of step plans when
+    // comparing authority receipts. Never borrow the incoming sidecar.
+    std::optional<wire::Bytes> exactHistory(const wire::Packet& p)const{
+        if(!world_)return {};
+        const auto* at=world_->receiptAt(p.seed.frame);
+        if(!at)return {};
+        wire::Packet local{p.geometry,*at,p.assembly};
+        if(wire::hasSteps(traversal_)){
+            const auto* steps=world_->experimentalStepsAt(p.seed.frame);
+            if(!steps)return {};
+            local.steps=*steps;
+        }
+        return wire::encode(local,profile_,transport_,traversal_);
+    }
+    std::unique_ptr<topology::FrozenDomain> reconstruct(const wire::Packet& p)const{
+        if(bool(p.steps)!=wire::hasSteps(traversal_))return {};
+        return topology::FrozenDomain::fromAuthority(p.seed,p.steps?&*p.steps:nullptr);
+    }
     bool checkLocal(const Roster& roster,const InstalledField& installed){
         const auto* old=gate_.receipt();
         if(membershipClosed_)return false;
@@ -789,7 +807,7 @@ public:
             if(!remember(*p))return {};
             auto admission=stagedGate.inspect(data,*p);
             if(admission==wire::Admission::Rejected||admission==wire::Admission::Duplicate)return {};
-            auto replacement=topology::FrozenDomain::fromAuthority(p->seed);
+            auto replacement=reconstruct(*p);
             if(!replacement)return {};
             for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
@@ -929,8 +947,7 @@ public:
             Receive result=Receive::Reseeded;
             std::unique_ptr<topology::FrozenDomain> replacement;
             if(same){
-                const auto* at=world_->receiptAt(p->seed.frame);
-                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
+                auto exact=exactHistory(*p);
                 if(exact&&exact->size()==data.size()&&std::equal(data.begin(),data.end(),exact->begin())){
                     if(world_->receipt().frame==p->seed.frame)result=Receive::Reused;
                     else if(world_->restore(p->seed.frame))result=Receive::Restored;
@@ -938,7 +955,7 @@ public:
                 }
             }
             if(result==Receive::Reseeded){
-                replacement=topology::FrozenDomain::fromAuthority(p->seed);
+                replacement=reconstruct(*p);
                 if(!replacement){blocked_=true;return Receive::Rejected;}
             }
             if(replacement)world_=std::move(replacement); // discard old geometry history at cutover
@@ -957,8 +974,7 @@ public:
             if(!p||!old||!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
                !descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
                p->seed.frame<old->seed.frame||p->seed.frame>world_->receipt().frame)return false;
-            const auto* at=world_->receiptAt(p->seed.frame);
-            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
+            auto exact=exactHistory(*p);
             if(!exact||exact->size()!=data.size()||!std::equal(data.begin(),data.end(),exact->begin()))return false;
             const auto admission=gate_.inspect(data,*p);
             if(admission==wire::Admission::Rejected)return false;
@@ -1004,8 +1020,7 @@ public:
         auto p=decodeReceipt(bytes);
         if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
            p->seed.frame<gate_.receipt()->seed.frame)return false;
-        const auto* at=world_->receiptAt(p->seed.frame);
-        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
+        auto exact=exactHistory(*p);
         if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return false;
         return world_->receipt().frame==p->seed.frame||restoreLocal(p->seed.frame,p->geometry,roster,installed);
     }

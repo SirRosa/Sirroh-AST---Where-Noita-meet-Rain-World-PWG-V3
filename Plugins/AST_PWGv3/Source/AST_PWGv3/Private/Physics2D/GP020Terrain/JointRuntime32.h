@@ -576,23 +576,26 @@ private:
         return healthy()&&interactive()&&attachedProfile_&&!pendingAttached_&&!busy()&&clock_&&
             clock_->queueAttachedRemoteRetire(*this,host,remote);
     }
-    std::optional<wire::Packet> captureRaw(topology::Registry registry,uint64_t player,bool nativeOnly=false)const{
+    std::optional<wire::Packet> captureRaw(topology::Registry registry,uint64_t player,bool nativeOnly=false,
+            wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         auto active=nativeOnly&&boundary_?boundary_->committed():bundle();if(!active||!clock_||!healthy())return {};
         auto geometry=boundary_->geometryStamp();if(!geometry)return {};
         registry.terrain=active->keys;
         registry.geometryRevision=active->bound->id.content.geometryRevision;
         registry.originId=active->bound->id.content.origin.revision;
         registry.transportProfile=transportProfile();
-        auto seed=topology::AuthorityReceipt::capture(*clock_,registry,player);
+        topology::ContinuousDomainState steps;
+        auto seed=topology::AuthorityReceipt::capture(*clock_,registry,player,wire::hasSteps(traversal)?&steps:nullptr);
         if(!seed)return {};
         wire::Packet p{*geometry,std::move(*seed)};
+        if(wire::hasSteps(traversal))p.steps=std::move(steps);
         return p;
     }
 public:
     std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player,
              wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         if(pendingAttached_||attachedProfile_)return {};
-        auto p=captureRaw(std::move(registry),player);
+        auto p=captureRaw(std::move(registry),player,false,traversal);
         if(!p)return {};
         const auto bytes=wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal);
         if(!bytes)return {};
@@ -619,7 +622,7 @@ public:
         if(!durability_||durability_->readyForAdmission())return capture(std::move(registry),player,traversal);
         if(!durability_->deferred()||durability_->replaying()||
            !durability_->publicationPending()||!boundary_->committed())return {};
-        auto p=captureRaw(std::move(registry),player,true);
+        auto p=captureRaw(std::move(registry),player,true,traversal);
         return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal)?p:std::nullopt;
     }
 private:

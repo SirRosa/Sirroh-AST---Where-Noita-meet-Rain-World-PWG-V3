@@ -7401,6 +7401,21 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
+        // A validated step motor is continuous locomotion even during the
+        // short interval without capsule contact. Preserve real floor results.
+        if(!bJ3&&Slot->bLocal&&StanceOffset==0.&&In.active&&In.jump<=0&&!In.traversal&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMode"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse")))
+        {
+            const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+            const auto Plan=Solver->continuousFootPlan(Slot->Key);
+            const auto State=Solver->continuousStep(Slot->Key);
+            R.bPlannedContinuousSupport=Plan&&State.phase&&In.targetX*State.dir>0&&
+                !(Cmd&&(Cmd->bIsJumpJustPressed||Cmd->bIsJumpPressed));
+            if(R.bPlannedContinuousSupport&&!R.Move.ground.hit)
+                UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_LOCOMOTION_MODE native=%d app=%llu contact=0 stance=%llu phase=%d old=%s"),
+                    F,(unsigned long long)Session->tick(),(unsigned long long)Plan->stance.id,int32(State.phase),*Params.StartState.SyncState.MovementMode.ToString());
+        }
         // Vault5 owns rotation only while its exact committed action is live.
         // Translation/contact, command ownership and the ordinary Mover commit stay unchanged.
         if(const auto Action=Solver->traversalAction(Slot->Key);Action&&Action->ticket.active&&Action->definition.asset==5){

@@ -27,6 +27,8 @@ struct FResolvedTick {
     unsigned Substeps=0;
     int Revision=1;
     bool bReady=false;
+    // Explicit native step motor phase, NOT a capsule contact or floor hit.
+    bool bPlannedContinuousSupport=false;
 };
 
 // Use Mover's simulation time, never real-time/world tick. Replay must receive
@@ -125,8 +127,9 @@ inline bool Commit(UMoverComponent& Mover,const FSimulationTickParams& Params,
     Sync.MoveDirectionIntent=Params.ProposedMove.bHasDirIntent?FromPlane(ToPlane(Params.ProposedMove.DirectionIntent)):FVector::ZeroVector;
     Sync.SetTransforms_WorldSpace(Actual,C->GetComponentRotation(),FromPlane(R.Move.velocity),R.AngularVelocity,nullptr);
     C->ComponentVelocity=FromPlane(R.Move.velocity);
-    if(bWalking&&!R.Move.ground.hit)Output.MovementEndState.NextModeName=AirMode;
-    if(!bWalking&&R.Move.ground.hit)Output.MovementEndState.NextModeName=WalkMode;
+    const bool bLocomotion=R.Move.ground.hit||R.bPlannedContinuousSupport;
+    if(bWalking&&!bLocomotion)Output.MovementEndState.NextModeName=AirMode;
+    if(!bWalking&&bLocomotion)Output.MovementEndState.NextModeName=WalkMode;
     Output.MovementEndState.RemainingMs=0;
     return true;
 }
