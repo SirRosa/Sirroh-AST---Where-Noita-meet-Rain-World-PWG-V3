@@ -86,6 +86,39 @@ def markers(e, path, name, **scope):
     except FileNotFoundError:
         return []
 
+def retain_witnesses(rows, section, aperture):
+    """Bound memory, not operator time. Preserve real proof witnesses and
+    newest raw states; never interpolate, alter, or invent an observation."""
+    if len(rows) < 1024:
+        return rows
+    lo, hi = aperture["apertureCm"]
+    safe_lo, safe_hi = aperture["safeCenterCm"]
+    keep = {0, 1, *range(len(rows)-256, len(rows))}
+    above = set()
+    crossed = set()
+    for i, s in enumerate(rows):
+        v = s["state"]
+        x, z = v["position_cm"]["x"], v["position_cm"]["z"]
+        if "local" not in above and v["grounded"] and abs(v["capsule_half_height_cm"]-86)<.1 and z>115:
+            above.add("local")
+            keep.add(i)
+        elif "local" in above and "local" not in crossed and abs(v["capsule_half_height_cm"]-86)<.1 and -260<z<20 and v["velocity_cm_s"]["z"]<0:
+            q = section(x,z,lo,hi)
+            if (q and q["clearanceCm"]>=1) or (z+86<=20 and safe_lo<=x<=safe_hi):
+                crossed.add("local")
+                keep.add(i)
+        for root in v["dynamic2d"]["actual_roots"]:
+            k = root["player_id"]
+            if k not in above and root["z"]>115:
+                above.add(k)
+                keep.add(i)
+            elif k in above and k not in crossed and root["vz"]<0:
+                q = section(root["x"],root["z"],lo,hi)
+                if q and q["clearanceCm"]>=1:
+                    crossed.add(k)
+                    keep.add(i)
+    return [rows[i] for i in sorted(keep)]
+
 def capture(args):
     require(re.fullmatch(r"[0-9a-f]{40}", args.source) and re.fullmatch(r"[0-9a-f]{64}", args.build), "invalid external build/source pin")
     e = observer(args.observer)
@@ -104,7 +137,8 @@ def capture(args):
     last = {r: None for r in ROLES}
     pending = {}
     cutoff = dt.datetime.max.replace(tzinfo=UTC)
-    proof = e.proof_helper("I1-capsule-section-proof.py")["proof"]
+    section_module = e.proof_helper("I1-capsule-section-proof.py")
+    proof, section = section_module["proof"], section_module["section"]
     identity = e.proof_helper("I1-native-identity.py")["bind"]
     aperture = {"apertureCm": [-60, 20], "safeCenterCm": [-29, -11]}
     logs = {r: dirs[r] / "UE.log" for r in ROLES}
@@ -166,8 +200,8 @@ def capture(args):
                     continue
                 when, _ = e.checked_state(s, r, expected, binding, session, world, after, cutoff)
                 require(not last[r] or (s["seq"] > last[r][0] and when > last[r][1]), "nonmonotonic state")
-                require(len(samples[r]) < 20000, "capture size limit")
                 samples[r].append(s)
+                samples[r] = retain_witnesses(samples[r], section, aperture)
                 last[r] = (s["seq"], when)
             time.sleep(.025)
     finally:
