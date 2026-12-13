@@ -22,6 +22,11 @@ struct FRequest
 {
     FTransform MeshToWorld;
     FVector2D SourceXZ=FVector2D::ZeroVector,TargetXZ=FVector2D::ZeroVector;
+    // Frozen at plan acquisition from the authored biped/reference pose.
+    // These are world-space values; an animated lateral sway must not
+    // change the planted foot's anchor or twist the sole every frame.
+    double FootWorldY[2]={0,0};
+    FQuat FootWorldRotation[2]={FQuat::Identity,FQuat::Identity};
     double Progress=0;
     int32 SourceLeg=0;
     bool bTargetStance=false;
