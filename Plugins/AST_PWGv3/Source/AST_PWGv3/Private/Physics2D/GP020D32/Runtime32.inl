@@ -5432,7 +5432,24 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     }
     bool PumpR3Pair(const APWGv3SandboxGameState& GS,int32 Next){
         if(!APWGv3DynamicPlayground::R3PairRequested())return true;
-        auto* Remote=R3Remote(GS);if(!Remote||!R3Map)return false;
+        auto* Remote=R3Remote(GS);if(!Remote||!R3Map){
+            UE_LOG(LogGP020C,Error,TEXT("GP050_R3_PAIR_DENY reason=remote_or_map"));
+            return false;
+        }
+        // Once the real AP presentation is reported, F5 owns an asynchronous
+        // checkpoint-install job. checkpointDisplayedBound() intentionally
+        // hides the lease until its exact worker confirmation is consumed.
+        // Keep the existing dormant pair (no bundle, steps or input grant)
+        // while PumpJoint polls that one job; an empty lease here is pending,
+        // not an absent or changed checkpoint.
+        if(bR3InstallQueued&&!bR3InstallConfirmed){
+            if(!R3Peer||!R3Peer->IsPresented()||bR3HostWitness||
+               Next>=R3Map->nativeBase()||F5->readyForAdmission()){
+                UE_LOG(LogGP020C,Error,TEXT("GP050_R3_PAIR_DENY reason=pending_install_context native=%d base=%d"),Next,R3Map->nativeBase());
+                return false;
+            }
+            return R3Peer->Pump(*Remote,GS);
+        }
         auto Bound=Joint->checkpointDisplayedBound();
         if(!Bound)return !R3Peer&&Next<R3Map->nativeBase();
         if(Bound->finalRoot!=R3RecoveredRoot)return false;
@@ -5457,8 +5474,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         if(!R3Peer->Pump(*Remote,GS))return false;
         if(APWGv3DynamicPlayground::R3PairLiveRequested()&&R3Peer->IsPresented()&&!bR3InstallQueued){
-            if(!F5->QueueCheckpointInstall(R3Spec->head,Bound->finalRoot))return false;
+            if(!F5->QueueCheckpointInstall(R3Spec->head,Bound->finalRoot)){
+                UE_LOG(LogGP020C,Error,TEXT("GP050_R3_PAIR_DENY reason=install_queue"));
+                return false;
+            }
             bR3InstallQueued=true;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_R3_F5_INSTALL_QUEUED tx=%llu native=%d"),(unsigned long long)R3Spec->head.tx,Next);
         }
         return true;
     }
