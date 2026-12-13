@@ -7,6 +7,7 @@ import datetime as dt
 import hashlib
 import importlib
 import json
+import re
 from pathlib import Path
 import sys
 import time
@@ -86,6 +87,7 @@ def markers(e, path, name, **scope):
         return []
 
 def capture(args):
+    require(re.fullmatch(r"[0-9a-f]{40}", args.source) and re.fullmatch(r"[0-9a-f]{64}", args.build), "invalid external build/source pin")
     e = observer(args.observer)
     dirs = dict(host=args.host, client=args.client)
     require(dirs["host"].resolve() != dirs["client"].resolve(), "same role directory")
@@ -131,7 +133,7 @@ def capture(args):
                 s = read_state(dirs[role] / "bridge" / "state.json")
                 if s is not None and fresh(s, now, e.stamp):
                     require(s["run_id"] == args.run and s["role"] == role
-                            and s["commit"] == SOURCE and s["build_id"] == BUILD,
+                            and s["commit"] == args.source and s["build_id"] == args.build,
                             "unexpected run/source/build/role")
                     if e.stamp(s["utc"]) > after:
                         pending[role] = s
@@ -146,7 +148,7 @@ def capture(args):
                     se = candidate["host"]["state"]["session_id"]
                     wo = candidate["host"]["state"]["world_id"]
                     roles = {r: {"pid": candidate[r]["pid"]} for r in ROLES}
-                    ex = e.scope(candidate, roles, args.run, SOURCE, BUILD, se, wo)
+                    ex = e.scope(candidate, roles, args.run, args.source, args.build, se, wo)
                     bi = identity({r: e.compact(candidate[r], r) for r in ROLES},
                                   candidate["host"], candidate["client"])
                     for r in ROLES:
@@ -181,7 +183,7 @@ def capture(args):
                 for r in ROLES}
     hashes = {p.name: sha(p) for p in args.out.iterdir() if p.suffix in (".json", ".jsonl")}
     dump(args.out / "passage-capture.json", dict(status="PASSAGE_CAPTURE_ONLY",
-         run=args.run, commit=SOURCE, build=BUILD, nativeBindings=binding,
+         run=args.run, commit=args.source, build=args.build, nativeBindings=binding,
          r3EvidenceSHA256=hashes, passages=passages,
          firstToolAcceptUTC=before.isoformat(),
          note="No Tx5, exit, WAL or runtime verdict. CP37 final audit remains required."))
@@ -194,5 +196,7 @@ if __name__ == "__main__":
     p.add_argument("--observer", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True, help="new separate evidence directory")
     p.add_argument("--run", required=True)
+    p.add_argument("--source", default=SOURCE)
+    p.add_argument("--build", default=BUILD)
     p.add_argument("--seconds", type=int, default=500, choices=range(1,501), metavar="1..500")
     capture(p.parse_args())
