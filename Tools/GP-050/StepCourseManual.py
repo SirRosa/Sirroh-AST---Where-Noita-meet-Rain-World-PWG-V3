@@ -1,4 +1,4 @@
-"""CP113 SP step course. Default read-only preflight. --start is manual.
+"""CP114 SP step course. Default read-only preflight. --start is manual.
 --auto runs the scoped in-process UE test driver; no desktop input, ACL edits,
 private D2 commands, persistence, or build.
 """
@@ -8,13 +8,13 @@ from datetime import datetime
 
 P=Path("D:/PWG")
 E=Path("D:/0 Sirro/UE 5.8.1/UE_5.8/Engine")
-BACK=P/"Docs/Backups/GP050-MAIN8-CP113"
+BACK=P/"Docs/Backups/GP050-MAIN8-CP114"
 ROOT=P/"Saved/ChatGPT/PWGv3/GP-010"
 EXE=E/"Binaries/Win64/UnrealEditor.exe"
 PROJECT=P/"AST_V1_18.uproject"
 DLL=P/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME=P/"Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
-SOURCE="2d9d595b2fea23798f8670f3f328a1cff34893de"
+SOURCE="acb58df4014d710be113928906ea42c416d35fcf"
 S="Plugins/AST_PWGv3/Source/AST_PWGv3/"
 PINS={
  S+"Private/Physics2D/GP020D32/ContinuousWalk32.inl":"b0cfa22c84af3ffe4ef71cce29e679ae71e605c9",
@@ -37,7 +37,7 @@ PINS={
  S+"Private/Persistence/PWGv3D2Runtime.cpp":"31ae81ce6de8309836849182ffbcb8091d5b0b72",
  S+"Private/PWGv3SandboxGameMode.cpp":"a5a0b3ddd89971a5613b0a7e25559c40dcf5b4f6",
  S+"Public/PWGv3SandboxGameMode.h":"de3211d2c69da43f803cdb44db4c41755db23f69",
- "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp":"40b9afd456c878c68d9f804f62628b27b59299ae",
+ "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp":"3aae11d662025d1f503c529f25d7fbb086cd82ea",
  "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohPoseBridgeComponent.h":"0865d80d3d2b91900cf00fffadd623f6a8d8ea9b",
  "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepPoseContinuity.h":"b29b9a901a15d5860d2001b9f2313a707615871e",
  "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepCorrectionTiming.h":"b47f6c7ee072a79a31353849186095cfbdac8cfc",
@@ -74,11 +74,11 @@ def write(p,x):
     with p.open("x",encoding="utf-8") as f: json.dump(x,f,indent=2,allow_nan=False)
 def preflight():
     for p in (EXE,PROJECT,DLL,GAME,ROOT,BACK): safe(p)
-    need(all(blob(P/f)==v for f,v in PINS.items()),"CP113 source mismatch")
+    need(all(blob(P/f)==v for f,v in PINS.items()),"CP114 source mismatch")
     need(protected()==PROTECTED,"Original save state changed")
     need(shutil.disk_usage(P).free>20*1024**3,"Disk below 20 GiB")
-    r=json.loads((BACK/"build-CP113.json").read_bytes())
-    log=BACK/"UBT-CP113.log"
+    r=json.loads((BACK/"build-CP114.json").read_bytes())
+    log=BACK/"UBT-CP114.log"
     need(r["commit"]==SOURCE and r["exit"]==0 and sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(sha(DLL)==r["dllSHA256"] and sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(json.loads((DLL.parent/"UnrealEditor.modules").read_bytes())["BuildId"]==json.loads((GAME.parent/"UnrealEditor.modules").read_bytes())["BuildId"],"Module build IDs differ")
@@ -108,7 +108,7 @@ def blend_summary(s):
         **{k:max(float(r[k]) for r in rows) for k in ("base_delta_deg","output_delta_deg","output_delta_cm","correction_delta_deg","correction_delta_cm")})
 def start(r,auto=False):
     need(not conflicts(),"Conflicting game/build: "+repr(conflicts()))
-    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP113-"+uuid.uuid4().hex[:12]
+    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP114-"+uuid.uuid4().hex[:12]
     directory=ROOT/run/"GP-010-B/roles/standalone/1"
     safe(directory)
     (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
@@ -163,6 +163,6 @@ if __name__=="__main__":
     mode.add_argument("--auto",action="store_true")
     a=p.parse_args()
     receipt=preflight()
-    print("CP113 pins and build verified; conflicts:",conflicts(),flush=True)
+    print("CP114 pins and build verified; conflicts:",conflicts(),flush=True)
     if a.start or a.auto: raise SystemExit(start(receipt,a.auto))
     print("Read-only preflight; gameplay NOT_RUN.",flush=True)
