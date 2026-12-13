@@ -46,6 +46,15 @@ inline double FootFloorLift(double AnkleGap,double BallGap)
     if(!std::isfinite(AnkleGap)||!std::isfinite(BallGap))return 0.;
     return std::clamp(std::max(-AnkleGap,-BallGap),0.,40.);
 }
+// Smooth approach to a higher tread. Reserve a centimetre of rise
+// per centimetre still to travel, so a swing can begin lifting before
+// crossing a discontinuous edge. No anticipatory lift on a descent.
+inline double AnticipatoryLift(double Gap,double Rise,double Distance)
+{
+    if(!std::isfinite(Gap)||!std::isfinite(Rise)||!std::isfinite(Distance)||
+       Rise<=0.||Rise>40.5||Distance<=0.||Distance>24.)return 0.;
+    return std::clamp(Rise-Gap-Distance,0.,40.);
+}
 struct FReachRange {double Min=0.,Max=0.;bool Valid=false;};
 inline FReachRange VerticalReach(double HipZ,double GoalZ,double Horizontal,double Length)
 {

@@ -50,7 +50,10 @@ def analyze(root):
         if 'GP050_STEP_FLOOR_GUARD render=' in l:
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","side","plant","ankle_gap","ball_gap","lift","solved")
-            if all(k in d for k in keys):floorGuards.append({k:float(d[k]) for k in keys})
+            if all(k in d for k in keys):
+                v={k:float(d[k]) for k in keys}
+                if 'ahead' in d:v['ahead']=float(d['ahead'])
+                floorGuards.append(v)
         if 'GP050_STEP_PREPLANT render=' in l:
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","side","ok","reach","budget","before","after","travel")
@@ -146,7 +149,9 @@ def analyze(root):
     floorWitness.update(proxyPenetration=proxyPenetration,guardSamples=len(floorGuards),
         guardSolved=sum(v['solved']==1 for v in floorGuards),
         guardSwing=sum(v['plant']==0 for v in floorGuards),
-        guardLift=summary([v['lift'] for v in floorGuards]))
+        guardLift=summary([v['lift'] for v in floorGuards]),
+        anticipationSamples=sum(v.get('ahead',0.)>.05 for v in floorGuards),
+        anticipationLift=summary([v['ahead'] for v in floorGuards if 'ahead' in v and v['ahead']>.05]))
     outputWitness={name:dict(samples=len(rows),**{k:summary([r[k] for r in rows]) for k in ('max_deg','max_cm','left_cm','right_cm')})
         for name,rows in [('all',finalDeltas),('active',[r for r in finalDeltas if r['active']==1]),('inactive',[r for r in finalDeltas if r['active']==0])]}
     screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))

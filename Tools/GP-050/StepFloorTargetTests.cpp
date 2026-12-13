@@ -33,5 +33,12 @@ int main(){
     assert(FootFloorLift(-2.,-12.)==12.);
     assert(FootFloorLift(3.,4.)==0.);
     assert(FootFloorLift(-60.,2.)==40.);
-    std::puts("GP050_FLOOR_TARGET PASS 27/27");
+    assert(AnticipatoryLift(0,30,20)==10);
+    assert(AnticipatoryLift(0,30,5)==25);
+    assert(AnticipatoryLift(8,30,10)==12);
+    assert(AnticipatoryLift(40,30,10)==0);
+    assert(AnticipatoryLift(0,-30,10)==0);
+    assert(AnticipatoryLift(0,50,5)==0);
+    assert(AnticipatoryLift(0,30,25)==0);
+    std::puts("GP050_FLOOR_TARGET PASS 34/34");
 }

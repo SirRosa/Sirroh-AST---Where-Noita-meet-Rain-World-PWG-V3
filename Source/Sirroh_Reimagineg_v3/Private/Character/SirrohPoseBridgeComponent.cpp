@@ -499,17 +499,35 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                     const double ToeGap=Toe.Z-BallFloor-Reference[Ball].GetLocation().Z;
                     const double Lift=FootFloorLift(Gap,ToeGap);
                     const bool bPlant=StepFloorLeg==Leg;
+                    double AheadLift=0.;
+                    if(!bPlant&&bFresh)
+                    {
+                        const double DX=Foot.X-StepVisibleFeet[Leg].X;
+                        if(FMath::Abs(DX)>.2)
+                        {
+                            const double Dir=FMath::Sign(DX);
+                            for(double Distance:{4.,8.,12.,16.,20.,24.})
+                            {
+                                double NextZ=0.;uint64 NextKey=0;
+                                if(PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Foot.X+Dir*Distance,NextZ,NextKey))
+                                    AheadLift=FMath::Max(AheadLift,AnticipatoryLift(Gap,NextZ-FootFloor,Distance));
+                                if(PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Toe.X+Dir*Distance,NextZ,NextKey))
+                                    AheadLift=FMath::Max(AheadLift,AnticipatoryLift(ToeGap,NextZ-BallFloor,Distance));
+                            }
+                        }
+                    }
+                    const double Needed=FMath::Max(Lift,AheadLift);
                     FVector Goal=bPlant?StepReadbackTarget:Foot;
                     // Do not chase an old swing foot in world space. Only
                     // remove penetration, keep the current authored stride.
-                    if(Lift>.05)Goal.Z=FMath::Max(Goal.Z,Foot.Z+Lift);
-                    if(!bPlant&&Lift<=.05)continue;
+                    if(Needed>.05)Goal.Z=FMath::Max(Goal.Z,Foot.Z+Needed);
+                    if(!bPlant&&Needed<=.05)continue;
                     const double Budget=FMath::Min(12.,720.*Dt);
                     // Reuse the current blended pose as the swing origin.
                     // For a genuine plant retain the previous visible point.
                     const bool bSolved=ProjectLeg(Leg,Goal,Budget,bPlant,!bPlant);
-                    if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_GUARD render=%llu native=%llu side=%d plant=%d ankle_gap=%.4f ball_gap=%.4f lift=%.4f solved=%d"),
-                        GFrameCounter,StepFrame,Leg,int32(bPlant),Gap,ToeGap,Lift,int32(bSolved));
+                    if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_GUARD render=%llu native=%llu side=%d plant=%d ankle_gap=%.4f ball_gap=%.4f lift=%.4f solved=%d ahead=%.4f"),
+                        GFrameCounter,StepFrame,Leg,int32(bPlant),Gap,ToeGap,Lift,int32(bSolved),AheadLift);
                 }
             }
             else if(ProjectLeg(Side,StepReadbackTarget,360.*Dt,true)&&!bStepTransferred)
