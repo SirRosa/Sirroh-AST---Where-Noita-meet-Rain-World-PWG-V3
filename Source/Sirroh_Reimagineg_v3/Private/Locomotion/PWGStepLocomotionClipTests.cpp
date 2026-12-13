@@ -56,11 +56,13 @@ bool FPWGStepAnimatedTraceTest::RunTest(const FString&)
     int32 Total=0,Passed=0,Case=0,CasePass=0,CaseTotal=0,Cases=0,NativeAir=0;
     double MaxError=0,MaxDip=0,MaxDrift=0,MaxDipChange=0,MaxShiftChange=0,MaxPelvisDelta=0,Transfer=.45;
     bool bTransferred=false;
-    struct FHistory {int32 Stance=INDEX_NONE;FVector Foot=FVector::ZeroVector,Pelvis=FVector::ZeroVector;double Dip=0,Shift=0;bool bValid=false;};
-    FHistory Hist[2];
+    int32 ContinuityConflicts=0;double MaxRelativeAxisDelta=0.;
+    struct FHistory {int32 Stance=INDEX_NONE;FVector Foot=FVector::ZeroVector,Pelvis=FVector::ZeroVector;double Dip=0,Shift=0;bool bValid=false;FVector2D RelativeXZ=FVector2D::ZeroVector;};
+    FHistory Hist[2];FFrameHistory Temporal[2];
+    int32 Repeated=0;
     auto Flush=[&](){
         if(Case)AddInfo(FString::Printf(TEXT("GP050_ANIMATED_CASE %d %d/%d"),Case,CasePass,CaseTotal));
-        CasePass=CaseTotal=0;for(auto& H:Hist)H=FHistory{};Transfer=.45;bTransferred=false;
+        CasePass=CaseTotal=0;for(auto& H:Hist)H=FHistory{};for(auto& H:Temporal)H.Reset();Transfer=.45;bTransferred=false;
     };
     int64 LastTick=-1;
     for(int32 Index=1;Index<Lines.Num();++Index){
@@ -93,14 +95,34 @@ bool FPWGStepAnimatedTraceTest::RunTest(const FString&)
                 R.FootWorldY[F]=World.GetLocation().Y;R.FootWorldRotation[F]=World.GetRotation();
             }
             FResult Result;
+            if(!Temporal[Side].Prepare(uint64(Tick),R))return false;
             const auto Old=Pose;
             const bool Ok=Solve(Binding,R,Pose,Result);
             bool Valid=Ok&&Result.StanceErrorCm<.2&&Pose[0].Equals(Old[0],.0001);
             if(Valid){
+                Temporal[Side].Commit(uint64(Tick),Result);
+                // Re-evaluate the exact native tick as a repeated render.
+                // Its predecessor and budget must remain identical.
+                auto RepeatPose=Old;FResult RepeatResult;FRequest Repeat=R;
+                if(!Temporal[Side].Prepare(uint64(Tick),Repeat)||
+                    Repeat.bHasPreviousPelvis!=R.bHasPreviousPelvis||
+                    !Repeat.PreviousPelvisRelativeXZ.Equals(R.PreviousPelvisRelativeXZ,.0001)||
+                    Repeat.MaxRelativeAxisDeltaCm!=R.MaxRelativeAxisDeltaCm||
+                    !Solve(Binding,Repeat,RepeatPose,RepeatResult)||
+                    !RepeatResult.PelvisRelativeXZ.Equals(Result.PelvisRelativeXZ,.0001))return false;
+                Temporal[Side].Commit(uint64(Tick),RepeatResult);++Repeated;
                 const auto& L=Binding.Legs[Result.StanceLeg];
                 const auto World=Pose[L.Foot]*MeshToWorld;
                 Valid=World.GetRotation().Equals(R.FootWorldRotation[Result.StanceLeg],.001);
                 auto& H=Hist[Side];
+                if(Result.bContinuityInfeasible){
+                    ++ContinuityConflicts;
+                    if(ContinuityConflicts<=20)AddInfo(FString::Printf(TEXT("GP050_CONTINUITY_CONFLICT case=%d tick=%lld side=%d phase=%.4f target=%d"),Case,Tick,Side,U,int32(bTarget)));
+                }
+                if(R.bHasPreviousPelvis){
+                    const FVector2D D=Result.PelvisRelativeXZ-H.RelativeXZ;
+                    MaxRelativeAxisDelta=FMath::Max(MaxRelativeAxisDelta,FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y)));
+                }
                 if(H.bValid&&bConsecutive){
                     MaxDipChange=FMath::Max(MaxDipChange,FMath::Abs(Result.PelvisDipCm-H.Dip));
                     MaxShiftChange=FMath::Max(MaxShiftChange,FMath::Abs(Result.PelvisShiftCm-H.Shift));
@@ -116,7 +138,7 @@ bool FPWGStepAnimatedTraceTest::RunTest(const FString&)
                         MaxDrift=FMath::Max(MaxDrift,Drift);Valid&=Drift<.2;
                     }
                 }
-                H={Result.StanceLeg,World.GetLocation(),MeshToWorld.TransformPosition(Pose[Binding.Pelvis].GetLocation()),Result.PelvisDipCm,Result.PelvisShiftCm,true};
+                H={Result.StanceLeg,World.GetLocation(),MeshToWorld.TransformPosition(Pose[Binding.Pelvis].GetLocation()),Result.PelvisDipCm,Result.PelvisShiftCm,true,Result.PelvisRelativeXZ};
             }else Hist[Side]=FHistory{};
             if(Valid){
                 ++Passed;++CasePass;MaxError=FMath::Max(MaxError,Result.StanceErrorCm);MaxDip=FMath::Max(MaxDip,Result.PelvisDipCm);
@@ -128,6 +150,19 @@ bool FPWGStepAnimatedTraceTest::RunTest(const FString&)
     Flush();
     AddInfo(FString::Printf(TEXT("GP050_ANIMATED_NATIVE_TRACE %d/%d cases=%d nativeAirSamples=%d error=%.5f drift=%.5f dip=%.3f maxDipDelta=%.3f maxShiftDelta=%.3f maxPelvisDelta=%.3f"),
         Passed,Total,Cases,NativeAir,MaxError,MaxDrift,MaxDip,MaxDipChange,MaxShiftChange,MaxPelvisDelta));
-    return TestTrue(TEXT("All actual native samples solve both authored leg variants"),Cases==40&&Total==2872&&Passed==Total);
+    AddInfo(FString::Printf(TEXT("GP050_TEMPORAL_CONTINUITY conflicts=%d maxRelativeAxisDelta=%.4f"),ContinuityConflicts,MaxRelativeAxisDelta));
+    FFrameHistory Probe;FRequest P;FResult V;V.PelvisRelativeXZ=FVector2D(1.,90.);
+    bool HistoryOK=Probe.Prepare(10,P)&&!P.bHasPreviousPelvis;
+    Probe.Commit(10,V);HistoryOK&=Probe.Prepare(10,P)&&!P.bHasPreviousPelvis;
+    HistoryOK&=Probe.Prepare(12,P)&&P.bHasPreviousPelvis&&P.MaxRelativeAxisDeltaCm==6.;
+    V.PelvisRelativeXZ=FVector2D(2.,91.);Probe.Commit(12,V);
+    HistoryOK&=Probe.Prepare(12,P)&&P.PreviousPelvisRelativeXZ.Equals(FVector2D(1.,90.))&&P.MaxRelativeAxisDeltaCm==6.;
+    HistoryOK&=!Probe.Prepare(11,P);
+    HistoryOK&=Probe.Prepare(20,P)&&P.MaxRelativeAxisDeltaCm==12.;
+    Probe.Reset();HistoryOK&=Probe.Prepare(1,P)&&!P.bHasPreviousPelvis;
+    AddInfo(FString::Printf(TEXT("GP050_FRAME_HISTORY repeated=%d lifecycle=%d"),Repeated,int32(HistoryOK)));
+    const bool IK=TestTrue(TEXT("All actual native samples solve both authored leg variants"),Cases==40&&Total==2872&&Passed==Total);
+    const bool Continuous=TestTrue(TEXT("Temporal feasibility and bounded relative displacement"),ContinuityConflicts==0&&MaxRelativeAxisDelta<=3.001&&MaxPelvisDelta<=9.);
+    return IK&&Continuous&&TestTrue(TEXT("Repeated evaluation and history lifecycle"),HistoryOK&&Repeated==Total);
 }
 #endif
