@@ -305,7 +305,7 @@ struct Command{
     std::optional<tr::ActionState> action;uint64_t domainTick=0;
 };
 struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
-struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};bool gripLost=false;}; // impulse: N*s (signed for traction), budget: N
+struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};bool gripLost=false;XZ stepCorrection{};}; // impulse: N*s (signed for traction), budget: N
 struct PairContact{float minSepCm=0,impulse=0;int points=0;};
 struct PairSample{Key a{},b{};PairContact contact{};float peakSpeedB=0;};
 struct Pose{XZ p{},v{};float angle=0,omega=0;};
@@ -497,10 +497,11 @@ class World{
         return anchor;
     }
     Intent* intentFor(Key k){auto it=std::find_if(intents.begin(),intents.end(),[&](const Intent& i){return i.pawn==k;});return it==intents.end()?nullptr:&*it;}
-    // Ordinary walking step assist. Native contacts, filtered native rays
-    // and a bounded physical impulse only: no transform write, collision
-    // disable, new solver or jump command. Limit is a provisional knee
-    // height for the 86 cm half-height standing capsule (40 cm).
+    // Ordinary walking step-up/down: native contact + ray admission,
+    // a bounded whole-capsule path and real support before ordinary solve.
+    // The correction is local to this native owner's microstep; no new
+    // collision shape, solver, fake floor, jump command or external tick.
+    // 40 cm remains the provisional knee height of the standing capsule.
     struct StepRay{b2BodyId pawn; b2Filter filter;float direction=0;float fraction=2.f;bool blocked=false;};
     bool stepRay(b2BodyId pawn,b2Filter filter,b2Vec2 start,b2Vec2 delta,float& height,float direction=0)const{
         StepRay q{pawn,filter,direction};
@@ -533,7 +534,112 @@ class World{
             },&q);
         return !q.blocked;
     }
-    void assistStep(const Intent& intent,b2BodyId pawn,float h)const{
+    // Native capsule step query. Collect nearest solid hit independent of
+    // broadphase enumeration; equally close non-walkable/dynamic hits veto
+    // the landing. The skin is only a query tolerance, never a new shape.
+    static constexpr float stepSkin=.003f;
+    struct StepCastHit{float fraction=2.f; b2Vec2 normal{}; bool staticSurface=false;uint64_t id=0;};
+    StepCastHit stepCapsuleCast(b2BodyId pawn,b2Filter filter,const b2ShapeProxy& proxy,
+                              b2Vec2 origin,b2Vec2 delta)const{
+        struct Q{b2BodyId pawn;b2Filter filter;b2Vec2 delta;StepCastHit hit;};
+        Q q{pawn,filter,delta,{}};
+        b2World_CastShape(w,origin,&proxy,delta,b2QueryFilter{filter.categoryBits,filter.maskBits},
+            [](b2ShapeId shape,b2Pos,b2Vec2 normal,float fraction,void* context)->float{
+                auto& q=*static_cast<Q*>(context);
+                const auto body=b2Shape_GetBody(shape);
+                if(B2_ID_EQUALS(body,q.pawn)||b2Shape_IsSensor(shape))return -1.f;
+                const auto f=b2Shape_GetFilter(shape);
+                if(!(f.maskBits&q.filter.categoryBits)||!(q.filter.maskBits&f.categoryBits))return -1.f;
+                if(fraction>0.f&&b2Dot(normal,q.delta)>=0.f)return -1.f;
+                const auto* r=static_cast<const Record*>(b2Shape_GetUserData(shape));
+                const bool valid=r&&b2Body_GetType(body)==b2_staticBody&&normal.y>=.7f&&fraction>0.f;
+                const uint64_t id=r?r->key.id:0;
+                if(fraction<q.hit.fraction-1.e-6f)q.hit={fraction,normal,valid,id};
+                else if(std::abs(fraction-q.hit.fraction)<=1.e-6f){
+                    const bool allow=q.hit.staticSurface&&valid;
+                    if(std::tie(normal.y,id)<std::tie(q.hit.normal.y,q.hit.id))q.hit={fraction,normal,allow,id};
+                    else q.hit.staticSurface=allow;
+                }
+                return 1.f;
+            },&q);
+        return q.hit;
+    }
+    // Verify the exact unshrunk capsule at the candidate landing with the
+    // same native contact manifolds (including one-sided chain ghosts).
+    // Reject excessive penetration or a destination without real support.
+    bool stepPoseClear(b2BodyId pawn,b2Filter filter,const b2Capsule& cap,b2Vec2 position,uint64_t supportId)const{
+        struct Q{b2BodyId pawn;b2Filter filter;b2Transform pose;b2Capsule cap;uint64_t id;bool blocked=false,supported=false;};
+        Q q{pawn,filter,{position,b2MakeRot(0)},cap,supportId};
+        const b2AABB bounds{{-cap.radius-.01f,cap.center1.y-cap.radius-.01f},
+                            {cap.radius+.01f,cap.center2.y+cap.radius+.01f}};
+        b2World_OverlapAABB(w,position,bounds,b2QueryFilter{filter.categoryBits,filter.maskBits},
+            [](b2ShapeId shape,void* context)->bool{
+                auto& q=*static_cast<Q*>(context);
+                const auto body=b2Shape_GetBody(shape);
+                if(B2_ID_EQUALS(body,q.pawn)||b2Shape_IsSensor(shape))return true;
+                const auto f=b2Shape_GetFilter(shape);
+                if(!(f.maskBits&q.filter.categoryBits)||!(q.filter.maskBits&f.categoryBits))return true;
+                const auto other=b2Body_GetTransform(body),rel=b2InvMulTransforms(other,q.pose);
+                b2LocalManifold m{};bool inverted=false;
+                switch(b2Shape_GetType(shape)){
+                    case b2_circleShape:{const auto c=b2Shape_GetCircle(shape);m=b2CollideCapsuleAndCircle(&q.cap,&c,b2InvMulTransforms(q.pose,other));inverted=true;break;}
+                    case b2_capsuleShape:{const auto c=b2Shape_GetCapsule(shape);m=b2CollideCapsules(&q.cap,&c,b2InvMulTransforms(q.pose,other));inverted=true;break;}
+                    case b2_polygonShape:{const auto c=b2Shape_GetPolygon(shape);m=b2CollidePolygonAndCapsule(&c,&q.cap,rel);break;}
+                    case b2_segmentShape:{const auto c=b2Shape_GetSegment(shape);m=b2CollideSegmentAndCapsule(&c,&q.cap,rel);break;}
+                    case b2_chainSegmentShape:{const auto c=b2Shape_GetChainSegment(shape);b2SimplexCache cache{};m=b2CollideChainSegmentAndCapsule(&c,&q.cap,rel,&cache);break;}
+                    default:q.blocked=true;return false;
+                }
+                const auto* r=static_cast<const Record*>(b2Shape_GetUserData(shape));
+                const auto normal=inverted?b2Neg(b2RotateVector(q.pose.q,m.normal)):b2RotateVector(other.q,m.normal);
+                for(int i=0;i<m.pointCount;++i){
+                    const float gap=m.points[i].separation;
+                    if(!std::isfinite(gap)||gap<-.005f){q.blocked=true;return false;}
+                    if(r&&r->key.id==q.id&&b2Body_GetType(body)==b2_staticBody&&normal.y>=.7f&&gap<=.005f)q.supported=true;
+                }
+                return true;
+            },&q);
+        return !q.blocked&&q.supported;
+    }
+    // Descend onto a verified lower tread only from a real loaded upper
+    // edge. A deep drop, a jump, an idle pawn, or a gap with no walkable
+    // landing is not a step; the regular solver retains falling behavior.
+    void assistStepDown(const Intent& intent,b2BodyId pawn,const Support& s)const{
+        if(!intent.active||intent.jumpHeld||intent.jumpThisFrame||intent.jumpCm>0.f||
+           std::abs(intent.relativeSpeedCm)<1.f||B2_IS_NULL(s.body)||b2Body_GetType(s.body)!=b2_staticBody)return;
+        const float dir=intent.relativeSpeedCm>0?1.f:-1.f;
+        if(s.normal.x*dir<.20f||s.normal.y<.7f)return;
+        const auto v=b2Body_GetLinearVelocity(pawn);
+        if(v.x*dir<.10f||v.y<-.8f||v.y>.15f)return;
+        const auto* r=static_cast<Record*>(b2Body_GetUserData(pawn));
+        if(!r||!b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_capsuleShape)return;
+        const auto cap=b2Shape_GetCapsule(r->shape);
+        const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        const float stepLimit=std::min(.40f,half*.48f);
+        const auto start=b2Body_GetPosition(pawn);
+        const auto filter=b2Shape_GetFilter(r->shape);
+        const b2Vec2 local[2]={cap.center1,cap.center2};
+        const auto proxy=b2MakeProxy(local,2,cap.radius-stepSkin);
+        for(float dx:{.04f,.08f,.12f,.16f,.20f}){
+            const b2Vec2 acrossDelta{dir*dx,0};
+            if(stepCapsuleCast(pawn,filter,proxy,start,acrossDelta).fraction<=1.f)continue;
+            const auto across=b2Add(start,acrossDelta);
+            const b2Vec2 down{0,-stepLimit-.015f};
+            const auto hit=stepCapsuleCast(pawn,filter,proxy,across,down);
+            if(!hit.staticSurface||hit.fraction>1.f)continue;
+            auto landing=b2Add(across,b2MulSV(hit.fraction,down));
+            landing.y+=stepSkin/hit.normal.y;
+            const float dz=landing.y-start.y;
+            if(dz>-.025f||dz<-stepLimit-.005f)continue;
+            // Do not mistake a small downward capsule correction on the
+            // same sloping edge for landing on a new lower surface.
+            if(hit.normal.y<.9f)continue;
+            if(!stepPoseClear(pawn,filter,cap,landing,hit.id))continue;
+            b2Body_SetTransform(pawn,landing,b2Body_GetRotation(pawn));
+            b2Body_SetLinearVelocity(pawn,{v.x,0.f});
+            return;
+        }
+    }
+    void assistStep(const Intent& intent,b2BodyId pawn)const{
         if(!intent.active||intent.jumpThisFrame||std::abs(intent.relativeSpeedCm)<1.f)return;
         auto* r=static_cast<Record*>(b2Body_GetUserData(pawn));
         if(!r||!b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_capsuleShape)return;
@@ -544,7 +650,10 @@ class World{
         const float stepLimit=std::min(.40f,half*.48f);
         const float dir=intent.relativeSpeedCm>0?1.f:-1.f;
         const auto v=b2Body_GetLinearVelocity(pawn);
-        if(v.x*dir>std::abs(intent.relativeSpeedCm)*.009f||v.y<-.6f||v.y>1.0f)return;
+        // Plan the next foothold before the capsule strikes the riser;
+        // waiting for horizontal speed to collapse produces a running
+        // collision bounce and a false falling animation.
+        if(v.x*dir<-.05f||v.y<-.25f||v.y>.25f)return;
         // Never initiate by pushing upward against an ordinary tall wall
         // or ceiling: require actual forward lower-body contact and a
         // walkable destination above the current foot.
@@ -568,7 +677,8 @@ class World{
         // Continue a physical step when lifting releases the preceding
         // manifold, but the same short forward probe still sees a real riser.
         float riser=0;
-        if(!front&&!stepRay(pawn,filter,{center.x,foot+.005f},{dir*(cap.radius+.025f),0},riser,dir))return;
+        const float lookAhead=cap.radius+.025f+std::clamp(std::abs(v.x)/60.f,0.f,.05f);
+        if(!front&&!stepRay(pawn,filter,{center.x,foot+.005f},{dir*lookAhead,0},riser,dir))return;
         // Probe the actual rounded lower-cap envelope, not just the
         // deepest cell directly below its centre. At a narrow irregular
         // notch the side of the foot can already be supported much higher.
@@ -599,10 +709,37 @@ class World{
         const auto head=b2Body_GetWorldPoint(pawn,cap.center2);
         if(!stepHeadClear(pawn,filter,head,cap.radius,{0,rise+.005f})||
            !stepHeadClear(pawn,filter,{head.x,head.y+rise},cap.radius,{dir*reach,0}))return;
-        const float mass=b2Body_GetMass(pawn);
-        const float target=std::clamp(4.f*rise,.15f,.90f);
-        const float impulse=std::clamp((target-v.y+9.81f*h)*mass,0.f,30.f*mass*h);
-        if(impulse>0)b2Body_ApplyLinearImpulseToCenter(pawn,{0,impulse},true);
+        // Unlike the previous lift motor, commit a normal step-up only if
+        // the complete native up/forward/down capsule sweep has a genuinely
+        // walkable landing. No airborne impulse and no fabricated contact.
+        // This is a bounded native contact correction within the same
+        // simulation tick; the unchanged Box2D solver then resolves contact.
+        if(intent.jumpHeld||intent.jumpCm>0.f||std::abs(v.y)>.25f||foot-base>.035f)return;
+        const b2Vec2 local[2]={cap.center1,cap.center2};
+        const auto proxy=b2MakeProxy(local,2,cap.radius-stepSkin);
+        const auto start=b2Body_GetPosition(pawn);
+        const float lift=rise+.015f;
+        const b2Vec2 up{0,lift};
+        if(stepCapsuleCast(pawn,filter,proxy,start,up).fraction<=1.f)return;
+        const auto raised=b2Add(start,up);
+        // Prefer the smallest displacement which achieves a real support
+        // normal; do not jump directly to the centre of the target cell.
+        for(float dx:{.04f,.08f,.12f,.16f,.20f}){
+            const b2Vec2 horizontal{dir*dx,0};
+            if(stepCapsuleCast(pawn,filter,proxy,raised,horizontal).fraction<=1.f)continue;
+            const auto across=b2Add(raised,horizontal);
+            const b2Vec2 down{0,-lift-.01f};
+            const auto hit=stepCapsuleCast(pawn,filter,proxy,across,down);
+            if(!hit.staticSurface||hit.fraction>1.f)continue;
+            auto landing=b2Add(across,b2MulSV(hit.fraction,down));
+            landing.y+=stepSkin/hit.normal.y;
+            const float dz=landing.y-start.y;
+            if(dz<.005f||dz>stepLimit+.005f)continue;
+            if(!stepPoseClear(pawn,filter,cap,landing,hit.id))continue;
+            b2Body_SetTransform(pawn,landing,b2Body_GetRotation(pawn));
+            b2Body_SetLinearVelocity(pawn,{v.x,0.f});
+            return;
+        }
     }
     DriveSample traction(Intent& intent,float h){
         DriveSample t{};t.pawn=intent.pawn;auto* r=find(intent.pawn);if(!r||B2_IS_NULL(r->body))return t;
@@ -626,7 +763,11 @@ class World{
             b2Body_ApplyLinearImpulse(pawn,impulse,point,true);
             if(B2_IS_NON_NULL(s.body)&&b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,b2Neg(impulse),point,true);
         }
-        assistStep(intent,pawn,h);
+        const auto beforeStep=b2Body_GetPosition(pawn);
+        assistStep(intent,pawn);
+        if(b2LengthSquared(b2Sub(b2Body_GetPosition(pawn),beforeStep))<1.e-10f)
+            assistStepDown(intent,pawn,s);
+        t.stepCorrection=cm(b2Sub(b2Body_GetPosition(pawn),beforeStep));
         t.impulse=j;t.relativeAfter=dot(b2Sub(b2Body_GetLinearVelocity(pawn),B2_IS_NON_NULL(s.body)?b2Body_GetWorldPointVelocity(s.body,point):b2Vec2_zero),tangent);
         return t;
     }
