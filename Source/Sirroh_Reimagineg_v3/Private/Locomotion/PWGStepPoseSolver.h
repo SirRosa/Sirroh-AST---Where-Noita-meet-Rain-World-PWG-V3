@@ -27,13 +27,13 @@ struct FRequest
     // change the planted foot's anchor or twist the sole every frame.
     double FootWorldY[2]={0,0};
     FQuat FootWorldRotation[2]={FQuat::Identity,FQuat::Identity};
-    double Progress=0;
+    double Progress=0,TransferProgress=.45;
     int32 SourceLeg=0;
     bool bTargetStance=false;
 };
 struct FResult
 {
-    double PelvisDipCm=0,StanceErrorCm=0;
+    double PelvisDipCm=0,PelvisShiftCm=0,StanceErrorCm=0;
     int32 StanceLeg=INDEX_NONE;
     FVector RequestedWorld=FVector::ZeroVector,SolvedWorld=FVector::ZeroVector;
 };
