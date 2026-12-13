@@ -20,7 +20,7 @@ def analyze(root):
     attempt=json.loads((root/"attempt.json").read_bytes())
     if receipt["logSHA256"]!=hashlib.sha256(raw).hexdigest(): raise RuntimeError("final log digest mismatch")
     s=raw.decode("utf-8-sig",errors="replace")
-    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]; projections=[]; finalDeltas=[]
+    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]; projections=[]; finalDeltas=[]; preplants=[]; driveIntent=[]
     for l in s.splitlines():
         if "Command Line:" in l: continue
         if m:=PHASE.search(l):
@@ -40,6 +40,14 @@ def analyze(root):
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","side","ok","reach","fresh","budget","before","after","travel","anchor_x","anchor_z")
             if all(k in d for k in keys):projections.append({k:float(d[k]) for k in keys})
+        if 'GP050_STEP_PREPLANT render=' in l:
+            d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
+            keys=("render","native","side","ok","reach","budget","before","after","travel")
+            if all(k in d for k in keys):preplants.append({k:float(d[k]) for k in keys})
+        if 'GP050_STEP_DRIVE_INTENT native=' in l:
+            d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
+            keys=("native","active","proposed","target","direction","raw_x","input_type","support")
+            if all(k in d for k in keys):driveIntent.append({k:float(d[k]) for k in keys})
         if 'GP050_STEP_FINAL_DELTA render=' in l:
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","active","max_deg","max_cm","left_cm","right_cm","dt")
@@ -94,6 +102,16 @@ def analyze(root):
         sameAnchorTravel=summary([b['travel'] for a,b in sameAnchor]),
         travelOverBudget=sum(v['travel']>v['budget']+.21 for v in validProjections),
         reachFreeOverBudget=sum(v['reach']==0 and v['travel']>v['budget']+.21 for v in validProjections))
+    transfers=[b for a,b in zip(projections,projections[1:]) if b['render']==a['render']+1 and a['side']!=b['side'] and b['ok']==1]
+    entries=[b for i,b in enumerate(projections) if (i==0 or b['render']>projections[i-1]['render']+1) and b['ok']==1]
+    projectWitness.update(transferCount=len(transfers),transferError=summary([v['after'] for v in transfers]),
+        entryCount=len(entries),entryError=summary([v['after'] for v in entries]))
+    validPreplants=[v for v in preplants if v['ok']==1]
+    preplantWitness=dict(samples=len(preplants),ok=len(validPreplants),reachLimited=sum(v['reach']==1 for v in validPreplants),
+        before=summary([v['before'] for v in validPreplants]),after=summary([v['after'] for v in validPreplants]),
+        travelOverBudget=sum(v['travel']>v['budget']+.21 for v in validPreplants))
+    stalledIntent=[v for v in driveIntent if v['active']==1 and abs(v['raw_x'])>.9 and abs(v['target'])<1 and v['support']>0]
+    intentWitness=dict(samples=len(driveIntent),fullInputLowTarget=len(stalledIntent),first=stalledIntent[:3],last=stalledIntent[-3:])
     outputWitness={name:dict(samples=len(rows),**{k:summary([r[k] for r in rows]) for k in ('max_deg','max_cm','left_cm','right_cm')})
         for name,rows in [('all',finalDeltas),('active',[r for r in finalDeltas if r['active']==1]),('inactive',[r for r in finalDeltas if r['active']==0])]}
     screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))
@@ -103,7 +121,7 @@ def analyze(root):
         pelvisAdjacentRelativeDelta=summary(pelvis),sameStanceAdjacentFootDelta=summary(stanceDrift),
         unrealTraceHits=sum(v[1] for v in contacts.values()),unrealTraceSamples=len(contacts),
         blendSamples=len(blend),correctionBudgetViolations=len(failures),blendMax={k:max(b[k] for b in blend) for k in blend[0]} if blend else {},
-        nativeFloorWitness=nativeWitness,legBindings=legBindings,contactProjection=projectWitness,finalPoseDelta=outputWitness,
+        nativeFloorWitness=nativeWitness,legBindings=legBindings,contactProjection=projectWitness,preplant=preplantWitness,lowDriveIntent=intentWitness,finalPoseDelta=outputWitness,
         screenshots=screenshots,visualAcceptance="UNASSESSED",nativeContactAcceptance="UNASSESSED")
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("root");a=p.parse_args()

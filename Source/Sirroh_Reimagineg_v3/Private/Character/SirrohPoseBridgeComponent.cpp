@@ -417,13 +417,14 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
     {
         using namespace PWGStepPose;
         FBinding B;B.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
-        TArray<FTransform> Pose,Reference;
+        TArray<FTransform> Pose,Reference,CandidatePose;
         for(int32 I=0;I<Ref.GetNum();++I)
         {
             const int32 P=Ref.GetParentIndex(I);B.Parents.Add(P);
             const auto& R=Ref.GetRefBonePose()[I];
             Reference.Add(P==INDEX_NONE?R:R*Reference[P]);
             Pose.Add(P==INDEX_NONE?Blended[I]:Blended[I]*Pose[P]);
+            CandidatePose.Add(P==INDEX_NONE?Locals[I]:Locals[I]*CandidatePose[P]);
         }
         bool bBound=true;
         for(int32 Side=0;Side<2;++Side)
@@ -440,31 +441,46 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
         {
             const auto MeshToWorld=VisualMesh->GetComponentTransform();
             const bool bFresh=StepVisibleFrame!=MAX_uint64&&StepVisibleFrame<=GFrameCounter&&GFrameCounter-StepVisibleFrame<=1;
-            const FVector Previous=bFresh?StepVisibleFeet[Side]:MeshToWorld.TransformPosition(Pose[B.Legs[Side].Foot].GetLocation());
-            const double Travel=bNewRender&&FMath::IsFinite(DeltaTime)?360.*FMath::Clamp(double(DeltaTime),0.,1./30.):0.;
-            FContactProjection Projected;
-            bool bProjected=ProjectStance(B,MeshToWorld,Side,Previous,StepReadbackTarget,Travel,Pose,Projected);
-            if(bProjected)
-            {
-                auto Corrected=Blended;
-                for(int32 I:{B.Legs[Side].Thigh,B.Legs[Side].Calf,B.Legs[Side].Foot})
-                {
-                    if(!Pose.IsValidIndex(I)||!Pose.IsValidIndex(B.Parents[I])){bProjected=false;break;}
-                    Corrected[I]=Pose[I].GetRelativeTransform(Pose[B.Parents[I]]);
-                    if(!NormalizePoseTransform(Corrected[I])){bProjected=false;break;}
-                }
+            const double Dt=bNewRender&&FMath::IsFinite(DeltaTime)?FMath::Clamp(double(DeltaTime),0.,1./30.):0.;
+            auto ProjectLeg=[&](int32 Leg,const FVector& Target,double Travel,bool bSupport){
+                const auto& L=B.Legs[Leg];
+                const FVector Previous=bFresh?StepVisibleFeet[Leg]:MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+                FContactProjection Projected;
+                bool bProjected=ProjectStance(B,MeshToWorld,Leg,Previous,Target,Travel,Pose,Projected);
                 if(bProjected)
                 {
-                    Blended=MoveTemp(Corrected);
-                    for(int32 I:{B.Legs[Side].Thigh,B.Legs[Side].Calf,B.Legs[Side].Foot})
-                        StepContinuity->AdoptFinal(Joints.IndexOfByKey(I),Base[I],Blended[I]);
+                    auto Corrected=Blended;
+                    for(int32 I:{L.Thigh,L.Calf,L.Foot})
+                    {
+                        if(!Pose.IsValidIndex(I)||!Pose.IsValidIndex(B.Parents[I])){bProjected=false;break;}
+                        Corrected[I]=Pose[I].GetRelativeTransform(Pose[B.Parents[I]]);
+                        if(!NormalizePoseTransform(Corrected[I])){bProjected=false;break;}
+                    }
+                    if(bProjected)
+                    {
+                        Blended=MoveTemp(Corrected);
+                        for(int32 I:{L.Thigh,L.Calf,L.Foot})
+                            StepContinuity->AdoptFinal(Joints.IndexOfByKey(I),Base[I],Blended[I]);
+                    }
                 }
+                const double Before=FVector::Distance(Projected.BeforeWorld,Target);
+                const double After=bProjected?FVector::Distance(Projected.SolvedWorld,Target):Before;
+                const double Moved=bProjected?FVector::Distance(Projected.SolvedWorld,Previous):0.;
+                if(bNewRender&&bSupport)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_CONTACT_PROJECT render=%llu native=%llu side=%d ok=%d reach=%d fresh=%d budget=%.4f before=%.4f after=%.4f travel=%.4f anchor_x=%.4f anchor_z=%.4f"),
+                    GFrameCounter,StepFrame,Leg,int32(bProjected),int32(Projected.bReachLimited),int32(bFresh),Travel,Before,After,Moved,Target.X,Target.Z);
+                if(bNewRender&&!bSupport)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_PREPLANT render=%llu native=%llu side=%d ok=%d reach=%d budget=%.4f before=%.4f after=%.4f travel=%.4f"),
+                    GFrameCounter,StepFrame,Leg,int32(bProjected),int32(Projected.bReachLimited),Travel,Before,After,Moved);
+                return bProjected;
+            };
+            // Prepare the swing from the candidate's existing authored/IK
+            // trajectory before native transfer; never seek another clip.
+            // Stance remains bounded from the actual visible foot.
+            if(ProjectLeg(Side,StepReadbackTarget,360.*Dt,true)&&!bStepTransferred)
+            {
+                const int32 Free=1-Side;
+                const FVector Goal=MeshToWorld.TransformPosition(CandidatePose[B.Legs[Free].Foot].GetLocation());
+                ProjectLeg(Free,Goal,FMath::Min(12.,720.*Dt),false);
             }
-            if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_CONTACT_PROJECT render=%llu native=%llu side=%d ok=%d reach=%d fresh=%d budget=%.4f before=%.4f after=%.4f travel=%.4f anchor_x=%.4f anchor_z=%.4f"),
-                GFrameCounter,StepFrame,Side,int32(bProjected),int32(Projected.bReachLimited),int32(bFresh),Travel,
-                FVector::Distance(Projected.BeforeWorld,StepReadbackTarget),
-                bProjected?FVector::Distance(Projected.SolvedWorld,StepReadbackTarget):FVector::Distance(Projected.BeforeWorld,StepReadbackTarget),
-                bProjected?FVector::Distance(Projected.SolvedWorld,Previous):0.,StepReadbackTarget.X,StepReadbackTarget.Z);
         }
     }
     Locals=MoveTemp(Blended);

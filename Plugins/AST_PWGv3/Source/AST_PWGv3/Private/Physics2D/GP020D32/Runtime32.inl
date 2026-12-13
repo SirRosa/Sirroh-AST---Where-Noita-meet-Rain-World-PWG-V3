@@ -7358,6 +7358,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
         if(((bProductNeutral||bProductReleaseWait)&&!Slot->bLocal)||
            (Joint&&!JointInteractive()&&!((bJoining||bProductNeutral||bProductReleaseWait)&&Slot->bLocal))){Target=0;Jump=0;bActive=false;}
+        if(Slot->bLocal&&F%15==0&&FMath::Abs(Target)<5.f&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"))){
+            const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+            const auto Raw=Cmd?Cmd->GetMoveInput_WorldSpace():FVector::ZeroVector;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_DRIVE_INTENT native=%d active=%d proposed=%.6f target=%.6f direction=%.6f raw_x=%.6f input_type=%d support=%llu"),
+                F,int32(bActive),Intent.X,Target,Params.ProposedMove.DirectionIntent.X,Raw.X,Cmd?int32(Cmd->GetMoveInputType()):-1,(unsigned long long)G.support.id);
+        }
         d32::Input In{Slot->Key,Target,Jump,bActive};
         if(!(bProductNeutral||bProductReleaseWait)||Slot->bLocal)CaptureCatchIngress(*Slot,Params,In,G);
         // Snapshot the exact current dependency before preparing NEXT tick.
