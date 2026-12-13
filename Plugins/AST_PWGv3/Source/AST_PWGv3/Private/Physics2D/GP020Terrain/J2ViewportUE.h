@@ -45,6 +45,20 @@ class TPWGv3TerrainViewportProbe final {
     bool bShowcaseFailed=false;
     double NextAttempt=0;
     bool bCaptured=false;
+    // Scoped terrain-only diagnostic render. The ordinary pixel test observes
+    // all 15 canonical landmarks; a pawn standing in a new hole can otherwise
+    // occlude them indefinitely while the client waits for the same gate.
+    // Never change a pawn, replication, collision, material, or field state.
+    TWeakObjectPtr<UGameViewportClient> TerrainOnlyViewport;
+    bool bTerrainOnly=false,bPriorSkeletalMeshes=true;
+    void RestoreTerrainOnly()noexcept{
+        if(!bTerrainOnly)return;
+        if(auto* VC=TerrainOnlyViewport.Get()){
+            VC->EngineShowFlags.SetSkeletalMeshes(bPriorSkeletalMeshes);
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_MUTATION_TERRAIN_VIEW restored=1 skeletal=%d"),int32(bPriorSkeletalMeshes));
+        }
+        TerrainOnlyViewport.Reset();bTerrainOnly=false;
+    }
     void UnbindDraw()noexcept{
         if(DrawHandle.IsValid()){UGameViewportClient::OnViewportRendered().Remove(DrawHandle);DrawHandle.Reset();}
     }
@@ -110,6 +124,7 @@ class TPWGv3TerrainViewportProbe final {
     bool SameRequest(APlayerController*& PC,UGameViewportClient*& VC)const{
         namespace V=d32::terrain::viewport;
         if(!Pending||!Joint||!Context(PC,VC)||PC!=Player.Get()||VC!=Viewport.Get())return false;
+        if(bTerrainOnly&&(TerrainOnlyViewport.Get()!=VC||VC->EngineShowFlags.SkeletalMeshes))return false;
         auto Current=Joint->viewportTarget();
         if(!Current||!V::same(*Current,*Pending))return false;
         auto P=Project(*Pending,*PC);return P&&*P==Projected;
@@ -153,6 +168,7 @@ class TPWGv3TerrainViewportProbe final {
                              AsyncCapture->Pixels,AsyncCapture->File);}
             catch(...){UE_LOG(LogTemp,Error,TEXT("J2_VIEWPORT_CAPTURE_EXCEPTION"));}
         }
+        RestoreTerrainOnly();
         AsyncCapture.Reset();Pending.reset();NextAttempt=Now+.35;
         return true;
     }
@@ -255,7 +271,7 @@ public:
         return true;
     }
     TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H,bool StepCourse=false):Owner(&A),Bottom(B),Thickness(T),Half(H),bStepCourse(StepCourse){}
-    ~TPWGv3TerrainViewportProbe(){Unbind();PWGv3ViewportReadback::Cancel(AsyncCapture);} // game thread, before runtime/owner destruction
+    ~TPWGv3TerrainViewportProbe(){Unbind();PWGv3ViewportReadback::Cancel(AsyncCapture);RestoreTerrainOnly();} // game thread, before runtime/owner destruction
     void Pump(Runtime& R){
         if(!IsInGameThread())return;
         Joint=&R;
@@ -331,6 +347,18 @@ public:
             if(IFileManager::Get().FileExists(*File)){Pending.reset();return;}
             AsyncCapture=MakeShared<PWGv3ViewportReadback::FJob,ESPMode::ThreadSafe>(
                 P->width,P->height,File,FPlatformTime::Seconds());
+            if(AsyncScaled()&&Owner.IsValid()&&Owner->GetNetMode()==NM_Client&&
+               Target->bound->id.content.nextTx==2&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMP"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))){
+                TerrainOnlyViewport=VC;bPriorSkeletalMeshes=VC->EngineShowFlags.SkeletalMeshes;
+                bTerrainOnly=true;VC->EngineShowFlags.SetSkeletalMeshes(false);
+                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_MUTATION_TERRAIN_VIEW tx=2 serial=%llu skeletal=0 prior=%d"),(unsigned long long)Serial,int32(bPriorSkeletalMeshes));
+            }
             DrawHandle=UGameViewportClient::OnViewportRendered().AddRaw(this,&TPWGv3TerrainViewportProbe::ViewportRendered);
             return;
         }

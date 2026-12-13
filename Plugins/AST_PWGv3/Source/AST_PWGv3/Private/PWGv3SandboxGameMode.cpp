@@ -1196,6 +1196,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     // operates on desktop windows, modifies permissions, or writes physics.
     const bool MP=APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11;
     const bool bMutation=MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"));
+    const bool bMutationOnly=bMutation&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutationOnly"));
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))||
        !PWGv3ManualR3::StepCourseRequested()||!IsLocalController()||
        (MP?(GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client):(!HasAuthority()||GetNetMode()!=NM_Standalone))||
@@ -1296,6 +1297,14 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(W->J1Interactive()){Phase(2);return;}
         if(Now-StepAutoSince>(MP?300.:70.))Fail(TEXT("interactive_timeout"));
         return;
+    }
+    if(bMutationOnly&&StepAutoPhase==2&&W->J1Interactive()){
+        if(Now-StepAutoSince<1.||Speed>2.5)return;
+        // Already verified route evidence belongs to the previous trial.
+        // This distinct trial starts on the canonical spawn floor and tests
+        // only real mutation and post-release input, not a second route PASS.
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_MUTATION_ONLY_READY player=%d x=%.3f"),PS->GetPlayerId(),X);
+        Phase(11);return;
     }
     if(bMutation&&StepAutoPhase>=11){
         int64 Tx=0,Tick=0;

@@ -67,7 +67,8 @@ int run(uint16_t side){
  CHECK(std::abs(world.pose(p2).p.z-116.)<2.);
  J::Request req;req.key=b->id.content.request;req.key.id=1;req.authorityPlayer=2;
  req.intentTick=clock.tick();req.baseTransaction=1;
- for(int x=-120;x<120;x+=cfg.cellCmNumerator)for(int z=20;z<30;z+=cfg.cellCmNumerator){
+ // The native removal ledger requires chunk, then row, then column order.
+ for(int owner=-1;owner<=0;++owner)for(int z=20;z<30;z+=cfg.cellCmNumerator)for(int x=owner*120;x<(owner+1)*120;x+=cfg.cellCmNumerator){
     auto a=A::addressFromLocalCm(cfg,b->id.content.origin,x+.1f,z+.1f);CHECK(a);
     auto ch=b->finalRoot->chunks().at(a->chunk);auto m=ch->at(a->x,a->z);CHECK(m);
     req.cells.push_back({*a,ch->stamp(),m});
