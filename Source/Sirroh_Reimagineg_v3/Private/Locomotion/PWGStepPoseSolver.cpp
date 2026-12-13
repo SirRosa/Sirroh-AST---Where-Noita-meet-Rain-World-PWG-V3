@@ -359,9 +359,9 @@ bool FPWGPostBlendStanceTest::RunTest(const FString&)
         for(double Lift:{13.,25.,39.}){
             auto V=Before;const FVector Foot=Mesh.TransformPosition(V[L.Foot].GetLocation());
             FContactProjection C2;
-            const bool Solved=ProjectClearance(B,Mesh,Side,Lift,V,C2);
-            Ok&=TestTrue(TEXT("Separate vertical clearance beyond 12cm"),Solved);
-            if(Solved){
+            const bool bClearanceSolved=ProjectClearance(B,Mesh,Side,Lift,V,C2);
+            Ok&=TestTrue(TEXT("Separate vertical clearance beyond 12cm"),bClearanceSolved);
+            if(bClearanceSolved){
                 Ok&=TestTrue(TEXT("Vertical-only target reached"),FVector::Distance(C2.SolvedWorld,Foot+FVector(0,0,Lift))<.2);
                 Ok&=TestTrue(TEXT("Root and other foot preserved"),V[0].Equals(Before[0])&&V[B.Pelvis].Equals(Before[B.Pelvis])&&V[Swing.Foot].Equals(Before[Swing.Foot]));
             }
