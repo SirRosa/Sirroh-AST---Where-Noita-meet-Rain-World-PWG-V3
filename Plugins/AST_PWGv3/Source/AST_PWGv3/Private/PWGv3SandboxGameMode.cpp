@@ -11,6 +11,7 @@
 #include "SandboxPanel/PWGv3FixtureBlock.h"
 #include "InputKeyEventArgs.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimInstance.h"
@@ -1283,6 +1284,19 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         return;
     }
     if(!W->J1Interactive()){Fail(TEXT("world_not_interactive"));return;}
+    // Diagnostic camera only after the actual terrain pixel/owner gate.
+    // Keep the original orthographic orientation, input mapping and game state.
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseCloseup")))
+    {
+        auto* Camera=Cast<ACameraActor>(GetViewTarget());
+        auto* C=Camera?Camera->GetCameraComponent():nullptr;
+        if(!Camera||!C||!Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))){Fail(TEXT("closeup_camera_missing"));return;}
+        const FVector Old=Camera->GetActorLocation();
+        const bool bFirst=C->OrthoWidth>601.f;
+        C->SetOrthoWidth(600.f);
+        Camera->SetActorLocation(FVector(X,Old.Y,P->GetActorLocation().Z+20.),false);
+        if(bFirst)UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_CLOSEUP width=600 phase=%d x=%.3f"),StepAutoPhase,X);
+    }
     const bool bIdle=StepAutoPhase%2==0;
     if(bIdle){
         if(Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("idle"));
