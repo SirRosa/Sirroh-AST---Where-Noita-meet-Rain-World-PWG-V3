@@ -77,4 +77,16 @@ struct FFrameHistory
     }
 };
 bool Solve(const FBinding& Binding,const FRequest& Request,TArray<FTransform>& ComponentPose,FResult& Out);
+// Final constraint of the same presentation pipeline, after local blending.
+// Preserve blended pelvis, root, swing leg, foot rotation and bone lengths.
+// Approach the admitted world anchor from the last rendered foot; report
+// any reach limitation instead of pretending the true anchor is locked.
+struct FContactProjection
+{
+    FVector BeforeWorld=FVector::ZeroVector,GoalWorld=FVector::ZeroVector,SolvedWorld=FVector::ZeroVector;
+    bool bReachLimited=false;
+};
+bool ProjectStance(const FBinding& Binding,const FTransform& MeshToWorld,int32 Side,
+    const FVector& PreviousWorld,const FVector& AnchorWorld,double MaxTravelCm,
+    TArray<FTransform>& ComponentPose,FContactProjection& Out);
 }

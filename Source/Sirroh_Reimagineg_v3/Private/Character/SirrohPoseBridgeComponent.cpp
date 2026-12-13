@@ -407,9 +407,61 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
     TArray<int32> Joints;
     for(const TCHAR* Name:{TEXT("pelvis"),TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l"),TEXT("ball_l"),TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r"),TEXT("ball_r")})
         Joints.Add(Ref.FindBoneIndex(Name));
+    const bool bNewRender=!StepContinuity->Clock.HasFrame||GFrameCounter>StepContinuity->Clock.Frame;
     TArray<FTransform> Blended;
     if(!StepContinuity->Apply(GFrameCounter,DeltaTime,Joints,Base,bStepPoseApplied?&Locals:nullptr,Blended))
     {ResetStepPresentation();Locals=Base;return;}
+    // Local angular interpolation alone does not preserve a Cartesian support point.
+    // Constrain the stance leg after blending, using the last rendered world foot.
+    if(bStepPoseApplied&&!StepReadbackFoot.IsNone()&&VisualMesh)
+    {
+        using namespace PWGStepPose;
+        FBinding B;B.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
+        TArray<FTransform> Pose,Reference;
+        for(int32 I=0;I<Ref.GetNum();++I)
+        {
+            const int32 P=Ref.GetParentIndex(I);B.Parents.Add(P);
+            const auto& R=Ref.GetRefBonePose()[I];
+            Reference.Add(P==INDEX_NONE?R:R*Reference[P]);
+            Pose.Add(P==INDEX_NONE?Blended[I]:Blended[I]*Pose[P]);
+        }
+        bool bBound=true;
+        for(int32 Side=0;Side<2;++Side)
+        {
+            auto& L=B.Legs[Side];
+            L.Thigh=Ref.FindBoneIndex(Side==0?TEXT("thigh_l"):TEXT("thigh_r"));
+            L.Calf=Ref.FindBoneIndex(Side==0?TEXT("calf_l"):TEXT("calf_r"));
+            L.Foot=Ref.FindBoneIndex(Side==0?TEXT("foot_l"):TEXT("foot_r"));
+            if(!Reference.IsValidIndex(L.Foot)){bBound=false;break;}
+            L.AnkleHeightCm=Reference[L.Foot].GetLocation().Z;
+        }
+        const int32 Side=StepReadbackFoot==TEXT("foot_l")?0:1;
+        if(bBound&&Pose.IsValidIndex(B.Legs[Side].Foot))
+        {
+            const auto MeshToWorld=VisualMesh->GetComponentTransform();
+            const bool bFresh=StepVisibleFrame!=MAX_uint64&&StepVisibleFrame<=GFrameCounter&&GFrameCounter-StepVisibleFrame<=1;
+            const FVector Previous=bFresh?StepVisibleFeet[Side]:MeshToWorld.TransformPosition(Pose[B.Legs[Side].Foot].GetLocation());
+            const double Travel=bNewRender&&FMath::IsFinite(DeltaTime)?360.*FMath::Clamp(double(DeltaTime),0.,1./30.):0.;
+            FContactProjection Projected;
+            bool bProjected=ProjectStance(B,MeshToWorld,Side,Previous,StepReadbackTarget,Travel,Pose,Projected);
+            if(bProjected)
+            {
+                auto Corrected=Blended;
+                for(int32 I:{B.Legs[Side].Thigh,B.Legs[Side].Calf,B.Legs[Side].Foot})
+                {
+                    if(!Pose.IsValidIndex(I)||!Pose.IsValidIndex(B.Parents[I])){bProjected=false;break;}
+                    Corrected[I]=Pose[I].GetRelativeTransform(Pose[B.Parents[I]]);
+                    if(!NormalizePoseTransform(Corrected[I])){bProjected=false;break;}
+                }
+                if(bProjected)Blended=MoveTemp(Corrected);
+            }
+            if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_CONTACT_PROJECT render=%llu native=%llu side=%d ok=%d reach=%d fresh=%d budget=%.4f before=%.4f after=%.4f travel=%.4f"),
+                GFrameCounter,StepFrame,Side,int32(bProjected),int32(Projected.bReachLimited),int32(bFresh),Travel,
+                FVector::Distance(Projected.BeforeWorld,StepReadbackTarget),
+                bProjected?FVector::Distance(Projected.SolvedWorld,StepReadbackTarget):FVector::Distance(Projected.BeforeWorld,StepReadbackTarget),
+                bProjected?FVector::Distance(Projected.SolvedWorld,Previous):0.);
+        }
+    }
     Locals=MoveTemp(Blended);
     if(StepLastBlendFrame!=GFrameCounter&&(bStepPoseApplied!=bStepWasCandidate||GFrameCounter%15==0||StepContinuity->MaxOutputDegrees>30.||StepContinuity->MaxOutputCm>4.))
     {

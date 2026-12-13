@@ -190,6 +190,52 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
     Out.StanceErrorCm=FVector::Distance(Out.RequestedWorld,Out.SolvedWorld);
     ComponentPose=MoveTemp(Pose);return true;
 }
+bool ProjectStance(const FBinding& B,const FTransform& MeshToWorld,int32 Side,
+    const FVector& PreviousWorld,const FVector& AnchorWorld,double MaxTravelCm,
+    TArray<FTransform>& ComponentPose,FContactProjection& Out)
+{
+    Out=FContactProjection{};
+    if(!ValidPose(B,ComponentPose)||Side<0||Side>1||PreviousWorld.ContainsNaN()||AnchorWorld.ContainsNaN()||
+       MeshToWorld.ContainsNaN()||!MeshToWorld.GetScale3D().Equals(FVector::OneVector,.001)||
+       !FMath::IsFinite(MaxTravelCm)||MaxTravelCm<0.||MaxTravelCm>12.)return false;
+    const auto& L=B.Legs[Side];
+    const FTransform OldA=ComponentPose[L.Thigh],OldK=ComponentPose[L.Calf],OldF=ComponentPose[L.Foot];
+    const double Upper=FVector::Distance(OldA.GetLocation(),OldK.GetLocation());
+    const double Lower=FVector::Distance(OldK.GetLocation(),OldF.GetLocation());
+    if(Upper<1.||Lower<1.)return false;
+    Out.BeforeWorld=MeshToWorld.TransformPosition(OldF.GetLocation());
+    const FVector Difference=AnchorWorld-PreviousWorld;
+    Out.GoalWorld=PreviousWorld+Difference.GetClampedToMaxSize(MaxTravelCm);
+    FVector Goal=MeshToWorld.InverseTransformPosition(Out.GoalWorld);
+    const FVector Axis=(OldF.GetLocation()-OldA.GetLocation()).GetSafeNormal();
+    const FVector Bend=FVector::VectorPlaneProject(OldK.GetLocation()-OldA.GetLocation(),Axis);
+    if(Axis.IsNearlyZero()||Bend.IsNearlyZero())return false;
+    const FVector Ray=Goal-OldA.GetLocation();
+    const double Dist=Ray.Size(),Min=FMath::Abs(Upper-Lower)+.01,Max=(Upper+Lower)*.979;
+    if(Min>Max)return false;
+    const double Reach=FMath::Clamp(Dist,Min,Max);
+    Out.bReachLimited=FMath::Abs(Reach-Dist)>.001;
+    Goal=OldA.GetLocation()+Ray.GetSafeNormal(UE_SMALL_NUMBER,Axis)*Reach;
+    TArray<FTransform> Pose=ComponentPose;
+    const FVector Pole=OldA.GetLocation()+Bend.GetSafeNormal()*(Upper+Lower);
+    UDragonIK_Library::Solve_Modified_Direct_TwoBoneIK_3(FTransform::Identity,0,
+        Pose[L.Thigh],Pose[L.Calf],Pose[L.Foot],Pole,Goal,Upper,Lower,false,1.f,1.f,.5f,false);
+    Pose[L.Foot].SetRotation(OldF.GetRotation());
+    if(Pose[L.Thigh].ContainsNaN()||Pose[L.Calf].ContainsNaN()||Pose[L.Foot].ContainsNaN()||
+       FVector::Distance(Pose[L.Thigh].GetLocation(),OldA.GetLocation())>.01||
+       FMath::Abs(FVector::Distance(Pose[L.Thigh].GetLocation(),Pose[L.Calf].GetLocation())-Upper)>.1||
+       FMath::Abs(FVector::Distance(Pose[L.Calf].GetLocation(),Pose[L.Foot].GetLocation())-Lower)>.1||
+       FVector::Distance(Pose[L.Foot].GetLocation(),Goal)>.2)return false;
+    for(int32 I=0;I<Pose.Num();++I)
+    {
+        if(I==L.Thigh||I==L.Calf||I==L.Foot)continue;
+        int32 P=B.Parents[I];
+        while(P!=INDEX_NONE&&P!=L.Thigh&&P!=L.Calf&&P!=L.Foot)P=B.Parents[P];
+        if(P!=INDEX_NONE)Pose[I]=ComponentPose[I].GetRelativeTransform(P==L.Thigh?OldA:P==L.Calf?OldK:OldF)*Pose[P];
+    }
+    Out.SolvedWorld=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+    ComponentPose=MoveTemp(Pose);return true;
+}
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -246,5 +292,48 @@ bool FPWGStepPoseSolverTest::RunTest(const FString&)
     TestTrue(TEXT("No partial pose mutation"),Pose[B.Pelvis].Equals(Reference[B.Pelvis]));
     AddInfo(FString::Printf(TEXT("GP050_DRAGON_DIRECT_POSE %d/%d maxError=%.4f maxDip=%.3f"),Passed,Total,MaxError,MaxDip));
     return Passed==Total;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPWGPostBlendStanceTest,"PWG.GP050.ContinuousStep.PostBlendStance",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::EngineFilter)
+bool FPWGPostBlendStanceTest::RunTest(const FString&)
+{
+    using namespace PWGStepPose;
+    auto* Skeleton=LoadObject<USkeleton>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin"));
+    if(!TestNotNull(TEXT("Authored skeleton"),Skeleton))return false;
+    const auto& Ref=Skeleton->GetReferenceSkeleton();
+    FBinding B;B.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
+    TArray<FTransform> Pose;
+    for(int32 I=0;I<Ref.GetNum();++I){
+        const int32 P=Ref.GetParentIndex(I);B.Parents.Add(P);
+        const auto& R=Ref.GetRefBonePose()[I];Pose.Add(P==INDEX_NONE?R:R*Pose[P]);
+    }
+    for(int32 Side=0;Side<2;++Side){
+        auto& L=B.Legs[Side];
+        L.Thigh=Ref.FindBoneIndex(Side==0?TEXT("thigh_l"):TEXT("thigh_r"));
+        L.Calf=Ref.FindBoneIndex(Side==0?TEXT("calf_l"):TEXT("calf_r"));
+        L.Foot=Ref.FindBoneIndex(Side==0?TEXT("foot_l"):TEXT("foot_r"));
+        if(!Pose.IsValidIndex(L.Foot))return false;
+        L.AnkleHeightCm=Pose[L.Foot].GetLocation().Z;
+    }
+    bool Ok=true;
+    for(int32 Side=0;Side<2;++Side)for(int32 Dir:{-1,1}){
+        const FTransform Mesh(FRotator(0,Dir*90.,0),FVector(250,0,20));
+        const auto& L=B.Legs[Side];const auto& Swing=B.Legs[1-Side];
+        auto P=Pose;const FVector Start=Mesh.TransformPosition(P[L.Foot].GetLocation());
+        const FVector Anchor=Start+FVector(Dir*12.,0,8.);
+        FContactProjection C;
+        const bool Solved=ProjectStance(B,Mesh,Side,Start,Anchor,4.,P,C);
+        Ok&=TestTrue(TEXT("Projected valid pose"),Solved);
+        if(!Solved)continue;
+        Ok&=TestTrue(TEXT("Goal transition bounded"),FVector::Distance(Start,C.GoalWorld)<=4.0001);
+        Ok&=TestTrue(TEXT("Hip and pelvis unchanged"),P[B.Pelvis].Equals(Pose[B.Pelvis])&&P[L.Thigh].GetLocation().Equals(Pose[L.Thigh].GetLocation(),.01));
+        Ok&=TestTrue(TEXT("Swing and root unchanged"),P[Swing.Foot].Equals(Pose[Swing.Foot])&&P[0].Equals(Pose[0]));
+        Ok&=TestTrue(TEXT("No length change"),FMath::Abs(FVector::Distance(P[L.Thigh].GetLocation(),P[L.Calf].GetLocation())-FVector::Distance(Pose[L.Thigh].GetLocation(),Pose[L.Calf].GetLocation()))<.1);
+        const auto Before=P;
+        Ok&=TestFalse(TEXT("Reject invalid travel without mutation"),ProjectStance(B,Mesh,Side,Start,Anchor,13.,P,C));
+        Ok&=TestTrue(TEXT("Atomic failure"),P[L.Foot].Equals(Before[L.Foot]));
+    }
+    return Ok;
 }
 #endif
