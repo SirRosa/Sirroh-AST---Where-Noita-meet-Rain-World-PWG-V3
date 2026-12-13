@@ -91,8 +91,10 @@ def conflicts():
     rx = re.compile(r"^(Kingdom.*|Unreal.*|AutomationTool|Uba.*|ShaderCompile.*|MSBuild|cl|link|dotnet)\.exe$", re.I)
     return [(row[0], row[1]) for row in csv.reader(io.StringIO(raw)) if len(row) >= 2 and rx.fullmatch(row[0])]
 
-def slot():
+def slot(build_only=False):
     p = conflicts()
+    if build_only:
+        p = [(name,pid) for name,pid in p if not name.lower().startswith('kingdom')]
     need(not p, "Active game/build: " + repr(p))
 
 def preflight():
@@ -145,7 +147,7 @@ def ensure_build(expect):
     receipt=BACK/"build-CP95.json"
     if receipt.exists():
         return prepare_build(expect)
-    slot()
+    slot(build_only=True)
     old=load(P/"Docs/Backups/GP050-MAIN7-CP94/build-CP94.json")
     need(sha(DLL)==old["dllSHA256"] and sha(GAME)==old["gameSHA256"],"unexpected prebuild DLL")
     tag=uuid.uuid4().hex
@@ -195,7 +197,7 @@ def log(q):
         return ""
 
 def wait(fn, end, roles):
-    while time.monotonic()<end:
+    while end is None or time.monotonic()<end:
         need(all(q["proc"].poll() is None for q in roles.values()), "game exited during startup/test")
         x=fn()
         if x:
@@ -234,7 +236,7 @@ def start(e,spec,expect):
     collector=None
     evidence=OUT/"manual-evidence"
     try:
-        deadline=time.monotonic()+500
+        deadline=None  # operator-controlled session; no launcher stopwatch
         for role in ROLES:
             active=conflicts()
             allowed={str(q["proc"].pid) for q in roles.values()}
@@ -272,7 +274,7 @@ def start(e,spec,expect):
             return (e.marked(h,"GP050_F5_PUBLISHED",tx=5) and
                     e.marked(c,"GP050_TOOL_OUTCOME",seq=1,status=1,request=4,tx=5) and
                     all((WAL/("5."+s)).is_file() for s in ("record","commit","manifest")))
-        wait(successor,time.monotonic()+30,roles)
+        wait(successor,None,roles)
         print("Tx5 publication and client ACK observed. Inspect both windows; close both normally (Alt+F4).",flush=True)
     except Exception as exc:
         reason=str(exc)
