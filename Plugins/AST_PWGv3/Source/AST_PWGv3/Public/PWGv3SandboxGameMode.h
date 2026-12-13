@@ -187,6 +187,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void SetupInputComponent() override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void PreProcessInput(const float DeltaTime,const bool bGamePaused) override;
     virtual void PostProcessInput(const float DeltaTime,const bool bGamePaused) override;
     virtual void SetControlRotation(const FRotator& NewRotation) override;
     void CloseSandboxPanel();
@@ -268,6 +269,14 @@ private:
     bool bGP050RetrySent=false;
     bool bGP020DeniedOnce=false;
     int32 GP020FpsCap=0;
+    // Development-only isolated course driver. No desktop automation,
+    // input RPC, console command, or movement-authority writes.
+    void TickStepCourseAuto(bool bGamePaused);
+    void StepCourseAutoRelease();
+    int32 StepAutoPhase=0,StepAutoPawnEpoch=INDEX_NONE;
+    double StepAutoSince=0.,StepAutoStartX=0.,StepAutoPeakSpeed=0.;
+    FKey StepAutoMoveKey,StepAutoSprintKey;
+    bool bStepAutoSprintDown=false,bStepAutoCaptureA=false,bStepAutoCaptureB=false;
     bool ScheduleGP020Fixture();
     bool bD2SaveProbeSent = false;
     bool bAcceptingRoleWriterEvidence = false;

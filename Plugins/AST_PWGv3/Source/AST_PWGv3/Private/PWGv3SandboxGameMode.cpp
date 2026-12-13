@@ -1173,6 +1173,132 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
             int32(Params.Event),(unsigned long long)GFrameCounter,int32(Result));
     return Result;
 }
+void APWGv3SandboxController::StepCourseAutoRelease()
+{
+    auto Release=[this](const FKey& Key){
+        if(Key.IsValid()) InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f));
+    };
+    Release(StepAutoMoveKey);StepAutoMoveKey=FKey();
+    if(bStepAutoSprintDown)Release(StepAutoSprintKey);
+    bStepAutoSprintDown=false;
+}
+void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
+{
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32
+    // A fixed in-process test using the engine's documented simulated-input
+    // API (the same PlayerController/EnhancedInput path as gameplay). Never
+    // operates on desktop windows, modifies permissions, or writes physics.
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))||
+       !PWGv3ManualR3::StepCourseRequested()||!IsLocalController()||
+       !HasAuthority()||GetNetMode()!=NM_Standalone||StepAutoPhase>=11)return;
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+    APawn* P=GetPawn();
+    auto* W=APWGv3DynamicPlayground::Find(GetWorld());
+    const double Now=FPlatformTime::Seconds();
+    auto Fail=[&](const TCHAR* Why){
+        StepCourseAutoRelease();
+        UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_STEP_AUTO_RESULT complete=0 phase=%d reason=%s"),StepAutoPhase,Why);
+        StepAutoPhase=11;
+        FPlatformMisc::RequestExitWithStatus(false,44,TEXT("GP050StepCourseAuto"));
+    };
+    const bool bReady=GS&&PS&&P&&W&&P->GetController()==this&&GS->PlayerArray.Num()==1&&
+        GS->bFixtureReady&&!GS->bPersistenceEnabled&&bPilotReadyPublished&&
+        bWriterObservationValid&&!bLegacyWritersActive&&PublishedReadyEpoch==GS->ReadyEpoch&&
+        ObservedWriterPawnEpoch==PS->PawnEpoch&&ObservedWriterReadyEpoch==GS->ReadyEpoch&&
+        !bPanelOpen&&!IsMoveInputIgnored()&&!bGamePaused&&CanRunController(GetWorld());
+    if(!bReady){
+        if(StepAutoPhase>1)Fail(TEXT("owner_or_readiness_changed"));
+        return;
+    }
+    const double X=P->GetActorLocation().X,Speed=FMath::Abs(P->GetVelocity().X);
+    auto Phase=[&](int32 Next){
+        StepAutoPhase=Next;StepAutoSince=Now;StepAutoStartX=X;StepAutoPeakSpeed=0.;
+        bStepAutoCaptureA=bStepAutoCaptureB=false;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_PHASE phase=%d x=%.3f frame=%llu"),Next,X,GFrameCounter);
+    };
+    auto Key=[&](const FKey& K,EInputEvent Event){
+        if(!K.IsValid())return;
+        const bool Consumed=InputKey(FInputKeyEventArgs::CreateSimulated(K,Event,Event==IE_Released?0.f:1.f));
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_INPUT phase=%d key=%s event=%d consumed=%d"),StepAutoPhase,*K.GetFName().ToString(),int32(Event),int32(Consumed));
+    };
+    auto Capture=[&](const TCHAR* Name){
+        if(FScreenshotRequest::IsScreenshotRequested())return false;
+        const FString Dir=FPaths::ProjectSavedDir()/TEXT("ChatGPT/StepCourseAuto");
+        if(!IFileManager::Get().MakeDirectory(*Dir,true))return false;
+        const FString File=Dir/FString::Printf(TEXT("phase-%02d-%s.png"),StepAutoPhase,Name);
+        if(IFileManager::Get().FileExists(*File))return false;
+        FScreenshotRequest::RequestScreenshot(File,false,false,false,FIntRect(),true);
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_CAPTURE phase=%d x=%.3f file=%s"),StepAutoPhase,X,*File);
+        return true;
+    };
+    if(StepAutoPhase==0){
+        if(W->J1Interactive()){Fail(TEXT("unexpected_prior_activation"));return;}
+        const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
+        const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+        bool bA=false,bD=false;
+        if(!IMC||!Sub||!Sub->HasMappingContext(IMC)){Fail(TEXT("missing_mapping_context"));return;}
+        for(const auto& Mapping:IMC->GetMappings()){
+            if(!Mapping.Action)continue;
+            const auto Name=Mapping.Action->GetFName();
+            if(Name==TEXT("IA_Move")){bA|=Mapping.Key==EKeys::A;bD|=Mapping.Key==EKeys::D;}
+            if(Name==TEXT("IA_Sprint")&&!Mapping.Key.IsGamepadKey()&&!Mapping.Key.IsMouseButton()){
+                if(!StepAutoSprintKey.IsValid()||Mapping.Key==EKeys::LeftShift)StepAutoSprintKey=Mapping.Key;
+            }
+        }
+        if(!bA||!bD||!StepAutoSprintKey.IsValid()){Fail(TEXT("required_native_mapping_missing"));return;}
+        StepAutoPawnEpoch=PS->PawnEpoch;
+        Phase(1);Key(EKeys::F9,IE_Pressed);Key(EKeys::F9,IE_Released);return;
+    }
+    if(PS->PawnEpoch!=StepAutoPawnEpoch){Fail(TEXT("pawn_changed"));return;}
+    if(StepAutoPhase==1){
+        if(W->J1Interactive()){Phase(2);return;}
+        if(Now-StepAutoSince>70.)Fail(TEXT("interactive_timeout"));
+        return;
+    }
+    if(!W->J1Interactive()){Fail(TEXT("world_not_interactive"));return;}
+    const bool bIdle=StepAutoPhase%2==0;
+    if(bIdle){
+        if(Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("idle"));
+        if(Now-StepAutoSince<1.0||Speed>5.) {
+            if(Now-StepAutoSince>5.)Fail(TEXT("not_stopped"));
+            return;
+        }
+        if(StepAutoPhase==10){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
+            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050StepCourseAuto"));return;
+        }
+        Phase(StepAutoPhase+1);
+        const bool bLeft=StepAutoPhase==3||StepAutoPhase==7;
+        StepAutoMoveKey=bLeft?EKeys::A:EKeys::D;
+        bStepAutoSprintDown=StepAutoPhase>=7;
+        if(bStepAutoSprintDown)Key(StepAutoSprintKey,IE_Pressed);
+        Key(StepAutoMoveKey,IE_Pressed);
+        return;
+    }
+    const bool bLeft=StepAutoPhase==3||StepAutoPhase==7;
+    const double Target=bLeft?-1100.:1100.;
+    StepAutoPeakSpeed=FMath::Max(StepAutoPeakSpeed,Speed);
+    if(Now-StepAutoSince>3.&&((X-StepAutoStartX)*(bLeft?-1.:1.))<20.){Fail(TEXT("no_expected_motion"));return;}
+    if(Now-StepAutoSince>35.){Fail(TEXT("route_timeout"));return;}
+    // Captures are additional evidence; they never replace actual position.
+    if(!bStepAutoCaptureA&&((bLeft&&X<-680.)||(!bLeft&&X>-250.)))bStepAutoCaptureA=Capture(TEXT("moving-a"));
+    if(!bStepAutoCaptureB&&((bLeft&&X<-980.)||(!bLeft&&X>700.)))bStepAutoCaptureB=Capture(TEXT("moving-b"));
+    if((bLeft&&X<=Target)||(!bLeft&&X>=Target)){
+        const bool bSprint=StepAutoPhase>=7;
+        const double Peak=StepAutoPeakSpeed;
+        StepCourseAutoRelease();
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_ROUTE phase=%d start=%.3f end=%.3f target=%.3f peak=%.3f sprint=%d"),StepAutoPhase,StepAutoStartX,X,Target,Peak,int32(bSprint));
+        if(bSprint&&Peak<=200.){Fail(TEXT("sprint_speed_not_observed"));return;}
+        Phase(StepAutoPhase+1);
+    }
+#endif
+}
+void APWGv3SandboxController::PreProcessInput(const float DeltaTime,const bool bGamePaused)
+{
+    Super::PreProcessInput(DeltaTime,bGamePaused);
+    TickStepCourseAuto(bGamePaused);
+}
 void APWGv3SandboxController::PostProcessInput(const float DeltaTime,const bool bGamePaused)
 {
     Super::PostProcessInput(DeltaTime,bGamePaused);
