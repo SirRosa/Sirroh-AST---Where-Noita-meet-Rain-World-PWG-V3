@@ -7370,6 +7370,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_DRIVE_INTENT native=%d active=%d proposed=%.6f target=%.6f direction=%.6f raw_x=%.6f input_type=%d support=%llu"),
                 F,int32(bActive),Intent.X,Target,Params.ProposedMove.DirectionIntent.X,Raw.X,Cmd?int32(Cmd->GetMoveInputType()):-1,(unsigned long long)G.support.id);
         }
+        if(PWGv3ContinuousStep::NetworkRequested()&&F%15==0){
+            const auto State=Solver->continuousStep(Slot->Key);
+            const auto Pose=Solver->pose(Slot->Key);
+            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_GAIT_INTENT player=%d local=%d native=%d active=%d requested=%.4f target=%.4f vx=%.4f x=%.4f plan=%d cap_cm=%.4f"),
+                Slot->PlayerId,int32(Slot->bLocal),F,int32(bActive),Intent.X,Target,Pose.v.x,Pose.p.x,int32(State.phase),State.speedLimit*100.f);
+        }
         d32::Input In{Slot->Key,Target,Jump,bActive};
         if(!(bProductNeutral||bProductReleaseWait)||Slot->bLocal)CaptureCatchIngress(*Slot,Params,In,G);
         // Snapshot the exact current dependency before preparing NEXT tick.
@@ -9362,6 +9368,39 @@ struct FPWGv3J3Client {
     // Server final activation/owned quarantine release is a separate gate.
     bool Interactive()const{return !J2Offer&&(!R3Offer||bR3Activated)&&!PreparedContract&&(!bPreparedPairCommitted||bPreparedPairActivated)&&
         Replica&&Replica->Interactive()&&bool(CurrentRoster());}
+    // Cache only successful reads for this render frame and exact installed
+    // bound lease. Revalidate the actual pawn and root before each reuse.
+    mutable uint64 RemoteStepRender=MAX_uint64;
+    mutable TWeakObjectPtr<APawn> RemoteStepPawn;
+    mutable std::weak_ptr<pwg::j1::BoundLease::element_type> RemoteStepBound;
+    mutable std::optional<d32::terrain::j3::ClientDomain::RemoteStepVisual> RemoteStepRead;
+    std::optional<d32::terrain::j3::ClientDomain::RemoteStepVisual> RemoteStepVisual(const APawn& Pawn)const{
+        if(!IsInGameThread()||TraversalProtocol!=11||!Interactive()||Pawn.GetLocalRole()!=ROLE_SimulatedProxy||
+           Pawn.IsLocallyControlled()||Pawn.GetWorld()!=LocalPawn->GetWorld())return {};
+        const auto R=CurrentRoster();const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+        if(!R||!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0||PS->GetPlayerId()<=0)return {};
+        const auto Bound=Replica->Bound();const auto Center=Pawn.GetActorLocation();
+        if(!Bound||Center.ContainsNaN()||FMath::Abs(Center.Y)>.1)return {};
+        if(RemoteStepRender==GFrameCounter&&RemoteStepPawn.Get()==&Pawn&&RemoteStepBound.lock()==Bound&&RemoteStepRead&&
+           RemoteStepRead->player==uint64(PS->GetPlayerId())&&RemoteStepRead->generation==uint64(PS->PawnEpoch)&&
+           Center.Equals(Vector32(RemoteStepRead->center),.05))return RemoteStepRead;
+        auto* L=Pawn.FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+        FMoverSyncState Presentation;
+        if(!L||!L->ReadPresentationSyncState(Presentation))return {};
+        const auto* NP=Presentation.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        const auto* Root=Presentation.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        if(!NP||!Root||NP->ProtocolVersion!=11||NP->Epoch!=Admission.Epoch||!NP->bAuthorityBundle||
+           !NP->Valid()||NP->LocalResyncTicks||!Center.Equals(Root->GetLocation_WorldSpace(),.5))return {};
+        auto View=Replica->RemoteStepVisual(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
+           {NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,true},
+           uint64(PS->GetPlayerId()),uint64(PS->PawnEpoch),Plane32(Center),*R);
+        if(View){
+            RemoteStepRender=GFrameCounter;RemoteStepPawn=const_cast<APawn*>(&Pawn);RemoteStepBound=Bound;RemoteStepRead=View;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_REMOTE_PRESENT player=%d generation=%d frame=%llu render=%llu x=%.3f z=%.3f"),
+                PS->GetPlayerId(),PS->PawnEpoch,(unsigned long long)View->frame,(unsigned long long)GFrameCounter,Center.X,Center.Z);
+        }
+        return View;
+    }
     bool J2MatchesOffer(APWGv3SandboxController& PC,const FPWGv3J3J2Offer& Offer)const{
         return J2Offer&&*J2Offer==Offer&&Owner.Get()==&PC&&CurrentRoster()&&Replica&&Replica->Healthy();
     }

@@ -1046,6 +1046,54 @@ public:
         return wire::hasSteps(traversal_)&&checkLocal(roster,installed)&&&world_->receipt()==&expected&&
             world_->experimentalStaticFloor(k,x,z,surface);
     }
+    struct RemoteStepVisual {
+        uint64_t player=0,generation=0,frame=0,revision=0,geometry=0;
+        Key pawn{}; XZ center{}; ContinuousStepState state{}; ContinuousFootPlan plan{};
+    };
+    // Presentation receipt belongs to the other admitted pawn, not the
+    // local AP. It may be older than our prediction, but only on the exact
+    // current geometry/revision and within the bounded NP presentation window.
+    std::optional<RemoteStepVisual> remoteStepVisual(const wire::Packet& p,uint64_t player,uint64_t generation,
+            XZ center,const Roster& roster,const InstalledField& installed){
+        if(!wire::hasSteps(traversal_)||transport_!=wire::transport::Profile::Scaled||player==recipient_||
+           !checkLocal(roster,installed)||!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
+           !wire::validStepSidecar(p)||!matchesRoster(p.seed,roster,player)||!geometryMatches(p,*geometry_)||
+           !p.seed.objectOwners.empty()||!finite(center))return {};
+        const auto& a=gate_.receipt()->seed;const auto& s=p.seed;
+        const uint64_t distance=s.frame>a.frame?s.frame-a.frame:a.frame-s.frame;
+        if(distance>MaxLead||s.epoch!=a.epoch||s.nativeOrigin!=a.nativeOrigin||s.revision!=a.revision||
+           s.geometryRevision!=a.geometryRevision||s.high!=a.high||s.segments.size()!=a.segments.size()||
+           std::any_of(s.members.begin(),s.members.end(),[](const auto& m){return m.rig||m.action||m.last.traversal;}))return {};
+        // Independent closure proves shape; exact current authority keys
+        // also prove stable ID mapping for the native anchor rays.
+        for(size_t i=0;i<s.segments.size();++i){
+            const auto& x=s.segments[i];const auto& y=a.segments[i];
+            if(x.key!=y.key||x.oneSided!=y.oneSided||x.friction!=y.friction||
+               !wire::eq(x.a,y.a)||!wire::eq(x.b,y.b)||!wire::eq(x.ghostBefore,y.ghostBefore)||
+               !wire::eq(x.ghostAfter,y.ghostAfter))return {};
+        }
+        const auto m=std::find_if(s.members.begin(),s.members.end(),[&](const auto& x){return x.player==player&&x.generation==generation;});
+        if(m==s.members.end())return {};
+        const auto b=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const auto& x){return x.key==m->capsule;});
+        const auto st=std::find_if(p.steps->plans.begin(),p.steps->plans.end(),[&](const auto& x){return x.first==m->capsule;});
+        // Mover selects the nearest discrete NP sample while interpolating
+        // the root. Reject excessive drift rather than posing a stale leg.
+        if(b==s.bodies.end()||st==p.steps->plans.end()||!st->second.phase||
+           std::abs(center.x-b->pose.p.x)>20.f||std::abs(center.z-b->pose.p.z)>12.f)return {};
+        const auto plan=world_->experimentalPresentedFootPlan(m->capsule,st->second,center);
+        if(!plan)return {};
+        return RemoteStepVisual{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center,st->second,*plan};
+    }
+    bool remoteStepFloor(const RemoteStepVisual& view,float x,float& z,Key& surface,
+            const Roster& roster,const InstalledField& installed){
+        z=0;surface={};
+        if(!wire::hasSteps(traversal_)||view.player==recipient_||!checkLocal(roster,installed))return false;
+        const auto& a=gate_.receipt()->seed;
+        const auto distance=view.frame>a.frame?view.frame-a.frame:a.frame-view.frame;
+        if(distance>MaxLead||view.pawn.epoch!=a.epoch||view.revision!=a.revision||view.geometry!=a.geometryRevision||
+           std::none_of(roster.begin(),roster.end(),[&](const auto& m){return m.player==view.player&&m.generation==view.generation&&m.capsule==view.pawn;}))return false;
+        return world_->experimentalPresentedFloor(view.pawn,view.center,x,z,surface)&&surface.epoch==a.epoch;
+    }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
     bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->beamEntryRay(pawn,beam,start,delta);

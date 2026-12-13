@@ -603,6 +603,13 @@ public:
     bool currentStaticFloor(const topology::Seed& seed,Key k,float x,float& z,Key& surface,const Roster& roster){
         return healthy()&&!busy()&&npAuthorized()&&active_->currentStaticFloor(seed,k,x,z,surface,roster,installed());
     }
+    std::optional<ClientDomain::RemoteStepVisual> remoteStepVisual(const wire::Packet& p,uint64_t player,uint64_t generation,XZ center,const Roster& roster){
+        if(!interactive()||busy()||!healthy())return {};
+        return active_->remoteStepVisual(p,player,generation,center,roster,installed());
+    }
+    bool remoteStepFloor(const ClientDomain::RemoteStepVisual& view,float x,float& z,Key& surface,const Roster& roster){
+        return interactive()&&!busy()&&healthy()&&active_->remoteStepFloor(view,x,z,surface,roster,installed());
+    }
     bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->advance(input,roster,installed());}
     uint64_t confirmedFrame()const noexcept{const auto* p=active_->authority();return p?p->seed.frame:0;}
     bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->confirmExact(bytes,roster,installed());}

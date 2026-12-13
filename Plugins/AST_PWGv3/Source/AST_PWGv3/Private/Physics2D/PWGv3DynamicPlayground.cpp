@@ -551,6 +551,16 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!PWGv3ContinuousStep::Requested()||Pawn.GetWorld()!=GetWorld())return false;
     if(PWGv3ContinuousStep::NetworkRequested()&&GetNetMode()==NM_Client){
+        if(!Pawn.IsLocallyControlled()){
+            const auto V=J3Client?J3Client->RemoteStepVisual(Pawn):std::nullopt;
+            if(!V)return false;
+            const auto& Plan=V->plan;const auto& State=V->state;
+            const auto Source=Plan.onTarget?Plan.otherPoint:Plan.stancePoint;
+            const auto Target=Plan.onTarget?Plan.stancePoint:Plan.otherPoint;
+            Out.Epoch=V->pawn.epoch;Out.Geometry=State.geometry;Out.SourceKey=State.lower.id;Out.TargetKey=State.upper.id;
+            Out.Frame=V->frame;Out.SourceXZ=FVector2D(Source.x,Source.z);Out.TargetXZ=FVector2D(Target.x,Target.z);
+            Out.Progress=Plan.progress;Out.Kind=Plan.kind;Out.bTargetStance=Plan.onTarget;return true;
+        }
         if(!J3Client||J3Client->TraversalProtocol!=11||!J3Client->Interactive()||
            J3Client->LocalPawn.Get()!=&Pawn||!Pawn.IsLocallyControlled())return false;
         const auto R=J3Client->CurrentRoster();
@@ -620,6 +630,13 @@ bool APWGv3DynamicPlayground::ReadContinuousStaticFloor(const APawn& Pawn,uint64
     if(PWGv3ContinuousStep::NetworkRequested()&&GetNetMode()==NM_Client){
         const auto R=J3Client?J3Client->CurrentRoster():std::nullopt;
         if(!R)return false;
+        if(!Pawn.IsLocallyControlled()){
+            const auto V=J3Client->RemoteStepVisual(Pawn);
+            if(!V||V->frame!=Frame||V->pawn.epoch!=Step.Epoch)return false;
+            float Height=0;d32::Key Surface{};
+            if(!J3Client->Replica->RemoteStepFloor(*V,float(XCm),Height,Surface,*R))return false;
+            ZCm=Height;SurfaceKey=Surface.id;return true;
+        }
         const auto* S=J3Client->Replica->Gameplay(*R);
         const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
         const auto* NP=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;

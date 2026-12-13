@@ -277,6 +277,12 @@ public:
     bool experimentalStaticFloor(Key pawn,float x,float& z,Key& surface)const{
         return !failed&&world->continuousStaticFloor(pawn,x,z,surface);
     }
+    std::optional<ContinuousFootPlan> experimentalPresentedFootPlan(Key pawn,const ContinuousStepState& state,XZ center)const{
+        return failed?std::nullopt:world->continuousPresentedFootPlan(pawn,state,center);
+    }
+    bool experimentalPresentedFloor(Key pawn,XZ center,float x,float& z,Key& surface)const{
+        return !failed&&world->continuousPresentedFloor(pawn,center,x,z,surface);
+    }
     bool binding(Key k)const{return world->bindingValid(k);}
     // Exact restored native terrain segment only. The caller must prove
     // canonical descriptor membership before obtaining the local anchor.

@@ -7,14 +7,15 @@ from pathlib import Path
 from datetime import datetime
 import StepCourseManual as SP
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BACK=P/"Docs/Backups/GP050-MAIN9-CP128"
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
-def preflight():
-    for x in (SP.EXE,SP.PROJECT,DLL,GAME,ROOT,BACK): SP.safe(x)
-    r=json.loads((BACK/"build-CP128.json").read_bytes())
-    log=BACK/"UBT-CP128.log"
+def preflight(checkpoint):
+    back=BUILDS[checkpoint]
+    for x in (SP.EXE,SP.PROJECT,DLL,GAME,ROOT,back): SP.safe(x)
+    r=json.loads((back/("build-"+checkpoint+".json")).read_bytes())
+    log=back/("UBT-"+checkpoint+".log")
     need(r["exit"]==0 and SP.sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(SP.sha(DLL)==r["dllSHA256"] and SP.sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
@@ -35,10 +36,10 @@ def argv(role,root,run,nonce,r,side):
       "-ResX=1280","-ResY=720","-WinY=40","-WinX="+("10" if role=="host" else "920"),
       "-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]+(
       ["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"] if role=="client" else [])
-def start(r,side):
+def start(r,side,checkpoint):
     need(not SP.conflicts(),"conflict: "+repr(SP.conflicts()))
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe: probe.bind(("127.0.0.1",PORT))
-    run=datetime.now().strftime("%Y%m%d")+"-GP050-MP-CP128-"+uuid.uuid4().hex[:12]
+    run=datetime.now().strftime("%Y%m%d")+"-GP050-MP-"+checkpoint+"-"+uuid.uuid4().hex[:12]
     root=ROOT/run/"GP-010-B/roles"
     SP.safe(root);roles={};reason=None;records={}
     begin=time.monotonic(); deadline=begin+500
@@ -106,6 +107,6 @@ def start(r,side):
         print(json.dumps(result),flush=True)
     return 0 if complete else 1
 if __name__=="__main__":
-    a=argparse.ArgumentParser();a.add_argument("--auto",action="store_true");a.add_argument("--side",type=int,choices=(128,256),default=128)
-    args=a.parse_args();r=preflight();print("CP128 pins and build verified; conflicts:",SP.conflicts(),flush=True)
-    if args.auto:raise SystemExit(start(r,args.side))
+    a=argparse.ArgumentParser();a.add_argument("--auto",action="store_true");a.add_argument("--side",type=int,choices=(128,256),default=128);a.add_argument("--checkpoint",choices=tuple(BUILDS),default="CP128")
+    args=a.parse_args();r=preflight(args.checkpoint);print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
+    if args.auto:raise SystemExit(start(r,args.side,args.checkpoint))

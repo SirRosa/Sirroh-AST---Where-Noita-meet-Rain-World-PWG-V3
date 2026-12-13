@@ -10,6 +10,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerState.h"
 #include "Animation/AnimInstance.h"
 
 
@@ -31,6 +32,12 @@
 
 namespace
 {
+    int32 StepVisualPlayer(const AActor* Owner)
+    {
+        const auto* Pawn=Cast<APawn>(Owner);
+        const auto* PS=Pawn?Pawn->GetPlayerState():nullptr;
+        return PS?PS->GetPlayerId():INDEX_NONE;
+    }
     bool NormalizePoseTransform(FTransform& Transform)
     {
         const double Norm=Transform.GetRotation().SizeSquared();
@@ -942,9 +949,10 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
                 MaxDegrees=FMath::Max(MaxDegrees,FMath::RadiansToDegrees(A.GetRotation().AngularDistance(B.GetRotation())));
                 MaxTranslation=FMath::Max(MaxTranslation,FVector::Distance(A.GetTranslation(),B.GetTranslation()));
             }
-            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FINAL_DELTA render=%llu native=%llu active=%d stance=%s max_deg=%.4f max_cm=%.4f left_cm=%.4f right_cm=%.4f dt=%.5f"),
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FINAL_DELTA render=%llu native=%llu active=%d stance=%s max_deg=%.4f max_cm=%.4f left_cm=%.4f right_cm=%.4f dt=%.5f player=%d role=%d"),
                 GFrameCounter,StepFrame,int32(bStepPoseApplied),*StepReadbackFoot.ToString(),MaxDegrees,MaxTranslation,
-                FVector::Distance(NewFeet[0],StepVisibleFeet[0]),FVector::Distance(NewFeet[1],StepVisibleFeet[1]),DeltaTime);
+                FVector::Distance(NewFeet[0],StepVisibleFeet[0]),FVector::Distance(NewFeet[1],StepVisibleFeet[1]),DeltaTime,
+                StepVisualPlayer(GetOwner()),int32(GetOwner()->GetLocalRole()));
         }
         StepVisibleFeet[0]=NewFeet[0];StepVisibleFeet[1]=NewFeet[1];
         StepVisibleFrame=GFrameCounter;
@@ -974,7 +982,7 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
             StepLastContactFrame=StepFrame;
             const FVector Pelvis=VisualMesh->GetBoneTransformByName(TEXT("pelvis"),EBoneSpaces::WorldSpace).GetLocation();
             const FVector Root=GetOwner()->GetActorLocation();
-            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_RENDER_FRAME frame=%llu stance=%s error=%.4f pelvis=%s actor=%s visible=%d"),StepFrame,*StepReadbackFoot.ToString(),Error,*Pelvis.ToString(),*Root.ToString(),int32(VisualMesh->IsVisible()));
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_RENDER_FRAME frame=%llu stance=%s error=%.4f pelvis=%s actor=%s visible=%d player=%d role=%d"),StepFrame,*StepReadbackFoot.ToString(),Error,*Pelvis.ToString(),*Root.ToString(),int32(VisualMesh->IsVisible()),StepVisualPlayer(GetOwner()),int32(GetOwner()->GetLocalRole()));
             FCollisionQueryParams Params(SCENE_QUERY_STAT(PWGv3StepRenderWitness),true,GetOwner());
             for(const FName Bone : {FName(TEXT("foot_l")),FName(TEXT("foot_r")),FName(TEXT("ball_l")),FName(TEXT("ball_r"))})
             {
@@ -993,8 +1001,8 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
                         RefWorld=RefWorld*Reference[I];
                     const double RefZ=RefWorld.GetLocation().Z;
                     const uint64 ExpectedKey=!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"))&&Bone==StepReadbackFoot?(bStepTransferred?StepTargetKey:StepSourceKey):0;
-                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_NATIVE_CONTACT frame=%llu bone=%s hit=%d key=%llu expected=%llu x=%.4f floor=%.4f ref_z=%.4f gap=%.4f"),
-                        StepFrame,*Bone.ToString(),int32(bNative),SurfaceKey,ExpectedKey,P.X,FloorZ,RefZ,bNative?P.Z-RefZ-FloorZ:0.);
+                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_NATIVE_CONTACT frame=%llu bone=%s hit=%d key=%llu expected=%llu x=%.4f floor=%.4f ref_z=%.4f gap=%.4f player=%d role=%d"),
+                        StepFrame,*Bone.ToString(),int32(bNative),SurfaceKey,ExpectedKey,P.X,FloorZ,RefZ,bNative?P.Z-RefZ-FloorZ:0.,StepVisualPlayer(GetOwner()),int32(GetOwner()->GetLocalRole()));
                 }
             }
         }

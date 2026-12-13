@@ -1274,6 +1274,40 @@ public:
         if(!continuousFloor(r->body,b2Shape_GetFilter(r->shape),x,pos.y-half,z,hit,.96f))return false;
         zCm=z*100.f;surface=hit;return true;
     }
+    // Simulated proxy presentation ONLY. The caller has independently
+    // admitted an authority packet against our installed static geometry.
+    // Reuse the live native ray/anchor proof without rewinding or stepping
+    // the local prediction world. Never feed this result to gameplay.
+    std::optional<ContinuousFootPlan> continuousPresentedFootPlan(Key k,const ContinuousStepState& state,XZ center)const{
+        const auto* r=find(k);
+        if(!continuousSteps||poisoned||!state.phase||!state.geometry||!finite(center)||
+           !intentForConst(k)||!r||!b2Body_IsValid(r->body)||!b2Shape_IsValid(r->shape)||
+           b2Shape_GetType(r->shape)!=b2_capsuleShape)return {};
+        auto p=state;p.geometry=revision; // same admitted geometry, local solver revision
+        const auto cap=b2Shape_GetCapsule(r->shape);
+        const auto pos=meters(center);
+        if(!continuousStateValid(p,cap,pos)||!continuousAnchors(p,r->body,b2Shape_GetFilter(r->shape))||
+           (pos.x-p.start)*p.dir<-.12f)return {};
+        const bool upper=p.stance==1;
+        const float x=upper?p.upperX:p.lowerX,z=upper?continuousTargetHeight(p):p.lowerHeight;
+        if(!continuousReach(pos,x,z,p.half))return {};
+        return ContinuousFootPlan{upper?p.upper:p.lower,upper?p.lower:p.upper,cm({x,z}),
+            cm({upper?p.lowerX:p.upperX,upper?p.lowerHeight:continuousTargetHeight(p)}),
+            std::clamp((pos.x-p.start)*p.dir/std::abs(p.edge-p.start),0.f,1.f),upper,p.kind,p.phase};
+    }
+    bool continuousPresentedFloor(Key k,XZ center,float xCm,float& zCm,Key& surface)const{
+        zCm=0;surface={};
+        const auto* r=find(k);
+        if(!continuousSteps||poisoned||!intentForConst(k)||!r||!b2Body_IsValid(r->body)||
+           !b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_capsuleShape||
+           !finite(center)||!std::isfinite(xCm))return false;
+        const auto pos=meters(center);const auto cap=b2Shape_GetCapsule(r->shape);
+        const float x=xCm*.01f,half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        if(std::abs(x-pos.x)>1.5f)return false;
+        float z=0;Key hit{};
+        if(!continuousFloor(r->body,b2Shape_GetFilter(r->shape),x,pos.y-half,z,hit,.96f))return false;
+        zCm=z*100.f;surface=hit;return true;
+    }
     bool seedContinuousStep(Key k,const ContinuousStepState& state){
         auto* i=intentFor(k);
         if(!continuousSteps||poisoned||frame||!i||i->step.phase||state.phase==0||state.phase>2)return false;
