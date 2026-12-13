@@ -25,5 +25,13 @@ int main(){
     assert(!VerticalReach(120,39,80,70).Valid);
     assert(!VerticalReach(180,39,0,70).Valid);
     assert(PelvisShift({-20,20,true},{-18,-7,true})==-7);
-    std::puts("GP050_FLOOR_TARGET PASS 19/19");
+    assert(CanAcquirePlant(0.,0.));
+    assert(CanAcquirePlant(6.,18.));
+    assert(!CanAcquirePlant(30.,4.));
+    assert(!CanAcquirePlant(-4.,2.));
+    assert(!CanAcquirePlant(2.,19.));
+    assert(FootFloorLift(-2.,-12.)==12.);
+    assert(FootFloorLift(3.,4.)==0.);
+    assert(FootFloorLift(-60.,2.)==40.);
+    std::puts("GP050_FLOOR_TARGET PASS 27/27");
 }

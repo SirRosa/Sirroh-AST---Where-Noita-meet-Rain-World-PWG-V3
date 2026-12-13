@@ -32,6 +32,20 @@ inline int SelectFloorPlant(double Left,double Right,int Previous)
     if(Previous>=0&&Previous<2&&C[Previous]<=18.&&C[Previous]<=C[1-Previous]+6.)return Previous;
     return C[Lower]<=12.?Lower:-1;
 }
+// The authored lower leg is only a candidate, not an observed plant.
+inline bool CanAcquirePlant(double Gap,double HorizontalError)
+{
+    return std::isfinite(Gap)&&std::isfinite(HorizontalError)&&
+           Gap>=-3.&&Gap<=6.&&HorizontalError>=0.&&HorizontalError<=18.;
+}
+// Ankle and ball are independent terrain samples. Correct the larger
+// penetration, not the height at the capsule center. The allowance is
+// bounded; a wall/large cliff is not a continuous step.
+inline double FootFloorLift(double AnkleGap,double BallGap)
+{
+    if(!std::isfinite(AnkleGap)||!std::isfinite(BallGap))return 0.;
+    return std::clamp(std::max(-AnkleGap,-BallGap),0.,40.);
+}
 struct FReachRange {double Min=0.,Max=0.;bool Valid=false;};
 inline FReachRange VerticalReach(double HipZ,double GoalZ,double Horizontal,double Length)
 {

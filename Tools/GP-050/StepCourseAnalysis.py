@@ -20,7 +20,7 @@ def analyze(root):
     attempt=json.loads((root/"attempt.json").read_bytes())
     if receipt["logSHA256"]!=hashlib.sha256(raw).hexdigest(): raise RuntimeError("final log digest mismatch")
     s=raw.decode("utf-8-sig",errors="replace")
-    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]; projections=[]; finalDeltas=[]; preplants=[]; driveIntent=[]; floorTargets=[]
+    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]; projections=[]; finalDeltas=[]; preplants=[]; driveIntent=[]; floorTargets=[]; floorGuards=[]
     for l in s.splitlines():
         if "Command Line:" in l: continue
         if m:=PHASE.search(l):
@@ -47,6 +47,10 @@ def analyze(root):
                 v={k:float(d[k]) for k in keys}
                 v.update({k:float(d[k]) for k in ("locked","lock_id","lock_key","pelvis_shift") if k in d})
                 floorTargets.append(v)
+        if 'GP050_STEP_FLOOR_GUARD render=' in l:
+            d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
+            keys=("render","native","side","plant","ankle_gap","ball_gap","lift","solved")
+            if all(k in d for k in keys):floorGuards.append({k:float(d[k]) for k in keys})
         if 'GP050_STEP_PREPLANT render=' in l:
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","side","ok","reach","budget","before","after","travel")
@@ -134,6 +138,15 @@ def analyze(root):
         lockAdjacentDrift=summary([math.dist(contacts[foot_key(a)][0],contacts[foot_key(b)][0]) for a,b in lockPairs]),
         lockAdjacentHorizontal=summary([abs(contacts[foot_key(a)][0][0]-contacts[foot_key(b)][0][0]) for a,b in lockPairs]),
         pelvisShift=summary([abs(v['pelvis_shift']) for v in floorTargets if 'pelvis_shift' in v]))
+    proxyPenetration={}
+    for name,prefix in [('ankle','foot_'),('ball','ball_')]:
+        rows=[v for (f,b),v in nativeContacts.items() if b.startswith(prefix) and v['hit']]
+        proxyPenetration[name]=dict(samples=len(rows),below2=sum(v['gap']<-2 for v in rows),
+            below5=sum(v['gap']<-5 for v in rows),depth=summary([max(0.,-v['gap']) for v in rows]))
+    floorWitness.update(proxyPenetration=proxyPenetration,guardSamples=len(floorGuards),
+        guardSolved=sum(v['solved']==1 for v in floorGuards),
+        guardSwing=sum(v['plant']==0 for v in floorGuards),
+        guardLift=summary([v['lift'] for v in floorGuards]))
     outputWitness={name:dict(samples=len(rows),**{k:summary([r[k] for r in rows]) for k in ('max_deg','max_cm','left_cm','right_cm')})
         for name,rows in [('all',finalDeltas),('active',[r for r in finalDeltas if r['active']==1]),('inactive',[r for r in finalDeltas if r['active']==0])]}
     screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))

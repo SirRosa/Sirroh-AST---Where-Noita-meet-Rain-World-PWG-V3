@@ -418,8 +418,7 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
     // Local angular interpolation alone does not preserve a Cartesian support point.
     // Constrain the stance leg after blending, using the last rendered world foot.
     const bool bFloor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"));
-    if(bStepPoseApplied&&!StepReadbackFoot.IsNone()&&VisualMesh&&
-        (!bFloor||StepFloorLeg!=INDEX_NONE))
+    if(bStepPoseApplied&&!StepReadbackFoot.IsNone()&&VisualMesh)
     {
         using namespace PWGStepPose;
         FBinding B;B.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
@@ -448,9 +447,9 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
             const auto MeshToWorld=VisualMesh->GetComponentTransform();
             const bool bFresh=StepVisibleFrame!=MAX_uint64&&StepVisibleFrame<=GFrameCounter&&GFrameCounter-StepVisibleFrame<=1;
             const double Dt=bNewRender&&FMath::IsFinite(DeltaTime)?FMath::Clamp(double(DeltaTime),0.,1./30.):0.;
-            auto ProjectLeg=[&](int32 Leg,const FVector& Target,double Travel,bool bSupport){
+            auto ProjectLeg=[&](int32 Leg,const FVector& Target,double Travel,bool bSupport,bool bFromCurrent=false){
                 const auto& L=B.Legs[Leg];
-                const FVector Previous=bFresh?StepVisibleFeet[Leg]:MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+                const FVector Previous=bFresh&&!bFromCurrent?StepVisibleFeet[Leg]:MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
                 FContactProjection Projected;
                 bool bProjected=ProjectStance(B,MeshToWorld,Leg,Previous,Target,Travel,Pose,Projected);
                 if(bProjected)
@@ -474,14 +473,46 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                 const double Moved=bProjected?FVector::Distance(Projected.SolvedWorld,Previous):0.;
                 if(bNewRender&&bSupport)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_CONTACT_PROJECT render=%llu native=%llu side=%d ok=%d reach=%d fresh=%d budget=%.4f before=%.4f after=%.4f travel=%.4f anchor_x=%.4f anchor_z=%.4f"),
                     GFrameCounter,StepFrame,Leg,int32(bProjected),int32(Projected.bReachLimited),int32(bFresh),Travel,Before,After,Moved,Target.X,Target.Z);
-                if(bNewRender&&!bSupport)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_PREPLANT render=%llu native=%llu side=%d ok=%d reach=%d budget=%.4f before=%.4f after=%.4f travel=%.4f"),
+                if(bNewRender&&!bSupport&&!bFloor)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_PREPLANT render=%llu native=%llu side=%d ok=%d reach=%d budget=%.4f before=%.4f after=%.4f travel=%.4f"),
                     GFrameCounter,StepFrame,Leg,int32(bProjected),int32(Projected.bReachLimited),Travel,Before,After,Moved);
                 return bProjected;
             };
             // Prepare the swing from the candidate's existing authored/IK
             // trajectory before native transfer; never seek another clip.
             // Stance remains bounded from the actual visible foot.
-            if(ProjectLeg(Side,StepReadbackTarget,360.*Dt,true)&&!bFloor&&!bStepTransferred)
+            if(bFloor)
+            {
+                // Local interpolation is not a Cartesian contact constraint.
+                // Keep its pelvis continuity; correct both actual rendered
+                // legs once, after blending, with a bounded vertical lift.
+                for(int32 Leg=0;Leg<2;++Leg)
+                {
+                    const auto& L=B.Legs[Leg];
+                    const int32 Ball=Ref.FindBoneIndex(Leg==0?TEXT("ball_l"):TEXT("ball_r"));
+                    if(!Pose.IsValidIndex(Ball))continue;
+                    const FVector Foot=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+                    const FVector Toe=MeshToWorld.TransformPosition(Pose[Ball].GetLocation());
+                    double FootFloor=0.,BallFloor=0.;uint64 FootKey=0,BallKey=0;
+                    if(!PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Foot.X,FootFloor,FootKey)||
+                       !PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Toe.X,BallFloor,BallKey))continue;
+                    const double Gap=Foot.Z-FootFloor-L.AnkleHeightCm;
+                    const double ToeGap=Toe.Z-BallFloor-Reference[Ball].GetLocation().Z;
+                    const double Lift=FootFloorLift(Gap,ToeGap);
+                    const bool bPlant=StepFloorLeg==Leg;
+                    FVector Goal=bPlant?StepReadbackTarget:Foot;
+                    // Do not chase an old swing foot in world space. Only
+                    // remove penetration, keep the current authored stride.
+                    if(Lift>.05)Goal.Z=FMath::Max(Goal.Z,Foot.Z+Lift);
+                    if(!bPlant&&Lift<=.05)continue;
+                    const double Budget=FMath::Min(12.,720.*Dt);
+                    // Reuse the current blended pose as the swing origin.
+                    // For a genuine plant retain the previous visible point.
+                    const bool bSolved=ProjectLeg(Leg,Goal,Budget,bPlant,!bPlant);
+                    if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_GUARD render=%llu native=%llu side=%d plant=%d ankle_gap=%.4f ball_gap=%.4f lift=%.4f solved=%d"),
+                        GFrameCounter,StepFrame,Leg,int32(bPlant),Gap,ToeGap,Lift,int32(bSolved));
+                }
+            }
+            else if(ProjectLeg(Side,StepReadbackTarget,360.*Dt,true)&&!bStepTransferred)
             {
                 const int32 Free=1-Side;
                 const FVector Goal=MeshToWorld.TransformPosition(CandidatePose[B.Legs[Free].Foot].GetLocation());
@@ -565,7 +596,7 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         const bool bPrior=StepFloorLeg!=INDEX_NONE&&StepEpoch==Sample.Epoch&&StepGeometry==Sample.Geometry&&
             StepFloorFrame<=Sample.Frame&&Sample.Frame-StepFloorFrame<=4&&StepFloorDirection==Direction;
         const int32 Previous=bPrior?StepFloorLeg:INDEX_NONE;
-        const int32 Plant=SelectFloorPlant(Clearances[0],Clearances[1],Previous);
+        int32 Plant=SelectFloorPlant(Clearances[0],Clearances[1],Previous);
         uint64 LockId=0,LockKey=0;
         FVector Lock=FVector::ZeroVector;
         if(Plant!=INDEX_NONE)
@@ -578,10 +609,19 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
             if(bRetain){Lock=StepFloorAnchor;LockId=StepFloorLockId;LockKey=StepFloorKey;}
             else
             {
-                Lock=FVector(Authored[Plant].X,Authored[Plant].Y,Floors[Plant]+L.AnkleHeightCm);
-                LockId=Sample.Frame;LockKey=Keys[Plant];
+                // Capture an actually near-floor rendered foot, not an
+                // authored foot already crossing the next tread in midair.
+                const bool bFresh=StepVisibleFrame!=MAX_uint64&&StepVisibleFrame<=GFrameCounter&&GFrameCounter-StepVisibleFrame<=1;
+                const FVector Visible=bFresh?StepVisibleFeet[Plant]:Authored[Plant];
+                if(bFresh&&PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Visible.X,Z,Key)&&
+                   CanAcquirePlant(Visible.Z-Z-L.AnkleHeightCm,FMath::Abs(Visible.X-Authored[Plant].X)))
+                {
+                    Lock=FVector(Visible.X,Visible.Y,Z+L.AnkleHeightCm);
+                    LockId=Sample.Frame;LockKey=Key;
+                }
+                else Plant=INDEX_NONE;
             }
-            Goals[Plant]=Lock;
+            if(Plant!=INDEX_NONE)Goals[Plant]=Lock;
         }
         const int32 Support=Plant!=INDEX_NONE?Plant:(Clearances[0]<=Clearances[1]?0:1);
         FReachRange Ranges[2];
@@ -601,7 +641,21 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
             for(int32 Ancestor=I;Ancestor!=INDEX_NONE;Ancestor=Binding.Parents[Ancestor])
                 if(Ancestor==Binding.Pelvis){Pose[I].AddToTranslation(Offset);break;}
         for(int32 Side=0;Side<2;++Side)
+        {
+            // Preserve authored foot rotation and swing trajectory, but
+            // also test the translated ball point against its own tread.
+            const auto& L=Binding.Legs[Side];
+            const int32 Ball=Ref.FindBoneIndex(Side==0?TEXT("ball_l"):TEXT("ball_r"));
+            if(!Pose.IsValidIndex(Ball))return;
+            const FVector BallOffset=MeshToWorld.TransformVectorNoScale(Pose[Ball].GetLocation()-Pose[L.Foot].GetLocation());
+            double BallFloor=0.;uint64 BallKey=0;
+            if(PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Goals[Side].X+BallOffset.X,BallFloor,BallKey))
+            {
+                const double Lift=FootFloorLift(0.,Goals[Side].Z+BallOffset.Z-BallFloor-Reference[Ball].GetLocation().Z);
+                Goals[Side].Z+=Lift;
+            }
             if(!ProjectStance(Binding,MeshToWorld,Side,Goals[Side],Goals[Side],0.,Pose,Projected[Side]))return;
+        }
         TArray<FTransform> Candidate;Candidate.Reserve(Locals.Num());
         for(int32 I=0;I<Pose.Num();++I)
         {
