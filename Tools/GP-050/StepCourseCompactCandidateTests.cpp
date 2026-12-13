@@ -1,7 +1,8 @@
-// CP136: bounded landing after actual seam removal, both profiles.
+// CP143: canonical field projection and byte-local NP11 successor receipt.
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/J3FieldWireA.h"
 #include "Physics2D/GP020Terrain/J3NPCompact32.h"
+#include "Physics2D/GP020Terrain/J3CutoverReceipt32.h"
 #include "WorldField/GP050/StepCourse.h"
 #include "WorldField/J1FieldOwner.h"
 #include "WorldField/J1RenderOwner.h"
@@ -100,8 +101,36 @@ int run(uint16_t side){
  auto unc=Compact::unpackTransfer(*cut,Compact::CutoverMagic,W::HeaderBytes,pwg::j3transport::cutover(tp));CHECK(unc&&*unc==*bytes);
  auto rec=W::decode(*unc,W::Profile::Legacy,tp,mode,resolver);CHECK(rec&&rec->steps&&W::validStepSidecar(*rec));
  CHECK(!W::decode(*unc,W::Profile::Legacy,tp,W::TraversalReceipt::Version1,resolver));
- CHECK(!Compact::transferScope(W::Profile::Legacy,tp,mode,2)); // actual current selector still closed
- std::cout<<"CP142 PORTABLE CANDIDATE side="<<side<<" canonical_delta="<<canonical->size()<<" projected="<<projection->size()<<" packed="<<packed->size()<<" canonical_cutover="<<bytes->size()<<" packed_cutover="<<cut->size()<<" exact_roundtrip=1 production_scope=0\n";
+ CHECK(Compact::transferScope(W::Profile::Legacy,tp,mode,2));
+ CHECK(!Compact::transferScope(W::Profile::Legacy,tp,mode,1));
+ CHECK(!Compact::transferScope(W::Profile::Attached,tp,mode,2));
+ CHECK(!Compact::transferScope(W::Profile::Legacy,W::transport::Profile::Legacy,mode,2));
+ CHECK(!Compact::transferScope(W::Profile::Legacy,tp,W::TraversalReceipt::Version1,2));
+ CHECK(!Compact::ownerTransferScope(W::Profile::Legacy,tp,mode,2));
+ CHECK(Compact::ownerTransferScope(W::Profile::Legacy,tp,W::TraversalReceipt::Version2Owners,2));
+ // Actual transfer-local cutover admission, exact channel and canonical bytes.
+ C::TransferId transfer{cfg.world,identity.fieldEpoch,identity.domainEpoch,1,1,2,2};
+ CHECK(transfer.valid());
+ C::PartHeader head{transfer,uint32_t(packed->size()),0,1,C::payloadHash(*packed),tp};
+ C::CutoverReceipt admitted(transfer,{},W::Profile::Legacy,W::Profile::Legacy,tp,mode);
+ CHECK(admitted.part(head,*cut,roster));
+ C::FieldAssembler assembled(transfer,tp);
+ CHECK(assembled.accept(head,*packed)==C::PartStatus::Complete);
+ CHECK(assembled.take()==packed);
+ auto alteredWire=*packed;alteredWire.back()^=1;
+ C::FieldAssembler badAssembly(transfer,tp);
+ CHECK(badAssembly.accept(head,alteredWire)==C::PartStatus::Conflict);
+ auto retained=admitted.forTransfer(transfer);
+ CHECK(retained.size()==bytes->size()&&std::equal(retained.begin(),retained.end(),bytes->begin()));
+ C::CutoverReceipt oldMode(transfer,{},W::Profile::Legacy,W::Profile::Legacy,tp,W::TraversalReceipt::Version1);
+ CHECK(!oldMode.part(head,*cut,roster));
+ auto wrong=head;++wrong.id.pawnGeneration;
+ CHECK(!admitted.part(wrong,*cut,roster));
+ auto stale=head;stale.id.transaction=1;
+ CHECK(!admitted.part(stale,*cut,roster));
+ auto truncated=*cut;truncated.resize(8);
+ CHECK(!admitted.part(head,truncated,roster));
+ std::cout<<"CP143 COMPACT SUCCESSOR side="<<side<<" canonical_delta="<<canonical->size()<<" projected="<<projection->size()<<" packed="<<packed->size()<<" canonical_cutover="<<bytes->size()<<" packed_cutover="<<cut->size()<<" exact_roundtrip=1 production_scope=1 UE=NOT_RUN\n";
 
  return 0;
 }

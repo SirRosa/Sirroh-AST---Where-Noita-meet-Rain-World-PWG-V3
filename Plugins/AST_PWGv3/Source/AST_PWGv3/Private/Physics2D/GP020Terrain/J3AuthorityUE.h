@@ -595,7 +595,8 @@ public:
                     packed=std::move(derived);
                 }
                 auto receipt=Compact::packTransfer(Cutover,Compact::CutoverMagic,d32::wire::HeaderBytes,pwg::j3transport::cutover(TransportProfile()));
-                auto zlib=cutcompact::Pack(Cutover,pwg::j3transport::cutover(TransportProfile()));
+                const bool owners=Compact::ownerTransferScope(Profile,TransportProfile(),Traversal,id.nextTx);
+                auto zlib=owners?cutcompact::Pack(Cutover,pwg::j3transport::cutover(TransportProfile())):std::nullopt;
                 if(zlib&&(!receipt||zlib->size()<receipt->size())){
                     UE_LOG(LogTemp,Display,TEXT("GP040_CUTOVER_ZLIB tx=%llu raw=%d packed=%d"),
                         (unsigned long long)id.nextTx,int32(Cutover.size()),int32(zlib->size()));
@@ -603,7 +604,7 @@ public:
                 }
                 // Single-part successor only: defer receipt shape expansion
                 // until the same authenticated delta has been fully verified.
-                if(packed->size()<=FPWGv3J3Part::MaxPart){
+                if(owners&&packed->size()<=FPWGv3J3Part::MaxPart){
                     auto projected=d32::terrain::j3::projectedcutover::project(Cutover,B,Active);
                     auto z=projected?cutcompact::Pack(*projected,pwg::j3transport::cutover(TransportProfile()),cutcompact::ProjectedMagic):std::nullopt;
                     if(z&&(!receipt||z->size()<receipt->size())){

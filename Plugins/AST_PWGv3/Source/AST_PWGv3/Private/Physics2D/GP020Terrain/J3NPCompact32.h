@@ -166,8 +166,8 @@ inline std::optional<Bytes> packOwners(std::span<const uint8_t> in){
 inline std::optional<Bytes> unpackOwners(std::span<const uint8_t> in,size_t rawSize){
     return unpackLocal(in,rawSize,wire::HeaderBytes,rawCap(Mode::TraversalOwnersScaled));
 }
-// Separate transfer-local framing for NP10 successor deltas / receipts.
-// Only eligible at the negotiated owner channel, never inferred from size.
+// Separate transfer-local framing for NP10 and NP11 successor deltas / receipts.
+// Only eligible at the explicitly negotiated channel, never inferred from size.
 // No transfer/NP dictionary shared across messages; canonical bytes are
 // still validated by FieldCodec and the existing exact cutover admission.
 using Magic=std::array<uint8_t,4>;
@@ -176,7 +176,14 @@ inline bool hasMagic(std::span<const uint8_t> bytes,const Magic& magic){
     return bytes.size()>=magic.size()&&std::equal(magic.begin(),magic.end(),bytes.begin());
 }
 inline bool transferScope(wire::Profile p,wire::transport::Profile tp,wire::TraversalReceipt trv,uint64_t tx){
-    return p==wire::Profile::Legacy&&tp==wire::transport::Profile::Scaled&&trv==wire::TraversalReceipt::Version2Owners&&tx>1;
+    return p==wire::Profile::Legacy&&tp==wire::transport::Profile::Scaled&&
+        (trv==wire::TraversalReceipt::Version2Owners||trv==wire::TraversalReceipt::Version3Steps)&&tx>1;
+}
+// NP10-specific zlib and geometry projection preserve their original mode.
+// NP11 may use only canonical byte-local receipt framing; its step sidecar
+// must survive exact decoding, never the NP10-only shape reconstruction.
+inline bool ownerTransferScope(wire::Profile p,wire::transport::Profile tp,wire::TraversalReceipt trv,uint64_t tx){
+    return transferScope(p,tp,trv,tx)&&trv==wire::TraversalReceipt::Version2Owners;
 }
 inline std::optional<Bytes> packTransfer(std::span<const uint8_t> in,const Magic& magic,size_t minSize,size_t maxSize){
     auto packed=packLocal(in,minSize,maxSize);if(!packed||packed->size()+8>=in.size())return {};

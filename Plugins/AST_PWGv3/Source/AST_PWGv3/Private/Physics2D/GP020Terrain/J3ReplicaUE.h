@@ -461,7 +461,7 @@ public:
         }
         d32::wire::Bytes expandedCutover;
         if(C::npcompact::hasMagic(Receipt,cutcompact::Magic)){
-            if(bSnapshot||Header.index!=0||!C::npcompact::transferScope(Contract.profile(),TransportProfile(),
+            if(bSnapshot||Header.index!=0||!C::npcompact::ownerTransferScope(Contract.profile(),TransportProfile(),
                 C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Conflict;
             auto decoded=cutcompact::Unpack(Receipt,pwg::j3transport::cutover(TransportProfile()));
             if(!decoded)return S::Conflict;
@@ -469,13 +469,16 @@ public:
         }
         if(C::npcompact::hasMagic(Receipt,cutcompact::ProjectedMagic)){
             if(bSnapshot||Header.index||Header.count!=1||admission!=Admit::New||
-               !C::npcompact::transferScope(Contract.profile(),TransportProfile(),C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Conflict;
+               !C::npcompact::ownerTransferScope(Contract.profile(),TransportProfile(),C::npTraversal(Contract.protocol()),Header.id.transaction))return S::Conflict;
             auto decoded=cutcompact::Unpack(Receipt,pwg::j3transport::cutover(TransportProfile()),cutcompact::ProjectedMagic);
             if(!decoded)return S::Conflict;
             // Not admitted as a receipt. Store only bounded untrusted
             // transport bytes until exact verified field lease exists.
             ProjectedCutoverHeader=Header;ProjectedCutover=std::move(*decoded);
-        }else if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
+        }else{
+            if(bSnapshot&&C::npcompact::hasMagic(Receipt,C::npcompact::CutoverMagic))return S::Conflict;
+            if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
+        }
         if(admission==Admit::New)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_RECEIVED serial=%llu tx=%llu bytes=%d"),
             (unsigned long long)Header.id.serial,(unsigned long long)Header.id.transaction,int32(Receipt.size()));
         // Opt-in controlled *client refusal*, not claimed packet loss. Keep
