@@ -9,11 +9,20 @@
     }
     static float continuousHeight(const ContinuousStepState& p,float u){
         u=std::clamp(u,0.f,1.f);
+        if(p.kind==4)return continuousBlend(u<=.5f?2.f*u:2.f*(1.f-u));
         return p.kind==1?1.f-std::pow(1.f-u,float(p.curvePower)):continuousBlend(u);
     }
     static float continuousSlope(const ContinuousStepState& p,float u){
         u=std::clamp(u,0.f,1.f);
+        if(p.kind==4)return (u<=.5f?2.f:-2.f)*continuousDerivative(u<=.5f?2.f*u:2.f*(1.f-u));
         return p.kind==1?float(p.curvePower)*std::pow(1.f-u,float(p.curvePower-1)):continuousDerivative(u);
+    }
+    static float continuousTargetHeight(const ContinuousStepState& p){return p.base+(p.kind==4?0.f:p.rise);}
+    static float continuousSpeedLimit(float span,float rise,uint8_t kind){
+        // A bump climbs and descends in a single stride; use the half-span
+        // acceleration limit rather than treating it as one upward step.
+        const float travel=kind==4?span*.5f:span;
+        return travel*std::sqrt(9.81f/(6.f*std::max(.025f,std::abs(rise))))*.95f;
     }
     bool continuousFloor(b2BodyId pawn,b2Filter filter,float x,float base,float& z,Key& key,float depth=.55f)const{
         struct Q{b2BodyId pawn;b2Filter filter;float fraction=2.f;Key key{};bool blocked=false;};
@@ -43,7 +52,7 @@
         return stepCapsuleCast(pawn,filter,proxy,a,b2Sub(b,a)).fraction>=.99f;
     }
     bool continuousStateValid(const ContinuousStepState& p,const b2Capsule& cap,b2Vec2 pos)const{
-        if(p.phase<1||p.phase>2||p.kind>2||p.stance>1||(p.phase==2&&p.stance!=1)||p.geometry!=revision||p.ticks>1200||
+        if(p.phase<1||p.phase>2||p.kind>4||p.stance>1||(p.phase==2&&p.stance!=1)||p.geometry!=revision||p.ticks>1200||
            p.lower.epoch!=epoch||p.upper.epoch!=epoch||!p.lower.id||!p.upper.id||
            !find(p.lower)||!find(p.upper)||p.lower==p.upper||
            (p.dir!=1.f&&p.dir!=-1.f))return false;
@@ -52,26 +61,33 @@
         const float span=(p.edge-p.start)*p.dir;
         const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
         const float stepLimit=std::min(.40f,half*.48f);
-        const bool geometry=p.kind==2?
+        const bool geometry=p.kind==4?
+            (p.curvePower==0&&span>=.60f&&span<=1.21f&&std::abs(p.lowerHeight-p.base)<.001f&&
+             std::abs(p.lowerX-(p.start+p.dir*.05f))<.001f&&std::abs(p.upperX-(p.edge+p.dir*.08f))<.001f&&p.rise<=.22f):
+            p.kind==3?
+            (p.curvePower==0&&span>=.15f&&span<=1.21f&&std::abs(p.lowerHeight-p.base)<.001f&&
+             (p.lowerX-p.start)*p.dir>=-.001f&&(p.lowerX-p.start)*p.dir<=.20f&&
+             std::abs(p.upperX-(p.edge+p.dir*.08f))<.001f):
+            p.kind==2?
             (p.curvePower==0&&span>=.54f&&span<=.86f&&std::abs(p.lowerHeight-p.base)<.001f&&
              std::abs(p.lowerX-(p.start-p.dir*.10f))<.001f&&std::abs(p.upperX-(p.edge+p.dir*.08f))<.001f):
             p.kind==0?
-            (p.curvePower==0&&span>=.54f&&span<=.86f&&std::abs(p.lowerHeight-p.base)<.001f&&
+            (p.curvePower==0&&span>=.54f&&span<=1.21f&&std::abs(p.lowerHeight-p.base)<.001f&&
              std::abs(p.lowerX-(p.start+p.dir*.05f))<.001f&&std::abs(p.upperX-(p.edge+p.dir*.08f))<.001f):
             (p.curvePower>=3&&p.curvePower<=10&&span>=.15f&&span<=.65f&&
              (p.start-p.lowerX)*p.dir>=.1f&&(p.start-p.lowerX)*p.dir<=.60f&&
              std::abs(p.upperX-p.edge)<.001f&&p.lowerHeight>=p.base-.03f&&p.lowerHeight<=p.base+stepLimit+.002f);
         return geometry&&cap.radius>=.10f&&half>=.5f&&std::abs(p.half-half)<.001f&&
-            (p.kind==2?p.rise<=-.025f:p.rise>=.025f)&&std::abs(p.rise)<=stepLimit+.002f&&
-            p.speedLimit>0.f&&p.speedLimit<=(p.kind==1?.60f:span*std::sqrt(9.81f/(6.f*std::abs(p.rise)))*.95f)+.001f&&
+            (p.kind==3|| (p.kind==2?p.rise<=-.025f:p.rise>=.025f))&&std::abs(p.rise)<=stepLimit+.002f&&
+            p.speedLimit>0.f&&p.speedLimit<=(p.kind==1?.60f:continuousSpeedLimit(span,p.rise,p.kind))+.001f&&
             (pos.x-p.start)*p.dir>=-6.5f&&(pos.x-p.edge)*p.dir<.6f&&
             pos.y-half>=std::min(p.base,p.base+p.rise)-.05f&&pos.y-half<=std::max(p.base,p.base+p.rise)+.12f;
     }
     bool continuousAnchors(const ContinuousStepState& p,b2BodyId pawn,b2Filter filter)const{
         float lowZ=0,highZ=0;Key a{},b{};
         return p.geometry==revision&&continuousFloor(pawn,filter,p.lowerX,p.base,lowZ,a)&&
-            continuousFloor(pawn,filter,p.upperX,p.base,highZ,b,p.kind==2?.96f:.55f)&&a==p.lower&&b==p.upper&&
-            std::abs(lowZ-p.lowerHeight)<=.01f&&std::abs(highZ-(p.base+p.rise))<=.01f;
+            continuousFloor(pawn,filter,p.upperX,p.base,highZ,b,p.kind>=2?.96f:.55f)&&a==p.lower&&b==p.upper&&
+            std::abs(lowZ-p.lowerHeight)<=.01f&&std::abs(highZ-continuousTargetHeight(p))<=.01f;
     }
     bool acquireContinuous(Intent& in,b2BodyId pawn,const Support& s,const b2Capsule& cap,b2Filter filter)const{
         if(B2_IS_NULL(s.body)||b2Body_GetType(s.body)!=b2_staticBody||s.normal.y<.7f)return false;
@@ -95,25 +111,168 @@
             if(!continuousFloor(pawn,filter,pos.x+dir*m,base,z,key))return false;
             if(z-base>.025f)hi=m;else lo=m;
         }
-        const float span=std::min(hi,.55f+.75f*rise);
-        ContinuousStepState p{};
-        p.phase=1;p.geometry=revision;p.edge=pos.x+dir*hi;p.start=p.edge-dir*span;
-        p.base=base;p.rise=rise;p.dir=dir;p.half=half;p.lowerHeight=base;
-        p.lowerX=p.start+dir*.05f;p.upperX=p.edge+dir*.08f;
-        p.speedLimit=std::min(speed,span*std::sqrt(9.81f/(6.f*rise))*.95f);
-        float a=0,b=0;
-        if(!continuousFloor(pawn,filter,p.lowerX,base,a,p.lower)||
-           !continuousFloor(pawn,filter,p.upperX,base,b,p.upper)||
-           std::abs(a-base)>.01f||std::abs(b-(base+rise))>.01f||!continuousStateValid(p,cap,pos))return false;
-        b2Vec2 last{p.start,base+half+.003f};
-        if(!continuousClear(pawn,filter,cap,pos,last))return false;
-        for(int i=1;i<=32;++i){
-            const float u=float(i)/32.f;
-            b2Vec2 next{p.start+(p.edge-p.start)*u,base+half+rise*continuousBlend(u)+.003f};
-            if(!continuousClear(pawn,filter,cap,last,next))return false;
-            last=next;
+        // Preview the next two foot lengths, including successive voxel
+        // risers. A tread must admit the complete swept capsule, not just
+        // its center. Prefer a single reachable stride over a collision at
+        // the next adjacent cell. Retain the single-step candidate last.
+        struct Tread{float edge,rise;};
+        std::vector<Tread> candidates{{hi,rise}};
+        float previous=rise;
+        for(float dx=.04f;dx<=.64f;dx+=.02f){
+            float z=0;Key key{};
+            if(!continuousFloor(pawn,filter,pos.x+dir*(hi+dx),base,z,key))break;
+            const float h=z-base;
+            if(h<previous-.015f||h>stepLimit+.002f)break;
+            if(h>previous+.025f){
+                candidates.push_back({hi+dx-.02f,h});previous=h;
+            }
         }
-        in.step=p;return true;
+        for(auto it=candidates.rbegin();it!=candidates.rend();++it){
+            const float climb=it->rise;
+            const float shortest=.55f+.75f*climb;
+            for(float extra:{0.f,.10f,.20f,.30f,.35f}){
+            const float span=std::min(it->edge,shortest+extra);
+            ContinuousStepState p{};
+            p.phase=1;p.geometry=revision;p.edge=pos.x+dir*it->edge;p.start=p.edge-dir*span;
+            p.base=base;p.rise=climb;p.dir=dir;p.half=half;p.lowerHeight=base;
+            p.lowerX=p.start+dir*.05f;p.upperX=p.edge+dir*.08f;
+            p.speedLimit=std::min(speed,span*std::sqrt(9.81f/(6.f*climb))*.95f);
+            float a=0,b=0;
+            if(!continuousFloor(pawn,filter,p.lowerX,base,a,p.lower)||
+               !continuousFloor(pawn,filter,p.upperX,base,b,p.upper)||
+               std::abs(a-base)>.01f||std::abs(b-(base+climb))>.01f||!continuousStateValid(p,cap,pos))continue;
+            b2Vec2 last{p.start,base+half+.003f};
+            if(!continuousClear(pawn,filter,cap,pos,last))continue;
+            bool clear=true;
+            for(int i=1;i<=32;++i){
+                const float u=float(i)/32.f;
+                b2Vec2 next{p.start+(p.edge-p.start)*u,base+half+climb*continuousBlend(u)+.003f};
+                if(!continuousClear(pawn,filter,cap,last,next)){clear=false;break;}
+                last=next;
+            }
+            if(clear){
+                bool reachable=true;
+                for(int i=0;i<=32;++i){
+                    const float u=float(i)/32;
+                    const b2Vec2 root{p.start+(p.edge-p.start)*u,p.base+p.half+p.rise*continuousHeight(p,u)};
+                    if(!continuousReach(root,p.lowerX,p.lowerHeight,p.half)&&!continuousReach(root,p.upperX,p.base+p.rise,p.half)){reachable=false;break;}
+                }
+                if(reachable){in.step=p;return true;}
+            }
+            }
+        }
+        return false;
+    }
+    // A very narrow protrusion is a step-over, not a landing on an
+    // impossible five-centimetre tread. Survey the actual obstacle and
+    // both flat footholds, then use an up/down bounded stride.
+    bool acquireBump(Intent& in,b2BodyId pawn,const Support& s,const b2Capsule& cap,b2Filter filter)const{
+        if(B2_IS_NULL(s.body)||b2Body_GetType(s.body)!=b2_staticBody||s.normal.y<.7f)return false;
+        const auto pos=b2Body_GetPosition(pawn),v=b2Body_GetLinearVelocity(pawn);
+        const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        const float speed=std::abs(in.relativeSpeedCm)*.01f,dir=in.relativeSpeedCm>0?1.f:-1.f;
+        if(cap.radius<.10f||half<.5f||v.x*dir<-.05f||std::abs(v.y)>.25f)return false;
+        float base=0;Key k{};
+        if(!continuousFloor(pawn,filter,pos.x,pos.y-half,base,k)||std::abs(base-(pos.y-half))>.02f)return false;
+        const float horizon=std::min(6.2f,std::max(.90f,std::max(speed,std::abs(v.x))*.62f));
+        float first=0,peak=0;
+        for(float d=.03f;d<=horizon+.18f;d+=.01f){
+            float z=0;Key key{};
+            if(!continuousFloor(pawn,filter,pos.x+dir*d,base,z,key))return false;
+            const float height=z-base;
+            if(height<-.015f||height>.20f)return false;
+            if(!first){
+                if(height>.025f){first=d;peak=height;}
+                else if(d>=horizon)return false;
+                continue;
+            }
+            if(d-first>.18f)return false;
+            if(height>.015f){peak=std::max(peak,height);continue;}
+            const float mid=(d+first)*.5f;
+            for(float span:{.70f,.80f,.90f,1.0f}){
+                if(mid-span*.5f<0)continue;
+                ContinuousStepState p{};
+                p.phase=1;p.kind=4;p.geometry=revision;p.start=pos.x+dir*(mid-span*.5f);
+                p.edge=pos.x+dir*(mid+span*.5f);p.base=base;p.rise=peak+.006f;
+                p.dir=dir;p.half=half;p.lowerHeight=base;
+                p.lowerX=p.start+dir*.05f;p.upperX=p.edge+dir*.08f;
+                p.speedLimit=std::min(speed,continuousSpeedLimit(span,p.rise,p.kind));
+                float a=0,b=0;
+                if(!continuousFloor(pawn,filter,p.lowerX,base,a,p.lower)||
+                   !continuousFloor(pawn,filter,p.upperX,base,b,p.upper)||
+                   std::abs(a-base)>.01f||std::abs(b-base)>.01f||!continuousStateValid(p,cap,pos))continue;
+                b2Vec2 last{p.start,base+half+.003f};
+                if(!continuousClear(pawn,filter,cap,pos,last))continue;
+                bool clear=true;
+                for(int i=1;i<=48;++i){
+                    const float u=float(i)/48;
+                    const b2Vec2 root{p.start+(p.edge-p.start)*u,p.base+p.half+p.rise*continuousHeight(p,u)+.003f};
+                    if(!continuousClear(pawn,filter,cap,last,root)||
+                       (!continuousReach(root,p.lowerX,p.lowerHeight,p.half)&&!continuousReach(root,p.upperX,p.base,p.half))){clear=false;break;}
+                    last=root;
+                }
+                if(clear){in.step=p;return true;}
+            }
+            return false;
+        }
+        return false;
+    }
+    // Cross a short, shallow and continuously surveyed depression as one
+    // stride, using reachable source and destination contacts. Never bridge
+    // an open hole or a drop beyond knee height.
+    bool acquireBridge(Intent& in,b2BodyId pawn,const Support& s,const b2Capsule& cap,b2Filter filter)const{
+        if(B2_IS_NULL(s.body)||b2Body_GetType(s.body)!=b2_staticBody||s.normal.y<.7f)return false;
+        const auto pos=b2Body_GetPosition(pawn),v=b2Body_GetLinearVelocity(pawn);
+        const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        const float speed=std::abs(in.relativeSpeedCm)*.01f,dir=in.relativeSpeedCm>0?1.f:-1.f;
+        if(cap.radius<.10f||half<.5f||v.x*dir<-.05f||std::abs(v.y)>.25f)return false;
+        float base=0;Key k{};
+        if(!continuousFloor(pawn,filter,pos.x,pos.y-half,base,k)||std::abs(base-(pos.y-half))>.02f)return false;
+        const float horizon=std::min(6.2f,std::max(.90f,std::max(speed,std::abs(v.x))*.62f));
+        const float stepLimit=std::min(.40f,half*.48f);
+        float first=0,lowest=0;
+        for(float d=.03f;d<=horizon+.68f;d+=.015f){
+            float z=0;Key key{};
+            if(!continuousFloor(pawn,filter,pos.x+dir*d,base,z,key,.96f))return false;
+            const float height=z-base;
+            if(std::abs(height)>stepLimit+.002f)return false;
+            if(!first){
+                if(height>.025f)return false;
+                if(height<-.025f)first=d;
+                else if(d>=horizon)return false;
+                continue;
+            }
+            if(d-first>.68f)return false;
+            lowest=std::min(lowest,height);
+            if(lowest>-.045f||height<-.015f)continue;
+            // Do not assume a one-cell landing is enough; the next point
+            // and the full capsule sweep must independently agree.
+            const float end=pos.x+dir*d;
+            float upper=0;Key upperKey{};
+            if(!continuousFloor(pawn,filter,end+dir*.08f,base,upper,upperKey,.96f)||std::abs(upper-z)>.01f)continue;
+            const float startDistance=std::max(0.f,first-.20f);
+            ContinuousStepState p{};
+            p.phase=1;p.kind=3;p.geometry=revision;p.start=pos.x+dir*startDistance;p.edge=end;
+            p.base=base;p.rise=height;p.dir=dir;p.half=half;p.lowerHeight=base;
+            p.lowerX=p.start+dir*.05f;p.upperX=p.edge+dir*.08f;p.upper=upperKey;
+            const float span=std::abs(p.edge-p.start);
+            p.speedLimit=std::min(speed,span*std::sqrt(9.81f/(6.f*std::max(.025f,std::abs(height))))*.95f);
+            float lower=0;
+            if(!continuousFloor(pawn,filter,p.lowerX,base,lower,p.lower)||
+               std::abs(lower-base)>.01f||!continuousStateValid(p,cap,pos))continue;
+            b2Vec2 last{p.start,base+half+.003f};
+            if(!continuousClear(pawn,filter,cap,pos,last))continue;
+            bool clear=true;
+            for(int i=1;i<=32;++i){
+                const float u=float(i)/32.f;
+                const b2Vec2 root{p.start+(p.edge-p.start)*u,p.base+p.half+p.rise*continuousHeight(p,u)+.003f};
+                if(!continuousClear(pawn,filter,cap,last,root)||
+                   (!continuousReach(root,p.lowerX,p.lowerHeight,p.half)&&!continuousReach(root,p.upperX,p.base+p.rise,p.half))){clear=false;break;}
+                last=root;
+            }
+            if(clear){in.step=p;return true;}
+        }
+        return false;
     }
     // Predict a bounded downward step before leaving the loaded upper
     // tread. A real lower foothold and the entire capsule path are required.
@@ -232,11 +391,11 @@
         const auto pos=b2Body_GetPosition(pawn),v=b2Body_GetLinearVelocity(pawn);
         if(p.phase&&(!continuousStateValid(p,cap,pos)||p.dir*in.relativeSpeedCm<=0||
            !continuousAnchors(p,pawn,filter))){p={};return false;}
-        if(!p.phase&&!acquireContinuous(in,pawn,s,cap,filter)&&!acquireDescent(in,pawn,s,cap,filter)&&!acquireNotch(in,pawn,cap,filter))return false;
+        if(!p.phase&&!acquireBump(in,pawn,s,cap,filter)&&!acquireContinuous(in,pawn,s,cap,filter)&&!acquireBridge(in,pawn,s,cap,filter)&&!acquireDescent(in,pawn,s,cap,filter)&&!acquireNotch(in,pawn,cap,filter))return false;
         if(++p.ticks>1200){p={};return false;}
         const float mass=b2Body_GetMass(pawn);
         const float u=std::clamp((pos.x-p.start)*p.dir/std::abs(p.edge-p.start),0.f,1.f);
-        if(p.phase==2&&!B2_IS_NULL(s.body)&&s.key==p.upper&&std::abs(pos.y-(p.base+p.half+p.rise))<.015f){p={};return false;}
+        if(p.phase==2&&!B2_IS_NULL(s.body)&&s.key==p.upper&&std::abs(pos.y-(continuousTargetHeight(p)+p.half))<.015f){p={};return false;}
         if(p.phase==1&&u>=1.f){p.phase=2;p.stance=1;}
         const float targetSpeed=p.dir*std::min(std::abs(in.relativeSpeedCm)*.01f,p.speedLimit);
         const float axLimit=std::min(in.groundForce/mass,in.mu*9.81f);
@@ -249,11 +408,11 @@
         const bool stanceActive=onPath||(B2_IS_NULL(s.body)&&signedProgress>=-.12f);
         if(stanceActive){
             const bool lowReach=continuousReach(pos,p.lowerX,p.lowerHeight,p.half);
-            const bool highReach=continuousReach(pos,p.upperX,p.base+p.rise,p.half);
+            const bool highReach=continuousReach(pos,p.upperX,continuousTargetHeight(p),p.half);
             if(!p.stance&&highReach&&(u>=.45f||!lowReach))p.stance=1;
             if((p.stance&&!highReach)||(!p.stance&&!lowReach)){p={};return false;}
             t.stepStance=p.stance?p.upper:p.lower;
-            t.stepStancePoint=cm({p.stance?p.upperX:p.lowerX,p.stance?p.base+p.rise:p.lowerHeight});
+            t.stepStancePoint=cm({p.stance?p.upperX:p.lowerX,p.stance?continuousTargetHeight(p):p.lowerHeight});
         }else if(B2_IS_NULL(s.body)){p={};return false;}
         if(p.phase==1&&stanceActive){
             const float desired=p.base+p.half+p.rise*continuousHeight(p,u)+.003f;
@@ -261,7 +420,7 @@
             const float target=vv+20.f*(desired-pos.y);
             ay=std::clamp((target-v.y)/h+9.81f,0.f,40.f);
         }
-        if(p.phase==2&&!continuousReach(pos,p.upperX,p.base+p.rise,p.half)){p={};return false;}
+        if(p.phase==2&&!continuousReach(pos,p.upperX,continuousTargetHeight(p),p.half)){p={};return false;}
         const b2Vec2 next{pos.x+(v.x+ax*h)*h,pos.y+(v.y+(ay-9.81f)*h)*h};
         if(ay>0&&!continuousClear(pawn,filter,cap,pos,next)){p={};t.stepStance={};t.stepStancePoint={};return false;}
         // Keep real capsule support separate from plan geometry. These
