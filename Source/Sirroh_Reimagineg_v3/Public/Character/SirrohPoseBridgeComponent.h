@@ -10,7 +10,7 @@ class AActor;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UPoseableMeshComponent;
-namespace PWGStepPose { struct FLocomotionClip; struct FFrameHistory; }
+namespace PWGStepPose { struct FFrameHistory; struct FPoseContinuity; }
 
 
 /**
@@ -110,19 +110,22 @@ private:
     int32 StepSourceLeg=INDEX_NONE;
     double StepFootY[2]={0,0};
     FQuat StepFootRotation[2]={FQuat::Identity,FQuat::Identity};
-    bool bStepPoseApplied=false,bStepRun=false,bStepTransferred=false,bStepClipsAttempted=false;
+    bool bStepPoseApplied=false,bStepRun=false,bStepTransferred=false;
     double StepTransferProgress=.45;
     TSharedPtr<PWGStepPose::FFrameHistory> StepHistory;
-    TSharedPtr<const PWGStepPose::FLocomotionClip> StepClips[2];
+    TSharedPtr<PWGStepPose::FPoseContinuity> StepContinuity;
+    uint64 StepLastBlendFrame=MAX_uint64;
+    bool bStepWasCandidate=false;
     FName StepReadbackFoot=NAME_None;
     FVector StepReadbackTarget=FVector::ZeroVector;
     uint64 StepLastContactFrame=MAX_uint64;
-    void PrepareStepClips();
+    void ResetStepPresentation();
+    void BlendStepPresentation(const TArray<FTransform>& Base,TArray<FTransform>& Locals,float DeltaTime);
     void ApplyContinuousStepPose(TArray<FTransform>& Locals);
 
 
     void InitializeFromOwner();
     void EnsureVisualMesh();
-    void SyncVisualPose();
+    void SyncVisualPose(float DeltaTime);
     void SyncMaterials();
 };
