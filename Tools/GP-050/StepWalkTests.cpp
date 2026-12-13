@@ -88,6 +88,78 @@ static void noInput(){
     chain(w,{{600,30},{0,30},{0,0},{-600,0}});
     walk(w,p,0,120);report("idle",w,p);check(w.pose(p).p.z<90&&std::abs(w.pose(p).v.z)<1,"no unsolicited lift");
 }
+// The former motor passed end-position tests while spending many frames
+// rising without actual ground. Verify committed motion, not only endpoint.
+static void stairQuality(float rise,int dir,float speed,bool descending=false){
+    World w(1);Key p{1,1};
+    const float h=descending?rise:0;
+    check(w.capsule(p,{-80.f*dir,86+h},30,86,80)&&w.setPawn(p),"quality pawn");
+    std::vector<XZ> v{{600,descending?0:rise},{0,descending?0:rise},{0,descending?rise:0},{-600,descending?rise:0}};
+    if(dir<0){for(auto& x:v)x.x=-x.x;std::reverse(v.begin(),v.end());}
+    chain(w,v);walk(w,p,0,30);
+    int ungrounded=0,rising=0,steps=0,stepWithoutGround=0,slowRise=0;
+    float maxVertical=0,maxHorizontal=0;
+    for(int i=0;i<320&&w.pose(p).p.x*dir<80;++i){
+        std::vector<DriveSample> s;
+        const auto before=w.pose(p);
+        check(w.step(w.tick()+1,{{Command::Drive,p,speed*dir,{}, {},true}},&s),"quality tick");
+        const auto now=w.pose(p);const auto g=w.ground(p);
+        bool applied=false;for(const auto& a:s)if(a.pawn==p&&std::abs(a.stepCorrection.z)>.4f){
+            ++steps;applied=true;
+            maxHorizontal=std::max(maxHorizontal,std::abs(a.stepCorrection.x));
+            maxVertical=std::max(maxVertical,std::abs(a.stepCorrection.z));
+        }
+        if(!g.support.id){++ungrounded;if(now.v.z>10)++rising;if(applied)++stepWithoutGround;}
+        if(!g.support.id&&now.v.z>10&&std::abs(now.v.x)<40)++slowRise;
+        w.confirm(w.tick());
+    }
+    std::cout<<"QUALITY "<<(descending?"down":"up")<<" rise="<<rise<<" speed="<<speed<<" dir="<<dir
+             <<" air="<<ungrounded<<" rising="<<rising<<" slowRise="<<slowRise<<" corrections="<<steps
+             <<" stepWithoutGround="<<stepWithoutGround<<" maxX="<<maxHorizontal<<" maxZ="<<maxVertical<<std::endl;
+    check(w.pose(p).p.x*dir>=80,"quality crossing");
+    check(maxHorizontal<=20.01f&&maxVertical<=40.51f,"bounded correction");
+    if(!descending){check(slowRise<=1,"no slow airborne upward slide");check(steps>0||rise<=10,"actual native step correction");}
+    if(speed<=120)check(ungrounded==0&&stepWithoutGround==0,"continuous real walking support");
+}
+static void deepDrop(){
+    World w(1);Key p{1,1};
+    check(w.capsule(p,{-80,166},30,86,80)&&w.setPawn(p),"drop pawn");
+    chain(w,{{600,0},{0,0},{0,80},{-600,80}});walk(w,p,0,30);
+    int falling=0,corrections=0;float minV=0;
+    for(int i=0;i<180;++i){
+        std::vector<DriveSample> s;check(w.step(w.tick()+1,{{Command::Drive,p,120,{}, {},true}},&s),"drop tick");
+        if(!w.ground(p).support.id)++falling;
+        minV=std::min(minV,w.pose(p).v.z);
+        for(const auto& a:s)if(a.pawn==p&&std::abs(a.stepCorrection.z)>.4f)++corrections;
+        w.confirm(w.tick());
+    }
+    std::cout<<"DEEP_DROP air="<<falling<<" minVz="<<minV<<" corrections="<<corrections<<std::endl;
+    check(falling>5&&minV<-100&&corrections==0,"deep drop remains genuine fall");
+}
+static void jumpNearStep(){
+    World w(1);Key p{1,1};check(w.capsule(p,{-35,86},30,86,80)&&w.setPawn(p),"jump pawn");
+    chain(w,{{600,30},{0,30},{0,0},{-600,0}});walk(w,p,0,30);
+    std::vector<DriveSample> s;
+    check(w.step(w.tick()+1,{{Command::Drive,p,120,{}, {},true},{Command::Jump,p,450}},&s),"actual jump");
+    bool held=false,applied=false;check(w.jumpObservation(p,held,applied)&&held&&applied,"native jump applied");
+    check(w.pose(p).v.z>100,"native jump vertical motion");
+    for(const auto& a:s)check(std::abs(a.stepCorrection.z)<.001f&&std::abs(a.stepCorrection.x)<.001f,"step not applied during jump");
+    std::cout<<"NATIVE_JUMP_PRESERVED"<<std::endl;
+}
+static void occupiedTread(){
+    World w(1);Key p{1,1},q{1,2};
+    check(w.capsule(p,{-80,86},30,86,80)&&w.setPawn(p)&&w.capsule(q,{25,116},30,86,80)&&w.setPawn(q),"two pawn tread");
+    // Tread is a separate native shape; a second pawn occupies the target.
+    const std::vector<XZ> v{{600,30},{0,30},{0,0},{-600,0}};
+    for(size_t i=0;i+1<v.size();++i){auto a=v[i],b=v[i+1];check(w.chainSegment({1,i+3},i?v[i-1]:XZ{a.x+100,a.z},a,b,i+2<v.size()?v[i+2]:XZ{b.x-100,b.z},0),"two pawn chain");}
+    for(int i=0;i<120;++i){
+        std::vector<DriveSample> s;
+        check(w.step(w.tick()+1,{{Command::Drive,p,i<30?0.f:120.f,{}, {},i>=30},{Command::Drive,q,0,{}, {},false}},&s),"two pawn step");
+        check(w.freshPair(p,q)>-.6f,"step must not penetrate another pawn");
+        w.confirm(w.tick());
+    }
+    std::cout<<"OCCUPIED_TREAD_COLLISION_PASS"<<std::endl;
+}
 int main(int argc,char** argv){
     bool fixed=argc>1&&std::string(argv[1])=="fixed";
     stair(10,fixed);stair(20,fixed);stair(30,fixed);stair(40,fixed);stair(10,fixed,-1);
@@ -99,5 +171,9 @@ int main(int argc,char** argv){
     }
     staircase();noInput();lowCeiling();
     for(int dir:{-1,1}){recordedFloor(dir,120);recordedFloor(dir,300);}
+    for(int dir:{-1,1})for(float speed:{60.f,120.f,300.f})for(float height:{10.f,20.f,30.f,40.f}){
+        stairQuality(height,dir,speed);stairQuality(height,dir,speed,true);
+    }
+    deepDrop();jumpNearStep();occupiedTread();
     std::cout<<"STEP_WALK_PASS"<<std::endl;
 }
