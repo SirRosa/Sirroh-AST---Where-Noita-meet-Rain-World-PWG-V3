@@ -20,7 +20,8 @@ static bool run(const char* label,std::vector<XZ> contour,XZ start,float goal,fl
     float maxDz=0,maxLoss=0,maxVxDelta=0;int air=0,lift=0,plans=0;
     for(int i=0;i<frames&&w.pose(pawn).p.x*dir<goal;++i){
         const auto before=w.pose(pawn);
-        const auto prev=w.continuousStep(pawn).phase;
+        const auto oldPlan=w.continuousStep(pawn);
+        const auto prev=oldPlan.phase;
         std::vector<DriveSample> s;
         check(w.step(w.tick()+1,{{Command::Drive,pawn,speed*dir,{}, {},true}},&s),"walk");
         for(auto& a:s){
@@ -28,6 +29,8 @@ static bool run(const char* label,std::vector<XZ> contour,XZ start,float goal,fl
             if(a.stepLiftImpulse>0)++lift;
         }
         auto after=w.pose(pawn);
+        if(std::abs(after.v.x-before.v.x)>40.f)
+            std::cout<<" COLLISION "<<label<<" dir="<<dir<<" speed="<<speed<<" tick="<<w.tick()<<" from="<<before.p.x<<","<<before.p.z<<" to="<<after.p.x<<","<<after.p.z<<" vx="<<before.v.x<<"->"<<after.v.x<<" plan="<<int(prev)<<"->"<<int(w.continuousStep(pawn).phase)<<" support="<<w.ground(pawn).support.id<<" kind="<<int(oldPlan.kind)<<" start="<<oldPlan.start<<" edge="<<oldPlan.edge<<" base="<<oldPlan.base<<" rise="<<oldPlan.rise<<" stance="<<int(oldPlan.stance)<<std::endl;
         if(!prev&&w.continuousStep(pawn).phase)++plans;
         if(!w.ground(pawn).support.id)++air;
         maxDz=std::max(maxDz,std::abs(after.p.z-before.p.z));maxVxDelta=std::max(maxVxDelta,std::abs(after.v.x-before.v.x));
@@ -35,7 +38,14 @@ static bool run(const char* label,std::vector<XZ> contour,XZ start,float goal,fl
         w.confirm(w.tick());
     }
     const auto p=w.pose(pawn);
-    const bool ok=p.p.x*dir>=goal&&w.ground(pawn).support.id;
+    // Endpoint alone is not acceptance: reject the CP100/CP102 velocity
+    // discontinuity even when the pawn eventually crosses the obstacle.
+    const std::string kind(label);
+    const bool continuous=maxVxDelta<=16.f&&maxDz<4.5f;
+    const bool momentum=kind=="recorded floor"?(speed<=120?maxLoss<1.f:speed-maxLoss>=150.f):
+        kind=="staircase"?(speed<=120?maxLoss<=25.f:speed-maxLoss>=200.f):
+        kind=="cell"?(speed<=120?maxLoss<=20.f:speed-maxLoss>=175.f):true;
+    const bool ok=p.p.x*dir>=goal&&w.ground(pawn).support.id&&continuous&&momentum;
     std::cout<<(ok?"PASS_SCOPED ":"FAIL ")<<label<<" dir="<<dir<<" speed="<<speed<<" x="<<p.p.x<<" z="<<p.p.z<<" plans="<<plans<<" lift="<<lift<<" air="<<air<<" maxDz="<<maxDz<<" maxVxDelta="<<maxVxDelta<<" maxLoss="<<maxLoss<<std::endl;
     return ok;
 }
