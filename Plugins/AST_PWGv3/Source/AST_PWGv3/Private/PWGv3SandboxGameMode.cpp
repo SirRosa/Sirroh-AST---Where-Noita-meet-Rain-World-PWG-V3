@@ -15,6 +15,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimInstance.h"
 #include "InputAction.h"
+#include "InputModifiers.h"
+#include "InputTriggers.h"
 #include "HAL/PlatformOutputDevices.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -1175,12 +1177,15 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 }
 void APWGv3SandboxController::StepCourseAutoRelease()
 {
-    auto Release=[this](const FKey& Key){
-        if(Key.IsValid()) InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f));
-    };
-    Release(StepAutoMoveKey);StepAutoMoveKey=FKey();
-    if(bStepAutoSprintDown)Release(StepAutoSprintKey);
-    bStepAutoSprintDown=false;
+    // Stop only this isolated driver's actual EnhancedInput actions.
+    // Continuous injection lives in the player subsystem, not OS key state.
+    if(auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr)
+        if(const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox")))
+            for(const auto& Mapping:IMC->GetMappings())
+                if(Mapping.Action&&((StepAutoMoveKey.IsValid()&&Mapping.Key==StepAutoMoveKey&&Mapping.Action->GetFName()==TEXT("IA_Move"))||
+                   (bStepAutoSprintDown&&Mapping.Key==StepAutoSprintKey&&Mapping.Action->GetFName()==TEXT("IA_Sprint"))))
+                    Sub->StopContinuousInputInjectionForAction(Mapping.Action);
+    StepAutoMoveKey=FKey();bStepAutoSprintDown=false;
 }
 void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
 {
@@ -1221,6 +1226,27 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(!K.IsValid())return;
         const bool Consumed=InputKey(FInputKeyEventArgs::CreateSimulated(K,Event,Event==IE_Released?0.f:1.f));
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_INPUT phase=%d key=%s event=%d consumed=%d"),StepAutoPhase,*K.GetFName().ToString(),int32(Event),int32(Consumed));
+    };
+    // Preserve the actual authored key mapping and action modifiers/triggers.
+    // Unlike a one-shot press, the engine-owned continuous action survives
+    // window focus changes. No desktop automation and no direct motor input.
+    auto StartMapped=[&](FKey K,FName Name){
+        auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+        const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
+        if(!Sub||!IMC||!Sub->HasMappingContext(IMC)||!K.IsValid())return false;
+        const FEnhancedActionKeyMapping* Chosen=nullptr;
+        for(const auto& Mapping:IMC->GetMappings()){
+            if(!Mapping.Action||Mapping.Key!=K||Mapping.Action->GetFName()!=Name)continue;
+            if(Chosen)return false;Chosen=&Mapping;
+        }
+        if(!Chosen)return false;
+        TArray<UInputModifier*> Mods;TArray<UInputTrigger*> Triggers;
+        for(const auto& M:Chosen->Modifiers)if(M)Mods.Add(M.Get());
+        for(const auto& T:Chosen->Triggers)if(T)Triggers.Add(T.Get());
+        Sub->StartContinuousInputInjectionForAction(Chosen->Action,FInputActionValue(Chosen->Action->ValueType,FVector(1,0,0)),Mods,Triggers);
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_ACTION phase=%d key=%s action=%s mods=%d triggers=%d mode=continuous"),
+            StepAutoPhase,*K.GetFName().ToString(),*Name.ToString(),Mods.Num(),Triggers.Num());
+        return true;
     };
     auto Capture=[&](const TCHAR* Name){
         if(FScreenshotRequest::IsScreenshotRequested())return false;
@@ -1272,8 +1298,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         const bool bLeft=StepAutoPhase==3||StepAutoPhase==7;
         StepAutoMoveKey=bLeft?EKeys::A:EKeys::D;
         bStepAutoSprintDown=StepAutoPhase>=7;
-        if(bStepAutoSprintDown)Key(StepAutoSprintKey,IE_Pressed);
-        Key(StepAutoMoveKey,IE_Pressed);
+        if(bStepAutoSprintDown&&!StartMapped(StepAutoSprintKey,TEXT("IA_Sprint"))){Fail(TEXT("sprint_action_injection_failed"));return;}
+        if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("move_action_injection_failed"));return;}
         return;
     }
     const bool bLeft=StepAutoPhase==3||StepAutoPhase==7;
