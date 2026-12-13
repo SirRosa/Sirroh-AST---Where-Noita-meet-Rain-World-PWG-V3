@@ -14,6 +14,7 @@
 #include <vector>
 #include <array>
 #include <optional>
+#include <cstring>
 #include "Traversal/ActionRuntime.h"
 #include "Traversal/MovingFeatureView.h"
 
@@ -298,14 +299,33 @@ inline bool continuesTraversal(const tr::ActionState& old,const tr::ActionState&
     normalized.ticket.active=old.ticket.active;normalized.clip=old.clip;normalized.suspended=old.suspended;
     return sameAction(old,normalized);
 }
-struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;bool traversalGripLost=false;std::optional<tr::ActionState> action;};
+// CP102: opt-in native continuous step state; stored in owner history with Intent.
+// Anchor coordinates are SI metres; keys are application IDs, never native handles.
+struct ContinuousStepState {
+    Key lower{},upper{};
+    uint64_t geometry=0;
+    float start=0,edge=0,base=0,rise=0,dir=0,lowerX=0,upperX=0,speedLimit=0,half=0,lowerHeight=0;
+    uint16_t ticks=0;
+    uint8_t kind=0,curvePower=0,stance=0; // 0 ascent, 1 loaded notch, 2 descent; stance 0 source/1 target
+    uint8_t phase=0; // 0 idle, 1 approach/lift, 2 await actual contact
+    bool operator==(const ContinuousStepState&)const=default;
+};
+// Separate virtual-leg witness: never used as native ContactView.
+struct ContinuousFootPlan {
+    Key stance{},other{};
+    XZ stancePoint{},otherPoint{};
+    float progress=0;
+    bool onTarget=false;
+    uint8_t kind=0,phase=0;
+};
+struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;bool traversalGripLost=false;std::optional<tr::ActionState> action;ContinuousStepState step{};};
 struct Command{
     enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle,ResizePawnCapsule,Traversal} type=Drive;Key key{};
     float value=0;XZ p{},half{};bool active=true;XZ velocity{};float mass=0,gravity=1;NativeTraversalDrive traversal{};
     std::optional<tr::ActionState> action;uint64_t domainTick=0;
 };
 struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
-struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};bool gripLost=false;XZ stepCorrection{};}; // impulse: N*s (signed for traction), budget: N
+struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};bool gripLost=false;XZ stepCorrection{};float stepLiftImpulse=0;uint8_t stepPhase=0;Key stepStance{};XZ stepStancePoint{};}; // impulse: N*s (signed for traction), budget: N
 struct PairContact{float minSepCm=0,impulse=0;int points=0;};
 struct PairSample{Key a{},b{};PairContact contact{};float peakSpeedB=0;};
 struct Pose{XZ p{},v{};float angle=0,omega=0;};
@@ -353,6 +373,7 @@ class World{
     static constexpr size_t maxRecords=2048,maxPending=8192;
     b2WorldId w=b2_nullWorldId;uint64_t epoch,frame=0,revision=0,high=0,confirmed=0;
     bool poisoned=false;int refresh;
+    const bool continuousSteps;
     std::vector<Record> records;std::vector<Event> pending;
     Key ridePlatform{};
     std::vector<Intent> intents;
@@ -741,10 +762,12 @@ class World{
             return;
         }
     }
+    #include "ContinuousWalk32.inl"
     DriveSample traction(Intent& intent,float h){
         DriveSample t{};t.pawn=intent.pawn;auto* r=find(intent.pawn);if(!r||B2_IS_NULL(r->body))return t;
         auto pawn=r->body;float mass=b2Body_GetMass(pawn);if(mass<=0)return t;
         auto s=intent.jumpThisFrame?Support{}:support(pawn);auto vel=b2Body_GetLinearVelocity(pawn);
+        if(continuousSteps&&continuousTraction(intent,pawn,s,h,t))return t;
         b2Vec2 tangent{1,0},point=b2Body_GetWorldCenter(pawn),otherV{};float inv=1/mass;
         if(B2_IS_NON_NULL(s.body)){
             t.support=s.key;t.supportLoad=std::min(s.impulse/h,2.f*mass*9.81f);
@@ -763,11 +786,13 @@ class World{
             b2Body_ApplyLinearImpulse(pawn,impulse,point,true);
             if(B2_IS_NON_NULL(s.body)&&b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,b2Neg(impulse),point,true);
         }
-        const auto beforeStep=b2Body_GetPosition(pawn);
-        assistStep(intent,pawn);
-        if(b2LengthSquared(b2Sub(b2Body_GetPosition(pawn),beforeStep))<1.e-10f)
-            assistStepDown(intent,pawn,s);
-        t.stepCorrection=cm(b2Sub(b2Body_GetPosition(pawn),beforeStep));
+        if(!continuousSteps){
+            const auto beforeStep=b2Body_GetPosition(pawn);
+            assistStep(intent,pawn);
+            if(b2LengthSquared(b2Sub(b2Body_GetPosition(pawn),beforeStep))<1.e-10f)
+                assistStepDown(intent,pawn,s);
+            t.stepCorrection=cm(b2Sub(b2Body_GetPosition(pawn),beforeStep));
+        }
         t.impulse=j;t.relativeAfter=dot(b2Sub(b2Body_GetLinearVelocity(pawn),B2_IS_NON_NULL(s.body)?b2Body_GetWorldPointVelocity(s.body,point):b2Vec2_zero),tangent);
         return t;
     }
@@ -1045,7 +1070,7 @@ class World{
         if(j>0){b2Body_ApplyLinearImpulse(b,{0,j},s.point,true);if(b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,{0,-j},s.point,true);i.jumpThisFrame=true;}
     }
 public:
-    explicit World(uint64_t e,int r=4,size_t cap=16*1024*1024,size_t frames=121):epoch(e),refresh(r),limit(cap),maxFrames(frames){
+    explicit World(uint64_t e,int r=4,size_t cap=16*1024*1024,size_t frames=121,bool experimentalContinuousSteps=false):epoch(e),refresh(r),continuousSteps(experimentalContinuousSteps),limit(cap),maxFrames(frames){
         if(!e||(r!=1&&r!=2&&r!=4)||!cap||!frames||frames>240)throw std::invalid_argument("world config");
         auto d=b2DefaultWorldDef();d.gravity={0,-9.81f};d.workerCount=1;w=b2CreateWorld(&d);
         records.reserve(maxRecords);pending.reserve(maxPending);
@@ -1057,6 +1082,24 @@ public:
     uint64_t rev()const{return revision;}
     uint64_t highWater()const noexcept{return high;}
     uint64_t stateHash()const{if(poisoned)throw std::runtime_error("poisoned");return b2World_GetStateHash(w);}
+    // Keep legacy/native hash and the experimental plan hash separate;
+    // a native snapshot alone cannot attest an in-progress gait plan.
+    uint64_t continuousPlanHash()const{
+        if(poisoned)throw std::runtime_error("poisoned");
+        uint64_t hash=14695981039346656037ull;
+        auto mix=[&](uint64_t x){for(int i=0;i<8;++i){hash^=(x>>(i*8))&255;hash*=1099511628211ull;}};
+        mix(continuousSteps);
+        for(const auto& in:intents){
+            const auto& p=in.step;mix(in.pawn.epoch);mix(in.pawn.id);mix(p.phase);
+            if(!p.phase)continue;
+            mix(p.lower.epoch);mix(p.lower.id);mix(p.upper.epoch);mix(p.upper.id);mix(p.geometry);
+            mix(p.kind);mix(p.curvePower);mix(p.stance);mix(p.ticks);
+            for(float x:{p.start,p.edge,p.base,p.rise,p.dir,p.lowerX,p.upperX,p.speedLimit,p.half,p.lowerHeight}){
+                uint32_t bits=0;std::memcpy(&bits,&x,sizeof(bits));mix(bits);
+            }
+        }
+        return hash;
+    }
     bool valid(Key k)const{return !poisoned&&find(k)!=nullptr;}
     size_t historyBytes()const{return bytes;}
     size_t historyCount()const{return history.size();}
@@ -1194,6 +1237,38 @@ public:
         for(const auto& i:intents)if(i.pawn==k){held=i.jumpHeld;applied=i.jumpThisFrame;return true;}
         held=false;applied=false;return false;
     }
+    // Experimental local receipt. Never treated as capsule contact or sent
+    // through the existing production topology wire. Native IDs are resolved
+    // only inside this owner.
+    ContinuousStepState continuousStep(Key k)const{
+        auto* i=intentForConst(k);return i?i->step:ContinuousStepState{};
+    }
+    std::optional<ContinuousFootPlan> continuousFootPlan(Key k)const{
+        auto* i=intentForConst(k);const auto* r=find(k);
+        if(!continuousSteps||poisoned||!i||!i->step.phase||!r||!b2Shape_IsValid(r->shape)||
+           b2Shape_GetType(r->shape)!=b2_capsuleShape)return {};
+        const auto cap=b2Shape_GetCapsule(r->shape);const auto pos=b2Body_GetPosition(r->body);
+        const auto& p=i->step;
+        if(!continuousStateValid(p,cap,pos)||!continuousAnchors(p,r->body,b2Shape_GetFilter(r->shape))||
+           (pos.x-p.start)*p.dir<-.12f)return {};
+        const bool upper=p.stance==1;
+        const float x=upper?p.upperX:p.lowerX,z=upper?p.base+p.rise:p.lowerHeight;
+        if(!continuousReach(pos,x,z,p.half))return {};
+        return ContinuousFootPlan{upper?p.upper:p.lower,upper?p.lower:p.upper,cm({x,z}),
+            cm({upper?p.lowerX:p.upperX,upper?p.lowerHeight:p.base+p.rise}),
+            std::clamp((pos.x-p.start)*p.dir/std::abs(p.edge-p.start),0.f,1.f),upper,p.kind,p.phase};
+    }
+    bool seedContinuousStep(Key k,const ContinuousStepState& state){
+        auto* i=intentFor(k);
+        if(!continuousSteps||poisoned||frame||!i||i->step.phase||state.phase==0||state.phase>2)return false;
+        auto copy=state;copy.geometry=revision;
+        const auto* r=find(k);
+        if(!r||!b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_capsuleShape)return false;
+        const auto cap=b2Shape_GetCapsule(r->shape);
+        const auto pos=b2Body_GetPosition(r->body);
+        if(!continuousStateValid(copy,cap,pos)||!continuousAnchors(copy,r->body,b2Shape_GetFilter(r->shape)))return false;
+        i->step=copy;return true;
+    }
     // Historical read-only outcome of the last completed native world tick.
     bool traversalGripLost(Key k)const{const auto* i=intentForConst(k);return i&&i->traversalGripLost;}
     // One world frame; inputs are absolute commands, one per frame; validate the entire batch before mutation.
@@ -1222,6 +1297,9 @@ public:
         for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Traversal){auto* in=intentFor(c.key);in->action=c.action;if(c.traversal.command.mode!=pwg::traversal::DriveMode::None)in->traversal=c.traversal;}else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
         if(ridePlatform.id&&valid(ridePlatform)){const auto p=pose(ridePlatform);if(!ride32::poseValid(p.p,p.v)){poisoned=true;return false;}b2Body_SetLinearVelocity(nativeBody(ridePlatform),meters({ride32::nextV(p.p,p.v),0}));}
         auto actionOwnsMotor=[](const Intent& i){return i.traversal.has_value()||i.action.has_value();};
+        if(continuousSteps)for(auto& i:intents)if(actionOwnsMotor(i)||i.jumpCm>0||!i.active||
+            std::abs(i.relativeSpeedCm)<1.f||i.step.geometry!=revision||
+            (i.step.phase&&i.relativeSpeedCm*i.step.dir<=0))i.step={};
         if(!cold)for(auto& i:intents){if(!actionOwnsMotor(i))jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
         // Structural commands have completed; no body/shape/record can be
