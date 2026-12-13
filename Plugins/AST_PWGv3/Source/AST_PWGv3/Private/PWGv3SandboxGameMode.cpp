@@ -1466,11 +1466,11 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         {
             // No external command or writer attestation in manual R3:
             // observe the real same-epoch local save/load/delete lifecycle.
-            const FString Role=Arg(TEXT("PWGv3Role="));
+            const FString ManualRole=Arg(TEXT("PWGv3Role="));
             if(PWGv3ManualR3::Requested()&&!bWriterObservationValid&&
                Now>=NextWriterPoll&&PWGv3ManualR3::LegacySuppressionObserved()&&
-               ((Role==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
-                (Role==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client))&&
+               ((ManualRole==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
+                (ManualRole==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client))&&
                GS->PlayerArray.Num()==2&&!GS->bPersistenceEnabled&&
                GS->EffectiveSeed==847&&GS->EffectiveScenario==TEXT("GP010A_Control")&&
                !GS->WorldId.IsEmpty()&&!GS->SessionId.IsEmpty()&&
@@ -1496,7 +1496,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
                         ObservedWriterPawnEpoch=PS->PawnEpoch;
                         ObservedWriterReadyEpoch=GS->ReadyEpoch;
                         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_MANUAL_R3_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
-                            FPlatformProcess::GetCurrentProcessId(),*Role,PS->PawnEpoch,GS->ReadyEpoch);
+                            FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
                         UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=%d ready_epoch=%d"),
                             PS->PawnEpoch,GS->ReadyEpoch);
                     }
