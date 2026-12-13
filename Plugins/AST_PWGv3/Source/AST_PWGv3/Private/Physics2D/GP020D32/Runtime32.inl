@@ -1726,6 +1726,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
+            if(bStepMP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"))){
+                if(!pwg::gp050::stepcourse::PrepareMutationLanding(C,*Registry,Chunks))return false;
+                UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_MUTATION_LANDING_READY width_cm=480 top_cm=10"));
+            }
             UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_READY side=%u cell_cm=%u floor=30 plateaus=10,20,30,40 dense=600..1040 mp=%d"),unsigned(C.side),unsigned(C.cellCmNumerator),int32(bStepMP));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);

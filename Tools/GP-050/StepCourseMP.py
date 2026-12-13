@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import datetime
 import StepCourseManual as SP
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135"}
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -70,7 +70,7 @@ def start(r,side,checkpoint,mutation):
                 m=re.findall(r"GP050_STEP_AUTO_PHASE phase=(\d+)",s)
                 if m and m[-1]!=last.get(role):
                     last[role]=m[-1];print("PHASE",role,m[-1],flush=True)
-                bad=[x for x in s.splitlines() if "Command Line:" not in x and any(a in x for a in ("Fatal error:","Ensure condition failed:","GP050_STEP_AUTO_RESULT complete=0","GP050_STEP_COURSE_NATIVE_WRITER_DENIED","GP020C_ACTIVATION_REFUSED","J1_DENY"))]
+                bad=[x for x in s.splitlines() if "Command Line:" not in x and any(a in x for a in ("Fatal error:","Ensure condition failed:","GP050_STEP_AUTO_RESULT complete=0","GP050_STEP_COURSE_NATIVE_WRITER_DENIED","GP020C_ACTIVATION_REFUSED","J1_DENY","GP020D32_DENY","GP020_DENY","J3H_NP_SERIALIZE_REFUSED"))]
                 need(not bad,role+" "+repr(bad[-3:]))
             if all("GP050_STEP_AUTO_RESULT complete=1 phase=10" in s for s in ls.values()) and (
                 not mutation or all("GP050_STEP_MP_MUTATION_RESULT complete=1 tx=2" in s for s in ls.values())): break
@@ -116,6 +116,6 @@ if __name__=="__main__":
     a=argparse.ArgumentParser();a.add_argument("--auto",action="store_true");a.add_argument("--side",type=int,choices=(128,256),default=128);a.add_argument("--checkpoint",choices=tuple(BUILDS),default="CP128")
     a.add_argument("--mutation",action="store_true")
     args=a.parse_args()
-    need(not args.mutation or args.checkpoint=="CP135","mutation requires CP135")
+    need(not args.mutation or args.checkpoint=="CP136","mutation requires CP136")
     r=preflight(args.checkpoint);print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
     if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation))

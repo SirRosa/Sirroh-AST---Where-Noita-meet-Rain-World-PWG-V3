@@ -49,4 +49,33 @@ inline bool Prepare(const field::Config& C,const field::Registry& Registry,field
     Chunks=std::move(Candidate);
     return true;
 }
+// Only the isolated mutation route requests this canonical catch shelf.
+// Keep the original removable slab at z=20..30 and its pixel witnesses intact.
+inline bool PrepareMutationLanding(const field::Config& C,const field::Registry& Registry,field::Chunks& Chunks){
+    namespace F=pwg::field;
+    if(C.cellCmDenominator!=1||!((C.side==128&&C.cellCmNumerator==10)||(C.side==256&&C.cellCmNumerator==5)))return false;
+    const int cell=C.cellCmNumerator,scale=10/cell;
+    auto Candidate=Chunks;
+    int Added=0;
+    for(int X=-1;X<=0;++X){
+        auto It=Candidate.find(F::Key{X,0});
+        if(It==Candidate.end()||!It->second||It->second->side()!=C.side)return false;
+        const auto& Old=*It->second;
+        std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+        for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t I=0;I<C.side;++I){
+            auto M=Old.at(I,Z);
+            const int Wx=X*1280+int(I)*cell,Wz=int(Z)*cell;
+            if(Wx>=-240&&Wx<240&&Wz<10){
+                if(M!=0||Old.at(I,FloorTop/cell-1)!=(X<0?7:42))return false;
+                M=X<0?7:42;++Added;
+            }
+            Cells[size_t(Z)*C.side+I]=M;
+        }
+        auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),Registry);
+        if(!Next)return false;It->second=std::move(Next);
+    }
+    if(Added!=48*scale*scale)return false;
+    Chunks=std::move(Candidate);
+    return true;
+}
 }

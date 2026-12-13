@@ -1336,11 +1336,10 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
                 // Removed real support: observe native fall after exact Tx2
                 // release, not an impossible walk across the new hole.
                 const auto* Capsule=P->FindComponentByClass<UCapsuleComponent>();
-                if(!Capsule||P->GetActorLocation().Z>=Capsule->GetScaledCapsuleHalfHeight()+25.)return;
+                if(!Capsule||FMath::Abs(P->GetActorLocation().Z-Capsule->GetScaledCapsuleHalfHeight()-10.)>2.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
                 Capture(TEXT("post-mutation-fall"));
-                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_MP_MUTATION_RESULT complete=1 tx=%lld tick=%lld player=%d x=%.3f z=%.3f fall=1"),
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_MP_MUTATION_LANDED tx=%lld tick=%lld player=%d x=%.3f z=%.3f"),
                     Tx,Tick,PS->GetPlayerId(),X,P->GetActorLocation().Z);
-                StepAutoPhase=17;return;
             }
             Phase(15);StepAutoMoveKey=EKeys::A;
             if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("mutation_motion_injection"));return;}
@@ -1348,7 +1347,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         if(!Stamp||Tx!=2||!W->J1Interactive()){Fail(TEXT("mutation_postrelease_gate"));return;}
         if(StepAutoPhase==15){
-            if(StepAutoStartX-X>=100.){
+            if(StepAutoStartX-X>=(bMPClient?30.:100.)){
                 StepCourseAutoRelease();Phase(16);
             }else if(Now-StepAutoSince>20.)Fail(TEXT("mutation_motion_timeout"));
             return;

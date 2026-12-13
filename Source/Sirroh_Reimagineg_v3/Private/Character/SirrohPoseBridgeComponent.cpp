@@ -533,6 +533,25 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                     // Reuse the current blended pose as the swing origin.
                     // For a genuine plant retain the previous visible point.
                     const bool bSolved=ProjectLeg(Leg,Goal,Budget,bPlant,!bPlant);
+                    // MP presentation may arrive several native ticks late.
+                    // Enforce actual remaining vertical clearance after the
+                    // bounded continuity solve, without chasing an old X/Y.
+                    if(bNewRender&&PWGv3ContinuousStep::NetworkRequested()&&bSolved)
+                    {
+                        const FVector F=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+                        const FVector T=MeshToWorld.TransformPosition(Pose[Ball].GetLocation());
+                        double Fz=0.,Tz=0.;uint64 Fk=0,Tk=0;
+                        if(PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,F.X,Fz,Fk)&&
+                           PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,T.X,Tz,Tk))
+                        {
+                            const double Residual=FMath::Max(Fz+L.AnkleHeightCm-F.Z,Tz+Reference[Ball].GetLocation().Z-T.Z);
+                            if(FMath::IsFinite(Residual)&&Residual>.25&&Residual<=40.)
+                            {
+                                const bool Ok=ProjectLeg(Leg,F+FVector(0,0,Residual),Residual,false,true);
+                                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_MP_CLEARANCE render=%llu native=%llu side=%d residual=%.4f solved=%d"),GFrameCounter,StepFrame,Leg,Residual,int32(Ok));
+                            }
+                        }
+                    }
                     if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_GUARD render=%llu native=%llu side=%d plant=%d ankle_gap=%.4f ball_gap=%.4f lift=%.4f solved=%d ahead=%.4f"),
                         GFrameCounter,StepFrame,Leg,int32(bPlant),Gap,ToeGap,Lift,int32(bSolved),AheadLift);
                 }
