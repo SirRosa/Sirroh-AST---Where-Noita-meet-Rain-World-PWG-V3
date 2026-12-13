@@ -98,7 +98,7 @@ def capture(args):
                 and p.resolve() not in args.out.resolve().parents
                 for p in dirs.values()), "output must be separate from game role paths")
     args.out.mkdir(parents=False, exist_ok=False)
-    deadline = time.monotonic() + args.seconds
+    deadline = time.monotonic() + args.seconds if args.seconds else None
     ready = expected = binding = session = world = after = before = None
     samples = {r: [] for r in ROLES}
     last = {r: None for r in ROLES}
@@ -111,7 +111,7 @@ def capture(args):
     next_log = 0.0
     reason = "timeout"
     try:
-        while time.monotonic() < deadline:
+        while deadline is None or time.monotonic() < deadline:
             if time.monotonic() >= next_log:
                 next_log = time.monotonic() + .2
                 h = markers(e, logs["host"], "GP050_R3_PAIR_ACTIVE", epoch=2, tx=4)
@@ -198,5 +198,5 @@ if __name__ == "__main__":
     p.add_argument("--run", required=True)
     p.add_argument("--source", default=SOURCE)
     p.add_argument("--build", default=BUILD)
-    p.add_argument("--seconds", type=int, default=500, choices=range(1,501), metavar="1..500")
+    p.add_argument("--seconds", type=int, default=500, choices=range(0,501), metavar="0..500", help="0 waits for actual tool acceptance without a time limit")
     capture(p.parse_args())
