@@ -403,7 +403,7 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
     if(!PWGv3ContinuousStep::StandaloneRequested())return;
     const auto* Pawn=Cast<APawn>(GetOwner());
     FPWGv3ContinuousStepRead Sample;
-    auto Clear=[&](){StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;bStepTransferred=false;StepTransferProgress=.45;};
+    auto Clear=[&](){StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;bStepTransferred=false;StepTransferProgress=.45;if(StepHistory)StepHistory->Reset();};
     if(!Pawn||!CombatPose.IsEmpty()||!SourceMesh||!VisualMesh||!SourceMesh->GetSkeletalMeshAsset()||
        !PWGv3ContinuousStep::Read(*Pawn,Sample)){Clear();return;}
     // Do not stack the active trace-based biped Control Rig with direct
@@ -456,6 +456,7 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         StepSourceXZ=Sample.SourceXZ;StepTargetXZ=Sample.TargetXZ;
         bStepRun=FMath::Abs(Pawn->GetVelocity().X)>200.;
         bStepTransferred=false;StepTransferProgress=.45;
+        if(StepHistory)StepHistory->Reset();
     }
     if(Sample.bTargetStance&&!bStepTransferred){StepTransferProgress=Sample.Progress;bStepTransferred=true;}
     if(!Sample.bTargetStance&&bStepTransferred){Clear();return;}
@@ -474,6 +475,8 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
     Request.Progress=Sample.Progress;Request.SourceLeg=StepSourceLeg;Request.bTargetStance=Sample.bTargetStance;
     Request.TransferProgress=StepTransferProgress;
     for(int32 Side=0;Side<2;++Side){Request.FootWorldY[Side]=StepFootY[Side];Request.FootWorldRotation[Side]=StepFootRotation[Side];}
+    if(!StepHistory)StepHistory=MakeShared<FFrameHistory>();
+    if(!StepHistory->Prepare(Sample.Frame,Request)){Clear();return;}
     FResult Result;
     if(!Solve(Binding,Request,Pose,Result))
     {
@@ -489,6 +492,8 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         Candidate.Add(Local);
     }
     Locals=MoveTemp(Candidate);bStepPoseApplied=true;
+    StepHistory->Commit(Sample.Frame,Result);
+    if(Result.bContinuityInfeasible)UE_LOG(LogTemp,Warning,TEXT("GP050_STEP_CONTINUITY_CONFLICT frame=%llu progress=%.3f"),Sample.Frame,Sample.Progress);
     StepReadbackFoot=Ref.GetBoneName(Binding.Legs[Result.StanceLeg].Foot);
     StepReadbackTarget=Result.RequestedWorld;
     if(bNew||Sample.Frame%15==0)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_POSE_APPLIED frame=%llu kind=%d stance=%d progress=%.3f transfer=%.3f run=%d error=%.3f dip=%.3f shift=%.3f"),Sample.Frame,Sample.Kind,Result.StanceLeg,Sample.Progress,StepTransferProgress,int32(bStepRun),Result.StanceErrorCm,Result.PelvisDipCm,Result.PelvisShiftCm);
