@@ -306,7 +306,7 @@ struct ContinuousStepState {
     uint64_t geometry=0;
     float start=0,edge=0,base=0,rise=0,dir=0,lowerX=0,upperX=0,speedLimit=0,half=0,lowerHeight=0;
     uint16_t ticks=0;
-    uint8_t kind=0,curvePower=0,stance=0; // 0 ascent, 1 loaded notch, 2 descent; stance 0 source/1 target
+    uint8_t kind=0,curvePower=0,stance=0; // 0 ascent, 1 loaded notch, 2 descent, 3 shallow dip, 4 bump; stance 0 source/1 target
     uint8_t phase=0; // 0 idle, 1 approach/lift, 2 await actual contact
     bool operator==(const ContinuousStepState&)const=default;
 };
@@ -1252,10 +1252,10 @@ public:
         if(!continuousStateValid(p,cap,pos)||!continuousAnchors(p,r->body,b2Shape_GetFilter(r->shape))||
            (pos.x-p.start)*p.dir<-.12f)return {};
         const bool upper=p.stance==1;
-        const float x=upper?p.upperX:p.lowerX,z=upper?p.base+p.rise:p.lowerHeight;
+        const float x=upper?p.upperX:p.lowerX,z=upper?continuousTargetHeight(p):p.lowerHeight;
         if(!continuousReach(pos,x,z,p.half))return {};
         return ContinuousFootPlan{upper?p.upper:p.lower,upper?p.lower:p.upper,cm({x,z}),
-            cm({upper?p.lowerX:p.upperX,upper?p.lowerHeight:p.base+p.rise}),
+            cm({upper?p.lowerX:p.upperX,upper?p.lowerHeight:continuousTargetHeight(p)}),
             std::clamp((pos.x-p.start)*p.dir/std::abs(p.edge-p.start),0.f,1.f),upper,p.kind,p.phase};
     }
     bool seedContinuousStep(Key k,const ContinuousStepState& state){
