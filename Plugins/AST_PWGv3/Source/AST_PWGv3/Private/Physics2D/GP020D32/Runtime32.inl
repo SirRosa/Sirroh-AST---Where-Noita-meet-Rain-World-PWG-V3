@@ -5226,7 +5226,11 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!R3Map||!FixtureEpochMatches(GS)||FirstNative!=R3Map->nativeBase()||
                Epoch!=R3Map->domain().epoch||!bR3StagePrepared||!R3RecoveredRoot)return false;
         }else Epoch=uint64_t(GS.ReadyEpoch)+1;
-        Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
+        // The SP experiment is isolated from every legacy network receipt.
+        const bool bContinuous=PWGv3ContinuousStep::StandaloneRequested();
+        if(bContinuous&&(Owner.GetNetMode()!=NM_Standalone||bJ3||bAttached||
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"))||R3Spec||R4RestoreHead))return false;
+        Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121,bContinuous);
         if(Joint){
             if((R4RestoreHead?!bR4StagePrepared:(R3Spec?!bR3StagePrepared:!Joint->initialReady()))||GS.bPersistenceEnabled||
                (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1)))return false;
