@@ -30,7 +30,7 @@ def argv(role,root,run,nonce,r,side):
     a[2]="/AST_PWGv3/Maps/L_PWGv3_Sandbox?listen" if role=="host" else "127.0.0.1:"+str(PORT)
     a=[x for x in a if x not in ("-PWGv3GP050ContinuousStepSP","-PWGv3GP050StepCourseCloseup") and not x.startswith(("-PWGv3Role=","-PWGv3Commit=","-ResX=","-ResY="))]
     return a+["-PWGv3Role="+role,"-PWGv3Commit="+r["commit"],"-PWGv3GP050ContinuousStepMP",
-      "-PWGv3J3TerrainMP","-PWGv3GP031ScaledSide="+str(side),"-PWGv3J3PhaseTrace",
+      "-PWGv3J3TerrainMP","-PWGv3GP031ScaledSide="+str(side),"-PWGv3GP031DiagnosticScene","-PWGv3J3PhaseTrace",
       "-PWGv3GP050StepCourseAuto","-MULTIHOME=127.0.0.1","-Port="+str(PORT),
       "-ResX=1280","-ResY=720","-WinY=40","-WinX="+("10" if role=="host" else "920"),
       "-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]+(
