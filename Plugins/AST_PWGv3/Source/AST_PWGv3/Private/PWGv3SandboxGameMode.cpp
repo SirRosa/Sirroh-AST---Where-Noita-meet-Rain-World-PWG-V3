@@ -1,4 +1,5 @@
 #include "PWGv3SandboxGameMode.h"
+#include "Instrumentation/ManualR3Witness.h"
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h"
@@ -1460,7 +1461,55 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         InvalidateReadiness(TEXT("writer_epoch_changed"),false);
     }
     if(bEnabled&&bProbe&&M&&C&&GS&&PS&&GS->bFixtureReady)
-        PollD2WriterObservation(*PS,*GS);
+    {
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3")))
+        {
+            // No external command or writer attestation in manual R3:
+            // observe the real same-epoch local save/load/delete lifecycle.
+            const FString Role=Arg(TEXT("PWGv3Role="));
+            if(PWGv3ManualR3::Requested()&&!bWriterObservationValid&&
+               Now>=NextWriterPoll&&PWGv3ManualR3::LegacySuppressionObserved()&&
+               ((Role==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
+                (Role==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client))&&
+               GS->PlayerArray.Num()==2&&!GS->bPersistenceEnabled&&
+               GS->EffectiveSeed==847&&GS->EffectiveScenario==TEXT("GP010A_Control")&&
+               !GS->WorldId.IsEmpty()&&!GS->SessionId.IsEmpty()&&
+               PS->PawnEpoch>0&&GS->ReadyEpoch>=0&&LegacyActors(GetWorld())==0)
+            {
+                NextWriterPoll=Now+1.;
+                const FString Saved=Canonical(FPaths::ProjectSavedDir());
+                const FString SaveGames=Saved/TEXT("SaveGames");
+                const FString Persist=Saved/TEXT("PWGv3Persistence");
+                auto& FM=IFileManager::Get();
+                auto Clean=[&](){
+                    if(!IsInsideRole(SaveGames,FPaths::GetPath(Saved))||
+                       !FM.DirectoryExists(*SaveGames)||FM.DirectoryExists(*Persist))return false;
+                    TArray<FString> Slots;
+                    FM.FindFilesRecursive(Slots,*SaveGames,TEXT("*.sav"),true,false);
+                    return Slots.IsEmpty();
+                };
+                if(Clean()&&PhysicalProbe()&&Clean())
+                {
+                    TArray<FString> Paths{SaveGames};
+                    if(RecordWriterObservation(false,Paths))
+                    {
+                        ObservedWriterPawnEpoch=PS->PawnEpoch;
+                        ObservedWriterReadyEpoch=GS->ReadyEpoch;
+                        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_MANUAL_R3_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
+                            FPlatformProcess::GetCurrentProcessId(),*Role,PS->PawnEpoch,GS->ReadyEpoch);
+                        UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=%d ready_epoch=%d"),
+                            PS->PawnEpoch,GS->ReadyEpoch);
+                    }
+                }
+                else
+                {
+                    NextWriterPoll=TNumericLimits<double>::Max();
+                    UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_MANUAL_R3_NATIVE_WRITER_DENIED"));
+                }
+            }
+        }
+        else PollD2WriterObservation(*PS,*GS);
+    }
     if (bEnabled && bProbe && M && C && !bLoggedReady)
     {
         bLoggedReady = true;
