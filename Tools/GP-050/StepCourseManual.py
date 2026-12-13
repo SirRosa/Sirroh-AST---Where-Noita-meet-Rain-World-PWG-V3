@@ -1,4 +1,4 @@
-"""CP118 SP step course. Default read-only preflight. --start is manual.
+"""CP119 SP step course. Default read-only preflight. --start is manual.
 --auto runs the scoped in-process UE test driver; no desktop input, ACL edits,
 private D2 commands, persistence, or build.
 """
@@ -8,13 +8,13 @@ from datetime import datetime
 
 P=Path("D:/PWG")
 E=Path("D:/0 Sirro/UE 5.8.1/UE_5.8/Engine")
-BACK=P/"Docs/Backups/GP050-MAIN8-CP118"
+BACK=P/"Docs/Backups/GP050-MAIN8-CP119"
 ROOT=P/"Saved/ChatGPT/PWGv3/GP-010"
 EXE=E/"Binaries/Win64/UnrealEditor.exe"
 PROJECT=P/"AST_V1_18.uproject"
 DLL=P/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME=P/"Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
-SOURCE="3679d5e2db830d1cd53d0631cee0a9876997d547"
+SOURCE="2bc6ac3e8b6cc78bef6fc33beebab48532ba905f"
 S="Plugins/AST_PWGv3/Source/AST_PWGv3/"
 PINS={
  S+"Private/Physics2D/GP020D32/ContinuousWalk32.inl":"b0cfa22c84af3ffe4ef71cce29e679ae71e605c9",
@@ -26,7 +26,7 @@ PINS={
  S+"Public/Physics2D/PWGv3ContinuousStepPresentation.h":"0c5177a57cfa052ac544639e2cff3ec30c0a6662",
  "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepLegBinding.h":"51cae5c84fbe055b6a9eee602e7e60b5b1e73c7e",
  "Tools/GP-050/StepCoursePresentationTests.cpp":"ab152966f735fb93d8c999c216e2f5aa7c4171ad",
- "Tools/GP-050/StepCourseAnalysis.py":"fbeadf5b4dabf53a5339de3c7e1e8810b9e6b1bf",
+ "Tools/GP-050/StepCourseAnalysis.py":"4fc23ada9fbdbeb62c44fc45d758c6a425e9ed38",
  S+"Public/WorldField/GP050/StepCourse.h":"778757e50e7d68c29427e40ebc7d0ef1ae83d37d",
  "Tools/GP-050/StepCourseTests.cpp":"f73f65b9fcd3faad304fb669374b17c93dc43abb",
  S+"Private/Physics2D/GP020D32/Runtime32.inl":"e90bab4133814e67d97d880ec5abcf42356751f0",
@@ -37,10 +37,10 @@ PINS={
  S+"Private/Persistence/PWGv3D2Runtime.cpp":"31ae81ce6de8309836849182ffbcb8091d5b0b72",
  S+"Private/PWGv3SandboxGameMode.cpp":"ae4e1775f4bbd34d80fa6f395544588ad765b1c2",
  S+"Public/PWGv3SandboxGameMode.h":"de3211d2c69da43f803cdb44db4c41755db23f69",
- "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp":"f785ca16c233e432a8c7fb6aa95dd37a8c8e0992",
- "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohPoseBridgeComponent.h":"0865d80d3d2b91900cf00fffadd623f6a8d8ea9b",
- "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepFloorTarget.h":"3c986e34b2eab123c6b42305cfc8768e2642277f",
- "Tools/GP-050/StepFloorTargetTests.cpp":"7ac378fc3aa563640e6dd249fd5e8f8445a042ed",
+ "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp":"03290254809e034ffb021b2cadb7540ecae554f5",
+ "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohPoseBridgeComponent.h":"65242ae3dc6024a07a2ae13f08017d7a9c2697ed",
+ "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepFloorTarget.h":"cdbced77c9d276226600376385c5ae2ac3fb8a84",
+ "Tools/GP-050/StepFloorTargetTests.cpp":"8ab3e1dad03a4e3ccce80a89b09e1b8e18f39adc",
  "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepPoseSolver.h":"2bdcfd2035129091a632d8ceaf398877d284a3e2",
  "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepPoseSolver.cpp":"3eda6810190d1e3e6cc8a16ed773ae917b7e5afa",
  "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepPoseContinuity.h":"66b02fcfb45b2048df09f41dcf793b270046d620",
@@ -78,11 +78,11 @@ def write(p,x):
     with p.open("x",encoding="utf-8") as f: json.dump(x,f,indent=2,allow_nan=False)
 def preflight():
     for p in (EXE,PROJECT,DLL,GAME,ROOT,BACK): safe(p)
-    need(all(blob(P/f)==v for f,v in PINS.items()),"CP118 source mismatch")
+    need(all(blob(P/f)==v for f,v in PINS.items()),"CP119 source mismatch")
     need(protected()==PROTECTED,"Original save state changed")
     need(shutil.disk_usage(P).free>20*1024**3,"Disk below 20 GiB")
-    r=json.loads((BACK/"build-CP118.json").read_bytes())
-    log=BACK/"UBT-CP118.log"
+    r=json.loads((BACK/"build-CP119.json").read_bytes())
+    log=BACK/"UBT-CP119.log"
     need(r["commit"]==SOURCE and r["exit"]==0 and sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(sha(DLL)==r["dllSHA256"] and sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(json.loads((DLL.parent/"UnrealEditor.modules").read_bytes())["BuildId"]==json.loads((GAME.parent/"UnrealEditor.modules").read_bytes())["BuildId"],"Module build IDs differ")
@@ -112,7 +112,7 @@ def blend_summary(s):
         **{k:max(float(r[k]) for r in rows) for k in ("base_delta_deg","output_delta_deg","output_delta_cm","correction_delta_deg","correction_delta_cm")})
 def start(r,auto=False):
     need(not conflicts(),"Conflicting game/build: "+repr(conflicts()))
-    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP118-"+uuid.uuid4().hex[:12]
+    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP119-"+uuid.uuid4().hex[:12]
     directory=ROOT/run/"GP-010-B/roles/standalone/1"
     safe(directory)
     (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
@@ -167,6 +167,6 @@ if __name__=="__main__":
     mode.add_argument("--auto",action="store_true")
     a=p.parse_args()
     receipt=preflight()
-    print("CP118 pins and build verified; conflicts:",conflicts(),flush=True)
+    print("CP119 pins and build verified; conflicts:",conflicts(),flush=True)
     if a.start or a.auto: raise SystemExit(start(receipt,a.auto))
     print("Read-only preflight; gameplay NOT_RUN.",flush=True)
