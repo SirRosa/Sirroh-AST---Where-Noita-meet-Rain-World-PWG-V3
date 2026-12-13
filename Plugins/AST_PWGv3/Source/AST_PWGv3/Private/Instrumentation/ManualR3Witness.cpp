@@ -25,6 +25,28 @@ bool Requested()
     return false;
 #endif
 }
+bool StepCourseRequested()
+{
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS && PWGV3_WITH_BOX2D32
+    const TCHAR* Cmd=FCommandLine::Get();
+    FString Role;
+    return FParse::Param(Cmd,TEXT("PWGv3GP050StepCourse")) &&
+        FParse::Param(Cmd,TEXT("PWGv3GP050ContinuousStepSP")) &&
+        FParse::Param(Cmd,TEXT("PWGv3Harness")) &&
+        FParse::Param(Cmd,TEXT("PWGv3Sandbox")) &&
+        FParse::Param(Cmd,TEXT("PWGv3J1Terrain")) &&
+        FParse::Param(Cmd,TEXT("PWGv3D2WriterPilot")) &&
+        !FParse::Param(Cmd,TEXT("PWGv3GP050ManualR3")) &&
+        !FParse::Param(Cmd,TEXT("PWGv3J3TerrainMP")) &&
+        !FParse::Param(Cmd,TEXT("PWGv3GP050Product")) &&
+        !FParse::Param(Cmd,TEXT("PWGv3D2Pilot")) &&
+        !FParse::Param(Cmd,TEXT("PWGv3D2RoleEvidence")) &&
+        !FParse::Param(Cmd,TEXT("PWGv3Persistence")) &&
+        FParse::Value(Cmd,TEXT("PWGv3Role="),Role) && Role==TEXT("standalone");
+#else
+    return false;
+#endif
+}
 namespace {
 class FSuppressionWitness final : public FOutputDevice {
 public:
@@ -47,7 +69,7 @@ bool bInstalled=false;
 }
 void Install()
 {
-    if(!Requested() || bInstalled || !GLog)return;
+    if((!Requested()&&!StepCourseRequested()) || bInstalled || !GLog)return;
     GLog->AddOutputDevice(&Witness);
     Witness.Seen.store(false);
     Preload=FCoreUObjectDelegates::PreLoadMap.AddLambda([](const FString&){Witness.Seen.store(false);});
@@ -63,6 +85,6 @@ void Shutdown()
 }
 bool LegacySuppressionObserved()
 {
-    return Requested()&&bInstalled&&Witness.Seen.load();
+    return (Requested()||StepCourseRequested())&&bInstalled&&Witness.Seen.load();
 }
 }

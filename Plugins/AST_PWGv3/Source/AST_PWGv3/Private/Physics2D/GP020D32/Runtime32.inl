@@ -22,6 +22,7 @@
 #include "WorldField/Traversal/NativeCatchGraph32.h"
 #include "WorldField/BackHopFixtureA.h"
 #include "WorldField/Vault5FixtureA.h"
+#include "WorldField/GP050/StepCourse.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -1708,6 +1709,19 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Dense)return false;
             Chunks=std::move(*Dense);
             UE_LOG(LogGP020C,Display,TEXT("GP040_WORLD_DENSITY_FIXTURE role=host side=%u islands=36 island_cm=20"),unsigned(C.side));
+        }
+        // Dedicated standalone course, not a restored or networked world.
+        // Keep the ordinary canonical field owner, contour build and physics admission.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"))){
+            using namespace pwg::gp050::stepcourse;
+            if(!PWGv3ContinuousStep::StandaloneRequested()||Owner.GetNetMode()!=NM_Standalone||
+               bJ3||bAttached||*Scaled||Showcase||GS.bPersistenceEnabled||
+               C.side!=128||C.cellCmNumerator!=Cell||C.cellCmDenominator!=1||
+               Bottom!=2||Thickness!=1||Half!=12||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
+            if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
+            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_READY side=128 cell_cm=10 added=256 floor=30 plateaus=10,20,30,40 dense=600..1040"));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);

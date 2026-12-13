@@ -1474,16 +1474,20 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     }
     if(bEnabled&&bProbe&&M&&C&&GS&&PS&&GS->bFixtureReady)
     {
-        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3")))
+        const bool bManualStepCourse=PWGv3ManualR3::StepCourseRequested();
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3"))||bManualStepCourse)
         {
-            // No external command or writer attestation in manual R3:
-            // observe the real same-epoch local save/load/delete lifecycle.
+            // Real same-epoch save/load/delete in the isolated native process.
+            // No private command, external assertion or permission modification.
             const FString ManualRole=Arg(TEXT("PWGv3Role="));
-            if(PWGv3ManualR3::Requested()&&!bWriterObservationValid&&
+            const bool bManualR3=PWGv3ManualR3::Requested()&&GS->PlayerArray.Num()==2&&
+                ((ManualRole==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
+                 (ManualRole==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client));
+            const bool bManualSP=bManualStepCourse&&ManualRole==TEXT("standalone")&&
+                HasAuthority()&&GetNetMode()==NM_Standalone&&GS->PlayerArray.Num()==1;
+            if((bManualR3||bManualSP)&&!bWriterObservationValid&&
                Now>=NextWriterPoll&&PWGv3ManualR3::LegacySuppressionObserved()&&
-               ((ManualRole==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
-                (ManualRole==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client))&&
-               GS->PlayerArray.Num()==2&&!GS->bPersistenceEnabled&&
+               !GS->bPersistenceEnabled&&
                GS->EffectiveSeed==847&&GS->EffectiveScenario==TEXT("GP010A_Control")&&
                !GS->WorldId.IsEmpty()&&!GS->SessionId.IsEmpty()&&
                PS->PawnEpoch>0&&GS->ReadyEpoch>=0&&LegacyActors(GetWorld())==0)
@@ -1507,8 +1511,12 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
                     {
                         ObservedWriterPawnEpoch=PS->PawnEpoch;
                         ObservedWriterReadyEpoch=GS->ReadyEpoch;
-                        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_MANUAL_R3_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
-                            FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
+                        if(bManualSP)
+                            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_COURSE_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
+                                FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
+                        else
+                            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_MANUAL_R3_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
+                                FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
                         UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=%d ready_epoch=%d"),
                             PS->PawnEpoch,GS->ReadyEpoch);
                     }
@@ -1516,7 +1524,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
                 else
                 {
                     NextWriterPoll=TNumericLimits<double>::Max();
-                    UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_MANUAL_R3_NATIVE_WRITER_DENIED"));
+                    if(bManualSP)UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_STEP_COURSE_NATIVE_WRITER_DENIED"));
+                    else UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_MANUAL_R3_NATIVE_WRITER_DENIED"));
                 }
             }
         }

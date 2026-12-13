@@ -116,6 +116,7 @@ private:
     TSharedPtr<const PWGStepPose::FLocomotionClip> StepClips[2];
     FName StepReadbackFoot=NAME_None;
     FVector StepReadbackTarget=FVector::ZeroVector;
+    uint64 StepLastContactFrame=MAX_uint64;
     void PrepareStepClips();
     void ApplyContinuousStepPose(TArray<FTransform>& Locals);
 

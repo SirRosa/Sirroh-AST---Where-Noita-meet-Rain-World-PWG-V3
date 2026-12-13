@@ -21,6 +21,11 @@
 #include "Engine/SkeletalMesh.h"
 #include "UObject/UnrealType.h"
 #include "GameFramework/Actor.h"
+#include "Engine/World.h"
+#include "Engine/EngineTypes.h"
+#include "CollisionQueryParams.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -620,6 +625,22 @@ void USirrohPoseBridgeComponent::SyncVisualPose()
         const double Error=FVector::Distance(Actual,StepReadbackTarget);
         if(Error>.2||StepFrame%15==0)
             UE_LOG(LogTemp,Display,TEXT("GP050_STEP_RENDER_READBACK frame=%llu foot=%s error=%.4f valid=%d"),StepFrame,*StepReadbackFoot.ToString(),Error,int32(Error<=.2));
+        if(StepFrame!=StepLastContactFrame && FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse")) && GetWorld())
+        {
+            StepLastContactFrame=StepFrame;
+            const FVector Pelvis=VisualMesh->GetBoneTransformByName(TEXT("pelvis"),EBoneSpaces::WorldSpace).GetLocation();
+            const FVector Root=GetOwner()->GetActorLocation();
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_RENDER_FRAME frame=%llu stance=%s error=%.4f pelvis=%s actor=%s visible=%d"),StepFrame,*StepReadbackFoot.ToString(),Error,*Pelvis.ToString(),*Root.ToString(),int32(VisualMesh->IsVisible()));
+            FCollisionQueryParams Params(SCENE_QUERY_STAT(PWGv3StepRenderWitness),true,GetOwner());
+            for(const FName Bone : {FName(TEXT("foot_l")),FName(TEXT("foot_r")),FName(TEXT("ball_l")),FName(TEXT("ball_r"))})
+            {
+                if(VisualMesh->GetBoneIndex(Bone)==INDEX_NONE)continue;
+                const FVector P=VisualMesh->GetBoneTransformByName(Bone,EBoneSpaces::WorldSpace).GetLocation();
+                FHitResult Hit;
+                const bool bHit=GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,60),P-FVector(0,0,80),UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1),Params);
+                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_RENDER_CONTACT frame=%llu bone=%s point=%s hit=%d ground=%s normal_z=%.4f gap=%.4f"),StepFrame,*Bone.ToString(),*P.ToString(),int32(bHit),*Hit.ImpactPoint.ToString(),Hit.ImpactNormal.Z,bHit?P.Z-Hit.ImpactPoint.Z:0.0);
+            }
+        }
     }
 }
 

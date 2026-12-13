@@ -205,8 +205,15 @@ void FPWGv3D2Runtime::Tick()
                 }
                 if(Possessed!=2)return;
             }
+            const bool bStepCourse=PWGv3ManualR3::StepCourseRequested();
+            if(bStepCourse){
+                auto* W=Owner.GetWorld();
+                const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+                if(!GS||W->GetNetMode()!=NM_Standalone||GS->PlayerArray.Num()!=1||
+                   !PC->GetPawn()||PC->GetPawn()->GetController()!=PC)return;
+            }
             bInitialAttempted=true;FRequest R;
-            if(bManualR3){R.StartX=-400;R.StartZ=126;}
+            if(bManualR3||bStepCourse){R.StartX=-400;R.StartZ=126;}
             FString Scenario=Arg(TEXT("PWGv3Scenario="));
             if(!Scenario.IsEmpty()) {
                 auto V=F::ParseScenario(Narrow(Scenario));if(!V)return;R.Scene=*V;
