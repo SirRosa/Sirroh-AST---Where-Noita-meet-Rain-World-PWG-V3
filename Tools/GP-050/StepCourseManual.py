@@ -1,5 +1,6 @@
-"""CP109 SP step course. Default read-only preflight. --start is operator-only.
-No automated input, ACL edits, private D2 commands, persistence, or build.
+"""CP110 SP step course. Default read-only preflight. --start is manual.
+--auto runs the scoped in-process UE test driver; no desktop input, ACL edits,
+private D2 commands, persistence, or build.
 """
 import argparse, csv, hashlib, io, json, re, shutil, stat, subprocess, time, uuid
 from pathlib import Path
@@ -7,13 +8,13 @@ from datetime import datetime
 
 P=Path("D:/PWG")
 E=Path("D:/0 Sirro/UE 5.8.1/UE_5.8/Engine")
-BACK=P/"Docs/Backups/GP050-MAIN8-CP109"
+BACK=P/"Docs/Backups/GP050-MAIN8-CP110"
 ROOT=P/"Saved/ChatGPT/PWGv3/GP-010"
 EXE=E/"Binaries/Win64/UnrealEditor.exe"
 PROJECT=P/"AST_V1_18.uproject"
 DLL=P/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME=P/"Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
-SOURCE="861dbf710237eb095a27030b0e61f5bdbaafaf69"
+SOURCE="89b050f629b0385bd6fac6e31b306929a679842b"
 S="Plugins/AST_PWGv3/Source/AST_PWGv3/"
 PINS={
  S+"Public/WorldField/GP050/StepCourse.h":"778757e50e7d68c29427e40ebc7d0ef1ae83d37d",
@@ -24,7 +25,8 @@ PINS={
  S+"Private/Instrumentation/ManualR3Witness.cpp":"de5eede83d337bbe8b06ecfec56f6dcd5c3f4290",
  S+"Private/Instrumentation/ManualR3Witness.h":"3bdf3972e1d3f19f76e4941a3824a50695619971",
  S+"Private/Persistence/PWGv3D2Runtime.cpp":"31ae81ce6de8309836849182ffbcb8091d5b0b72",
- S+"Private/PWGv3SandboxGameMode.cpp":"58cb3e0128e15ae7c67f9c978be2ce5781f9d0cb",
+ S+"Private/PWGv3SandboxGameMode.cpp":"a5a0b3ddd89971a5613b0a7e25559c40dcf5b4f6",
+ S+"Public/PWGv3SandboxGameMode.h":"de3211d2c69da43f803cdb44db4c41755db23f69",
  "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp":"e25d42534d2e9383b1c52bbe6c28a8c99a3cac69",
  "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohPoseBridgeComponent.h":"f29faf77253bda03962ad92a568781c7bd87aa8e",
  "Source/Sirroh_Reimagineg_v3/Private/Locomotion/PWGStepPoseContinuity.h":"b29b9a901a15d5860d2001b9f2313a707615871e",
@@ -62,11 +64,11 @@ def write(p,x):
     with p.open("x",encoding="utf-8") as f: json.dump(x,f,indent=2,allow_nan=False)
 def preflight():
     for p in (EXE,PROJECT,DLL,GAME,ROOT,BACK): safe(p)
-    need(all(blob(P/f)==v for f,v in PINS.items()),"CP109 source mismatch")
+    need(all(blob(P/f)==v for f,v in PINS.items()),"CP110 source mismatch")
     need(protected()==PROTECTED,"Original save state changed")
     need(shutil.disk_usage(P).free>20*1024**3,"Disk below 20 GiB")
-    r=json.loads((BACK/"build-CP109.json").read_bytes())
-    log=BACK/"UBT-CP109-final.log"
+    r=json.loads((BACK/"build-CP110.json").read_bytes())
+    log=BACK/"UBT-CP110.log"
     need(r["commit"]==SOURCE and r["exit"]==0 and sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(sha(DLL)==r["dllSHA256"] and sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(json.loads((DLL.parent/"UnrealEditor.modules").read_bytes())["BuildId"]==json.loads((GAME.parent/"UnrealEditor.modules").read_bytes())["BuildId"],"Module build IDs differ")
@@ -94,21 +96,22 @@ def blend_summary(s):
         released=sum(r["candidate"]=="0" and r["previous"]=="1" for r in rows),
         neutral=sum(r["neutral"]=="1" for r in rows),
         **{k:max(float(r[k]) for r in rows) for k in ("base_delta_deg","output_delta_deg","output_delta_cm","correction_delta_deg","correction_delta_cm")})
-def start(r):
+def start(r,auto=False):
     need(not conflicts(),"Conflicting game/build: "+repr(conflicts()))
-    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP109-"+uuid.uuid4().hex[:12]
+    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP110-"+uuid.uuid4().hex[:12]
     directory=ROOT/run/"GP-010-B/roles/standalone/1"
     safe(directory)
     (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
     (directory/"bridge").mkdir()
     nonce=uuid.uuid4().hex
     args=argv(directory,run,nonce,r["dllSHA256"])
+    if auto: args.append("-PWGv3GP050StepCourseAuto")
     write(directory/"launch.json",args)
     with (directory/"stdout.log").open("xb") as f:
         proc=subprocess.Popen(args,cwd=P,stdout=f,stderr=subprocess.STDOUT)
-    write(directory/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=SOURCE,build=r))
+    write(directory/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=SOURCE,build=r,auto=auto))
     print("PID:",proc.pid,"Evidence:",directory,flush=True)
-    print("Wait for native writer readiness; then press F9 once. Wait for COURSE INTERACTIVE before moving. No jump/F10. Close normally.",flush=True)
+    print("Native course autopilot; no desktop input." if auto else "Wait for native writer readiness; then press F9 once. Wait for COURSE INTERACTIVE before moving. No jump/F10. Close normally.",flush=True)
     log=directory/"UE.log"
     ready=False
     admitted=False
@@ -118,32 +121,38 @@ def start(r):
             s=log.read_text(encoding="utf-8-sig",errors="replace")
             if not ready and "GP050_STEP_COURSE_NATIVE_WRITER " in s and "D2_WRITER_OBSERVATION accepted=1" in s:
                 ready=True
-                print("Writer ready. F9 once.",flush=True)
+                print("Writer ready." if auto else "Writer ready. F9 once.",flush=True)
             if ready and re.search(r"J2_VIEWPORT_OBSERVED result=1 .*tx=1 ",s) and re.search(r"J1_AUTHORITY_RECEIPT [^\n]*interactive=1",s):
                 admitted=True
-                print("COURSE INTERACTIVE. Walk left/right, then run. No jump.",flush=True)
-        if not ready and time.monotonic()-begin>500:
-            print("Startup not ready within 500s. Close normally; do not retry automatically.",flush=True)
+                print("COURSE INTERACTIVE; native test running." if auto else "COURSE INTERACTIVE. Walk left/right, then run. No jump.",flush=True)
+        elapsed=time.monotonic()-begin
+        if (not ready and elapsed>500) or (auto and elapsed>500+230):
+            print("Deadline reached; no retry.",flush=True)
+            if auto: proc.terminate() # only this exact owned Popen fixture
             break
         time.sleep(1)
     exitcode=proc.wait()
     s=log.read_text(encoding="utf-8-sig",errors="replace") if log.is_file() else ""
-    marks={m:s.count(m) for m in ("GP050_STEP_COURSE_READY","GP050_STEP_COURSE_DISPLAY","GP031_VIEWPORT_ASYNC","GP050_STEP_BLEND","GP050_STEP_POSE_REJECT","GP050_STEP_CONTINUITY_CONFLICT","GP050_STEP_RENDER_FRAME","GP050_STEP_RENDER_CONTACT","GP050_STEP_RENDER_READBACK")}
+    marks={m:s.count(m) for m in ("GP050_STEP_COURSE_READY","GP050_STEP_COURSE_DISPLAY","GP031_VIEWPORT_ASYNC","GP050_STEP_BLEND","GP050_STEP_AUTO_RESULT","GP050_STEP_AUTO_ROUTE","GP050_STEP_POSE_REJECT","GP050_STEP_CONTINUITY_CONFLICT","GP050_STEP_RENDER_FRAME","GP050_STEP_RENDER_CONTACT","GP050_STEP_RENDER_READBACK")}
     faults=[l for l in s.splitlines() if "Command Line:" not in l and any(m in l for m in ("Fatal error:","Ensure condition failed:","GP050_STEP_COURSE_NATIVE_WRITER_DENIED","J1_DENY","GP020C_ACTIVATION_REFUSED"))]
     interactive=bool(re.search(r"J1_AUTHORITY_RECEIPT [^\n]*interactive=1",s))
     pixelAccepted=bool(re.search(r"J2_VIEWPORT_OBSERVED result=1 .*tx=1 ",s))
     protectedUnchanged=protected()==PROTECTED
     engineExitRequests=re.findall(r"FPlatformMisc::RequestExitWithStatus\([^\n]*\)",s)
-    complete=exitcode==0 and ready and interactive and pixelAccepted and not faults and protectedUnchanged
+    autoRows=[dict(re.findall(r"(\w+)=([^\s]+)",l)) for l in s.splitlines() if "GP050_STEP_AUTO_ROUTE phase=" in l]
+    autoComplete=bool(re.search(r"GP050_STEP_AUTO_RESULT complete=1 phase=10",s)) and [a.get("phase") for a in autoRows]==["3","5","7","9"]
+    complete=exitcode==0 and ready and interactive and pixelAccepted and not faults and protectedUnchanged and (not auto or autoComplete)
     status="OBSERVATION_ONLY" if complete else ("FAULT" if faults or exitcode!=0 or not protectedUnchanged else "INCOMPLETE")
-    write(directory/"result.json",dict(status=status,exit=exitcode,engineExitRequests=engineExitRequests,writerReady=ready,interactive=interactive,pixelAccepted=pixelAccepted,marks=marks,blend=blend_summary(s),faults=faults,protectedUnchanged=protectedUnchanged,logSHA256=sha(log) if log.is_file() else None))
+    write(directory/"result.json",dict(status=status,exit=exitcode,engineExitRequests=engineExitRequests,writerReady=ready,interactive=interactive,pixelAccepted=pixelAccepted,marks=marks,blend=blend_summary(s),autoComplete=autoComplete,autoRoutes=autoRows,faults=faults,protectedUnchanged=protectedUnchanged,logSHA256=sha(log) if log.is_file() else None))
     print(status,"; manual acceptance and telemetry analysis required.",marks,flush=True)
     return 0 if complete else 1
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--start",action="store_true")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--start",action="store_true")
+    mode.add_argument("--auto",action="store_true")
     a=p.parse_args()
     receipt=preflight()
-    print("CP109 pins and build verified; conflicts:",conflicts(),flush=True)
-    if a.start: raise SystemExit(start(receipt))
+    print("CP110 pins and build verified; conflicts:",conflicts(),flush=True)
+    if a.start or a.auto: raise SystemExit(start(receipt,a.auto))
     print("Read-only preflight; gameplay NOT_RUN.",flush=True)

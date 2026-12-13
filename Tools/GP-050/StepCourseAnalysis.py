@@ -1,0 +1,75 @@
+"""Read-only post-run analysis of actual GP050 SP log. No gameplay or PASS inference."""
+import argparse, hashlib, json, math, re, statistics
+from pathlib import Path
+POSE=re.compile(r"GP050_STEP_RENDER_FRAME frame=(\d+) stance=(\w+) error=([-\d.]+) pelvis=X=([-\d.]+) Y=([-\d.]+) Z=([-\d.]+) actor=X=([-\d.]+) Y=([-\d.]+) Z=([-\d.]+)")
+CONTACT=re.compile(r"GP050_STEP_RENDER_CONTACT frame=(\d+) bone=(\w+) point=X=([-\d.]+) Y=([-\d.]+) Z=([-\d.]+) hit=(\d)")
+PHYSICS=re.compile(r"GP020D32_COMMIT .*?native_frame=(\d+) .*? x=([-\d.]+) y=([-\d.]+) z=([-\d.]+) vx=([-\d.]+) vz=([-\d.]+)")
+PHASE=re.compile(r"GP050_STEP_AUTO_PHASE phase=(\d+) x=([-\d.]+) frame=(\d+)")
+BLEND=re.compile(r"GP050_STEP_BLEND render=")
+PLATEAUS=[(-1040,-880,10),(-760,-600,20),(-300,-140,30),(20,180,40)]
+DENSE=[(600+40*i,640+40*i,h) for i,h in enumerate((10,20,30,40,30,20,10,20,30,20,10))]
+def summary(values):
+    if not values: return dict(n=0)
+    v=sorted(values)
+    return dict(n=len(v),min=round(v[0],4),median=round(statistics.median(v),4),p95=round(v[math.ceil(.95*len(v))-1],4),max=round(v[-1],4))
+def analyze(root):
+    root=Path(root)
+    raw=(root/"UE.log").read_bytes()
+    receipt=json.loads((root/"result.json").read_bytes())
+    attempt=json.loads((root/"attempt.json").read_bytes())
+    if receipt["logSHA256"]!=hashlib.sha256(raw).hexdigest(): raise RuntimeError("final log digest mismatch")
+    s=raw.decode("utf-8-sig",errors="replace")
+    phase=0; poses={}; contacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]
+    for l in s.splitlines():
+        if "Command Line:" in l: continue
+        if m:=PHASE.search(l):
+            phase=int(m[1]);phaseStarts.append(dict(phase=phase,x=float(m[2]),frame=int(m[3])))
+        if m:=PHYSICS.search(l):
+            row=(int(m[1]),*map(float,m.groups()[1:]))
+            physical[row[0]]=row[1:];segments.setdefault(phase,[]).append(row[1:])
+        if m:=POSE.search(l):
+            poses[int(m[1])]=(phase,m[2],float(m[3]),tuple(map(float,m.groups()[3:6])),tuple(map(float,m.groups()[6:9])))
+        if m:=CONTACT.search(l):
+            contacts[(int(m[1]),m[2])]=(tuple(map(float,m.groups()[2:5])),int(m[6]))
+        if BLEND.search(l):
+            d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
+            required=("dt","base_delta_deg","output_delta_deg","output_delta_cm","correction_delta_deg","correction_delta_cm")
+            if all(k in d for k in required):blend.append({k:float(d[k]) for k in required})
+    def cover(rows,plateau):
+        a,b,h=plateau
+        center=(a+b)*.5
+        inside=[r for r in rows if abs(r[0]-center)<=10]
+        # Native capsule half-height 86 cm. Dense contour is too narrow
+        # for isolated capsule-center plateau-height acceptance.
+        return dict(x=[a,b],height=h,centerSamples=len(inside),
+                    bottomAtCenter=summary([r[2]-86 for r in inside]),
+                    centerHeightWithin2=sum(abs(r[2]-86-(30+h))<=2 for r in inside))
+    route={}
+    for ph,rows in segments.items():
+        if ph not in (3,5,7,9):continue
+        route[str(ph)]=dict(samples=len(rows),xRange=[min(r[0] for r in rows),max(r[0] for r in rows)],
+          peakAbsVx=max(abs(r[3]) for r in rows),peakAbsVz=max(abs(r[4]) for r in rows),
+          plateaus=[cover(rows,p) for p in PLATEAUS],dense=[cover(rows,p) for p in DENSE])
+    pelvis=[];stanceDrift=[];last=None
+    for f,p in sorted(poses.items()):
+        ph,foot,err,pelvisPos,actor=p
+        if last and f==last[0]+1:
+            _,old=last
+            rel=tuple(a-b for a,b in zip(pelvisPos,actor))
+            oldrel=tuple(a-b for a,b in zip(old[3],old[4]))
+            pelvis.append(math.dist(rel,oldrel))
+            if foot==old[1] and (f,foot) in contacts and (f-1,foot) in contacts:
+                stanceDrift.append(math.dist(contacts[(f,foot)][0],contacts[(f-1,foot)][0]))
+        last=(f,p)
+    failures=[b for b in blend if b["correction_delta_cm"]>90*min(max(b["dt"],0),1/30)+.02 or b["correction_delta_deg"]>720*min(max(b["dt"],0),1/30)+.05]
+    screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))
+    return dict(run=attempt["run"],source=attempt["commit"],logSHA256=receipt["logSHA256"],
+        processStatus=receipt["status"],autoComplete=receipt.get("autoComplete",False),phaseStarts=phaseStarts,
+        nativeSamples=len(physical),routes=route,poseFrames=len(poses),poseError=summary([p[2] for p in poses.values()]),
+        pelvisAdjacentRelativeDelta=summary(pelvis),sameStanceAdjacentFootDelta=summary(stanceDrift),
+        unrealTraceHits=sum(v[1] for v in contacts.values()),unrealTraceSamples=len(contacts),
+        blendSamples=len(blend),correctionBudgetViolations=len(failures),blendMax={k:max(b[k] for b in blend) for k in blend[0]} if blend else {},
+        screenshots=screenshots,visualAcceptance="UNASSESSED",nativeContactAcceptance="UNASSESSED")
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("root");a=p.parse_args()
+    print(json.dumps(analyze(a.root),indent=2,allow_nan=False))
