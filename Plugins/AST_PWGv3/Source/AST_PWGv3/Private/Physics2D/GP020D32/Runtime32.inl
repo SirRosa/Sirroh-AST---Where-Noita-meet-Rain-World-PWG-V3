@@ -9397,11 +9397,12 @@ struct FPWGv3J3Client {
            !NP->Valid()||NP->LocalResyncTicks||!Center.Equals(Root->GetLocation_WorldSpace(),.5))return {};
         auto View=Replica->RemoteStepVisual(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
            {NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,true},
-           uint64(PS->GetPlayerId()),uint64(PS->PawnEpoch),Plane32(Center),*R);
+           uint64(PS->GetPlayerId()),uint64(PS->PawnEpoch),Plane32(Center),*R,
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose")));
         if(View){
             RemoteStepRender=GFrameCounter;RemoteStepPawn=const_cast<APawn*>(&Pawn);RemoteStepBound=Bound;RemoteStepRead=View;
-            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_REMOTE_PRESENT player=%d generation=%d frame=%llu render=%llu x=%.3f z=%.3f"),
-                PS->GetPlayerId(),PS->PawnEpoch,(unsigned long long)View->frame,(unsigned long long)GFrameCounter,Center.X,Center.Z);
+            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_REMOTE_PRESENT player=%d generation=%d frame=%llu render=%llu x=%.3f z=%.3f floor_only=%d"),
+                PS->GetPlayerId(),PS->PawnEpoch,(unsigned long long)View->frame,(unsigned long long)GFrameCounter,Center.X,Center.Z,int32(View->floorOnly));
         }
         return View;
     }

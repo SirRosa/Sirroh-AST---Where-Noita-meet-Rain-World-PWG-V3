@@ -554,6 +554,11 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
         if(!Pawn.IsLocallyControlled()){
             const auto V=J3Client?J3Client->RemoteStepVisual(Pawn):std::nullopt;
             if(!V)return false;
+            if(V->floorOnly){
+                Out.Epoch=V->pawn.epoch;Out.Geometry=V->geometry;Out.Frame=V->frame;
+                Out.bFloorOnly=true;Out.FloorDirection=V->floorDirection;
+                return true; // no native anchors or step phase in this sample
+            }
             const auto& Plan=V->plan;const auto& State=V->state;
             const auto Source=Plan.onTarget?Plan.otherPoint:Plan.stancePoint;
             const auto Target=Plan.onTarget?Plan.stancePoint:Plan.otherPoint;

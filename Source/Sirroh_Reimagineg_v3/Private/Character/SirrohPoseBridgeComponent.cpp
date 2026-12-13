@@ -583,6 +583,7 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
     if(!Pawn||!CombatPose.IsEmpty()||!SourceMesh||!VisualMesh||!SourceMesh->GetSkeletalMeshAsset()){Clear();return;}
     // Do not apply a stale plan. Keep its identity across a short publication gap.
     if(!PWGv3ContinuousStep::Read(*Pawn,Sample))return;
+    if(Sample.bFloorOnly&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose")))return;
     // Do not stack the active trace-based biped Control Rig with direct
     // targets. This experiment uses the existing authored pose as input;
     // explicit target solve is the sole final locomotion correction.
@@ -636,7 +637,7 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         // physical plan anchor. Retain the same static point through the
         // low-foot phase, release on gait transfer, flight, owner change
         // or excessive divergence from the authored trajectory.
-        const double Direction=FMath::Sign(Sample.TargetXZ.X-Sample.SourceXZ.X);
+        const double Direction=Sample.bFloorOnly?Sample.FloorDirection:FMath::Sign(Sample.TargetXZ.X-Sample.SourceXZ.X);
         const bool bPrior=StepFloorLeg!=INDEX_NONE&&StepEpoch==Sample.Epoch&&StepGeometry==Sample.Geometry&&
             StepFloorFrame<=Sample.Frame&&Sample.Frame-StepFloorFrame<=4&&StepFloorDirection==Direction;
         const int32 Previous=bPrior?StepFloorLeg:INDEX_NONE;

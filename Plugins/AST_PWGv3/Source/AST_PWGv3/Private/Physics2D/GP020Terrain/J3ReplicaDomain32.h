@@ -603,9 +603,9 @@ public:
     bool currentStaticFloor(const topology::Seed& seed,Key k,float x,float& z,Key& surface,const Roster& roster){
         return healthy()&&!busy()&&npAuthorized()&&active_->currentStaticFloor(seed,k,x,z,surface,roster,installed());
     }
-    std::optional<ClientDomain::RemoteStepVisual> remoteStepVisual(const wire::Packet& p,uint64_t player,uint64_t generation,XZ center,const Roster& roster){
+    std::optional<ClientDomain::RemoteStepVisual> remoteStepVisual(const wire::Packet& p,uint64_t player,uint64_t generation,XZ center,const Roster& roster,bool allowFloorOnly=false){
         if(!interactive()||busy()||!healthy())return {};
-        return active_->remoteStepVisual(p,player,generation,center,roster,installed());
+        return active_->remoteStepVisual(p,player,generation,center,roster,installed(),allowFloorOnly);
     }
     bool remoteStepFloor(const ClientDomain::RemoteStepVisual& view,float x,float& z,Key& surface,const Roster& roster){
         return interactive()&&!busy()&&healthy()&&active_->remoteStepFloor(view,x,z,surface,roster,installed());

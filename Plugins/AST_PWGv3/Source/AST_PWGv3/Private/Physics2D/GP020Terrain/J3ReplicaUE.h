@@ -789,12 +789,12 @@ public:
         return IsInGameThread()&&Interactive()&&Domain->currentStaticFloor(Seed,Key,X,Z,Surface,Roster);
     }
     std::optional<C::ClientDomain::RemoteStepVisual> RemoteStepVisual(std::span<const uint8_t> Bytes,const C::NPStamp& Stamp,
-            uint64_t Player,uint64_t Generation,d32::XZ Center,const C::Roster& Roster){
+            uint64_t Player,uint64_t Generation,d32::XZ Center,const C::Roster& Roster,bool bFloorOnly=false){
         if(!IsInGameThread()||!Interactive()||Contract.protocol()!=11||!Stamp.authority)return {};
         const auto Mode=C::npTraversal(11);
         const auto P=d32::wire::decode(Bytes,d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode);
         if(!P||!C::npSyntax(*P,Stamp,d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode))return {};
-        return Domain->remoteStepVisual(*P,Player,Generation,Center,Roster);
+        return Domain->remoteStepVisual(*P,Player,Generation,Center,Roster,bFloorOnly);
     }
     bool RemoteStepFloor(const C::ClientDomain::RemoteStepVisual& View,float X,float& Z,d32::Key& Surface,const C::Roster& Roster){
         return IsInGameThread()&&Interactive()&&Domain->remoteStepFloor(View,X,Z,Surface,Roster);

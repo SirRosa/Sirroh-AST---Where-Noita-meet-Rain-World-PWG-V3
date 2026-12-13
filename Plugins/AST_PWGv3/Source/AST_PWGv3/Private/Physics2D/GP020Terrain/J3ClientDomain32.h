@@ -1049,12 +1049,14 @@ public:
     struct RemoteStepVisual {
         uint64_t player=0,generation=0,frame=0,revision=0,geometry=0;
         Key pawn{}; XZ center{}; ContinuousStepState state{}; ContinuousFootPlan plan{};
+        // Distinct presentation-only receipt. No fabricated native step.
+        bool floorOnly=false;float floorDirection=0;
     };
     // Presentation receipt belongs to the other admitted pawn, not the
     // local AP. It may be older than our prediction, but only on the exact
     // current geometry/revision and within the bounded NP presentation window.
     std::optional<RemoteStepVisual> remoteStepVisual(const wire::Packet& p,uint64_t player,uint64_t generation,
-            XZ center,const Roster& roster,const InstalledField& installed){
+            XZ center,const Roster& roster,const InstalledField& installed,bool allowFloorOnly=false){
         if(!wire::hasSteps(traversal_)||transport_!=wire::transport::Profile::Scaled||player==recipient_||
            !checkLocal(roster,installed)||!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
            !wire::validStepSidecar(p)||!matchesRoster(p.seed,roster,player)||!geometryMatches(p,*geometry_)||
@@ -1078,11 +1080,29 @@ public:
         const auto st=std::find_if(p.steps->plans.begin(),p.steps->plans.end(),[&](const auto& x){return x.first==m->capsule;});
         // Mover selects the nearest discrete NP sample while interpolating
         // the root. Reject excessive drift rather than posing a stale leg.
-        if(b==s.bodies.end()||st==p.steps->plans.end()||!st->second.phase||
-           std::abs(center.x-b->pose.p.x)>20.f||std::abs(center.z-b->pose.p.z)>12.f)return {};
-        const auto plan=world_->experimentalPresentedFootPlan(m->capsule,st->second,center);
-        if(!plan)return {};
-        return RemoteStepVisual{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center,st->second,*plan};
+        if(b==s.bodies.end()||std::abs(center.x-b->pose.p.x)>20.f||std::abs(center.z-b->pose.p.z)>12.f)return {};
+        if(st!=p.steps->plans.end()&&st->second.phase){
+            const auto plan=world_->experimentalPresentedFootPlan(m->capsule,st->second,center);
+            if(plan)return RemoteStepVisual{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center,st->second,*plan};
+        }
+        // While a real step is absent or not render-admissible, an ordinary
+        // moving supported capsule can still sample its actual static floor.
+        // This is NOT a native plan, contact, mode grant or AP replay input.
+        // Keep the exact same authenticated receipt, geometry, roster and
+        // interpolation bounds; independently prove near-floor at both roots.
+        if(!allowFloorOnly||b->shape!=topology::Shape::Capsule||b->noContacts||
+           m->last.jump!=0||std::abs(b->pose.v.z)>100.f||
+           (std::abs(b->pose.v.x)<=5.f&&std::abs(m->last.targetX)<=5.f))return {};
+        float z=0,authZ=0;Key floor{},authFloor{};
+        if(!world_->experimentalPresentedFloor(m->capsule,center,center.x,z,floor)||
+           !world_->experimentalPresentedFloor(m->capsule,b->pose.p,b->pose.p.x,authZ,authFloor)||
+           floor.epoch!=s.epoch||authFloor.epoch!=s.epoch||
+           std::abs(center.z-b->half.z-z)>6.f||std::abs(b->pose.p.z-b->half.z-authZ)>6.f)return {};
+        RemoteStepVisual v{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center};
+        v.floorOnly=true;
+        const float vx=std::abs(b->pose.v.x)>5.f?b->pose.v.x:m->last.targetX;
+        v.floorDirection=vx>0?1.f:-1.f;
+        return v;
     }
     bool remoteStepFloor(const RemoteStepVisual& view,float x,float& z,Key& surface,
             const Roster& roster,const InstalledField& installed){
