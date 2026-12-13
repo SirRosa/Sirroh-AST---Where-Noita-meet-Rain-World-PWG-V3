@@ -6,6 +6,8 @@
 #include "Locomotion/PWGStepPoseSolver.h"
 #include "Locomotion/PWGStepPoseContinuity.h"
 #include "Locomotion/PWGStepLegBinding.h"
+#include "Locomotion/PWGStepFloorTarget.h"
+#include "Components/CapsuleComponent.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "GameFramework/Pawn.h"
 #include "Animation/AnimInstance.h"
@@ -413,7 +415,8 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
     {ResetStepPresentation();Locals=Base;return;}
     // Local angular interpolation alone does not preserve a Cartesian support point.
     // Constrain the stance leg after blending, using the last rendered world foot.
-    if(bStepPoseApplied&&!StepReadbackFoot.IsNone()&&VisualMesh)
+    if(bStepPoseApplied&&!StepReadbackFoot.IsNone()&&VisualMesh&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose")))
     {
         using namespace PWGStepPose;
         FBinding B;B.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
@@ -529,6 +532,51 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         L.Foot=Ref.FindBoneIndex(Side==0?TEXT("foot_l"):TEXT("foot_r"));
         if(!Reference.IsValidIndex(L.Foot)){Clear();return;}
         L.AnkleHeightCm=Reference[L.Foot].GetLocation().Z;
+    }
+    // Alternative isolated visual baseline: follow the actual terrain under
+    // the authored feet, not the native solver's mathematical support point.
+    // Keep authored horizontal stride, swing clearance, pelvis and gait phase.
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose")))
+    {
+        const auto* Capsule=Pawn->FindComponentByClass<UCapsuleComponent>();
+        if(!Capsule)return;
+        const double RootBase=Capsule->GetComponentLocation().Z-Capsule->GetScaledCapsuleHalfHeight();
+        FVector Goals[2];double Clearances[2],Floors[2];uint64 Keys[2]={0,0};
+        FContactProjection Projected[2];
+        for(int32 Side=0;Side<2;++Side)
+        {
+            const auto& L=Binding.Legs[Side];
+            const FVector Authored=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+            double Floor=0.;
+            if(!PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Authored.X,Floor,Keys[Side]))return;
+            FFloorTarget Target;
+            if(!FloorTarget(Authored.Z,RootBase,Floor,L.AnkleHeightCm,Target))return;
+            Clearances[Side]=Target.Clearance;Floors[Side]=Floor;
+            Goals[Side]=FVector(Authored.X,Authored.Y,Target.Z);
+            // This is the unblended target pose, not a second render-time
+            // movement budget. The existing local continuity filter applies it.
+            if(!ProjectStance(Binding,MeshToWorld,Side,Goals[Side],Goals[Side],0.,Pose,Projected[Side]))return;
+        }
+        TArray<FTransform> Candidate;Candidate.Reserve(Locals.Num());
+        for(int32 I=0;I<Pose.Num();++I)
+        {
+            const int32 P=Binding.Parents[I];
+            FTransform Local=P==INDEX_NONE?Pose[I]:Pose[I].GetRelativeTransform(Pose[P]);
+            if(!NormalizePoseTransform(Local))return;
+            Candidate.Add(Local);
+        }
+        const int32 Support=Clearances[0]<=Clearances[1]?0:1;
+        Locals=MoveTemp(Candidate);bStepPoseApplied=true;
+        StepFrame=Sample.Frame;StepEpoch=Sample.Epoch;StepGeometry=Sample.Geometry;
+        StepSourceKey=Sample.SourceKey;StepTargetKey=Sample.TargetKey;bStepTransferred=Sample.bTargetStance;
+        StepReadbackFoot=Ref.GetBoneName(Binding.Legs[Support].Foot);
+        StepReadbackTarget=Goals[Support];
+        if(StepLastContactFrame!=StepFrame)
+            for(int32 Side=0;Side<2;++Side)
+                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_TARGET frame=%llu side=%d lower=%d key=%llu floor=%.4f clearance=%.4f target=%s reach=%d candidate_error=%.4f"),
+                    StepFrame,Side,int32(Side==Support),Keys[Side],Floors[Side],Clearances[Side],*Goals[Side].ToString(),
+                    int32(Projected[Side].bReachLimited),FVector::Distance(Projected[Side].SolvedWorld,Goals[Side]));
+        return;
     }
     const bool bNew=StepSourceLeg==INDEX_NONE||StepEpoch!=Sample.Epoch||StepGeometry!=Sample.Geometry||
         StepSourceKey!=Sample.SourceKey||StepTargetKey!=Sample.TargetKey||StepFrame>Sample.Frame||
@@ -793,7 +841,7 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
                     for(int32 I=Index;I!=INDEX_NONE;I=Skeleton.GetParentIndex(I))
                         RefWorld=RefWorld*Reference[I];
                     const double RefZ=RefWorld.GetLocation().Z;
-                    const uint64 ExpectedKey=Bone==StepReadbackFoot?(bStepTransferred?StepTargetKey:StepSourceKey):0;
+                    const uint64 ExpectedKey=!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"))&&Bone==StepReadbackFoot?(bStepTransferred?StepTargetKey:StepSourceKey):0;
                     UE_LOG(LogTemp,Display,TEXT("GP050_STEP_NATIVE_CONTACT frame=%llu bone=%s hit=%d key=%llu expected=%llu x=%.4f floor=%.4f ref_z=%.4f gap=%.4f"),
                         StepFrame,*Bone.ToString(),int32(bNative),SurfaceKey,ExpectedKey,P.X,FloorZ,RefZ,bNative?P.Z-RefZ-FloorZ:0.);
                 }

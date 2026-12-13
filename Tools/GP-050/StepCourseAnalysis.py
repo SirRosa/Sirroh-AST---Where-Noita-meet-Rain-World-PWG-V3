@@ -20,7 +20,7 @@ def analyze(root):
     attempt=json.loads((root/"attempt.json").read_bytes())
     if receipt["logSHA256"]!=hashlib.sha256(raw).hexdigest(): raise RuntimeError("final log digest mismatch")
     s=raw.decode("utf-8-sig",errors="replace")
-    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]; projections=[]; finalDeltas=[]; preplants=[]; driveIntent=[]
+    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]; projections=[]; finalDeltas=[]; preplants=[]; driveIntent=[]; floorTargets=[]
     for l in s.splitlines():
         if "Command Line:" in l: continue
         if m:=PHASE.search(l):
@@ -40,6 +40,10 @@ def analyze(root):
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","side","ok","reach","fresh","budget","before","after","travel","anchor_x","anchor_z")
             if all(k in d for k in keys):projections.append({k:float(d[k]) for k in keys})
+        if 'GP050_STEP_FLOOR_TARGET frame=' in l:
+            d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
+            keys=("frame","side","lower","key","floor","clearance","reach","candidate_error")
+            if all(k in d for k in keys):floorTargets.append({k:float(d[k]) for k in keys})
         if 'GP050_STEP_PREPLANT render=' in l:
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","side","ok","reach","budget","before","after","travel")
@@ -112,6 +116,11 @@ def analyze(root):
         travelOverBudget=sum(v['travel']>v['budget']+.21 for v in validPreplants))
     stalledIntent=[v for v in driveIntent if v['active']==1 and abs(v['raw_x'])>.9 and abs(v['target'])<1 and v['support']>0]
     intentWitness=dict(samples=len(driveIntent),fullInputLowTarget=len(stalledIntent),first=stalledIntent[:3],last=stalledIntent[-3:])
+    floorWitness=dict(samples=len(floorTargets),frames=len({v['frame'] for v in floorTargets}),
+        reachLimited=sum(v['reach']==1 for v in floorTargets),candidateError=summary([v['candidate_error'] for v in floorTargets]),
+        lowerClearance=summary([v['clearance'] for v in floorTargets if v['lower']==1]),
+        renderedLowerProxyGap=summary([nativeContacts[(int(v['frame']),'foot_l' if v['side']==0 else 'foot_r')]['gap']
+            for v in floorTargets if v['lower']==1 and (int(v['frame']),'foot_l' if v['side']==0 else 'foot_r') in nativeContacts]))
     outputWitness={name:dict(samples=len(rows),**{k:summary([r[k] for r in rows]) for k in ('max_deg','max_cm','left_cm','right_cm')})
         for name,rows in [('all',finalDeltas),('active',[r for r in finalDeltas if r['active']==1]),('inactive',[r for r in finalDeltas if r['active']==0])]}
     screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))
@@ -121,7 +130,7 @@ def analyze(root):
         pelvisAdjacentRelativeDelta=summary(pelvis),sameStanceAdjacentFootDelta=summary(stanceDrift),
         unrealTraceHits=sum(v[1] for v in contacts.values()),unrealTraceSamples=len(contacts),
         blendSamples=len(blend),correctionBudgetViolations=len(failures),blendMax={k:max(b[k] for b in blend) for k in blend[0]} if blend else {},
-        nativeFloorWitness=nativeWitness,legBindings=legBindings,contactProjection=projectWitness,preplant=preplantWitness,lowDriveIntent=intentWitness,finalPoseDelta=outputWitness,
+        nativeFloorWitness=nativeWitness,legBindings=legBindings,contactProjection=projectWitness,preplant=preplantWitness,lowDriveIntent=intentWitness,floorPose=floorWitness,poseTargetMode='authored_floor' if floorTargets else 'native_anchor',finalPoseDelta=outputWitness,
         screenshots=screenshots,visualAcceptance="UNASSESSED",nativeContactAcceptance="UNASSESSED")
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("root");a=p.parse_args()
