@@ -444,24 +444,57 @@ class World{
         int count=b2Body_GetContactCapacity(pawn);std::vector<b2ContactData> cs(count);
         if(count)cs.resize(b2Body_GetContactData(pawn,cs.data(),count));
         Support best{};
+        // A single walkable manifold remains the preferred support. In a
+        // narrow notch the capsule can rest on two steep lower-cap contacts:
+        // neither normal is walkable individually, yet their real impulses
+        // balance gravity. Treat that combined static support as ground, not
+        // a new collision, pose adjustment, wall climb or dynamic attachment.
+        std::vector<Support> notch;
+        auto* pr=static_cast<Record*>(b2Body_GetUserData(pawn));
+        const bool capsule=pr&&b2Shape_IsValid(pr->shape)&&b2Shape_GetType(pr->shape)==b2_capsuleShape;
+        const float lowerCap=capsule?b2Body_GetWorldPoint(pawn,b2Shape_GetCapsule(pr->shape).center1).y:0.f;
         for(auto& c:cs){
             bool a=B2_ID_EQUALS(b2Shape_GetBody(c.shapeIdA),pawn);
             auto other=b2Shape_GetBody(a?c.shapeIdB:c.shapeIdA);
             auto* r=static_cast<Record*>(b2Body_GetUserData(other));if(!r)continue;
-            auto n=a?b2Neg(c.manifold.normal):c.manifold.normal;if(n.y<.7f)continue;
+            auto n=a?b2Neg(c.manifold.normal):c.manifold.normal;
+            const bool single=n.y>=.7f;
+            const bool corner=capsule&&!single&&n.y>=.1f&&std::abs(n.x)>.1f&&b2Body_GetType(other)==b2_staticBody;
+            if(!single&&!corner)continue;
             float total=0; b2Vec2 weighted{};
             for(int i=0;i<c.manifold.pointCount;++i){
                 auto p=c.manifold.points[i];
                 // Previous-step total actual impulse includes warm start; use as conservative load estimate, not new impulse.
                 if(p.separation>.005f||p.totalNormalImpulse<=0)continue;
                 auto q=b2OffsetPos(b2Body_GetWorldCenter(other),a?p.anchorB:p.anchorA);
+                if(corner&&q.y>lowerCap+.005f)continue;
                 total+=p.totalNormalImpulse;weighted=b2Add(weighted,b2MulSV(p.totalNormalImpulse,q));
             }
-            if(total>0&&(total>best.impulse||(total==best.impulse&&r->key.id<best.key.id))){
-                best={r->key,other,b2MulSV(1.f/total,weighted),n,total};
-            }
+            if(total<=0)continue;
+            const Support candidate{r->key,other,b2MulSV(1.f/total,weighted),n,total};
+            if(single){
+                if(total>best.impulse||(total==best.impulse&&r->key.id<best.key.id))best=candidate;
+            }else notch.push_back(candidate);
         }
-        return best;
+        if(B2_IS_NON_NULL(best.body)||notch.size()<2)return best;
+        // Stable key order makes the resultant independent of contact list
+        // order. Only opposing, upward, actually loaded static contacts count.
+        std::sort(notch.begin(),notch.end(),[](const Support& a,const Support& b){
+            return std::tie(a.key.id,a.normal.x,a.normal.y,a.point.x,a.point.y,a.impulse)<
+                   std::tie(b.key.id,b.normal.x,b.normal.y,b.point.x,b.point.y,b.impulse);
+        });
+        b2Vec2 load{};bool left=false,right=false;Support anchor{};float strongest=0;
+        for(const auto& s:notch){
+            left|=s.normal.x>0;right|=s.normal.x<0;
+            load=b2Add(load,b2MulSV(s.impulse,s.normal));
+            const float up=s.impulse*s.normal.y;
+            if(up>strongest){strongest=up;anchor=s;}
+        }
+        const float magnitude=b2Length(load);
+        if(!left||!right||!std::isfinite(magnitude)||magnitude<=0||load.y/magnitude<.7f)return {};
+        anchor.normal=b2MulSV(1.f/magnitude,load);
+        anchor.impulse=magnitude;
+        return anchor;
     }
     Intent* intentFor(Key k){auto it=std::find_if(intents.begin(),intents.end(),[&](const Intent& i){return i.pawn==k;});return it==intents.end()?nullptr:&*it;}
     DriveSample traction(Intent& intent,float h){
