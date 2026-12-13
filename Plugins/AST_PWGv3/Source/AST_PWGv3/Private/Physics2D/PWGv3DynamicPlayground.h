@@ -24,6 +24,7 @@ struct FPWGv3J3J2Alignment;
 class FPWGv3SandboxPanelService;
 struct FPWGv3D32SyncState;
 struct FPWGv3AstVisual;
+struct FPWGv3ContinuousStepRead;
 struct FPWGv3AstBeamRead;
 struct FPWGv3DynamicWorld;
 struct FPWGv3D32Clock;
@@ -139,6 +140,7 @@ public:
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
     bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly=false)const;
+    bool ReadContinuousStep(const APawn& Pawn,FPWGv3ContinuousStepRead& Out)const;
     bool NativeAstBeam(const APawn& Pawn,double Right,double Forward,FPWGv3AstBeamRead& Out,bool bPresentationOnly=false)const;
     bool J3ResetBlocked() const{return J3ResetPhase!=EJ3ResetPhase::Idle;}
     bool ObserveJ3ResetHeldAP(UMoverComponent& M,const FSimulationTickParams& Params);
