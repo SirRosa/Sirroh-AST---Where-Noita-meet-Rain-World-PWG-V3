@@ -29,8 +29,8 @@ DLL = P / "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME = P / "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
 OLD = P / "Docs/Backups/GP050-MAIN5-CP87"
 BACK = P / "Docs/Backups/GP050-MAIN7-CP92"
-SOURCE = "65ef8bbc0b90e0c320653797465d19a0f2ce78b2"
-RUN = "20261213-GP050-R3-MAIN7-A"
+SOURCE = "868ab81df6037b245f166c94f73168f9f8696100"
+RUN = "20261213-GP050-R3-MAIN7-B"
 OUT = Path("D:/PWGT") / RUN
 ROOT = P / "Saved/ChatGPT/PWGv3/GP-010" / RUN / "GP-010-B/roles"
 WAL = OUT / "F5-Isolated/TerrainJournal"
@@ -46,7 +46,7 @@ DELTA = {
     "Private/AST_PWGv3.cpp": "699a855453529ef3483c9371031740d5d19623a836ff4967ae5e7c53f448975f",
     "Private/Instrumentation/ManualR3Witness.cpp": "e6433978380b1cdeb6593f59a8690211cc16274cea4e1cd04d6b5a717709c801",
     "Private/Instrumentation/ManualR3Witness.h": "76ffad5852593eb887f4095cd7dc20aebe43c7cb020547f8fc87362e895eb120",
-    "Private/PWGv3SandboxGameMode.cpp": "8953bc11de320784e96e43d2cb1cb3c0a28e8c1dc4e5b8b57f29986ad96fb0dc",
+    "Private/PWGv3SandboxGameMode.cpp": "7b2394cd1c75ef292d49954d91f060391b6cd0a1fb9f9f43f4461c387bda7fd8",
     "Private/Persistence/PWGv3D2Runtime.cpp": "c00849e19fa6c538ff3f4c35eb1725a66dfb598a3e2234e57f2c1612b08188a1",
 }
 PROTECTED = {
@@ -139,28 +139,14 @@ def argv(role, directory, nonce, build, spec):
          else ["-PWGv3CombatRigSlicedStartup", "-PWGv3CombatPrewarmPilot", "-PWGv3GP050R3Client="+spec])
 
 def prepare_build(expect):
-    slot()
-    old = load(OLD/"build-pins.json")
-    need(sha(DLL)==old["dllSHA256"] and sha(GAME)==old["gameSHA256"], "expected CP88 binary not present")
-    binary_backup = BACK/"prebuild"
-    binary_backup.mkdir(exist_ok=False)
-    for p in (DLL,GAME,DLL.parent/"UnrealEditor.modules",GAME.parent/"UnrealEditor.modules"):
-        dest=binary_backup/(("plugin-" if p.parent==DLL.parent else "game-")+p.name)
-        shutil.copyfile(p,dest)
-        need(sha(dest)==sha(p), "backup mismatch")
-    env=dict(os.environ, PWGV3_BOX2D_VERSION="3.2.0")
-    log=OUT/"manual-UBT.log"
-    print("BUILD: normal UBT; no game until successful exit.", flush=True)
-    result=subprocess.run([str(DOTNET),str(UBT),"AST_V1_18Editor","Win64","Development",
-                           "-Project="+str(PROJECT),"-WaitMutex","-NoHotReloadFromIDE","-Log="+str(log)],
-                          cwd=P, env=env)
-    need(result.returncode==0 and log.is_file() and b"Result: Succeeded" in log.read_bytes(), "UBT failed; no game launched")
-    need(source_pins()==expect and protected()==PROTECTED, "source or original saves changed during build")
-    build=sha(DLL)
-    need(build!=old["dllSHA256"], "manual candidate DLL not rebuilt")
+    log=BACK/"UBT-CP93.log"
+    r=load(BACK/"build-CP93.json")
+    need(r["exit"]==0 and r["commit"]==SOURCE and r["logSHA256"]==sha(log) and
+         b"Result: Succeeded" in log.read_bytes(), "verified CP93 build missing")
+    need(r["dllSHA256"]==sha(DLL) and r["gameSHA256"]==sha(GAME), "compiled DLL pins changed")
+    need(source_pins()==expect and protected()==PROTECTED, "source or original saves changed")
     need(load(DLL.parent/"UnrealEditor.modules")["BuildId"]==load(GAME.parent/"UnrealEditor.modules")["BuildId"], "module BuildId mismatch")
-    write(OUT/"manual-build.json",dict(exit=0,commit=SOURCE,dllSHA256=build,gameSHA256=sha(GAME),logSHA256=sha(log),scaledSide=128))
-    return build
+    return r["dllSHA256"]
 
 def inputs():
     # Physical inputs relevant to this specific run; no source or save rewriting.
@@ -203,10 +189,11 @@ def full_ready(q, build, e):
 
 def start(e,spec,expect):
     slot()
-    write(OUT/"manual-attempt.json",dict(status="START_REQUESTED_BY_LOCAL_OPERATOR",utc=dt.datetime.now(dt.timezone.utc).isoformat(),source=SOURCE))
     build=prepare_build(expect)
-    slot()
     snapshot=inputs()
+    slot()
+    write(OUT/"manual-attempt.json",dict(status="START_REQUESTED_BY_LOCAL_OPERATOR",utc=dt.datetime.now(dt.timezone.utc).isoformat(),source=SOURCE))
+    write(OUT/"manual-build.json",load(BACK/"build-CP93.json"))
     write(OUT/"manual-inputs.json",snapshot)
     roles={}
     reason=None
@@ -335,4 +322,6 @@ if __name__=="__main__":
         need("-PWGv3D2Pilot" not in a and "-PWGv3Persistence" not in a,"private command/persistence enabled")
         need(("-PWGv3GP050R3PairLive" in a) and ("-PWGv3GP050ManualR3" in a),"manual flags missing")
         need(any(x.startswith("-PWGv3GP031F5Root=") for x in a)==(role=="host"),"host-only F5 root")
-    print("PLAN_VALIDATED; UBT and actual gameplay NOT_RUN. No launch or ACL change.",flush=True)
+    prepare_build(expect)
+    inputs()
+    print("PLAN_VALIDATED; UBT PASS; actual gameplay NOT_RUN. No launch or ACL change.",flush=True)
