@@ -58,6 +58,9 @@ class JointRuntime final {
     bool renderReady_=false,failed_=false,waitingDisplay_=false;
     j::Code last_=j::Code::NotReady;
     static constexpr auto Timeout=std::chrono::seconds(15);
+    // Only the isolated standalone course may wait through a cold first
+    // render. The ordinary timeout and actual pixel/owner gate stay intact.
+    const bool stepCourseInitialDisplay_;
     void discard() noexcept{
         if(token_)renderer_->discard(*token_);
         token_.reset();content_.reset();request_.reset();renderReady_=false;anchorLossPending_=false;
@@ -90,10 +93,11 @@ class JointRuntime final {
 public:
     JointRuntime(std::unique_ptr<j::IFieldOwner> f,std::unique_ptr<j::IRenderOwner> r,j::Root initial,
                  std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr,
-                 uint64_t replayTickBudget=3600):
-        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),durability_(gate),replayTickBudget_(replayTickBudget),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
+                 uint64_t replayTickBudget=3600,bool stepCourseInitialDisplay=false):
+        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),durability_(gate),replayTickBudget_(replayTickBudget),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)),stepCourseInitialDisplay_(stepCourseInitialDisplay){
         if(!field_||!renderer_||!initial_||!verify_||initial_->tick()||initial_->transaction()||
-           !replayTickBudget_||replayTickBudget_>uint64_t(INT32_MAX)||(replayTickBudget_!=3600&&!durability_))
+           !replayTickBudget_||replayTickBudget_>uint64_t(INT32_MAX)||(replayTickBudget_!=3600&&!durability_)||
+           (stepCourseInitialDisplay_&&(durability_||!activeSet_.isLegacy())))
             throw std::invalid_argument("joint runtime owner");
     }
     ~JointRuntime(){
@@ -535,7 +539,9 @@ public:
             if(loss)detached_=true;
             anchorLossPending_=false;
             token_.reset();content_.reset();request_.reset();renderReady_=false;
-            waitingDisplay_=!result.interactive;displayDeadline_=Time::now()+Timeout;
+            const auto committed=boundary_->committed();
+            const bool courseFirst=stepCourseInitialDisplay_&&committed&&committed->bound->id.content.nextTx==1;
+            waitingDisplay_=!result.interactive;displayDeadline_=Time::now()+(courseFirst?std::chrono::seconds(60):Timeout);
         }else if(candidate&&result.code!=j::Code::Pending&&result.code!=j::Code::NotReady){
             // JointBoundary already discarded the rejected token; drop only our lease.
             token_.reset();content_.reset();request_.reset();renderReady_=false;anchorLossPending_=false;

@@ -32,6 +32,7 @@ class TPWGv3TerrainViewportProbe final {
     TWeakObjectPtr<APlayerController> Player;
     Runtime* Joint=nullptr;
     uint16_t Bottom,Thickness,Half;
+    const bool bStepCourse;
     uint64_t Serial=0,RequestedFrame=0;
     uint64_t GameplayPendingTx=0,GameplayCapturedTx=0,GameplayObservedTx=0;
     double GameplaySince=0;
@@ -196,7 +197,7 @@ public:
     // Runtime-only scene isolation, exclusively the authorized standalone
     // fixture. Keep actual AST pawn/attachments, field owner and camera.
     // No serialized actor, asset, second terrain, or editor-world mutation.
-    static bool PrepareScene(AActor& A){
+    static bool PrepareScene(AActor& A,bool StepCourse=false){
         FString Reason;
         auto* W=A.GetWorld();
         const bool bJ3=FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));
@@ -234,7 +235,7 @@ public:
         // Use the supported UE debug view for the isolated Attached test.
         // Lit geometry is otherwise black in the terrain-only diagnostic.
         // No dynamic lighting cost, no material or physics asset changes.
-        if(bJ3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))){
+        if(StepCourse|| (bJ3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot")))){
             GEngine->GameViewport->SetViewMode(VMI_Unlit);
             UE_LOG(LogTemp,Display,TEXT("J3H_VISUAL_UNLIT lighting=%d"),int32(GEngine->GameViewport->EngineShowFlags.Lighting));
         }
@@ -253,7 +254,7 @@ public:
         UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=2680 postprocess=0"),Hidden,Blocks);
         return true;
     }
-    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
+    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H,bool StepCourse=false):Owner(&A),Bottom(B),Thickness(T),Half(H),bStepCourse(StepCourse){}
     ~TPWGv3TerrainViewportProbe(){Unbind();PWGv3ViewportReadback::Cancel(AsyncCapture);} // game thread, before runtime/owner destruction
     void Pump(Runtime& R){
         if(!IsInGameThread())return;
@@ -313,6 +314,9 @@ public:
         }
         auto Target=R.viewportTarget();
         if(!Target||GFrameCounter<=Target->submitted||FScreenshotRequest::IsScreenshotRequested()||Serial==UINT64_MAX)return;
+        // Let the first committed terrain reach several actual draws before
+        // asking for an isolated course witness. A rejected capture retries.
+        if(bStepCourse&&GFrameCounter-Target->submitted<4)return;
         APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
         if(!Context(PC,VC))return;
         auto P=Project(*Target,*PC);if(!P)return;
@@ -322,7 +326,7 @@ public:
         Filename=Dir/FString::Printf(TEXT("J2-%s-%llu-%llu.png"),*Run,(unsigned long long)Target->bound->id.content.nextTx,(unsigned long long)Serial);
         if(IFileManager::Get().FileExists(*Filename))return;
         Pending=*Target;
-        if(AsyncScaled()){
+        if(bStepCourse||AsyncScaled()){
             const auto File=FPaths::ChangeExtension(Filename,TEXT("ppm"));
             if(IFileManager::Get().FileExists(*File)){Pending.reset();return;}
             AsyncCapture=MakeShared<PWGv3ViewportReadback::FJob,ESPMode::ThreadSafe>(

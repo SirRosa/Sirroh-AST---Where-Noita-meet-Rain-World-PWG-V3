@@ -1442,7 +1442,9 @@ struct FPWGv3DynamicWorld {
         }
         if(!Owner.GetRootComponent()->IsRegistered()||!Owner.GetActorLocation().IsNearlyZero(.01)||
            !Owner.GetActorQuat().IsIdentity()||!Owner.GetActorScale3D().Equals(FVector::OneVector))return false;
-        if(!FJ2ViewportProbe::PrepareScene(Owner))return false;
+        const bool bStepCourse=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"));
+        if(bStepCourse&&(!PWGv3ContinuousStep::StandaloneRequested()||Owner.GetNetMode()!=NM_Standalone||bJ3||bAttached||*Scaled||GS.bPersistenceEnabled))return false;
+        if(!FJ2ViewportProbe::PrepareScene(Owner,bStepCourse))return false;
         Epoch=uint64_t(GS.ReadyEpoch)+1;
         F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
         auto Selected=PWGv3J3UE::SelectFixture(C,*Scaled);if(!Selected)return false;
@@ -1712,7 +1714,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         }
         // Dedicated standalone course, not a restored or networked world.
         // Keep the ordinary canonical field owner, contour build and physics admission.
-        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"))){
+        if(bStepCourse){
             using namespace pwg::gp050::stepcourse;
             if(!PWGv3ContinuousStep::StandaloneRequested()||Owner.GetNetMode()!=NM_Standalone||
                bJ3||bAttached||*Scaled||Showcase||GS.bPersistenceEnabled||
@@ -1745,6 +1747,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(ProductRequested&&ColdRequested&&(APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
            FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAdmission"))))return false;
         if((ColdRequested&&!F5Requested)||(bF5ColdResume&&!ColdRequested))return false;
+        if(bStepCourse&&(F5Requested||ColdRequested||ProductRequested))return false;
         if(F5Requested){
             FString Root;
             auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
@@ -1831,9 +1834,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             }
         }
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600);
+            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600,bStepCourse);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
-        J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
+        J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf,bStepCourse);
+        if(bStepCourse){UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_DISPLAY async=1 warm_draws=4 initial_timeout_s=60 pixel_gate=retained"));}
         return bR4OpenPending||bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
