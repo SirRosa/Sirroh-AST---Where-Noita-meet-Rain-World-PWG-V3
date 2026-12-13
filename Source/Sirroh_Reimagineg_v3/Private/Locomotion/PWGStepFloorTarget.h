@@ -21,4 +21,31 @@ inline bool FloorTarget(double AuthoredZ,double RootBase,double Floor,double Ank
     if(std::abs(Z-AuthoredZ)>40.5)return false;
     Out={Clearance,Z};return true;
 }
+// Hysteresis preserves the authored support phase, without locking a
+// leg during an authored flight phase. A previous lock is retained only
+// until it is no longer the lower leg or has left the support band.
+inline int SelectFloorPlant(double Left,double Right,int Previous)
+{
+    if(!std::isfinite(Left)||!std::isfinite(Right))return -1;
+    const double C[2]={Left,Right};
+    const int Lower=Left<=Right?0:1;
+    if(Previous>=0&&Previous<2&&C[Previous]<=18.&&C[Previous]<=C[1-Previous]+6.)return Previous;
+    return C[Lower]<=12.?Lower:-1;
+}
+struct FReachRange {double Min=0.,Max=0.;bool Valid=false;};
+inline FReachRange VerticalReach(double HipZ,double GoalZ,double Horizontal,double Length)
+{
+    if(!std::isfinite(HipZ)||!std::isfinite(GoalZ)||!std::isfinite(Horizontal)||
+       !std::isfinite(Length)||Length<=0.||Horizontal<0.||Horizontal>=Length)return {};
+    const double V=std::sqrt(Length*Length-Horizontal*Horizontal);
+    const double Lo=std::max(-24.,GoalZ-HipZ-V),Hi=std::min(24.,GoalZ-HipZ+V);
+    return {Lo,Hi,Lo<=Hi};
+}
+inline double PelvisShift(FReachRange Support,FReachRange Free)
+{
+    if(!Support.Valid)return 0.;
+    const double Lo=std::max(Support.Min,Free.Min),Hi=std::min(Support.Max,Free.Max);
+    if(Free.Valid&&Lo<=Hi)return std::clamp(0.,Lo,Hi);
+    return std::clamp(0.,Support.Min,Support.Max);
+}
 }

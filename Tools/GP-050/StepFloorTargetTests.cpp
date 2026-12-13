@@ -13,5 +13,17 @@ int main(){
     assert(!FloorTarget(39,30,80,9,T)&&T.Z==0);
     assert(!FloorTarget(39,30,30,0,T));
     assert(!FloorTarget(std::numeric_limits<double>::quiet_NaN(),30,30,9,T));
-    std::puts("GP050_FLOOR_TARGET PASS 8/8");
+    assert(SelectFloorPlant(3,5,-1)==0);
+    assert(SelectFloorPlant(7,3,0)==0);
+    assert(SelectFloorPlant(10,3,0)==1);
+    assert(SelectFloorPlant(20,21,0)==-1);
+    assert(SelectFloorPlant(13,14,-1)==-1);
+    auto R=VerticalReach(120,39,0,70);
+    assert(R.Valid&&R.Min==-24&&R.Max==-11);
+    assert(PelvisShift(R,{ -24,24,true})==-11);
+    assert(PelvisShift(R,{0,20,true})==-11);
+    assert(!VerticalReach(120,39,80,70).Valid);
+    assert(!VerticalReach(180,39,0,70).Valid);
+    assert(PelvisShift({-20,20,true},{-18,-7,true})==-7);
+    std::puts("GP050_FLOOR_TARGET PASS 19/19");
 }

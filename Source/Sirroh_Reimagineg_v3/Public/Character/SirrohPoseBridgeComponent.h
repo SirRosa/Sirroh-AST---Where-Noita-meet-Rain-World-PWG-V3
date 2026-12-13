@@ -121,6 +121,11 @@ private:
     FName StepReadbackFoot=NAME_None;
     FVector StepReadbackTarget=FVector::ZeroVector;
     uint64 StepLastContactFrame=MAX_uint64;
+    // Visual-only authored gait support, independent of the native mathematical anchor.
+    int32 StepFloorLeg=INDEX_NONE;
+    uint64 StepFloorFrame=0,StepFloorLockId=0,StepFloorKey=0;
+    FVector StepFloorAnchor=FVector::ZeroVector;
+    double StepFloorDirection=0.;
     void ResetStepPresentation();
     void BlendStepPresentation(const TArray<FTransform>& Base,TArray<FTransform>& Locals,float DeltaTime);
     void ApplyContinuousStepPose(TArray<FTransform>& Locals);

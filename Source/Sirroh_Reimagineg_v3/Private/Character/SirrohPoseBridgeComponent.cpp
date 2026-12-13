@@ -393,6 +393,8 @@ void USirrohPoseBridgeComponent::ResetStepPresentation()
     StepReadbackFoot=NAME_None;StepLastContactFrame=StepLastBlendFrame=StepVisibleFrame=MAX_uint64;
     if(StepHistory)StepHistory->Reset();
     if(StepContinuity)StepContinuity->Reset();
+    StepFloorLeg=INDEX_NONE;StepFloorFrame=StepFloorLockId=StepFloorKey=0;
+    StepFloorAnchor=FVector::ZeroVector;StepFloorDirection=0.;
 }
 void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>& Base,TArray<FTransform>& Locals,float DeltaTime)
 {
@@ -415,8 +417,9 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
     {ResetStepPresentation();Locals=Base;return;}
     // Local angular interpolation alone does not preserve a Cartesian support point.
     // Constrain the stance leg after blending, using the last rendered world foot.
+    const bool bFloor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"));
     if(bStepPoseApplied&&!StepReadbackFoot.IsNone()&&VisualMesh&&
-        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose")))
+        (!bFloor||StepFloorLeg!=INDEX_NONE))
     {
         using namespace PWGStepPose;
         FBinding B;B.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
@@ -478,7 +481,7 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
             // Prepare the swing from the candidate's existing authored/IK
             // trajectory before native transfer; never seek another clip.
             // Stance remains bounded from the actual visible foot.
-            if(ProjectLeg(Side,StepReadbackTarget,360.*Dt,true)&&!bStepTransferred)
+            if(ProjectLeg(Side,StepReadbackTarget,360.*Dt,true)&&!bFloor&&!bStepTransferred)
             {
                 const int32 Free=1-Side;
                 const FVector Goal=MeshToWorld.TransformPosition(CandidatePose[B.Legs[Free].Foot].GetLocation());
@@ -541,22 +544,64 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         const auto* Capsule=Pawn->FindComponentByClass<UCapsuleComponent>();
         if(!Capsule)return;
         const double RootBase=Capsule->GetComponentLocation().Z-Capsule->GetScaledCapsuleHalfHeight();
-        FVector Goals[2];double Clearances[2],Floors[2];uint64 Keys[2]={0,0};
+        FVector Goals[2],Authored[2];double Clearances[2],Floors[2];uint64 Keys[2]={0,0};
         FContactProjection Projected[2];
         for(int32 Side=0;Side<2;++Side)
         {
             const auto& L=Binding.Legs[Side];
-            const FVector Authored=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+            Authored[Side]=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
             double Floor=0.;
-            if(!PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Authored.X,Floor,Keys[Side]))return;
+            if(!PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Authored[Side].X,Floor,Keys[Side]))return;
             FFloorTarget Target;
-            if(!FloorTarget(Authored.Z,RootBase,Floor,L.AnkleHeightCm,Target))return;
+            if(!FloorTarget(Authored[Side].Z,RootBase,Floor,L.AnkleHeightCm,Target))return;
             Clearances[Side]=Target.Clearance;Floors[Side]=Floor;
-            Goals[Side]=FVector(Authored.X,Authored.Y,Target.Z);
-            // This is the unblended target pose, not a second render-time
-            // movement budget. The existing local continuity filter applies it.
-            if(!ProjectStance(Binding,MeshToWorld,Side,Goals[Side],Goals[Side],0.,Pose,Projected[Side]))return;
+            Goals[Side]=FVector(Authored[Side].X,Authored[Side].Y,Target.Z);
         }
+        // Acquire a visual plant at the authored foot, not the distant
+        // physical plan anchor. Retain the same static point through the
+        // low-foot phase, release on gait transfer, flight, owner change
+        // or excessive divergence from the authored trajectory.
+        const double Direction=FMath::Sign(Sample.TargetXZ.X-Sample.SourceXZ.X);
+        const bool bPrior=StepFloorLeg!=INDEX_NONE&&StepEpoch==Sample.Epoch&&StepGeometry==Sample.Geometry&&
+            StepFloorFrame<=Sample.Frame&&Sample.Frame-StepFloorFrame<=4&&StepFloorDirection==Direction;
+        const int32 Previous=bPrior?StepFloorLeg:INDEX_NONE;
+        const int32 Plant=SelectFloorPlant(Clearances[0],Clearances[1],Previous);
+        uint64 LockId=0,LockKey=0;
+        FVector Lock=FVector::ZeroVector;
+        if(Plant!=INDEX_NONE)
+        {
+            const auto& L=Binding.Legs[Plant];
+            double Z=0.;uint64 Key=0;
+            const bool bRetain=Previous==Plant&&FMath::Abs(Authored[Plant].X-StepFloorAnchor.X)<=30.&&
+                PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,StepFloorAnchor.X,Z,Key)&&
+                Key==StepFloorKey&&FMath::Abs(Z+L.AnkleHeightCm-StepFloorAnchor.Z)<=.1;
+            if(bRetain){Lock=StepFloorAnchor;LockId=StepFloorLockId;LockKey=StepFloorKey;}
+            else
+            {
+                Lock=FVector(Authored[Plant].X,Authored[Plant].Y,Floors[Plant]+L.AnkleHeightCm);
+                LockId=Sample.Frame;LockKey=Keys[Plant];
+            }
+            Goals[Plant]=Lock;
+        }
+        const int32 Support=Plant!=INDEX_NONE?Plant:(Clearances[0]<=Clearances[1]?0:1);
+        FReachRange Ranges[2];
+        for(int32 Side=0;Side<2;++Side)
+        {
+            const auto& L=Binding.Legs[Side];
+            if(!Pose.IsValidIndex(L.Thigh)||!Pose.IsValidIndex(L.Calf)||!Pose.IsValidIndex(L.Foot))return;
+            const FVector Hip=MeshToWorld.TransformPosition(Pose[L.Thigh].GetLocation());
+            const double Length=.979*(FVector::Distance(Pose[L.Thigh].GetLocation(),Pose[L.Calf].GetLocation())+
+                FVector::Distance(Pose[L.Calf].GetLocation(),Pose[L.Foot].GetLocation()));
+            Ranges[Side]=VerticalReach(Hip.Z,Goals[Side].Z,FVector::Dist2D(Hip,Goals[Side]),Length);
+        }
+        const double Shift=PelvisShift(Ranges[Support],Ranges[1-Support]);
+        if(!Pose.IsValidIndex(Binding.Pelvis))return;
+        const FVector Offset=MeshToWorld.InverseTransformVectorNoScale(FVector(0,0,Shift));
+        for(int32 I=0;I<Pose.Num();++I)
+            for(int32 Ancestor=I;Ancestor!=INDEX_NONE;Ancestor=Binding.Parents[Ancestor])
+                if(Ancestor==Binding.Pelvis){Pose[I].AddToTranslation(Offset);break;}
+        for(int32 Side=0;Side<2;++Side)
+            if(!ProjectStance(Binding,MeshToWorld,Side,Goals[Side],Goals[Side],0.,Pose,Projected[Side]))return;
         TArray<FTransform> Candidate;Candidate.Reserve(Locals.Num());
         for(int32 I=0;I<Pose.Num();++I)
         {
@@ -565,17 +610,19 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
             if(!NormalizePoseTransform(Local))return;
             Candidate.Add(Local);
         }
-        const int32 Support=Clearances[0]<=Clearances[1]?0:1;
         Locals=MoveTemp(Candidate);bStepPoseApplied=true;
+        StepFloorLeg=Plant;StepFloorFrame=Sample.Frame;StepFloorDirection=Direction;
+        StepFloorLockId=LockId;StepFloorKey=LockKey;StepFloorAnchor=Lock;
         StepFrame=Sample.Frame;StepEpoch=Sample.Epoch;StepGeometry=Sample.Geometry;
         StepSourceKey=Sample.SourceKey;StepTargetKey=Sample.TargetKey;bStepTransferred=Sample.bTargetStance;
         StepReadbackFoot=Ref.GetBoneName(Binding.Legs[Support].Foot);
         StepReadbackTarget=Goals[Support];
         if(StepLastContactFrame!=StepFrame)
             for(int32 Side=0;Side<2;++Side)
-                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_TARGET frame=%llu side=%d lower=%d key=%llu floor=%.4f clearance=%.4f target=%s reach=%d candidate_error=%.4f"),
+                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_TARGET frame=%llu side=%d lower=%d key=%llu floor=%.4f clearance=%.4f target=%s reach=%d candidate_error=%.4f locked=%d lock_id=%llu lock_key=%llu pelvis_shift=%.4f"),
                     StepFrame,Side,int32(Side==Support),Keys[Side],Floors[Side],Clearances[Side],*Goals[Side].ToString(),
-                    int32(Projected[Side].bReachLimited),FVector::Distance(Projected[Side].SolvedWorld,Goals[Side]));
+                    int32(Projected[Side].bReachLimited),FVector::Distance(Projected[Side].SolvedWorld,Goals[Side]),
+                    int32(Side==Plant),Side==Plant?LockId:0,Side==Plant?LockKey:0,Shift);
         return;
     }
     const bool bNew=StepSourceLeg==INDEX_NONE||StepEpoch!=Sample.Epoch||StepGeometry!=Sample.Geometry||

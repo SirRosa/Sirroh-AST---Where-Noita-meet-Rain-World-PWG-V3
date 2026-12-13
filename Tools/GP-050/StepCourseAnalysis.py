@@ -43,7 +43,10 @@ def analyze(root):
         if 'GP050_STEP_FLOOR_TARGET frame=' in l:
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("frame","side","lower","key","floor","clearance","reach","candidate_error")
-            if all(k in d for k in keys):floorTargets.append({k:float(d[k]) for k in keys})
+            if all(k in d for k in keys):
+                v={k:float(d[k]) for k in keys}
+                v.update({k:float(d[k]) for k in ("locked","lock_id","lock_key","pelvis_shift") if k in d})
+                floorTargets.append(v)
         if 'GP050_STEP_PREPLANT render=' in l:
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             keys=("render","native","side","ok","reach","budget","before","after","travel")
@@ -121,6 +124,16 @@ def analyze(root):
         lowerClearance=summary([v['clearance'] for v in floorTargets if v['lower']==1]),
         renderedLowerProxyGap=summary([nativeContacts[(int(v['frame']),'foot_l' if v['side']==0 else 'foot_r')]['gap']
             for v in floorTargets if v['lower']==1 and (int(v['frame']),'foot_l' if v['side']==0 else 'foot_r') in nativeContacts]))
+    locked=[v for v in floorTargets if v.get('locked')==1]
+    def foot_key(v):return (int(v['frame']),'foot_l' if v['side']==0 else 'foot_r')
+    lockHits=[(v,nativeContacts[foot_key(v)]) for v in locked if foot_key(v) in nativeContacts and nativeContacts[foot_key(v)]['hit']]
+    lockPairs=[(a,b) for a,b in zip(locked,locked[1:]) if b['frame']==a['frame']+1 and a['side']==b['side'] and a['lock_id']==b['lock_id'] and a['lock_key']==b['lock_key'] and foot_key(a) in contacts and foot_key(b) in contacts]
+    floorWitness.update(lockedFrames=len(locked),lockIds=len({v['lock_id'] for v in locked}),
+        lockSameSurface=sum(c['key']==int(v['lock_key']) for v,c in lockHits),
+        lockHits=len(lockHits),lockAbsGap=summary([abs(c['gap']) for v,c in lockHits]),
+        lockAdjacentDrift=summary([math.dist(contacts[foot_key(a)][0],contacts[foot_key(b)][0]) for a,b in lockPairs]),
+        lockAdjacentHorizontal=summary([abs(contacts[foot_key(a)][0][0]-contacts[foot_key(b)][0][0]) for a,b in lockPairs]),
+        pelvisShift=summary([abs(v['pelvis_shift']) for v in floorTargets if 'pelvis_shift' in v]))
     outputWitness={name:dict(samples=len(rows),**{k:summary([r[k] for r in rows]) for k in ('max_deg','max_cm','left_cm','right_cm')})
         for name,rows in [('all',finalDeltas),('active',[r for r in finalDeltas if r['active']==1]),('inactive',[r for r in finalDeltas if r['active']==0])]}
     screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))
