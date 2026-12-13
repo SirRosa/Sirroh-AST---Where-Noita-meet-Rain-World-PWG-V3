@@ -30,7 +30,9 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
        R.SourceLeg<0||R.SourceLeg>1||!FMath::IsFinite(R.Progress)||R.Progress<0||R.Progress>1||
        !FMath::IsFinite(R.TransferProgress)||R.TransferProgress<0||R.TransferProgress>1||
        (R.bTargetStance&&R.TransferProgress>R.Progress+.0001)||
-       R.SourceXZ.ContainsNaN()||R.TargetXZ.ContainsNaN())return false;
+       R.SourceXZ.ContainsNaN()||R.TargetXZ.ContainsNaN()||
+       (R.bHasPreviousPelvis&&(R.PreviousPelvisRelativeXZ.ContainsNaN()||
+       !FMath::IsFinite(R.MaxRelativeAxisDeltaCm)||R.MaxRelativeAxisDeltaCm<=0.||R.MaxRelativeAxisDeltaCm>24.)))return false;
     TArray<FTransform> Pose=ComponentPose; // fail atomically, no partial solve
     FVector Goals[2],Hips[2],Anchors[2];double Lengths[2][2];double Weights[2];
     const int32 Stance=R.bTargetStance?1-R.SourceLeg:R.SourceLeg;
@@ -68,30 +70,76 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
         const double U=FMath::Clamp((X-A)/(Z-A),0.0,1.0);return U*U*(3.0-2.0*U);
     };
     const int32 Free=1-Stance;
-    const double OtherWeight=R.bTargetStance?1.0-Smooth(FMath::Min(.85,FMath::Max(.70,R.TransferProgress)),1.0,R.Progress):Smooth(.0,.30,R.Progress);
-    auto Needed=[&](int32 Side,double Shift){
-        const FVector Delta=Hips[Side]+FVector(Shift,0,0)-Anchors[Side];
-        const double Reach=(Lengths[Side][0]+Lengths[Side][1])*.979;
-        const double H=FVector2D(Delta.X,Delta.Y).Size();
-        if(H>=Reach)return MAX_dbl;
-        return FMath::Max(0.0,Delta.Z-FMath::Sqrt(FMath::Max(0.0,Reach*Reach-H*H)));
+    // The free foot is not yet a full-distance constraint at early
+    // swing or late release. Move its reach target continuously toward
+    // the anchor and back, instead of multiplying an enormous penalty.
+    const double OtherWeight=R.bTargetStance?1.0-Smooth(FMath::Min(.999,R.TransferProgress),1.0,R.Progress):Smooth(.0,.40,R.Progress);
+    // Convex reach disks in world XZ. The old capped penalty had a
+    // discontinuity when the free anchor crossed the horizontal reach
+    // boundary, switching the optimum directly from 0 to +/-12 cm.
+    // Keep the stance disk hard and use continuous squared distance to
+    // the other disk. The strictly convex objective has one minimizer.
+    constexpr double MaxDip=24.,MaxShift=12.;
+    const FVector A=Hips[Stance]-Anchors[Stance];
+    const FVector F=Hips[Free]-FMath::Lerp(Goals[Free],Anchors[Free],OtherWeight);
+    const double R0=(Lengths[Stance][0]+Lengths[Stance][1])*.979;
+    const double R1=(Lengths[Free][0]+Lengths[Free][1])*.979;
+    const FVector AuthoredPelvis=R.MeshToWorld.TransformVector(Pose[B.Pelvis].GetLocation());
+    const double PreviousX=R.PreviousPelvisRelativeXZ.X-AuthoredPelvis.X;
+    const double PreviousD=AuthoredPelvis.Z-R.PreviousPelvisRelativeXZ.Y;
+    double MinX=-MaxShift,MaxX=MaxShift,MinD=0.,MaxD=MaxDip,Lo=0.,Hi=0.;
+    auto Bounds=[&](){
+        if(MinD>MaxD||MinX>MaxX)return false;
+        const double Vert=A.Z-FMath::Clamp(A.Z,MinD,MaxD);
+        const double WidthSq=R0*R0-A.Y*A.Y-Vert*Vert;
+        if(WidthSq<0.)return false;
+        const double Width=FMath::Sqrt(WidthSq);
+        Lo=FMath::Max(MinX,-A.X-Width);Hi=FMath::Min(MaxX,-A.X+Width);
+        return Lo<=Hi;
     };
-    double Dip=0,Shift=0,Best=MAX_dbl;
-    auto Consider=[&](double X){
-        const double Required=Needed(Stance,X);
-        if(Required>24.0)return;
-        // Never demand an impossible second lock. Only anticipate a
-        // reachable alternative and cap its contribution continuously.
-        const double Other=Needed(Free,X);
-        const double Wanted=FMath::Max(Required,OtherWeight*FMath::Min(24.0,Other));
-        const double Excess=FMath::Max(0.,FMath::Min(60.,Other)-24.);
-        const double Cost=Wanted*Wanted+2.25*X*X+OtherWeight*4.*Excess*Excess;
-        if(Cost<Best){Best=Cost;Dip=Wanted;Shift=X;}
+    if(R.bHasPreviousPelvis){
+        const double Limit=R.MaxRelativeAxisDeltaCm;
+        MinX=FMath::Max(MinX,PreviousX-Limit);MaxX=FMath::Min(MaxX,PreviousX+Limit);
+        MinD=FMath::Max(MinD,PreviousD-Limit);MaxD=FMath::Min(MaxD,PreviousD+Limit);
+        Out.bContinuityLimited=true;
+        if(!Bounds()){
+            // Report the conflict. Do not silently fake stance or stretch
+            // the leg. The caller/test must distinguish this fallback.
+            Out.bContinuityInfeasible=true;
+            MinX=-MaxShift;MaxX=MaxShift;MinD=0.;MaxD=MaxDip;
+        }
+    }
+    if(!Bounds())return false;
+    const double Weight=OtherWeight*8.;
+    auto Evaluate=[&](double X,double& D){
+        const double Sq=R0*R0-A.Y*A.Y-FMath::Square(A.X+X);
+        const double Z=FMath::Sqrt(FMath::Max(0.,Sq));
+        double L=FMath::Clamp(A.Z-Z,MinD,MaxD),H=FMath::Clamp(A.Z+Z,MinD,MaxD);
+        // Minimize the convex cost in dip using its monotone derivative.
+        const double XY=FMath::Square(F.X+X)+F.Y*F.Y;
+        auto Derivative=[&](double Y){
+            const double DZ=Y-F.Z;
+            const double Dist=FMath::Sqrt(XY+DZ*DZ);
+            return Y+(Dist>R1?Weight*(1.-R1/Dist)*DZ:0.)+(R.bHasPreviousPelvis?2.*(Y-PreviousD):0.);
+        };
+        if(Derivative(L)>=0.)D=L;
+        else if(Derivative(H)<=0.)D=H;
+        else {
+            for(int32 I=0;I<24;++I){const double M=(L+H)*.5;if(Derivative(M)>0.)H=M;else L=M;}
+            D=(L+H)*.5;
+        }
+        const double Excess=FMath::Max(0.,FMath::Sqrt(XY+FMath::Square(F.Z-D))-R1);
+        return D*D+2.25*X*X+Weight*Excess*Excess+
+            (R.bHasPreviousPelvis?2.*(FMath::Square(X-PreviousX)+FMath::Square(D-PreviousD)):0.);
     };
-    for(int32 I=-24;I<=24;++I)Consider(I*.5);
-    if(Best==MAX_dbl||!FMath::IsFinite(Dip)||!FMath::IsFinite(Shift))return false;
-    const double Coarse=Shift;
-    for(int32 I=-5;I<=5;++I)Consider(FMath::Clamp(Coarse+I*.05,-12.0,12.0));
+    for(int32 I=0;I<28;++I){
+        const double X=Lo+(Hi-Lo)/3.,Y=Hi-(Hi-Lo)/3.;
+        double DX,DY;
+        if(Evaluate(X,DX)<=Evaluate(Y,DY))Hi=Y;else Lo=X;
+    }
+    const double Shift=(Lo+Hi)*.5;
+    double Dip=0.;Evaluate(Shift,Dip);
+    if(!FMath::IsFinite(Dip)||!FMath::IsFinite(Shift))return false;
     const FVector Offset=R.MeshToWorld.InverseTransformVectorNoScale(FVector(Shift,0,-Dip));
     for(int32 I=0;I<Pose.Num();++I)if(Below(B,I,B.Pelvis))Pose[I].AddToTranslation(Offset);
     for(int32 Side=0;Side<2;++Side)
@@ -137,6 +185,7 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
         }
     }
     Out.PelvisDipCm=Dip;Out.PelvisShiftCm=Shift;Out.StanceLeg=Stance;Out.RequestedWorld=Goals[Stance];
+    Out.PelvisRelativeXZ=FVector2D(AuthoredPelvis.X+Shift,AuthoredPelvis.Z-Dip);
     Out.SolvedWorld=R.MeshToWorld.TransformPosition(Pose[B.Legs[Stance].Foot].GetLocation());
     Out.StanceErrorCm=FVector::Distance(Out.RequestedWorld,Out.SolvedWorld);
     ComponentPose=MoveTemp(Pose);return true;
