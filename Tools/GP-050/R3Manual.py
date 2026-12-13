@@ -1,5 +1,5 @@
 """Operator-launched R3 test. No input simulation, private D2 commands or ACL changes.
-Default is read-only preflight; --start compiles then launches the two games
+Default is read-only preflight; --start launches the precompiled games
 only on the operator's explicit request and a free machine.
 """
 import argparse
@@ -28,9 +28,9 @@ SRC = P / "Plugins/AST_PWGv3/Source/AST_PWGv3"
 DLL = P / "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME = P / "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
 OLD = P / "Docs/Backups/GP050-MAIN5-CP87"
-BACK = P / "Docs/Backups/GP050-MAIN7-CP92"
-SOURCE = "868ab81df6037b245f166c94f73168f9f8696100"
-RUN = "20261213-GP050-R3-MAIN7-B"
+BACK = P / "Docs/Backups/GP050-MAIN7-CP94"
+SOURCE = "c5d7ed925666b6431fe9fedcc590eac1ffae7339"
+RUN = "20261213-GP050-R3-MAIN7-C"
 OUT = Path("D:/PWGT") / RUN
 ROOT = P / "Saved/ChatGPT/PWGv3/GP-010" / RUN / "GP-010-B/roles"
 WAL = OUT / "F5-Isolated/TerrainJournal"
@@ -43,6 +43,7 @@ STARTUP = O / "CP26-Startup-182-30359/trusted-startup-spec.txt"
 MAP = "/AST_PWGv3/Maps/L_PWGv3_Sandbox"
 ROLES = ("host", "client")
 DELTA = {
+    "Private/Physics2D/GP020D32/Runtime32.inl": "db8b5538027a82945ac63ebbe338dc0caf6eb4a1b04959b51dac9c67d3244afb",
     "Private/AST_PWGv3.cpp": "699a855453529ef3483c9371031740d5d19623a836ff4967ae5e7c53f448975f",
     "Private/Instrumentation/ManualR3Witness.cpp": "e6433978380b1cdeb6593f59a8690211cc16274cea4e1cd04d6b5a717709c801",
     "Private/Instrumentation/ManualR3Witness.h": "76ffad5852593eb887f4095cd7dc20aebe43c7cb020547f8fc87362e895eb120",
@@ -139,10 +140,10 @@ def argv(role, directory, nonce, build, spec):
          else ["-PWGv3CombatRigSlicedStartup", "-PWGv3CombatPrewarmPilot", "-PWGv3GP050R3Client="+spec])
 
 def prepare_build(expect):
-    log=BACK/"UBT-CP93.log"
-    r=load(BACK/"build-CP93.json")
+    log=BACK/"UBT-CP94.log"
+    r=load(BACK/"build-CP94.json")
     need(r["exit"]==0 and r["commit"]==SOURCE and r["logSHA256"]==sha(log) and
-         b"Result: Succeeded" in log.read_bytes(), "verified CP93 build missing")
+         b"Result: Succeeded" in log.read_bytes(), "verified CP94 build missing")
     need(r["dllSHA256"]==sha(DLL) and r["gameSHA256"]==sha(GAME), "compiled DLL pins changed")
     need(source_pins()==expect and protected()==PROTECTED, "source or original saves changed")
     need(load(DLL.parent/"UnrealEditor.modules")["BuildId"]==load(GAME.parent/"UnrealEditor.modules")["BuildId"], "module BuildId mismatch")
@@ -193,7 +194,7 @@ def start(e,spec,expect):
     snapshot=inputs()
     slot()
     write(OUT/"manual-attempt.json",dict(status="START_REQUESTED_BY_LOCAL_OPERATOR",utc=dt.datetime.now(dt.timezone.utc).isoformat(),source=SOURCE))
-    write(OUT/"manual-build.json",load(BACK/"build-CP93.json"))
+    write(OUT/"manual-build.json",load(BACK/"build-CP94.json"))
     write(OUT/"manual-inputs.json",snapshot)
     roles={}
     reason=None
@@ -223,12 +224,11 @@ def start(e,spec,expect):
         collector=subprocess.Popen([sys.executable,str(P/"Tools/GP-050/R3Capture.py"),
             "--host",str(roles["host"]["root"]),"--client",str(roles["client"]["root"]),
             "--observer",str(O),"--out",str(evidence),"--run",RUN,
-            "--source",SOURCE,"--build",build,"--seconds","500"])
+            "--source",SOURCE,"--build",build,"--seconds","0"])
         print("\nHOST = left. CLIENT = right. Press F9 ONCE on host.",flush=True)
         print("Wait for collector READY. Walk both players through the old opening, land and stop.",flush=True)
         print("Then press F10 ONCE on CLIENT only. Compare the new hole on both windows.",flush=True)
-        end=time.monotonic()+500
-        while collector.poll() is None and time.monotonic()<end:
+        while collector.poll() is None:
             if any(q["proc"].poll() is not None for q in roles.values()):
                 raise RuntimeError("game exited before passage completed")
             time.sleep(.2)
@@ -253,8 +253,7 @@ def start(e,spec,expect):
             collector.terminate()
             collector.wait(timeout=10)
         if roles:
-            until=time.monotonic()+120
-            while any(q["proc"].poll() is None for q in roles.values()) and time.monotonic()<until:
+            while any(q["proc"].poll() is None for q in roles.values()):
                 time.sleep(.25)
             evidence.mkdir(exist_ok=True)
             result=dict(status="R3_MANUAL_NOT_ACCEPTED",reason=reason,run=RUN,commit=SOURCE,
