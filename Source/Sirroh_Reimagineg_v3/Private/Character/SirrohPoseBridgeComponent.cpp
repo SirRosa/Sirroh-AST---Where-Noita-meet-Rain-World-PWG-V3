@@ -3,6 +3,10 @@
 #include "Combat/CombatVitalityComponent.h"
 #include "Combat/CombatTrainingNPC.h"
 #include "PhysicsEngine/BodyInstance.h"
+#include "Locomotion/PWGStepPoseSolver.h"
+#include "Physics2D/PWGv3ContinuousStepPresentation.h"
+#include "GameFramework/Pawn.h"
+#include "Animation/AnimInstance.h"
 
 
 
@@ -371,6 +375,83 @@ FTransform USirrohPoseBridgeComponent::GetFinalBoneTransform(FName BoneName) con
 
 
 
+void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Locals)
+{
+    bStepPoseApplied=false;
+    if(!PWGv3ContinuousStep::StandaloneRequested())return;
+    const auto* Pawn=Cast<APawn>(GetOwner());
+    FPWGv3ContinuousStepRead Sample;
+    auto Clear=[&](){StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;};
+    if(!Pawn||!CombatPose.IsEmpty()||!SourceMesh||!VisualMesh||!SourceMesh->GetSkeletalMeshAsset()||
+       !PWGv3ContinuousStep::Read(*Pawn,Sample)){Clear();return;}
+    // Do not stack the active trace-based biped Control Rig with direct
+    // targets. This experiment uses the existing authored pose as input;
+    // explicit target solve is the sole final locomotion correction.
+    const auto* Anim=SourceMesh->GetAnimInstance();
+    const auto* Mode=Anim?FindFProperty<FIntProperty>(Anim->GetClass(),TEXT("FootPlacementMode")):nullptr;
+    if(!Mode||Mode->GetPropertyValue_InContainer(Anim)==2){Clear();return;}
+    using namespace PWGStepPose;
+    const auto& Ref=SourceMesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+    if(Ref.GetNum()!=Locals.Num()){Clear();return;}
+    FBinding Binding;Binding.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
+    TArray<FTransform> Reference,Pose;
+    for(int32 I=0;I<Ref.GetNum();++I)
+    {
+        const int32 P=Ref.GetParentIndex(I);Binding.Parents.Add(P);
+        const auto& R=Ref.GetRefBonePose()[I];
+        Reference.Add(P==INDEX_NONE?R:R*Reference[P]);
+        Pose.Add(P==INDEX_NONE?Locals[I]:Locals[I]*Pose[P]);
+    }
+    const FTransform MeshToWorld=VisualMesh->GetComponentTransform();
+    for(int32 Side=0;Side<2;++Side)
+    {
+        auto& L=Binding.Legs[Side];
+        L.Thigh=Ref.FindBoneIndex(Side==0?TEXT("thigh_l"):TEXT("thigh_r"));
+        L.Calf=Ref.FindBoneIndex(Side==0?TEXT("calf_l"):TEXT("calf_r"));
+        L.Foot=Ref.FindBoneIndex(Side==0?TEXT("foot_l"):TEXT("foot_r"));
+        if(!Reference.IsValidIndex(L.Foot)){Clear();return;}
+        L.AnkleHeightCm=Reference[L.Foot].GetLocation().Z;
+    }
+    const bool bNew=StepSourceLeg==INDEX_NONE||StepEpoch!=Sample.Epoch||StepGeometry!=Sample.Geometry||
+        StepSourceKey!=Sample.SourceKey||StepTargetKey!=Sample.TargetKey||StepFrame>Sample.Frame||
+        !StepSourceXZ.Equals(Sample.SourceXZ,.01)||!StepTargetXZ.Equals(Sample.TargetXZ,.01);
+    if(bNew)
+    {
+        double Best=MAX_dbl;
+        for(int32 Side=0;Side<2;++Side)
+        {
+            const auto World=Pose[Binding.Legs[Side].Foot]*MeshToWorld;
+            const auto Rest=Reference[Binding.Legs[Side].Foot]*MeshToWorld;
+            const FVector2D Foot(World.GetLocation().X,World.GetLocation().Z-Binding.Legs[Side].AnkleHeightCm);
+            const double D=FVector2D::DistSquared(Foot,Sample.SourceXZ);
+            if(D<Best){Best=D;StepSourceLeg=Side;}
+            StepFootY[Side]=Rest.GetLocation().Y;
+            StepFootRotation[Side]=Rest.GetRotation().GetNormalized();
+        }
+        StepEpoch=Sample.Epoch;StepGeometry=Sample.Geometry;StepSourceKey=Sample.SourceKey;StepTargetKey=Sample.TargetKey;
+        StepSourceXZ=Sample.SourceXZ;StepTargetXZ=Sample.TargetXZ;
+    }
+    StepFrame=Sample.Frame;
+    FRequest Request;Request.MeshToWorld=MeshToWorld;Request.SourceXZ=StepSourceXZ;Request.TargetXZ=StepTargetXZ;
+    Request.Progress=Sample.Progress;Request.SourceLeg=StepSourceLeg;Request.bTargetStance=Sample.bTargetStance;
+    for(int32 Side=0;Side<2;++Side){Request.FootWorldY[Side]=StepFootY[Side];Request.FootWorldRotation[Side]=StepFootRotation[Side];}
+    FResult Result;
+    if(!Solve(Binding,Request,Pose,Result))
+    {
+        if(bNew||Sample.Frame%30==0)UE_LOG(LogTemp,Warning,TEXT("GP050_STEP_POSE_REJECT frame=%llu kind=%d progress=%.3f"),Sample.Frame,Sample.Kind,Sample.Progress);
+        return;
+    }
+    TArray<FTransform> Candidate;Candidate.Reserve(Locals.Num());
+    for(int32 I=0;I<Pose.Num();++I)
+    {
+        const int32 P=Binding.Parents[I];
+        FTransform Local=P==INDEX_NONE?Pose[I]:Pose[I].GetRelativeTransform(Pose[P]);
+        if(!NormalizePoseTransform(Local))return;
+        Candidate.Add(Local);
+    }
+    Locals=MoveTemp(Candidate);bStepPoseApplied=true;
+    if(bNew||Sample.Frame%15==0)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_POSE_APPLIED frame=%llu kind=%d stance=%d progress=%.3f error=%.3f dip=%.3f"),Sample.Frame,Sample.Kind,Result.StanceLeg,Sample.Progress,Result.StanceErrorCm,Result.PelvisDipCm);
+}
 void USirrohPoseBridgeComponent::SyncVisualPose()
 {
     // A validated active PWG rig owns this exact existing render sink.
@@ -465,6 +546,7 @@ void USirrohPoseBridgeComponent::SyncVisualPose()
     // borrows a missing joint from the inventory solver's previous world-space frame.
     const auto& Layer=CombatPose.IsEmpty()?HandPose:CombatPose;
     TArray<FTransform> Locals=VisualMesh->BoneSpaceTransforms;
+    if(!bInvalidVisual)ApplyContinuousStepPose(Locals);
     TArray<FTransform> World;
     World.SetNum(BoneCount);
     const auto& Skeleton=SourceMesh->GetSkeletalMeshAsset()->GetRefSkeleton();
