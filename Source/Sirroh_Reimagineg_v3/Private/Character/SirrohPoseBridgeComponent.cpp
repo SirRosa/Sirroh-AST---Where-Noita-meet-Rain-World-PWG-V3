@@ -870,6 +870,38 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
         const TArray<FTransform> Base=Locals;
         ApplyContinuousStepPose(Locals);
         BlendStepPresentation(Base,Locals,DeltaTime);
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"))&&GFrameCounter%10==0)
+        {
+            // Compare the same authored and composed pose, not two different
+            // animation phases or speeds. Read-only witness, no graph mutation.
+            const auto& R=SourceMesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+            auto Position=[&](const TArray<FTransform>& Pose,FName Bone){
+                FTransform T=FTransform::Identity;
+                for(int32 I=R.FindBoneIndex(Bone);I!=INDEX_NONE;I=R.GetParentIndex(I))T=T*Pose[I];
+                return VisualMesh->GetComponentTransform().TransformPosition(T.GetLocation());
+            };
+            auto Lean=[&](const TArray<FTransform>& Pose){
+                const FVector V=Position(Pose,TEXT("head"))-Position(Pose,TEXT("pelvis"));
+                return FMath::RadiansToDegrees(FMath::Atan2(FMath::Abs(V.X),FMath::Max(.01,V.Z)));
+            };
+            const auto* Anim=SourceMesh->GetAnimInstance();
+            const auto* Pawn=Cast<APawn>(GetOwner());
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_GAIT render=%llu native=%llu active=%d vx=%.4f base_lean=%.4f final_lean=%.4f class=%s"),
+                GFrameCounter,StepFrame,int32(bStepPoseApplied),Pawn?Pawn->GetVelocity().X:0.,Lean(Base),Lean(Locals),*GetNameSafe(Anim?Anim->GetClass():nullptr));
+            if(Anim&&GFrameCounter%60==0)
+            {
+                FString Fields;
+                for(TFieldIterator<FProperty> It(Anim->GetClass());It;++It)
+                {
+                    const FString Name=It->GetName();
+                    if(!Name.Contains(TEXT("Gait"))&&!Name.Contains(TEXT("Speed"))&&!Name.Contains(TEXT("Locomotion"))&&!Name.Contains(TEXT("MovementMode"))&&!Name.Contains(TEXT("Crouch")))continue;
+                    if(!CastField<FNumericProperty>(*It)&&!CastField<FBoolProperty>(*It)&&!CastField<FEnumProperty>(*It)&&!CastField<FNameProperty>(*It))continue;
+                    FString Value;It->ExportTextItem_Direct(Value,It->ContainerPtrToValuePtr<void>(Anim),nullptr,nullptr,PPF_None);
+                    Fields+=Name+TEXT("=")+Value+TEXT(" ");
+                }
+                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_GAIT_FIELDS render=%llu %s"),GFrameCounter,*Fields);
+            }
+        }
     }
     else if(bInvalidVisual)ResetStepPresentation();
     TArray<FTransform> World;
