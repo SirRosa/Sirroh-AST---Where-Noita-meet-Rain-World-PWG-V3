@@ -497,6 +497,113 @@ class World{
         return anchor;
     }
     Intent* intentFor(Key k){auto it=std::find_if(intents.begin(),intents.end(),[&](const Intent& i){return i.pawn==k;});return it==intents.end()?nullptr:&*it;}
+    // Ordinary walking step assist. Native contacts, filtered native rays
+    // and a bounded physical impulse only: no transform write, collision
+    // disable, new solver or jump command. Limit is a provisional knee
+    // height for the 86 cm half-height standing capsule (40 cm).
+    struct StepRay{b2BodyId pawn; b2Filter filter;float direction=0;float fraction=2.f;bool blocked=false;};
+    bool stepRay(b2BodyId pawn,b2Filter filter,b2Vec2 start,b2Vec2 delta,float& height,float direction=0)const{
+        StepRay q{pawn,filter,direction};
+        b2World_CastRay(w,start,delta,b2QueryFilter{filter.categoryBits,filter.maskBits},
+            [](b2ShapeId shape,b2Pos,b2Vec2 normal,float fraction,void* context)->float{
+                auto& q=*static_cast<StepRay*>(context);
+                const auto body=b2Shape_GetBody(shape);
+                if(B2_ID_EQUALS(body,q.pawn)||b2Shape_IsSensor(shape))return 1.f;
+                const auto f=b2Shape_GetFilter(shape);
+                if(!(f.maskBits&q.filter.categoryBits)||!(q.filter.maskBits&f.categoryBits))return 1.f;
+                const bool valid=b2Body_GetType(body)==b2_staticBody&&fraction>0.f&&
+                    (q.direction==0?normal.y>=.7f:(normal.x*q.direction<-.2f&&normal.y>=-.05f));
+                if(fraction<q.fraction-1.e-6f){q.fraction=fraction;q.blocked=!valid;}
+                else if(std::abs(fraction-q.fraction)<=1.e-6f)q.blocked|=!valid;
+                return 1.f;
+            },&q);
+        if(q.fraction>1.f||q.blocked)return false;
+        height=start.y+delta.y*q.fraction;return true;
+    }
+    bool stepHeadClear(b2BodyId pawn,b2Filter filter,b2Vec2 head,float radius,b2Vec2 delta)const{
+        struct Query{b2BodyId pawn;b2Filter filter;bool blocked=false;} q{pawn,filter};
+        const b2Vec2 origin{};const auto proxy=b2MakeProxy(&origin,1,radius);
+        b2World_CastShape(w,head,&proxy,delta,b2QueryFilter{filter.categoryBits,filter.maskBits},
+            [](b2ShapeId shape,b2Pos,b2Vec2,float,void* context)->float{
+                auto& q=*static_cast<Query*>(context);
+                if(B2_ID_EQUALS(b2Shape_GetBody(shape),q.pawn)||b2Shape_IsSensor(shape))return 1.f;
+                const auto f=b2Shape_GetFilter(shape);
+                if(!(f.maskBits&q.filter.categoryBits)||!(q.filter.maskBits&f.categoryBits))return 1.f;
+                q.blocked=true;return 0.f;
+            },&q);
+        return !q.blocked;
+    }
+    void assistStep(const Intent& intent,b2BodyId pawn,float h)const{
+        if(!intent.active||intent.jumpThisFrame||std::abs(intent.relativeSpeedCm)<1.f)return;
+        auto* r=static_cast<Record*>(b2Body_GetUserData(pawn));
+        if(!r||!b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_capsuleShape)return;
+        const auto cap=b2Shape_GetCapsule(r->shape);
+        const auto center=b2Body_GetWorldPoint(pawn,cap.center1);
+        const float foot=center.y-cap.radius;
+        const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        const float stepLimit=std::min(.40f,half*.48f);
+        const float dir=intent.relativeSpeedCm>0?1.f:-1.f;
+        const auto v=b2Body_GetLinearVelocity(pawn);
+        if(v.x*dir>std::abs(intent.relativeSpeedCm)*.009f||v.y<-.6f||v.y>1.0f)return;
+        // Never initiate by pushing upward against an ordinary tall wall
+        // or ceiling: require actual forward lower-body contact and a
+        // walkable destination above the current foot.
+        int n=b2Body_GetContactCapacity(pawn);std::vector<b2ContactData> contacts(n);
+        if(n)contacts.resize(b2Body_GetContactData(pawn,contacts.data(),n));
+        bool front=false;
+        for(const auto& c:contacts){
+            const bool a=B2_ID_EQUALS(b2Shape_GetBody(c.shapeIdA),pawn);
+            const auto other=b2Shape_GetBody(a?c.shapeIdB:c.shapeIdA);
+            if(b2Body_GetType(other)!=b2_staticBody)continue;
+            const auto normal=a?b2Neg(c.manifold.normal):c.manifold.normal;
+            if(normal.x*dir>-.2f||normal.y<-.05f)continue;
+            for(int i=0;i<c.manifold.pointCount;++i){
+                const auto& pt=c.manifold.points[i];
+                const auto q=b2OffsetPos(b2Body_GetWorldCenter(other),a?pt.anchorB:pt.anchorA);
+                if(pt.separation<=.005f&&pt.totalNormalImpulse>0&&q.y>=foot-.02f&&q.y<=foot+stepLimit+.01f)
+                    front=true;
+            }
+        }
+        const auto filter=b2Shape_GetFilter(r->shape);
+        // Continue a physical step when lifting releases the preceding
+        // manifold, but the same short forward probe still sees a real riser.
+        float riser=0;
+        if(!front&&!stepRay(pawn,filter,{center.x,foot+.005f},{dir*(cap.radius+.025f),0},riser,dir))return;
+        // Probe the actual rounded lower-cap envelope, not just the
+        // deepest cell directly below its centre. At a narrow irregular
+        // notch the side of the foot can already be supported much higher.
+        // Every candidate is a genuine walkable native surface.
+        float base=-std::numeric_limits<float>::max();
+        for(float offset:{0.f,-.85f,.85f}){
+            const float dx=offset*cap.radius;
+            const float bottom=foot+cap.radius-std::sqrt(std::max(0.f,cap.radius*cap.radius-dx*dx));
+            float z=0;
+            if(stepRay(pawn,filter,{center.x+dx,bottom+.025f},{0,-stepLimit-.06f},z)&&
+               foot-z<=stepLimit+.005f&&z<=bottom+.025f)base=std::max(base,z);
+        }
+        if(!std::isfinite(base)||base<-1.e20f)return;
+        // Look one short foot placement ahead, including closely spaced
+        // successive risers within the leading capsule footprint. A
+        // single centre ray can miss the upper lip of an asymmetric notch.
+        float top=-std::numeric_limits<float>::max(),reach=0;
+        for(float ahead:{.025f,.10f,.15f}){
+            const float dx=cap.radius+ahead;
+            float z=0;
+            if(stepRay(pawn,filter,{center.x+dir*dx,base+stepLimit+.015f},{0,-stepLimit-.03f},z)&&
+               z-base<=stepLimit+.002f&&z-foot>=.005f&&z-foot<=stepLimit+.005f&&z>top){top=z;reach=dx;}
+        }
+        if(!std::isfinite(top)||top<-1.e20f)return;
+        const float rise=top-foot;
+        // The entire intended lift needs actual head clearance. Do not
+        // force the pawn into a ceiling or try to fit through a low opening.
+        const auto head=b2Body_GetWorldPoint(pawn,cap.center2);
+        if(!stepHeadClear(pawn,filter,head,cap.radius,{0,rise+.005f})||
+           !stepHeadClear(pawn,filter,{head.x,head.y+rise},cap.radius,{dir*reach,0}))return;
+        const float mass=b2Body_GetMass(pawn);
+        const float target=std::clamp(4.f*rise,.15f,.90f);
+        const float impulse=std::clamp((target-v.y+9.81f*h)*mass,0.f,30.f*mass*h);
+        if(impulse>0)b2Body_ApplyLinearImpulseToCenter(pawn,{0,impulse},true);
+    }
     DriveSample traction(Intent& intent,float h){
         DriveSample t{};t.pawn=intent.pawn;auto* r=find(intent.pawn);if(!r||B2_IS_NULL(r->body))return t;
         auto pawn=r->body;float mass=b2Body_GetMass(pawn);if(mass<=0)return t;
@@ -519,6 +626,7 @@ class World{
             b2Body_ApplyLinearImpulse(pawn,impulse,point,true);
             if(B2_IS_NON_NULL(s.body)&&b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,b2Neg(impulse),point,true);
         }
+        assistStep(intent,pawn,h);
         t.impulse=j;t.relativeAfter=dot(b2Sub(b2Body_GetLinearVelocity(pawn),B2_IS_NON_NULL(s.body)?b2Body_GetWorldPointVelocity(s.body,point):b2Vec2_zero),tangent);
         return t;
     }
