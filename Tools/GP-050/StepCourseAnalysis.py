@@ -20,7 +20,7 @@ def analyze(root):
     attempt=json.loads((root/"attempt.json").read_bytes())
     if receipt["logSHA256"]!=hashlib.sha256(raw).hexdigest(): raise RuntimeError("final log digest mismatch")
     s=raw.decode("utf-8-sig",errors="replace")
-    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]
+    phase=0; poses={}; contacts={}; nativeContacts={}; physical={}; segments={}; blend=[]; phaseStarts=[]; legBindings=[]; projections=[]; finalDeltas=[]
     for l in s.splitlines():
         if "Command Line:" in l: continue
         if m:=PHASE.search(l):
@@ -36,6 +36,14 @@ def analyze(root):
             nativeContacts[(int(m[1]),m[2])]=dict(hit=int(m[3]),key=int(m[4]),expected=int(m[5]),gap=float(m[9]))
         if 'GP050_STEP_LEG_BIND frame=' in l:
             legBindings.append(dict(re.findall(r'(\w+)=([-\d.]+)',l)))
+        if 'GP050_STEP_CONTACT_PROJECT render=' in l:
+            d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
+            keys=("render","native","side","ok","reach","fresh","budget","before","after","travel","anchor_x","anchor_z")
+            if all(k in d for k in keys):projections.append({k:float(d[k]) for k in keys})
+        if 'GP050_STEP_FINAL_DELTA render=' in l:
+            d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
+            keys=("render","native","active","max_deg","max_cm","left_cm","right_cm","dt")
+            if all(k in d for k in keys):finalDeltas.append({k:float(d[k]) for k in keys})
         if BLEND.search(l):
             d=dict(re.findall(r"([a-z_]+)=([-\d.]+)",l))
             required=("dt","base_delta_deg","output_delta_deg","output_delta_cm","correction_delta_deg","correction_delta_cm")
@@ -78,6 +86,16 @@ def analyze(root):
         stanceSamples=len(stance),stanceHits=len(stanceHit),stanceSameSurface=sum(v['key']==v['expected'] for v in stanceHit),
         stanceReferenceBoneGap=summary([v['gap'] for v in stanceHit]),
         stanceReferenceBoneAbsGap=summary([abs(v['gap']) for v in stanceHit]))
+    validProjections=[v for v in projections if v['ok']==1]
+    sameAnchor=[(a,b) for a,b in zip(projections,projections[1:]) if b['render']==a['render']+1 and a['ok']==b['ok']==1 and a['side']==b['side'] and abs(a['anchor_x']-b['anchor_x'])<.01 and abs(a['anchor_z']-b['anchor_z'])<.01]
+    projectWitness=dict(samples=len(projections),ok=len(validProjections),reachLimited=sum(v['reach']==1 for v in validProjections),
+        before=summary([v['before'] for v in validProjections]),after=summary([v['after'] for v in validProjections]),
+        travel=summary([v['travel'] for v in validProjections]),
+        sameAnchorTravel=summary([b['travel'] for a,b in sameAnchor]),
+        travelOverBudget=sum(v['travel']>v['budget']+.21 for v in validProjections),
+        reachFreeOverBudget=sum(v['reach']==0 and v['travel']>v['budget']+.21 for v in validProjections))
+    outputWitness={name:dict(samples=len(rows),**{k:summary([r[k] for r in rows]) for k in ('max_deg','max_cm','left_cm','right_cm')})
+        for name,rows in [('all',finalDeltas),('active',[r for r in finalDeltas if r['active']==1]),('inactive',[r for r in finalDeltas if r['active']==0])]}
     screenshots=sorted(str(p.relative_to(root)) for p in (root/"Saved/ChatGPT/StepCourseAuto").glob("*.png"))
     return dict(run=attempt["run"],source=attempt["commit"],logSHA256=receipt["logSHA256"],
         processStatus=receipt["status"],autoComplete=receipt.get("autoComplete",False),phaseStarts=phaseStarts,
@@ -85,7 +103,7 @@ def analyze(root):
         pelvisAdjacentRelativeDelta=summary(pelvis),sameStanceAdjacentFootDelta=summary(stanceDrift),
         unrealTraceHits=sum(v[1] for v in contacts.values()),unrealTraceSamples=len(contacts),
         blendSamples=len(blend),correctionBudgetViolations=len(failures),blendMax={k:max(b[k] for b in blend) for k in blend[0]} if blend else {},
-        nativeFloorWitness=nativeWitness,legBindings=legBindings,
+        nativeFloorWitness=nativeWitness,legBindings=legBindings,contactProjection=projectWitness,finalPoseDelta=outputWitness,
         screenshots=screenshots,visualAcceptance="UNASSESSED",nativeContactAcceptance="UNASSESSED")
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("root");a=p.parse_args()

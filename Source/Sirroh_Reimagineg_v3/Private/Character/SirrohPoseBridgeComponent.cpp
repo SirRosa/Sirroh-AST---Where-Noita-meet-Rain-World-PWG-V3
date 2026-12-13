@@ -453,13 +453,18 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                     Corrected[I]=Pose[I].GetRelativeTransform(Pose[B.Parents[I]]);
                     if(!NormalizePoseTransform(Corrected[I])){bProjected=false;break;}
                 }
-                if(bProjected)Blended=MoveTemp(Corrected);
+                if(bProjected)
+                {
+                    Blended=MoveTemp(Corrected);
+                    for(int32 I:{B.Legs[Side].Thigh,B.Legs[Side].Calf,B.Legs[Side].Foot})
+                        StepContinuity->AdoptFinal(Joints.IndexOfByKey(I),Base[I],Blended[I]);
+                }
             }
-            if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_CONTACT_PROJECT render=%llu native=%llu side=%d ok=%d reach=%d fresh=%d budget=%.4f before=%.4f after=%.4f travel=%.4f"),
+            if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_CONTACT_PROJECT render=%llu native=%llu side=%d ok=%d reach=%d fresh=%d budget=%.4f before=%.4f after=%.4f travel=%.4f anchor_x=%.4f anchor_z=%.4f"),
                 GFrameCounter,StepFrame,Side,int32(bProjected),int32(Projected.bReachLimited),int32(bFresh),Travel,
                 FVector::Distance(Projected.BeforeWorld,StepReadbackTarget),
                 bProjected?FVector::Distance(Projected.SolvedWorld,StepReadbackTarget):FVector::Distance(Projected.BeforeWorld,StepReadbackTarget),
-                bProjected?FVector::Distance(Projected.SolvedWorld,Previous):0.);
+                bProjected?FVector::Distance(Projected.SolvedWorld,Previous):0.,StepReadbackTarget.X,StepReadbackTarget.Z);
         }
     }
     Locals=MoveTemp(Blended);
@@ -646,6 +651,13 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
     // First mirror the normal AnimBP/locomotion pose. Then apply only the procedural
     // overrides. Skeleton bone arrays are parent-first, so world-space child overrides see
     // already-updated parents when several bones from the same chain are overridden.
+    // Retain the previous actual output for a final-pose witness, including
+    // entry/release frames. The pre-projection blend metric alone cannot
+    // attest that the final composed skeleton stayed continuous.
+    const bool bAdjacentStepRender=PWGv3ContinuousStep::StandaloneRequested()&&
+        StepVisibleFrame!=MAX_uint64&&GFrameCounter>StepVisibleFrame&&GFrameCounter-StepVisibleFrame==1;
+    TArray<FTransform> PreviousStepLocals;
+    if(bAdjacentStepRender)PreviousStepLocals=VisualMesh->BoneSpaceTransforms;
     VisualMesh->CopyPoseFromSkeletalComponent(SourceMesh);
 
 
@@ -701,8 +713,25 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
     if(!bInvalidVisual&&CombatPose.IsEmpty()&&PWGv3ContinuousStep::StandaloneRequested()&&
        VisualMesh->GetBoneIndex(TEXT("foot_l"))!=INDEX_NONE&&VisualMesh->GetBoneIndex(TEXT("foot_r"))!=INDEX_NONE)
     {
-        StepVisibleFeet[0]=VisualMesh->GetBoneTransformByName(TEXT("foot_l"),EBoneSpaces::WorldSpace).GetLocation();
-        StepVisibleFeet[1]=VisualMesh->GetBoneTransformByName(TEXT("foot_r"),EBoneSpaces::WorldSpace).GetLocation();
+        const FVector NewFeet[2]={VisualMesh->GetBoneTransformByName(TEXT("foot_l"),EBoneSpaces::WorldSpace).GetLocation(),
+            VisualMesh->GetBoneTransformByName(TEXT("foot_r"),EBoneSpaces::WorldSpace).GetLocation()};
+        if(bAdjacentStepRender&&PreviousStepLocals.Num()==VisualMesh->BoneSpaceTransforms.Num()&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse")))
+        {
+            double MaxDegrees=0.,MaxTranslation=0.;
+            for(const TCHAR* Name:{TEXT("pelvis"),TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l"),TEXT("ball_l"),TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r"),TEXT("ball_r")})
+            {
+                const int32 I=Skeleton.FindBoneIndex(Name);
+                if(!PreviousStepLocals.IsValidIndex(I))continue;
+                const auto& A=PreviousStepLocals[I];const auto& B=VisualMesh->BoneSpaceTransforms[I];
+                MaxDegrees=FMath::Max(MaxDegrees,FMath::RadiansToDegrees(A.GetRotation().AngularDistance(B.GetRotation())));
+                MaxTranslation=FMath::Max(MaxTranslation,FVector::Distance(A.GetTranslation(),B.GetTranslation()));
+            }
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FINAL_DELTA render=%llu native=%llu active=%d stance=%s max_deg=%.4f max_cm=%.4f left_cm=%.4f right_cm=%.4f dt=%.5f"),
+                GFrameCounter,StepFrame,int32(bStepPoseApplied),*StepReadbackFoot.ToString(),MaxDegrees,MaxTranslation,
+                FVector::Distance(NewFeet[0],StepVisibleFeet[0]),FVector::Distance(NewFeet[1],StepVisibleFeet[1]),DeltaTime);
+        }
+        StepVisibleFeet[0]=NewFeet[0];StepVisibleFeet[1]=NewFeet[1];
         StepVisibleFrame=GFrameCounter;
     }
     else StepVisibleFrame=MAX_uint64;

@@ -27,6 +27,13 @@ bool FPWGStepPoseContinuityTest::RunTest(const FString&)
     Ok&=TestTrue(TEXT("Root and unrelated joint unchanged"),Out[0].Equals(Base[0])&&Out[2].Equals(Base[2]));
     for(uint64 I=27;I<=60;++I)Ok&=Filter.Apply(I,1./60.,Joints,Base,nullptr,Out);
     Ok&=TestTrue(TEXT("Returns to ongoing base"),Filter.IsNeutral()&&Out[1].Equals(Base[1],.001));
+    const FTransform Final(FRotator(0,36,0),FVector(6,0,0));
+    Ok&=Filter.AdoptFinal(0,Base[1],Final);
+    Ok&=Filter.Apply(60,1./60.,Joints,Base,nullptr,Out);
+    Ok&=TestTrue(TEXT("Final projection survives repeat"),Out[1].Equals(Final,.001));
+    Ok&=Filter.Apply(61,1./60.,Joints,Base,nullptr,Out);
+    Ok&=TestTrue(TEXT("Release starts at final projection"),FMath::IsNearlyEqual(Out[1].GetTranslation().X,4.5,.001)&&
+        FMath::IsNearlyEqual(FMath::RadiansToDegrees(Out[1].GetRotation().AngularDistance(FQuat::Identity)),24.,.001));
     return Ok;
 }
 #endif

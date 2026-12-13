@@ -82,6 +82,17 @@ struct FPoseContinuity
         }
         return true;
     }
+    // The final Cartesian constraint is part of this presentation layer.
+    // Rebase release on what was actually applied, without spending another
+    // interpolation budget or rewriting the native/render clocks.
+    bool AdoptFinal(int32 Slot,const FTransform& Base,const FTransform& Final)
+    {
+        if(!Corrections.IsValidIndex(Slot)||!PreviousOutput.IsValidIndex(Slot)||
+           Base.ContainsNaN()||Final.ContainsNaN())return false;
+        Corrections[Slot]=FLocalCorrection::Between(Base,Final);
+        PreviousOutput[Slot]=Final;
+        return true;
+    }
     bool IsNeutral()const
     {
         for(const auto& C:Corrections)if(!C.IsNeutral())return false;
