@@ -367,6 +367,26 @@ uint8 APWGv3DynamicPlayground::TraversalNPProtocolRequested(){
     const bool Requested=J3Requested()&&!J3AttachedRequested()&&Side&&*Side&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040TraversalNP"))&&
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMP"))){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        const TCHAR* Cmd=FCommandLine::Get();
+        FString Role;
+        return J3Requested()&&!J3AttachedRequested()&&Side&&*Side&&
+            FParse::Param(Cmd,TEXT("PWGv3GP050StepCourse"))&&
+            FParse::Param(Cmd,TEXT("PWGv3Harness"))&&FParse::Param(Cmd,TEXT("PWGv3Sandbox"))&&
+            FParse::Param(Cmd,TEXT("PWGv3D2WriterPilot"))&&
+            !FParse::Param(Cmd,TEXT("PWGv3GP050ContinuousStepSP"))&&
+            !FParse::Param(Cmd,TEXT("PWGv3GP050Product"))&&
+            !FParse::Param(Cmd,TEXT("PWGv3GP040TraversalOwnersNP"))&&
+            !FParse::Param(Cmd,TEXT("PWGv3GP040TraversalNP"))&&
+            !FParse::Param(Cmd,TEXT("PWGv3Persistence"))&&
+            !FString(Cmd).Contains(TEXT("PWGv3GP031F5Root="))&&
+            FParse::Value(Cmd,TEXT("PWGv3Role="),Role)&&(Role==TEXT("host")||Role==TEXT("client"))?
+            d32::terrain::j3::TraversalStepsScaledNP:0;
+#else
+        return 0;
+#endif
+    }
     if(!Requested)return 0;
     // Local request only, not a peer grant or an independently authored object admission.
     return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040TraversalOwnersNP"))?10:9;
@@ -387,7 +407,7 @@ bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Re
     auto Result=[&](int32 Gate){if(Reason)*Reason=Gate;return Gate==0;};
 #if PWGV3_WITH_BOX2D32
     const uint8 Protocol=TraversalNPProtocolRequested();
-    if(!IsInGameThread()||!Protocol||!Pawn.IsLocallyControlled()||
+    if(!IsInGameThread()||!Protocol||Protocol==11||!Pawn.IsLocallyControlled()||
        Pawn.GetWorld()!=GetWorld())return Result(1);
     if(!J1Interactive())return Result(2);
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
@@ -518,17 +538,49 @@ bool PWGv3ContinuousStep::StandaloneRequested(){
     return false;
 #endif
 }
+bool PWGv3ContinuousStep::NetworkRequested(){return APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11;}
+bool PWGv3ContinuousStep::Requested(){return StandaloneRequested()||NetworkRequested();}
 bool PWGv3ContinuousStep::Read(const APawn& Pawn,FPWGv3ContinuousStepRead& Out){
     Out={};
-    if(!IsInGameThread()||!StandaloneRequested()||Pawn.GetNetMode()!=NM_Standalone)return false;
+    if(!IsInGameThread()||!Requested())return false;
     const auto* World=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
     return World&&World->ReadContinuousStep(Pawn,Out);
 }
 bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3ContinuousStepRead& Out)const{
     Out={};
 #if PWGV3_WITH_BOX2D32
-    if(!IsInGameThread()||!PWGv3ContinuousStep::StandaloneRequested()||GetNetMode()!=NM_Standalone||
-       Pawn.GetWorld()!=GetWorld()||!Pawn.HasAuthority()||!bActive||!Physics||!Physics->Solver||
+    if(!IsInGameThread()||!PWGv3ContinuousStep::Requested()||Pawn.GetWorld()!=GetWorld())return false;
+    if(PWGv3ContinuousStep::NetworkRequested()&&GetNetMode()==NM_Client){
+        if(!J3Client||J3Client->TraversalProtocol!=11||!J3Client->Interactive()||
+           J3Client->LocalPawn.Get()!=&Pawn||!Pawn.IsLocallyControlled())return false;
+        const auto R=J3Client->CurrentRoster();
+        const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+        if(!R||!M)return false;
+        const auto* Sync=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        const auto* NP=M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        const auto* S=J3Client->Replica->Gameplay(*R);
+        if(!S||!NP||!Sync||NP->ProtocolVersion!=11||!NP->Valid()||NP->LocalResyncTicks||
+           uint64(NP->Frame)!=S->frame||uint64(NP->Epoch)!=S->epoch||
+           uint64(NP->GeometryRevision)!=S->geometryRevision)return false;
+        const d32::Key K{S->epoch,uint64(NP->OwnId)};
+        const auto B=std::find_if(S->bodies.begin(),S->bodies.end(),[&](const auto& X){return X.key==K;});
+        if(B==S->bodies.end()||!Sync->GetLocation_WorldSpace().Equals(FVector(B->pose.p.x,0,B->pose.p.z),.2)||
+           !Pawn.GetActorLocation().Equals(Sync->GetLocation_WorldSpace(),.2))return false;
+        const auto Plan=J3Client->Replica->CurrentFootPlan(*S,K,*R);
+        const auto Steps=J3Client->Replica->CurrentSteps(*S,*R);
+        if(!Plan||!Steps)return false;
+        const auto I=std::find_if(Steps->plans.begin(),Steps->plans.end(),[&](const auto& X){return X.first==K;});
+        if(I==Steps->plans.end()||!I->second.phase)return false;
+        const auto& State=I->second;
+        const auto Source=Plan->onTarget?Plan->otherPoint:Plan->stancePoint;
+        const auto Target=Plan->onTarget?Plan->stancePoint:Plan->otherPoint;
+        Out.Epoch=S->epoch;Out.Geometry=State.geometry;Out.SourceKey=State.lower.id;Out.TargetKey=State.upper.id;
+        Out.Frame=S->frame;Out.SourceXZ=FVector2D(Source.x,Source.z);Out.TargetXZ=FVector2D(Target.x,Target.z);
+        Out.Progress=Plan->progress;Out.Kind=Plan->kind;Out.bTargetStance=Plan->onTarget;
+        return true;
+    }
+    if((GetNetMode()!=NM_Standalone&&!(PWGv3ContinuousStep::NetworkRequested()&&GetNetMode()==NM_ListenServer))||
+       !Pawn.HasAuthority()||!bActive||!Physics||!Physics->Solver||
        !Physics->Session||!Physics->Clock||!Physics->Clock->healthy()||Physics->DesignedOwner58&&Physics->DesignedOwner58->active())return false;
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
@@ -556,7 +608,7 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
 }
 bool PWGv3ContinuousStep::ReadStaticFloor(const APawn& Pawn,uint64 Frame,double XCm,double& ZCm,uint64& SurfaceKey){
     ZCm=0;SurfaceKey=0;
-    if(!IsInGameThread()||!StandaloneRequested()||Pawn.GetNetMode()!=NM_Standalone)return false;
+    if(!IsInGameThread()||!Requested())return false;
     const auto* World=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
     return World&&World->ReadContinuousStaticFloor(Pawn,Frame,XCm,ZCm,SurfaceKey);
 }
@@ -565,6 +617,17 @@ bool APWGv3DynamicPlayground::ReadContinuousStaticFloor(const APawn& Pawn,uint64
 #if PWGV3_WITH_BOX2D32
     FPWGv3ContinuousStepRead Step;
     if(!FMath::IsFinite(XCm)||!ReadContinuousStep(Pawn,Step)||Step.Frame!=Frame)return false;
+    if(PWGv3ContinuousStep::NetworkRequested()&&GetNetMode()==NM_Client){
+        const auto R=J3Client?J3Client->CurrentRoster():std::nullopt;
+        if(!R)return false;
+        const auto* S=J3Client->Replica->Gameplay(*R);
+        const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+        const auto* NP=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+        if(!S||!NP||S->frame!=Frame||S->epoch!=Step.Epoch)return false;
+        float Height=0;d32::Key Surface{};
+        if(!J3Client->Replica->CurrentStaticFloor(*S,{S->epoch,uint64(NP->OwnId)},float(XCm),Height,Surface,*R)||Surface.epoch!=Step.Epoch)return false;
+        ZCm=Height;SurfaceKey=Surface.id;return true;
+    }
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&PS&&X.PawnEpoch==PS->PawnEpoch;});
     if(!V)return false;
@@ -2277,7 +2340,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     if(Owner->J3ResetBlocked())return Result::AwaitAuthority;
     try{
         if(J3Requested()){
-            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10)return Result::Rejected;
+            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10&&Prior.ProtocolVersion!=11)return Result::Rejected;
             if(!Owner->J3Client)return Result::AwaitAuthority;
             return Owner->J3Client->Predict(M,Params,MinGroundNormal,Prior,R,Seed);
         }
@@ -2304,7 +2367,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
 }
 bool APWGv3DynamicPlayground::AllowsScaledTransferWait(UMoverComponent& M,const FPWGv3D32SyncState& Prior){
 #if PWGV3_WITH_BOX2D32
-    if(!IsInGameThread()||(Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10)||Prior.Epoch<=0||Prior.OwnId<=0)return false;
+    if(!IsInGameThread()||(Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10&&Prior.ProtocolVersion!=11)||Prior.Epoch<=0||Prior.OwnId<=0)return false;
     auto* Pawn=Cast<APawn>(M.GetOwner());
     auto* Owner=Find(M.GetWorld());
     if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||

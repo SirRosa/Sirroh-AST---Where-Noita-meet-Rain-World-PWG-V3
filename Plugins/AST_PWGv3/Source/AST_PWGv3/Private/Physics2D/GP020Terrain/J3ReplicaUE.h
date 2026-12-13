@@ -782,6 +782,12 @@ public:
     std::optional<d32::topology::ContinuousDomainState> CurrentSteps(const d32::topology::Seed& Seed,const C::Roster& Roster){
         return IsInGameThread()&&Interactive()?Domain->currentSteps(Seed,Roster):std::nullopt;
     }
+    std::optional<d32::ContinuousFootPlan> CurrentFootPlan(const d32::topology::Seed& Seed,d32::Key Key,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()?Domain->currentFootPlan(Seed,Key,Roster):std::nullopt;
+    }
+    bool CurrentStaticFloor(const d32::topology::Seed& Seed,d32::Key Key,float X,float& Z,d32::Key& Surface,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()&&Domain->currentStaticFloor(Seed,Key,X,Z,Surface,Roster);
+    }
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
         return Interactive()&&Domain->restore(Frame,Stamp,Roster);

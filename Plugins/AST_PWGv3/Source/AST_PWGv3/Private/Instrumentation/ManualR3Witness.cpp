@@ -30,19 +30,21 @@ bool StepCourseRequested()
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS && PWGV3_WITH_BOX2D32
     const TCHAR* Cmd=FCommandLine::Get();
     FString Role;
+    const bool MP=APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11;
     return FParse::Param(Cmd,TEXT("PWGv3GP050StepCourse")) &&
-        FParse::Param(Cmd,TEXT("PWGv3GP050ContinuousStepSP")) &&
+        (MP||FParse::Param(Cmd,TEXT("PWGv3GP050ContinuousStepSP"))) &&
         FParse::Param(Cmd,TEXT("PWGv3Harness")) &&
         FParse::Param(Cmd,TEXT("PWGv3Sandbox")) &&
         FParse::Param(Cmd,TEXT("PWGv3J1Terrain")) &&
         FParse::Param(Cmd,TEXT("PWGv3D2WriterPilot")) &&
         !FParse::Param(Cmd,TEXT("PWGv3GP050ManualR3")) &&
-        !FParse::Param(Cmd,TEXT("PWGv3J3TerrainMP")) &&
+        (MP||!FParse::Param(Cmd,TEXT("PWGv3J3TerrainMP"))) &&
         !FParse::Param(Cmd,TEXT("PWGv3GP050Product")) &&
         !FParse::Param(Cmd,TEXT("PWGv3D2Pilot")) &&
         !FParse::Param(Cmd,TEXT("PWGv3D2RoleEvidence")) &&
         !FParse::Param(Cmd,TEXT("PWGv3Persistence")) &&
-        FParse::Value(Cmd,TEXT("PWGv3Role="),Role) && Role==TEXT("standalone");
+        FParse::Value(Cmd,TEXT("PWGv3Role="),Role) &&
+        (MP?(Role==TEXT("host")||Role==TEXT("client")):Role==TEXT("standalone"));
 #else
     return false;
 #endif

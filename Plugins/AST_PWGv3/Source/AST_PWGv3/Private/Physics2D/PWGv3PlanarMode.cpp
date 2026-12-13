@@ -1161,7 +1161,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(bJ3){
         const auto Net=M->GetWorld()->GetNetMode();
         if(!Dynamic()||(Net!=NM_ListenServer&&Net!=NM_Client)||
-           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10)||
+           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10&&D32Prior->ProtocolVersion!=11)||
            (M->GetOwner()->HasAuthority()&&Params.TimeStep.bIsResimulating)){
             Deny(TEXT("j3_protocol_or_role"));return;
         }
@@ -1218,7 +1218,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
             const double Now=FPlatformTime::Seconds();
             if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
             const bool Limit=D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.);
-            if(Limit&&(!bJ3||(D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10)||
+            if(Limit&&(!bJ3||(D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10&&D32Prior->ProtocolVersion!=11)||
                 Now-Diag->D32AwaitSince>=double(pwg::j3pace::ProgressWindow::HardSeconds)||
                 D32Prior->LocalResyncTicks>=pwg::j3pace::ProgressWindow::HardSeconds*60||
                 !APWGv3DynamicPlayground::AllowsScaledTransferWait(*M,*D32Prior))){

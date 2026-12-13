@@ -596,6 +596,13 @@ public:
         if(!healthy()||busy()||!npAuthorized())return {};
         return active_->currentSteps(seed,roster,installed());
     }
+    std::optional<ContinuousFootPlan> currentFootPlan(const topology::Seed& seed,Key k,const Roster& roster){
+        if(!healthy()||busy()||!npAuthorized())return {};
+        return active_->currentFootPlan(seed,k,roster,installed());
+    }
+    bool currentStaticFloor(const topology::Seed& seed,Key k,float x,float& z,Key& surface,const Roster& roster){
+        return healthy()&&!busy()&&npAuthorized()&&active_->currentStaticFloor(seed,k,x,z,surface,roster,installed());
+    }
     bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->advance(input,roster,installed());}
     uint64_t confirmedFrame()const noexcept{const auto* p=active_->authority();return p?p->seed.frame:0;}
     bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->confirmExact(bytes,roster,installed());}

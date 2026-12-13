@@ -398,11 +398,11 @@ void USirrohPoseBridgeComponent::ResetStepPresentation()
 }
 void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>& Base,TArray<FTransform>& Locals,float DeltaTime)
 {
-    if(!PWGv3ContinuousStep::StandaloneRequested())return;
+    if(!PWGv3ContinuousStep::Requested())return;
     const auto* Pawn=Cast<APawn>(GetOwner());
     const auto* Anim=SourceMesh?SourceMesh->GetAnimInstance():nullptr;
     const auto* Mode=Anim?FindFProperty<FIntProperty>(Anim->GetClass(),TEXT("FootPlacementMode")):nullptr;
-    if(!Pawn||Pawn->GetNetMode()!=NM_Standalone||!CombatPose.IsEmpty()||!Mode||Mode->GetPropertyValue_InContainer(Anim)==2)
+    if(!Pawn||(Pawn->GetNetMode()!=NM_Standalone&&!PWGv3ContinuousStep::NetworkRequested())||!CombatPose.IsEmpty()||!Mode||Mode->GetPropertyValue_InContainer(Anim)==2)
     {ResetStepPresentation();Locals=Base;return;}
     if(!StepContinuity)StepContinuity=MakeShared<PWGStepPose::FPoseContinuity>();
     const bool bWasCorrecting=!StepContinuity->IsNeutral();
@@ -550,7 +550,7 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
 void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Locals)
 {
     bStepPoseApplied=false;StepReadbackFoot=NAME_None;
-    if(!PWGv3ContinuousStep::StandaloneRequested())return;
+    if(!PWGv3ContinuousStep::Requested())return;
     const auto* Pawn=Cast<APawn>(GetOwner());
     FPWGv3ContinuousStepRead Sample;
     auto Clear=[&](){StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;bStepTransferred=false;StepTransferProgress=.45;if(StepHistory)StepHistory->Reset();};
@@ -837,7 +837,7 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
     // Retain the previous actual output for a final-pose witness, including
     // entry/release frames. The pre-projection blend metric alone cannot
     // attest that the final composed skeleton stayed continuous.
-    const bool bAdjacentStepRender=PWGv3ContinuousStep::StandaloneRequested()&&
+    const bool bAdjacentStepRender=PWGv3ContinuousStep::Requested()&&
         StepVisibleFrame!=MAX_uint64&&GFrameCounter>StepVisibleFrame&&GFrameCounter-StepVisibleFrame==1;
     TArray<FTransform> PreviousStepLocals;
     if(bAdjacentStepRender)PreviousStepLocals=VisualMesh->BoneSpaceTransforms;
@@ -865,7 +865,7 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
     // borrows a missing joint from the inventory solver's previous world-space frame.
     const auto& Layer=CombatPose.IsEmpty()?HandPose:CombatPose;
     TArray<FTransform> Locals=VisualMesh->BoneSpaceTransforms;
-    if(!bInvalidVisual && PWGv3ContinuousStep::StandaloneRequested())
+    if(!bInvalidVisual && PWGv3ContinuousStep::Requested())
     {
         const TArray<FTransform> Base=Locals;
         ApplyContinuousStepPose(Locals);
@@ -925,7 +925,7 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
 
 
     VisualMesh->RefreshBoneTransforms();
-    if(!bInvalidVisual&&CombatPose.IsEmpty()&&PWGv3ContinuousStep::StandaloneRequested()&&
+    if(!bInvalidVisual&&CombatPose.IsEmpty()&&PWGv3ContinuousStep::Requested()&&
        VisualMesh->GetBoneIndex(TEXT("foot_l"))!=INDEX_NONE&&VisualMesh->GetBoneIndex(TEXT("foot_r"))!=INDEX_NONE)
     {
         const FVector NewFeet[2]={VisualMesh->GetBoneTransformByName(TEXT("foot_l"),EBoneSpaces::WorldSpace).GetLocation(),

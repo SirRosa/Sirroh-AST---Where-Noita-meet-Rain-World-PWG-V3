@@ -1,0 +1,111 @@
+"""Isolated NP11 MP course. No desktop automation, private commands, or saves.
+Read-only preflight by default. --auto starts exactly one owned host/AP pair.
+The game drives its existing Enhanced Input actions; runner only observes.
+"""
+import argparse, csv, hashlib, io, json, re, shutil, socket, subprocess, time, uuid
+from pathlib import Path
+from datetime import datetime
+import StepCourseManual as SP
+P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
+BACK=P/"Docs/Backups/GP050-MAIN9-CP128"
+PORT=17786
+def need(ok,msg):
+    if not ok: raise RuntimeError(msg)
+def preflight():
+    for x in (SP.EXE,SP.PROJECT,DLL,GAME,ROOT,BACK): SP.safe(x)
+    r=json.loads((BACK/"build-CP128.json").read_bytes())
+    log=BACK/"UBT-CP128.log"
+    need(r["exit"]==0 and SP.sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
+    need(SP.sha(DLL)==r["dllSHA256"] and SP.sha(GAME)==r["gameSHA256"],"DLL mismatch")
+    need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
+    need(SP.protected()==SP.PROTECTED,"original saves changed")
+    need(shutil.disk_usage(P).free>20*1024**3,"disk below 20 GiB")
+    need(json.loads((DLL.parent/"UnrealEditor.modules").read_bytes())["BuildId"]==json.loads((GAME.parent/"UnrealEditor.modules").read_bytes())["BuildId"],"module IDs differ")
+    return r
+def log(q):
+    p=q["root"]/"UE.log"
+    return p.read_text(encoding="utf-8-sig",errors="replace") if p.is_file() else ""
+def argv(role,root,run,nonce,r,side):
+    a=SP.argv(root,run,nonce,r["dllSHA256"])
+    a[2]="/AST_PWGv3/Maps/L_PWGv3_Sandbox?listen" if role=="host" else "127.0.0.1:"+str(PORT)
+    a=[x for x in a if x not in ("-PWGv3GP050ContinuousStepSP","-PWGv3GP050StepCourseCloseup") and not x.startswith(("-PWGv3Role=","-PWGv3Commit=","-ResX=","-ResY="))]
+    return a+["-PWGv3Role="+role,"-PWGv3Commit="+r["commit"],"-PWGv3GP050ContinuousStepMP",
+      "-PWGv3J3TerrainMP","-PWGv3GP031ScaledSide="+str(side),"-PWGv3J3PhaseTrace",
+      "-PWGv3GP050StepCourseAuto","-MULTIHOME=127.0.0.1","-Port="+str(PORT),
+      "-ResX=1280","-ResY=720","-WinY=40","-WinX="+("10" if role=="host" else "920"),
+      "-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]+(
+      ["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"] if role=="client" else [])
+def start(r,side):
+    need(not SP.conflicts(),"conflict: "+repr(SP.conflicts()))
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe: probe.bind(("127.0.0.1",PORT))
+    run=datetime.now().strftime("%Y%m%d")+"-GP050-MP-CP128-"+uuid.uuid4().hex[:12]
+    root=ROOT/run/"GP-010-B/roles"
+    SP.safe(root);roles={};reason=None;records={}
+    begin=time.monotonic(); deadline=begin+500
+    try:
+        for role in ("host","client"):
+            allowed={str(q["proc"].pid) for q in roles.values()}
+            need(all(pid in allowed for _,pid in SP.conflicts()),"unexpected game/build")
+            directory=root/role/"1"
+            (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
+            (directory/"bridge").mkdir()
+            nonce=uuid.uuid4().hex
+            args=argv(role,directory,run,nonce,r,side)
+            SP.write(directory/"launch.json",args)
+            with (directory/"stdout.log").open("xb") as f:
+                proc=subprocess.Popen(args,cwd=P,stdout=f,stderr=subprocess.STDOUT)
+            roles[role]=dict(proc=proc,root=directory)
+            SP.write(directory/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=r["commit"],side=side))
+            print("LAUNCHED",role,proc.pid,directory,flush=True)
+            if role=="host":
+                while "D2_INITIALIZED enabled=0" not in log(roles["host"]):
+                    need(proc.poll() is None and time.monotonic()<deadline,"host startup failed/timeout")
+                    time.sleep(.5)
+        active=False;last={}
+        while True:
+            ls={k:log(q) for k,q in roles.items()}
+            for role,s in ls.items():
+                m=re.findall(r"GP050_STEP_AUTO_PHASE phase=(\d+)",s)
+                if m and m[-1]!=last.get(role):
+                    last[role]=m[-1];print("PHASE",role,m[-1],flush=True)
+                bad=[x for x in s.splitlines() if "Command Line:" not in x and any(a in x for a in ("Fatal error:","Ensure condition failed:","GP050_STEP_AUTO_RESULT complete=0","GP050_STEP_COURSE_NATIVE_WRITER_DENIED","GP020C_ACTIVATION_REFUSED","J1_DENY"))]
+                need(not bad,role+" "+repr(bad[-3:]))
+            if all("GP050_STEP_AUTO_RESULT complete=1 phase=10" in s for s in ls.values()): break
+            need(all(q["proc"].poll() is None for q in roles.values()),"game exited before paired result")
+            if not active and all("GP050_STEP_AUTO_PHASE phase=2" in s for s in ls.values()):
+                active=True;deadline=time.monotonic()+300
+                print("BOTH_INTERACTIVE",flush=True)
+            need(time.monotonic()<deadline,"startup/route deadline")
+            time.sleep(.5)
+    except Exception as e:
+        reason=str(e);print("FAULT",reason,flush=True)
+    finally:
+        for role,q in roles.items():
+            s=log(q)
+            routes=[dict(re.findall(r"(\w+)=([^\s]+)",l)) for l in s.splitlines() if "GP050_STEP_AUTO_ROUTE phase=" in l]
+            records[role]=dict(routes=routes,writer="GP050_STEP_COURSE_NATIVE_WRITER" in s,
+              pixels=bool(re.search(r"J2_VIEWPORT_OBSERVED result=1 .*tx=1 ",s)),
+              protocol="GP040_NP_AGREED epoch=" in s and "protocol=11" in s,
+              active="GP050_STEP_AUTO_RESULT complete=1 phase=10" in s,
+              archives=s.count("J3H_NP_ARCHIVE"),apSupport=s.count("GP050_STEP_MP_AP_SUPPORT"),
+              hostSupport=s.count("GP050_STEP_LOCOMOTION_MODE"),render=s.count("GP050_STEP_RENDER_FRAME"),
+              fault=s.count("GP050_STEP_POSE_REJECT"),netOverflow=s.count("FBitWriter overflowed"))
+        # Only the two exact Popen processes created by this invocation.
+        # MP driver deliberately holds the pair open until both receipts.
+        for q in reversed(list(roles.values())):
+            proc=q["proc"]
+            if proc.poll() is None: proc.terminate()
+            proc.wait(timeout=30)
+        for role,q in roles.items():
+            records[role]["exit"]=q["proc"].returncode
+            records[role]["logSHA256"]=SP.sha(q["root"]/"UE.log") if (q["root"]/"UE.log").is_file() else None
+        unchanged=SP.protected()==SP.PROTECTED
+        complete=not reason and len(records)==2 and all(r["active"] and r["writer"] and r["pixels"] and len(r["routes"])==4 and not r["netOverflow"] for r in records.values()) and records["host"]["protocol"] and unchanged
+        result=dict(status="OBSERVATION_ONLY" if complete else "INCOMPLETE",reason=reason,protectedUnchanged=unchanged,role=records,shutdown="owned processes after receipts; not graceful-exit proof")
+        if root.exists():SP.write(root/"result.json",result)
+        print(json.dumps(result),flush=True)
+    return 0 if complete else 1
+if __name__=="__main__":
+    a=argparse.ArgumentParser();a.add_argument("--auto",action="store_true");a.add_argument("--side",type=int,choices=(128,256),default=128)
+    args=a.parse_args();r=preflight();print("CP128 pins and build verified; conflicts:",SP.conflicts(),flush=True)
+    if args.auto:raise SystemExit(start(r,args.side))

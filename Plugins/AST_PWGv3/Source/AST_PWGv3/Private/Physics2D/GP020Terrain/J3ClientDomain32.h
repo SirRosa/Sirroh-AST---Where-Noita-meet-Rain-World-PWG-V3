@@ -1038,6 +1038,14 @@ public:
         if(!side||side->epoch!=expected.epoch||side->frame!=expected.frame||side->geometryRevision!=expected.geometryRevision)return {};
         return *side;
     }
+    std::optional<ContinuousFootPlan> currentFootPlan(const topology::Seed& expected,Key k,const Roster& roster,const InstalledField& installed){
+        if(!wire::hasSteps(traversal_)||!checkLocal(roster,installed)||&world_->receipt()!=&expected)return {};
+        return world_->experimentalFootPlan(k);
+    }
+    bool currentStaticFloor(const topology::Seed& expected,Key k,float x,float& z,Key& surface,const Roster& roster,const InstalledField& installed){
+        return wire::hasSteps(traversal_)&&checkLocal(roster,installed)&&&world_->receipt()==&expected&&
+            world_->experimentalStaticFloor(k,x,z,surface);
+    }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
     bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->beamEntryRay(pawn,beam,start,delta);

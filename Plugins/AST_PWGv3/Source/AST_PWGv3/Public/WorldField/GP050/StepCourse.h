@@ -24,7 +24,8 @@ inline constexpr bool AddedSolid(int X,int Z) noexcept {
 // or if any cell to be added is already occupied.
 inline bool Prepare(const field::Config& C,const field::Registry& Registry,field::Chunks& Chunks){
     namespace F=pwg::field;
-    if(C.side!=128||C.cellCmNumerator!=Cell||C.cellCmDenominator!=1)return false;
+    if(C.cellCmDenominator!=1||!((C.side==128&&C.cellCmNumerator==10)||(C.side==256&&C.cellCmNumerator==5)))return false;
+    const int cell=C.cellCmNumerator,scale=Cell/cell;
     auto Candidate=Chunks;
     int Added=0;
     for(int X=-1;X<=0;++X){
@@ -34,9 +35,9 @@ inline bool Prepare(const field::Config& C,const field::Registry& Registry,field
         std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
         for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t I=0;I<C.side;++I){
             auto M=Old.at(I,Z);
-            const int Wx=X*1280+int(I)*Cell,Wz=int(Z)*Cell;
+            const int Wx=X*1280+int(I)*cell,Wz=int(Z)*cell;
             if(AddedSolid(Wx,Wz)){
-                if(M!=0||Old.at(I,FloorTop/Cell-1)!=(X<0?7:42))return false;
+                if(M!=0||Old.at(I,FloorTop/cell-1)!=(X<0?7:42))return false;
                 M=X<0?7:42;++Added;
             }
             Cells[size_t(Z)*C.side+I]=M;
@@ -44,7 +45,7 @@ inline bool Prepare(const field::Config& C,const field::Registry& Registry,field
         auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),Registry);
         if(!Next)return false;It->second=std::move(Next);
     }
-    if(Added!=256)return false;
+    if(Added!=256*scale*scale)return false;
     Chunks=std::move(Candidate);
     return true;
 }

@@ -1443,8 +1443,12 @@ struct FPWGv3DynamicWorld {
         if(!Owner.GetRootComponent()->IsRegistered()||!Owner.GetActorLocation().IsNearlyZero(.01)||
            !Owner.GetActorQuat().IsIdentity()||!Owner.GetActorScale3D().Equals(FVector::OneVector))return false;
         const bool bStepCourse=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"));
-        if(bStepCourse&&(!PWGv3ContinuousStep::StandaloneRequested()||Owner.GetNetMode()!=NM_Standalone||bJ3||bAttached||*Scaled||GS.bPersistenceEnabled))return false;
-        if(!FJ2ViewportProbe::PrepareScene(Owner,bStepCourse))return false;
+        const bool bStepMP=PWGv3ContinuousStep::NetworkRequested();
+        const bool bStepSP=PWGv3ContinuousStep::StandaloneRequested();
+        if(bStepCourse&&(bAttached||GS.bPersistenceEnabled||
+           !(bStepMP?bJ3&&*Scaled&&Owner.GetNetMode()==NM_ListenServer:
+                     bStepSP&&!bJ3&&!*Scaled&&Owner.GetNetMode()==NM_Standalone)))return false;
+        if(!FJ2ViewportProbe::PrepareScene(Owner,bStepCourse&&!bStepMP))return false;
         Epoch=uint64_t(GS.ReadyEpoch)+1;
         F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
         auto Selected=PWGv3J3UE::SelectFixture(C,*Scaled);if(!Selected)return false;
@@ -1716,14 +1720,13 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         // Keep the ordinary canonical field owner, contour build and physics admission.
         if(bStepCourse){
             using namespace pwg::gp050::stepcourse;
-            if(!PWGv3ContinuousStep::StandaloneRequested()||Owner.GetNetMode()!=NM_Standalone||
-               bJ3||bAttached||*Scaled||Showcase||GS.bPersistenceEnabled||
-               C.side!=128||C.cellCmNumerator!=Cell||C.cellCmDenominator!=1||
-               Bottom!=2||Thickness!=1||Half!=12||
+            if(!(bStepSP||bStepMP)||Showcase||GS.bPersistenceEnabled||
+               (C.side!=128&&C.side!=256)||C.cellCmDenominator!=1||
+               Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
-            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_READY side=128 cell_cm=10 added=256 floor=30 plateaus=10,20,30,40 dense=600..1040"));
+            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_READY side=%u cell_cm=%u floor=30 plateaus=10,20,30,40 dense=600..1040 mp=%d"),unsigned(C.side),unsigned(C.cellCmNumerator),int32(bStepMP));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
@@ -1834,10 +1837,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             }
         }
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600,bStepCourse);
+            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600,bStepCourse&&!bStepMP);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
-        J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf,bStepCourse);
-        if(bStepCourse){UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_DISPLAY async=1 warm_draws=4 initial_timeout_s=60 pixel_gate=retained"));}
+        J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf,bStepCourse&&!bStepMP);
+        if(bStepCourse&&!bStepMP){UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_DISPLAY async=1 warm_draws=4 initial_timeout_s=60 pixel_gate=retained"));}
         return bR4OpenPending||bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
@@ -5244,10 +5247,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!R3Map||!FixtureEpochMatches(GS)||FirstNative!=R3Map->nativeBase()||
                Epoch!=R3Map->domain().epoch||!bR3StagePrepared||!R3RecoveredRoot)return false;
         }else Epoch=uint64_t(GS.ReadyEpoch)+1;
-        // The SP experiment is isolated from every legacy network receipt.
-        const bool bContinuous=PWGv3ContinuousStep::StandaloneRequested();
-        if(bContinuous&&(Owner.GetNetMode()!=NM_Standalone||bJ3||bAttached||
-           FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"))||R3Spec||R4RestoreHead))return false;
+        // A distinct independently agreed NP11 owns the MP step state.
+        const bool bStepMP=PWGv3ContinuousStep::NetworkRequested();
+        const bool bContinuous=PWGv3ContinuousStep::StandaloneRequested()||bStepMP;
+        if(bContinuous&&(bAttached||!Joint||F5||R3Spec||R4RestoreHead||
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"))||
+           (bStepMP?(!bJ3||Owner.GetNetMode()!=NM_ListenServer):
+                    (bJ3||Owner.GetNetMode()!=NM_Standalone))))return false;
         Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121,bContinuous);
         if(Joint){
             if((R4RestoreHead?!bR4StagePrepared:(R3Spec?!bR3StagePrepared:!Joint->initialReady()))||GS.bPersistenceEnabled||
@@ -7403,7 +7409,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
         // A validated step motor is continuous locomotion even during the
         // short interval without capsule contact. Preserve real floor results.
-        if(!bJ3&&Slot->bLocal&&StanceOffset==0.&&In.active&&In.jump<=0&&!In.traversal&&
+        if(((!bJ3&&Slot->bLocal)||PWGv3ContinuousStep::NetworkRequested())&&StanceOffset==0.&&In.active&&In.jump<=0&&!In.traversal&&
            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMode"))&&
            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse")))
         {
@@ -9136,7 +9142,7 @@ struct FPWGv3J3Client {
         Config.seed=uint64_t(uint32(Admission.Seed));
         auto Side=PWGv3J3UE::LocalScaledSide();
         if(!Side||(*Side&&(PreparedContract||Offer||Attached))||
-           (TraversalProtocol&&(!*Side||(TraversalProtocol!=9&&TraversalProtocol!=10)||
+           (TraversalProtocol&&(!*Side||(TraversalProtocol!=9&&TraversalProtocol!=10&&TraversalProtocol!=11)||
                 TraversalProtocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested())))
             throw std::invalid_argument("J3 local scaled admission");
         auto Active=PWGv3J3UE::SelectFixture(Config,*Side);if(!Active)throw std::invalid_argument("J3 active profile");
@@ -10726,6 +10732,15 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         R.Substeps=4;R.Revision=int32(Next->revision);R.bReady=true;
         const auto Steps=TraversalProtocol==d32::terrain::j3::TraversalStepsScaledNP?
             Replica->CurrentSteps(*Next,*roster):std::nullopt;
+        if(Steps&&Input.active&&Input.jump<=0&&!Input.traversal&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMode"))){
+            const auto I=std::find_if(Steps->plans.begin(),Steps->plans.end(),[&](const auto& X){return X.first==Own;});
+            const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+            R.bPlannedContinuousSupport=I!=Steps->plans.end()&&I->second.phase&&Input.targetX*I->second.dir>0&&
+                bool(Replica->CurrentFootPlan(*Next,Own,*roster))&&!(Cmd&&(Cmd->bIsJumpJustPressed||Cmd->bIsJumpPressed));
+            if(R.bPlannedContinuousSupport&&!R.Move.ground.hit)
+                UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_MP_AP_SUPPORT frame=%llu player=%d"),(unsigned long long)Next->frame,Admission.Recipient);
+        }
         const auto Encoded=Replica->ProfileContract().prediction(*Packet,*Next,*roster,Steps?&*Steps:nullptr);if(!Encoded)return Result::Rejected;
         Seed=Prior;Seed.Frame=int32(Next->frame);Seed.bAuthorityBundle=false;Seed.LocalResyncTicks=0;Seed.bColdReseed=false;
         Seed.J3LastAuthorityFrame=int32(Replica->ConfirmedFrame());Seed.J3ExactInbox=ExactInbox;

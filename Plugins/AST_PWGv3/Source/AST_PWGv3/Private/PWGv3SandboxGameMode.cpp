@@ -1194,9 +1194,14 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     // A fixed in-process test using the engine's documented simulated-input
     // API (the same PlayerController/EnhancedInput path as gameplay). Never
     // operates on desktop windows, modifies permissions, or writes physics.
+    const bool MP=APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11;
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))||
        !PWGv3ManualR3::StepCourseRequested()||!IsLocalController()||
-       !HasAuthority()||GetNetMode()!=NM_Standalone||StepAutoPhase>=11)return;
+       (MP?(GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client):(!HasAuthority()||GetNetMode()!=NM_Standalone))||
+       StepAutoPhase>=11)return;
+    const bool bMPClient=MP&&GetNetMode()==NM_Client;
+    auto Left=[&](){return MP?(bMPClient?(StepAutoPhase==5||StepAutoPhase==9):(StepAutoPhase==3||StepAutoPhase==7)):
+                                (StepAutoPhase==3||StepAutoPhase==7);};
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
     const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
     APawn* P=GetPawn();
@@ -1208,7 +1213,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         StepAutoPhase=11;
         FPlatformMisc::RequestExitWithStatus(false,44,TEXT("GP050StepCourseAuto"));
     };
-    const bool bReady=GS&&PS&&P&&W&&P->GetController()==this&&GS->PlayerArray.Num()==1&&
+    const bool bReady=GS&&PS&&P&&W&&P->GetController()==this&&GS->PlayerArray.Num()==(MP?2:1)&&
         GS->bFixtureReady&&!GS->bPersistenceEnabled&&bPilotReadyPublished&&
         bWriterObservationValid&&!bLegacyWritersActive&&PublishedReadyEpoch==GS->ReadyEpoch&&
         ObservedWriterPawnEpoch==PS->PawnEpoch&&ObservedWriterReadyEpoch==GS->ReadyEpoch&&
@@ -1260,7 +1265,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         return true;
     };
     if(StepAutoPhase==0){
-        if(W->J1Interactive()){Fail(TEXT("unexpected_prior_activation"));return;}
+        if(!bMPClient&&W->J1Interactive()){Fail(TEXT("unexpected_prior_activation"));return;}
         const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
         const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
         bool bA=false,bD=false;
@@ -1275,12 +1280,14 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         if(!bA||!bD||!StepAutoSprintKey.IsValid()){Fail(TEXT("required_native_mapping_missing"));return;}
         StepAutoPawnEpoch=PS->PawnEpoch;
-        Phase(1);Key(EKeys::F9,IE_Pressed);Key(EKeys::F9,IE_Released);return;
+        Phase(1);
+        if(!bMPClient){Key(EKeys::F9,IE_Pressed);Key(EKeys::F9,IE_Released);}
+        return;
     }
     if(PS->PawnEpoch!=StepAutoPawnEpoch){Fail(TEXT("pawn_changed"));return;}
     if(StepAutoPhase==1){
         if(W->J1Interactive()){Phase(2);return;}
-        if(Now-StepAutoSince>70.)Fail(TEXT("interactive_timeout"));
+        if(Now-StepAutoSince>(MP?300.:70.))Fail(TEXT("interactive_timeout"));
         return;
     }
     if(!W->J1Interactive()){Fail(TEXT("world_not_interactive"));return;}
@@ -1306,21 +1313,24 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         if(StepAutoPhase==10){
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
-            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050StepCourseAuto"));return;
+            StepAutoPhase=11;
+            // Keep the paired session alive until the owned launcher has both terminal receipts.
+            if(!MP)FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050StepCourseAuto"));
+            return;
         }
         Phase(StepAutoPhase+1);
-        const bool bLeft=StepAutoPhase==3||StepAutoPhase==7;
+        const bool bLeft=Left();
         StepAutoMoveKey=bLeft?EKeys::A:EKeys::D;
         bStepAutoSprintDown=StepAutoPhase>=7;
         if(bStepAutoSprintDown&&!StartMapped(StepAutoSprintKey,TEXT("IA_Sprint"))){Fail(TEXT("sprint_action_injection_failed"));return;}
         if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("move_action_injection_failed"));return;}
         return;
     }
-    const bool bLeft=StepAutoPhase==3||StepAutoPhase==7;
-    const double Target=bLeft?-1100.:1100.;
+    const bool bLeft=Left();
+    const double Target=MP?(bMPClient?(bLeft?-350.:1100.):(bLeft?-1100.:-550.)):(bLeft?-1100.:1100.);
     StepAutoPeakSpeed=FMath::Max(StepAutoPeakSpeed,Speed);
     if(Now-StepAutoSince>3.&&((X-StepAutoStartX)*(bLeft?-1.:1.))<20.){Fail(TEXT("no_expected_motion"));return;}
-    if(Now-StepAutoSince>35.){Fail(TEXT("route_timeout"));return;}
+    if(Now-StepAutoSince>(MP?60.:35.)){Fail(TEXT("route_timeout"));return;}
     // Captures are additional evidence; they never replace actual position.
     if(!bStepAutoCaptureA&&((bLeft&&X<-680.)||(!bLeft&&X>-250.)))bStepAutoCaptureA=Capture(TEXT("moving-a"));
     if(!bStepAutoCaptureB&&((bLeft&&X<-980.)||(!bLeft&&X>700.)))bStepAutoCaptureB=Capture(TEXT("moving-b"));
@@ -1649,8 +1659,11 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             const bool bManualR3=PWGv3ManualR3::Requested()&&GS->PlayerArray.Num()==2&&
                 ((ManualRole==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
                  (ManualRole==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client));
-            const bool bManualSP=bManualStepCourse&&ManualRole==TEXT("standalone")&&
-                HasAuthority()&&GetNetMode()==NM_Standalone&&GS->PlayerArray.Num()==1;
+            const bool bManualSP=bManualStepCourse&&
+                ((ManualRole==TEXT("standalone")&&HasAuthority()&&GetNetMode()==NM_Standalone&&GS->PlayerArray.Num()==1)||
+                 (APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11&&GS->PlayerArray.Num()==2&&
+                  ((ManualRole==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
+                   (ManualRole==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client))));
             if((bManualR3||bManualSP)&&!bWriterObservationValid&&
                Now>=NextWriterPoll&&PWGv3ManualR3::LegacySuppressionObserved()&&
                !GS->bPersistenceEnabled&&
