@@ -20,7 +20,7 @@ def observe(root):
         raw=(root/role/"1/UE.log").read_bytes()
         if hashlib.sha256(raw).hexdigest()!=receipt["logSHA256"]:
             raise ValueError(role+" log mismatch")
-        phase=0;gait=None;rows={};remote={};clearance=collections.defaultdict(list);requests=[];duplicates=0
+        phase=0;gait=None;rows={};remote={};held={};clearance=collections.defaultdict(list);requests=[];duplicates=0
         for line in raw.decode("utf-8-sig",errors="replace").splitlines():
             if "Command Line:" in line:continue
             eng=ENGINE.search(line)
@@ -29,6 +29,9 @@ def observe(root):
             elif "GP050_STEP_REMOTE_PRESENT " in line:
                 r=fields(line,"GP050_STEP_REMOTE_PRESENT ")
                 remote[(int(r["render"]),r["player"])]=r
+            elif "GP050_STEP_HELD_FLOOR " in line:
+                r=fields(line,"GP050_STEP_HELD_FLOOR ")
+                held[(int(r["render"]),r["player"])]=r
             elif "GP050_STEP_MP_CLEARANCE " in line:
                 r=fields(line,"GP050_STEP_MP_CLEARANCE ")
                 # Legacy clearance rows have no player/role: never guess.
@@ -53,6 +56,7 @@ def observe(root):
             samples=sorted(pairs);active=[r for k,r in samples if r["active"]=="1"]
             moving=[r for k,r in samples if abs(float(r.get("gait",{}).get("vx",0)))>5.]
             floor=[(k,r) for k,r in samples if remote.get(k[:2],{}).get("floor_only")=="1"]
+            held_rows=[(k,r,held[k[:2]]) for k,r in samples if k[:2] in held and k[2]=="2"]
             cr=[x for k,r in samples for x in clearance.get(k,[])]
             # Count contiguous *render* frames with no active correction;
             # not all such frames need correction (idle/flight also occur).
@@ -67,6 +71,8 @@ def observe(root):
                 inactive=len(samples)-len(active),longestInactive=largest,
                 movingGaitSamples=len(moving),movingActive=sum(r["active"]=="1" for r in moving),
                 floorOnlyPublished=len(floor),floorOnlyApplied=sum(r["active"]=="1" for k,r in floor),
+                heldFloorPublished=len(held_rows),heldFloorApplied=sum(r["active"]=="1" and r["native"]==h["frame"] for k,r,h in held_rows),
+                heldFloorDistinctNative=len({h["frame"] for k,r,h in held_rows}),heldTicks=distribution([int(h["held_ticks"]) for k,r,h in held_rows]),
                 explicitClearance=len(cr),clearanceSolved=sum(x["solved"]=="1" for x in cr),
                 clearanceOver12=sum(float(x["residual"])>12 for x in cr),
                 clearanceOver12Solved=sum(float(x["residual"])>12 and x["solved"]=="1" for x in cr),
