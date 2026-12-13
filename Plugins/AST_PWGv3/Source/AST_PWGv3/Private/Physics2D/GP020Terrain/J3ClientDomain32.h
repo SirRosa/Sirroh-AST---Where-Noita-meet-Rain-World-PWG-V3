@@ -1118,6 +1118,51 @@ public:
            std::none_of(roster.begin(),roster.end(),[&](const auto& m){return m.player==view.player&&m.generation==view.generation&&m.capsule==view.pawn;}))return false;
         return world_->experimentalPresentedFloor(view.pawn,view.center,x,z,surface)&&surface.epoch==a.epoch;
     }
+    // AP hold is a presentation-only view of its exact retained local
+    // receipt. Never use a held gait plan, advance/restore, or open a gate.
+    struct HeldFloorVisual {
+        uint64_t player=0,generation=0,frame=0,revision=0,geometry=0;
+        Key pawn{}; XZ center{}; float direction=0;
+    };
+    std::optional<HeldFloorVisual> heldFloorFromHistory(uint64_t frame,uint64_t player,uint64_t generation,Key pawn,
+            XZ center,uint64_t ticks,const Roster& roster,const InstalledField& installed){
+        if(!wire::hasSteps(traversal_)||transport_!=wire::transport::Profile::Scaled||
+           player!=recipient_||ticks==0||ticks>MaxLead||!finite(center)||!checkLocal(roster,installed))return {};
+        const auto& a=gate_.receipt()->seed;
+        const auto* s=world_->receiptAt(frame);
+        const uint64_t distance=frame>a.frame?frame-a.frame:a.frame-frame;
+        if(!s||distance>MaxLead||s->epoch!=a.epoch||s->nativeOrigin!=a.nativeOrigin||s->revision!=a.revision||
+           s->geometryRevision!=a.geometryRevision||s->high!=a.high||s->ownPlayer!=player||
+           !fixedMembers(*s,a)||!s->objectOwners.empty()||pawn.epoch!=a.epoch||
+           std::any_of(s->members.begin(),s->members.end(),[](const auto& m){return m.rig||m.action||m.last.traversal;}))return {};
+        const auto m=std::find_if(s->members.begin(),s->members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&x.capsule==pawn;});
+        const auto b=std::find_if(s->bodies.begin(),s->bodies.end(),[&](const auto& x){return x.key==pawn;});
+        if(m==s->members.end()||b==s->bodies.end()||b->shape!=topology::Shape::Capsule||b->noContacts||
+           m->last.jump!=0||std::abs(b->pose.v.z)>100.f||
+           (std::abs(b->pose.v.x)<=5.f&&std::abs(m->last.targetX)<=5.f)||
+           std::abs(center.x-b->pose.p.x)>.5f||std::abs(center.z-b->pose.p.z)>.5f)return {};
+        float z=0;Key floor{};
+        if(!world_->experimentalPresentedFloor(pawn,center,center.x,z,floor)||floor.epoch!=a.epoch||
+           std::abs(center.z-b->half.z-z)>6.f)return {};
+        const float vx=std::abs(b->pose.v.x)>5.f?b->pose.v.x:m->last.targetX;
+        return HeldFloorVisual{player,generation,frame,s->revision,s->geometryRevision,pawn,center,vx>0?1.f:-1.f};
+    }
+    std::optional<HeldFloorVisual> heldFloorVisual(std::span<const uint8_t> bytes,uint64_t player,uint64_t generation,Key pawn,
+            XZ center,uint64_t ticks,const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed)||ticks==0||ticks>MaxLead)return {};
+        auto p=decodeReceipt(bytes);
+        if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||p->seed.ownPlayer!=player)return {};
+        const auto exact=exactHistory(*p);
+        if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return {};
+        return heldFloorFromHistory(p->seed.frame,player,generation,pawn,center,ticks,roster,installed);
+    }
+    bool heldStepFloor(const HeldFloorVisual& v,uint64_t ticks,float x,float& z,Key& surface,
+            const Roster& roster,const InstalledField& installed){
+        z=0;surface={};
+        const auto now=heldFloorFromHistory(v.frame,v.player,v.generation,v.pawn,v.center,ticks,roster,installed);
+        return now&&now->revision==v.revision&&now->geometry==v.geometry&&now->direction==v.direction&&
+            world_->experimentalPresentedFloor(v.pawn,v.center,x,z,surface)&&surface.epoch==v.pawn.epoch;
+    }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
     bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->beamEntryRay(pawn,beam,start,delta);

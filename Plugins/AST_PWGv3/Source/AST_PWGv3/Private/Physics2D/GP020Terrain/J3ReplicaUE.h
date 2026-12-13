@@ -64,6 +64,11 @@ class FReplica final {
     C::TransferId Transfer;
     d32::wire::Bytes Latest;
     uint64_t LatestFrame=0,LatestTx=0;
+    uint64_t HeldFloorRender=MAX_uint64,HeldFloorConfirmed=0,HeldFloorTicks=0;
+    int32 HeldFloorOrigin=INDEX_NONE;
+    std::weak_ptr<J::BoundLease::element_type> HeldFloorBound;
+    std::optional<C::ClientDomain::HeldFloorVisual> HeldFloorRead;
+    d32::wire::Bytes HeldFloorBytes;
     C::TransferRecovery Recovery;
     C::gp050::SubscriptionFence Subscription;
     bool bInstallingSnapshot=false;
@@ -798,6 +803,36 @@ public:
     }
     bool RemoteStepFloor(const C::ClientDomain::RemoteStepVisual& View,float X,float& Z,d32::Key& Surface,const C::Roster& Roster){
         return IsInGameThread()&&Interactive()&&Domain->remoteStepFloor(View,X,Z,Surface,Roster);
+    }
+    std::optional<C::ClientDomain::HeldFloorVisual> HeldFloorVisual(std::span<const uint8_t> Bytes,const C::NPStamp& Stamp,
+            uint64_t Player,uint64_t Generation,d32::XZ Center,uint64_t Ticks,const C::Roster& Roster){
+        if(!IsInGameThread()||!Interactive()||Contract.protocol()!=11||Stamp.authority||
+           Ticks==0||Ticks>C::ClientDomain::maxLead())return {};
+        // Exact same-render cache avoids re-encoding local history for each
+        // toe ray; still validate the current native receipt on every ray.
+        const auto B=Bound();const auto Confirmed=ConfirmedFrame();
+        if(HeldFloorRender==GFrameCounter&&HeldFloorBound.lock()==B&&HeldFloorConfirmed==Confirmed&&
+           HeldFloorRead&&HeldFloorRead->player==Player&&HeldFloorRead->generation==Generation&&
+           HeldFloorRead->frame==uint64_t(Stamp.frame)&&HeldFloorRead->revision==uint64_t(Stamp.revision)&&
+           HeldFloorRead->geometry==uint64_t(Stamp.geometry)&&HeldFloorRead->pawn==d32::Key{uint64_t(Stamp.epoch),uint64_t(Stamp.own)}&&
+           HeldFloorRead->center.x==Center.x&&HeldFloorRead->center.z==Center.z&&HeldFloorTicks==Ticks&&HeldFloorOrigin==Stamp.nativeOrigin&&
+           HeldFloorBytes.size()==Bytes.size()&&std::equal(Bytes.begin(),Bytes.end(),HeldFloorBytes.begin())){
+            float Height=0;d32::Key Surface{};
+            if(Domain->heldStepFloor(*HeldFloorRead,Ticks,Center.x,Height,Surface,Roster))return HeldFloorRead;
+            return {};
+        }
+        const auto Mode=C::npTraversal(11);
+        const auto P=d32::wire::decode(Bytes,d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode);
+        if(!P||!C::npSyntax(*P,Stamp,d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,Mode))return {};
+        auto V=Domain->heldFloorVisual(Bytes,Player,Generation,{uint64_t(Stamp.epoch),uint64_t(Stamp.own)},Center,Ticks,Roster);
+        if(V){HeldFloorRender=GFrameCounter;HeldFloorBound=B;HeldFloorConfirmed=Confirmed;HeldFloorRead=V;
+            HeldFloorTicks=Ticks;HeldFloorOrigin=Stamp.nativeOrigin;HeldFloorBytes.assign(Bytes.begin(),Bytes.end());
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_HELD_FLOOR player=%llu generation=%llu frame=%llu render=%llu held_ticks=%llu"),
+                (unsigned long long)Player,(unsigned long long)Generation,(unsigned long long)V->frame,(unsigned long long)GFrameCounter,(unsigned long long)Ticks);}
+        return V;
+    }
+    bool HeldStepFloor(const C::ClientDomain::HeldFloorVisual& V,uint64_t Ticks,float X,float& Z,d32::Key& Surface,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()&&Domain->heldStepFloor(V,Ticks,X,Z,Surface,Roster);
     }
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){

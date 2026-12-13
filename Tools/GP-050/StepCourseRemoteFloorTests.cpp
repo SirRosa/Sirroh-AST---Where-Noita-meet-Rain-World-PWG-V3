@@ -49,7 +49,7 @@ int run(uint16_t side){
  C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
  // Capture an active native remote stance, then remove the exact supporting
  // canonical cell through the ordinary JointRuntime field owner.
- size_t floors=0,plans=0,negatives=0,interpolated=0;
+ size_t floors=0,plans=0,negatives=0,interpolated=0,held=0,heldAfterAdvance=0,heldNeg=0;
  auto step=[&](float v){
     CHECK(clock.submit(clock.nextNative(),{p1,-v,0,v!=0})==D::SubmitResult::Accepted);
     CHECK(clock.submit(clock.nextNative(),{p2,v,0,v!=0})==D::SubmitResult::Accepted);
@@ -66,6 +66,32 @@ int run(uint16_t side){
     auto received=ap.receive(*bytes,roster,installed);
     CHECK(received==C::Receive::Reseeded||received==C::Receive::Reused||received==C::Receive::Restored);
     CHECK(ap.alignExact(*bytes,roster,installed));CHECK(ap.confirmExact(*bytes,roster,installed));
+    auto localCenter=world.pose(p1).p;
+    const auto H=ap.heldFloorVisual(*bytes,1,1,p1,localCenter,1,roster,installed);
+    if(H){
+        ++held;
+        CHECK(H->player==1&&H->pawn==p1&&H->frame==p.seed.frame&&H->direction==-1.f);
+        float hz=0,refz=0;D::Key hk{},refk{};
+        CHECK(ap.heldStepFloor(*H,1,localCenter.x,hz,hk,roster,installed));
+        CHECK(world.continuousStaticFloor(p1,localCenter.x,refz,refk)&&std::abs(hz-refz)<.01&&hk==refk);
+        CHECK(!ap.heldFloorVisual(*bytes,1,1,p1,localCenter,0,roster,installed));
+        CHECK(!ap.heldFloorVisual(*bytes,1,1,p1,localCenter,31,roster,installed));
+        CHECK(!ap.heldFloorVisual(*bytes,1,2,p1,localCenter,1,roster,installed));
+        CHECK(!ap.heldFloorVisual(*bytes,2,1,p2,localCenter,1,roster,installed));
+        CHECK(!ap.heldFloorVisual(*bytes,1,1,p2,localCenter,1,roster,installed));
+        CHECK(!ap.heldFloorVisual(*bytes,1,1,p1,{localCenter.x+1,localCenter.z},1,roster,installed));
+        auto wrong=*H;++wrong.geometry;CHECK(!ap.heldStepFloor(wrong,1,localCenter.x,hz,hk,roster,installed));
+        auto altered=*bytes;altered.back()^=1;CHECK(!ap.heldFloorVisual(altered,1,1,p1,localCenter,1,roster,installed));
+        heldNeg+=8;
+        CHECK(ap.advance({p1,-145.f,0,true},roster,installed));
+        CHECK(ap.gameplay(roster,installed)->frame==p.seed.frame+1);
+        auto retained=ap.heldFloorVisual(*bytes,1,1,p1,localCenter,2,roster,installed);
+        CHECK(retained&&retained->frame==p.seed.frame);
+        CHECK(ap.heldStepFloor(*retained,2,localCenter.x,hz,hk,roster,installed));
+        CHECK(ap.gameplay(roster,installed)->frame==p.seed.frame+1);
+        CHECK(ap.alignExact(*bytes,roster,installed));
+        ++heldAfterAdvance;
+    }
     auto remote=capture(2);auto center=world.pose(p2).p;
     auto old=ap.remoteStepVisual(remote,2,1,center,roster,installed);
     auto view=ap.remoteStepVisual(remote,2,1,center,roster,installed,true);
@@ -86,8 +112,9 @@ int run(uint16_t side){
     CHECK(!ap.remoteStepVisual(jumping,2,1,center,roster,installed,true));
     negatives+=6;++floors;
  }
- CHECK(plans>0&&floors>0&&interpolated>0);
- std::cout<<"CP138 FLOOR_ONLY PASS side="<<side<<" active_plans="<<plans<<" floor_only="<<floors<<" interpolated="<<interpolated<<" negative="<<negatives<<" UE=NOT_RUN\n";
+ CHECK(plans>0&&floors>0&&interpolated>0&&held>0&&heldAfterAdvance==held);
+ std::cout<<"CP140 FLOOR_ONLY PASS side="<<side<<" active_plans="<<plans<<" floor_only="<<floors<<" interpolated="<<interpolated<<" negative="<<negatives
+    <<" held="<<held<<" held_after_advance="<<heldAfterAdvance<<" held_negative="<<heldNeg<<" UE=NOT_RUN\n";
  return 0;
 }
 

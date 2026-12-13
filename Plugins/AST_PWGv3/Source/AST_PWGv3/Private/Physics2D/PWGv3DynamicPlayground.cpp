@@ -574,9 +574,23 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
         const auto* Sync=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
         const auto* NP=M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
         const auto* S=J3Client->Replica->Gameplay(*R);
-        if(!S||!NP||!Sync||NP->ProtocolVersion!=11||!NP->Valid()||NP->LocalResyncTicks||
-           uint64(NP->Frame)!=S->frame||uint64(NP->Epoch)!=S->epoch||
-           uint64(NP->GeometryRevision)!=S->geometryRevision)return false;
+        if(!S||!NP||!Sync||NP->ProtocolVersion!=11||!NP->Valid())return false;
+        if(NP->LocalResyncTicks){
+            const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+            const auto Center=Pawn.GetActorLocation();
+            if(!PS||PS->GetPawn()!=&Pawn||PS->GetPlayerId()<=0||PS->PawnEpoch<=0||
+               NP->bAuthorityBundle||NP->PendingJump!=0||NP->PendingAstTransition!=FPWGv3D32SyncState::AstNone||
+               NP->LocalResyncTicks<1||NP->LocalResyncTicks>30||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"))||
+               Center.ContainsNaN()||FMath::Abs(Center.Y)>.1||!Center.Equals(Sync->GetLocation_WorldSpace(),.2))return false;
+            const auto V=J3Client->Replica->HeldFloorVisual(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
+                {NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,false},
+                uint64(PS->GetPlayerId()),uint64(PS->PawnEpoch),Plane32(Center),uint64(NP->LocalResyncTicks),*R);
+            if(!V)return false;
+            Out.Epoch=V->pawn.epoch;Out.Geometry=V->geometry;Out.Frame=V->frame;
+            Out.bFloorOnly=true;Out.FloorDirection=V->direction;return true;
+        }
+        if(uint64(NP->Frame)!=S->frame||uint64(NP->Epoch)!=S->epoch||uint64(NP->GeometryRevision)!=S->geometryRevision)return false;
         const d32::Key K{S->epoch,uint64(NP->OwnId)};
         const auto B=std::find_if(S->bodies.begin(),S->bodies.end(),[&](const auto& X){return X.key==K;});
         if(B==S->bodies.end()||!Sync->GetLocation_WorldSpace().Equals(FVector(B->pose.p.x,0,B->pose.p.z),.2)||
@@ -669,7 +683,19 @@ bool APWGv3DynamicPlayground::ReadContinuousStaticFloor(const APawn& Pawn,uint64
         const auto* S=J3Client->Replica->Gameplay(*R);
         const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
         const auto* NP=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
-        if(!S||!NP||S->frame!=Frame||S->epoch!=Step.Epoch)return false;
+        if(!S||!NP)return false;
+        if(NP->LocalResyncTicks){
+            const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+            if(!PS||!Step.bFloorOnly||NP->Frame<=0||uint64(NP->Frame)!=Frame)return false;
+            const auto V=J3Client->Replica->HeldFloorVisual(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
+                {NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,false},
+                uint64(PS->GetPlayerId()),uint64(PS->PawnEpoch),Plane32(Pawn.GetActorLocation()),uint64(NP->LocalResyncTicks),*R);
+            float Height=0;d32::Key Surface{};
+            if(!V||V->frame!=Frame||V->pawn.epoch!=Step.Epoch||
+               !J3Client->Replica->HeldStepFloor(*V,uint64(NP->LocalResyncTicks),float(XCm),Height,Surface,*R))return false;
+            ZCm=Height;SurfaceKey=Surface.id;return true;
+        }
+        if(S->frame!=Frame||S->epoch!=Step.Epoch)return false;
         float Height=0;d32::Key Surface{};
         if(!J3Client->Replica->CurrentStaticFloor(*S,{S->epoch,uint64(NP->OwnId)},float(XCm),Height,Surface,*R)||Surface.epoch!=Step.Epoch)return false;
         ZCm=Height;SurfaceKey=Surface.id;return true;
