@@ -56,6 +56,7 @@ struct FPoseContinuity
             if(!Base.IsValidIndex(I)||Base[I].ContainsNaN()||(Target&&(*Target)[I].ContainsNaN()))return false;
         if(Corrections.Num()!=Joints.Num()){Reset();Corrections.SetNum(Joints.Num());}
         const bool bNewFrame=!Clock.HasFrame||Now>Clock.Frame;
+        const bool bAdjacent=Clock.HasFrame&&Now>Clock.Frame&&Now-Clock.Frame==1;
         const auto Budget=Clock.Advance(Now,DeltaTime);
         if(bNewFrame)MaxBaseDegrees=MaxOutputDegrees=MaxOutputCm=MaxCorrectionDegrees=MaxCorrectionCm=0.;
         const bool bHavePrevious=PreviousBase.Num()==Joints.Num()&&PreviousOutput.Num()==Joints.Num();
@@ -71,7 +72,7 @@ struct FPoseContinuity
             if(bNewFrame){
                 MaxCorrectionCm=FMath::Max(MaxCorrectionCm,FVector::Distance(Old.Translation,Corrections[I].Translation));
                 MaxCorrectionDegrees=FMath::Max(MaxCorrectionDegrees,FMath::RadiansToDegrees(Old.Rotation.AngularDistance(Corrections[I].Rotation)));
-                if(bHavePrevious){
+                if(bHavePrevious&&bAdjacent){
                     MaxBaseDegrees=FMath::Max(MaxBaseDegrees,FMath::RadiansToDegrees(PreviousBase[I].GetRotation().AngularDistance(Base[J].GetRotation())));
                     MaxOutputDegrees=FMath::Max(MaxOutputDegrees,FMath::RadiansToDegrees(PreviousOutput[I].GetRotation().AngularDistance(Out[J].GetRotation())));
                     MaxOutputCm=FMath::Max(MaxOutputCm,FVector::Distance(PreviousOutput[I].GetTranslation(),Out[J].GetTranslation()));
