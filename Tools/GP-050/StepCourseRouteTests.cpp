@@ -51,13 +51,15 @@ int main(){
             std::vector<DriveSample> s;drive(speed*dir,&s);++ticks;
             auto p=w.pose(Pawn);
             const auto plan=w.continuousStep(Pawn);
-            if(phase==1&&p.p.x>=-980.f&&p.p.x<=-745.f&&(priorPlan.phase!=plan.phase||priorPlan.kind!=plan.kind||priorPlan.stance!=plan.stance||ticks%30==0)){
+            if(((phase==1&&p.p.x>=-980.f&&p.p.x<=-745.f)||(p.p.x>=550.f&&p.p.x<=1060.f))&&(priorPlan.phase!=plan.phase||priorPlan.kind!=plan.kind||priorPlan.stance!=plan.stance||ticks%30==0)){
                 const auto g=w.ground(Pawn);
                 std::printf("GP050_APPROACH tick=%d x=%.3f z=%.3f vx=%.3f vz=%.3f old=%d/%d new=%d/%d stance=%d start=%.3f edge=%.3f rise=%.3f lower=%.3f upper=%.3f support=%llu normal=(%.3f,%.3f)\\n",ticks,p.p.x,p.p.z,p.v.x,p.v.z,int(priorPlan.kind),int(priorPlan.phase),int(plan.kind),int(plan.phase),int(plan.stance),100*plan.start,100*plan.edge,100*plan.rise,100*plan.lowerX,100*plan.upperX,(unsigned long long)g.support.id,g.nx,g.nz);
             }
             for(const auto& a:s)noCorrections&=a.stepCorrection.x==0&&a.stepCorrection.z==0;
             maxDz=std::max(maxDz,std::abs(p.p.z-prior.p.z));
-            maxVxDelta=std::max(maxVxDelta,std::abs(p.v.x-prior.v.x));
+            const float dv=std::abs(p.v.x-prior.v.x);
+            if(dv>16.f&&dv>maxVxDelta)std::printf("GP050_JOLT phase=%d tick=%d x=%.3f z=%.3f vx=%.3f->%.3f old=%d/%d new=%d/%d support=%llu\n",phase+1,ticks,p.p.x,p.p.z,prior.v.x,p.v.x,int(priorPlan.kind),int(priorPlan.phase),int(plan.kind),int(plan.phase),(unsigned long long)w.ground(Pawn).support.id);
+            maxVxDelta=std::max(maxVxDelta,dv);
             maxAbsVz=std::max(maxAbsVz,std::abs(p.v.z));
             peak=std::max(peak,std::abs(p.v.x));
             plans+=bool(w.continuousFootPlan(Pawn));air+=!w.ground(Pawn).support.id;

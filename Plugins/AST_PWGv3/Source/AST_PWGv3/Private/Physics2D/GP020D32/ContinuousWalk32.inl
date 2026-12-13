@@ -75,7 +75,7 @@
             (p.curvePower==0&&span>=.54f&&span<=1.21f&&std::abs(p.lowerHeight-p.base)<.001f&&
              std::abs(p.lowerX-(p.start+p.dir*.05f))<.001f&&std::abs(p.upperX-(p.edge+p.dir*.08f))<.001f):
             (p.curvePower>=3&&p.curvePower<=10&&span>=.15f&&span<=.65f&&
-             (p.start-p.lowerX)*p.dir>=.1f&&(p.start-p.lowerX)*p.dir<=.60f&&
+             (p.start-p.lowerX)*p.dir>=-.001f&&(p.start-p.lowerX)*p.dir<=.60f&&
              std::abs(p.upperX-p.edge)<.001f&&p.lowerHeight>=p.base-.03f&&p.lowerHeight<=p.base+stepLimit+.002f);
         return geometry&&cap.radius>=.10f&&half>=.5f&&std::abs(p.half-half)<.001f&&
             (p.kind==3|| (p.kind==2?p.rise<=-.025f:p.rise>=.025f))&&std::abs(p.rise)<=stepLimit+.002f&&
@@ -157,7 +157,18 @@
                     const b2Vec2 root{p.start+(p.edge-p.start)*u,p.base+p.half+p.rise*continuousHeight(p,u)};
                     if(!continuousReach(root,p.lowerX,p.lowerHeight,p.half)&&!continuousReach(root,p.upperX,p.base+p.rise,p.half)){reachable=false;break;}
                 }
-                if(reachable){in.step=p;return true;}
+                if(reachable){
+                    // Slow before a short landing, not after hitting its
+                    // next riser. Query only the same actual static field.
+                    for(float d=.12f;d<=.55f;d+=.03f){
+                        float nextZ=0;Key nextKey{};
+                        if(!continuousFloor(pawn,filter,p.edge+dir*d,base+climb,nextZ,nextKey,.96f))break;
+                        if(nextZ>base+climb+.025f&&nextZ-base<=stepLimit+.002f){
+                            p.speedLimit=std::min(p.speedLimit,.75f);break;
+                        }
+                    }
+                    in.step=p;return true;
+                }
             }
             }
         }
@@ -270,7 +281,16 @@
                    (!continuousReach(root,p.lowerX,p.lowerHeight,p.half)&&!continuousReach(root,p.upperX,p.base+p.rise,p.half))){clear=false;break;}
                 last=root;
             }
-            if(clear){in.step=p;return true;}
+            if(clear){
+                for(float d=.12f;d<=.55f;d+=.03f){
+                    float nextZ=0;Key nextKey{};
+                    if(!continuousFloor(pawn,filter,p.edge+dir*d,base+p.rise,nextZ,nextKey,.96f))break;
+                    if(nextZ>base+p.rise+.025f&&nextZ-base<=stepLimit+.002f){
+                        p.speedLimit=std::min(p.speedLimit,.75f);break;
+                    }
+                }
+                in.step=p;return true;
+            }
         }
         return false;
     }
@@ -320,6 +340,56 @@
         }
         in.step=p;return true;
     }
+    // Short, loaded landing after a descent: start the swept steep
+    // stride before the wall arrests the capsule. Use the same native
+    // anchor/reach validation and kind-1 wire representation as recovery.
+    bool acquireShortAscent(Intent& in,b2BodyId pawn,const Support& s,const b2Capsule& cap,b2Filter filter)const{
+        if(B2_IS_NULL(s.body)||b2Body_GetType(s.body)!=b2_staticBody||s.normal.y<.7f||s.impulse<=0.f)return false;
+        const auto pos=b2Body_GetPosition(pawn),v=b2Body_GetLinearVelocity(pawn);
+        const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        const float dir=in.relativeSpeedCm>0?1.f:-1.f;
+        const float stepLimit=std::min(.40f,half*.48f);
+        if(cap.radius<.10f||half<.5f||v.x*dir<-.05f||std::abs(v.y)>.25f)return false;
+        float base=0;Key floor{};
+        if(!continuousFloor(pawn,filter,pos.x,pos.y-half,base,floor)||floor!=s.key||
+           std::abs(base-(pos.y-half))>.02f)return false;
+        float rise=0,edge=0;
+        for(float d=.02f;d<=.54f;d+=.01f){
+            float z=0;Key key{};
+            if(!continuousFloor(pawn,filter,pos.x+dir*d,base,z,key))return false;
+            if(z<base-.015f)return false;
+            if(z>base+.025f){rise=z-base;edge=d;break;}
+        }
+        if(!edge||rise>stepLimit+.002f||edge<cap.radius*.65f)return false;
+        for(float extra:{.035f,.06f,.09f}){
+            const float span=edge+extra;
+            if(span>.65f)continue;
+            ContinuousStepState p{};
+            p.phase=1;p.kind=1;p.geometry=revision;p.lower=floor;
+            p.start=pos.x;p.edge=pos.x+dir*span;p.base=base;p.rise=rise;
+            p.dir=dir;p.half=half;p.lowerX=pos.x;p.upperX=p.edge;
+            p.speedLimit=std::min(std::abs(in.relativeSpeedCm)*.01f,.60f);
+            float low=0,high=0;
+            if(!continuousFloor(pawn,filter,p.lowerX,base,low,p.lower)||
+               !continuousFloor(pawn,filter,p.upperX,base,high,p.upper)||
+               p.lower!=floor||std::abs(low-base)>.01f||std::abs(high-base-rise)>.01f)continue;
+            p.lowerHeight=low;
+            for(uint8_t power:{uint8_t(3),uint8_t(4),uint8_t(6),uint8_t(8),uint8_t(10)}){
+                p.curvePower=power;
+                if(!continuousStateValid(p,cap,pos))continue;
+                b2Vec2 last=pos;bool clear=true;
+                for(int i=1;i<=32;++i){
+                    const float u=float(i)/32;
+                    const b2Vec2 next{p.start+(p.edge-p.start)*u,p.base+p.half+p.rise*continuousHeight(p,u)+.003f};
+                    if(!continuousClear(pawn,filter,cap,last,next)||
+                       (!continuousReach(next,p.lowerX,p.lowerHeight,p.half)&&!continuousReach(next,p.upperX,base+rise,p.half))){clear=false;break;}
+                    last=next;
+                }
+                if(clear){in.step=p;return true;}
+            }
+        }
+        return false;
+    }
     // A capsule already resting in a narrow depression has no 55 cm
     // run-up. Admit a separate concave path only from a genuine loaded
     // lower-cap contact, with reachable static footholds on both sides.
@@ -336,21 +406,26 @@
         int n=b2Body_GetContactCapacity(pawn);
         std::vector<b2ContactData> contacts(n);
         if(n)contacts.resize(b2Body_GetContactData(pawn,contacts.data(),n));
-        bool left=false,right=false,loaded=false;
+        bool left=false,right=false,loaded=false,flatLoaded=false,frontRiser=false;
         for(const auto& c:contacts){
             const bool a=B2_ID_EQUALS(b2Shape_GetBody(c.shapeIdA),pawn);
             const auto body=b2Shape_GetBody(a?c.shapeIdB:c.shapeIdA);
             if(b2Body_GetType(body)!=b2_staticBody)continue;
             const auto normal=a?b2Neg(c.manifold.normal):c.manifold.normal;
-            if(normal.y<.10f||std::abs(normal.x)<.10f)continue;
+            if(normal.y<-.01f)continue;
             for(int i=0;i<c.manifold.pointCount;++i){
                 const auto& pt=c.manifold.points[i];
                 auto q=b2OffsetPos(b2Body_GetWorldCenter(body),a?pt.anchorB:pt.anchorA);
                 if(pt.separation>.005f||q.y>pos.y+cap.center1.y+.005f)continue;
-                left|=normal.x>0;right|=normal.x<0;loaded|=pt.totalNormalImpulse>0;
+                if(normal.y>=.7f&&pt.totalNormalImpulse>0)flatLoaded=true;
+                if(normal.x*dir<-.35f)frontRiser=true;
+                if(normal.y>=.10f&&std::abs(normal.x)>=.10f){left|=normal.x>0;right|=normal.x<0;loaded|=pt.totalNormalImpulse>0;}
             }
         }
-        if(!(left&&right&&loaded))return false;
+        // A short landing can leave less run-up than the ordinary ascent needs.
+        // Admit the same swept recovery only with a real loaded floor and
+        // an opposing riser contact, or the original concave contact pair.
+        if(!(left&&right&&loaded)&&!(flatLoaded&&frontRiser))return false;
         float back=0;Key source{};const float lowerX=pos.x-dir*(cap.radius+.05f);
         if(!continuousFloor(pawn,filter,lowerX,foot,back,source)||back<foot-.03f||back>foot+stepLimit+.002f)return false;
         for(float d:{cap.radius+.035f,cap.radius+.10f,cap.radius+.18f}){
@@ -382,6 +457,39 @@
         const float vertical=std::max(0.f,root.y+(.045f-.094f-.20f)*scale-ground);
         return std::hypot(root.x-x,vertical)<=.825f*scale;
     }
+    // A closely spaced down/up sequence can be shorter than the
+    // capsule's ordinary descent plan. Brake on the loaded tread before
+    // entering that depression, using only existing motor impulses.
+    // Unknown, dynamic and deep terrain cannot supply a speed envelope.
+    float continuousTerrainSpeed(const Intent& in,b2BodyId pawn)const{
+        const float requested=in.relativeSpeedCm*.01f;
+        if(!in.active||in.jumpHeld||in.jumpThisFrame||in.jumpCm>0||std::abs(requested)<=.75f)return requested;
+        const auto* r=find(in.pawn);
+        if(!r||!b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_capsuleShape)return requested;
+        const auto cap=b2Shape_GetCapsule(r->shape);const auto filter=b2Shape_GetFilter(r->shape);
+        const auto pos=b2Body_GetPosition(pawn),v=b2Body_GetLinearVelocity(pawn);
+        const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
+        const float dir=requested>0?1.f:-1.f;
+        const float limit=std::min(.40f,half*.48f);
+        const float base=pos.y-half;
+        // The short rear survey keeps braking through the depression's
+        // near edge. The forward survey covers a sprint's braking distance.
+        const float horizon=std::clamp(std::max(.9f,v.x*v.x/17.5f+.70f),.9f,1.35f);
+        float previous=0,dropAt=-10.f;bool have=false;
+        for(float d=-.35f;d<=horizon;d+=.05f){
+            float z=0;Key key{};
+            if(!continuousFloor(pawn,filter,pos.x+dir*d,base,z,key,.96f)||
+               std::abs(z-base)>limit+.08f){have=false;dropAt=-10.f;continue;}
+            if(have){
+                const float change=z-previous;
+                if(change<-.025f)dropAt=d;
+                else if(change>.025f&&d-dropAt<=.85f&&change<=limit+.002f&&dropAt>=-.35f)
+                    return dir*.75f;
+            }
+            previous=z;have=true;
+        }
+        return requested;
+    }
     bool continuousTraction(Intent& in,b2BodyId pawn,const Support& s,float h,DriveSample& t)const{
         auto& p=in.step;
         if(!in.active||in.jumpHeld||in.jumpThisFrame||in.jumpCm>0||std::abs(in.relativeSpeedCm)<1.f){p={};return false;}
@@ -391,7 +499,7 @@
         const auto pos=b2Body_GetPosition(pawn),v=b2Body_GetLinearVelocity(pawn);
         if(p.phase&&(!continuousStateValid(p,cap,pos)||p.dir*in.relativeSpeedCm<=0||
            !continuousAnchors(p,pawn,filter))){p={};return false;}
-        if(!p.phase&&!acquireBump(in,pawn,s,cap,filter)&&!acquireContinuous(in,pawn,s,cap,filter)&&!acquireBridge(in,pawn,s,cap,filter)&&!acquireDescent(in,pawn,s,cap,filter)&&!acquireNotch(in,pawn,cap,filter))return false;
+        if(!p.phase&&!acquireBump(in,pawn,s,cap,filter)&&!acquireContinuous(in,pawn,s,cap,filter)&&!acquireBridge(in,pawn,s,cap,filter)&&!acquireDescent(in,pawn,s,cap,filter)&&!acquireShortAscent(in,pawn,s,cap,filter)&&!acquireNotch(in,pawn,cap,filter))return false;
         if(++p.ticks>1200){p={};return false;}
         const float mass=b2Body_GetMass(pawn);
         const float u=std::clamp((pos.x-p.start)*p.dir/std::abs(p.edge-p.start),0.f,1.f);

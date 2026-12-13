@@ -780,7 +780,8 @@ class World{
             }
         }else t.budget=intent.active?intent.airForce:0;
         t.relativeBefore=dot(b2Sub(vel,otherV),tangent);
-        float j=std::clamp((intent.relativeSpeedCm*.01f-t.relativeBefore)/inv,-t.budget*h,t.budget*h);
+        const float requested=continuousSteps?continuousTerrainSpeed(intent,pawn):intent.relativeSpeedCm*.01f;
+        float j=std::clamp((requested-t.relativeBefore)/inv,-t.budget*h,t.budget*h);
         auto impulse=b2MulSV(j,tangent);
         if(j!=0){
             b2Body_ApplyLinearImpulse(pawn,impulse,point,true);
