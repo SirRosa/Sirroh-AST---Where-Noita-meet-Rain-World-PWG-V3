@@ -4,6 +4,8 @@
 #include "Combat/CombatTrainingNPC.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "Locomotion/PWGStepPoseSolver.h"
+#include "Locomotion/PWGStepLocomotionClip.h"
+#include "Animation/AnimSequence.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "GameFramework/Pawn.h"
 #include "Animation/AnimInstance.h"
@@ -102,6 +104,7 @@ void USirrohPoseBridgeComponent::BeginPlay()
 {
     Super::BeginPlay();
     InitializeFromOwner();
+    PrepareStepClips();
 }
 
 
@@ -375,13 +378,32 @@ FTransform USirrohPoseBridgeComponent::GetFinalBoneTransform(FName BoneName) con
 
 
 
+void USirrohPoseBridgeComponent::PrepareStepClips()
+{
+    if(bStepClipsAttempted||!PWGv3ContinuousStep::StandaloneRequested()||!Cast<APawn>(GetOwner())||
+       GetOwner()->GetNetMode()!=NM_Standalone)return;
+    bStepClipsAttempted=true;
+    for(int32 I=0;I<2;++I)
+    {
+        auto* Sequence=LoadObject<UAnimSequence>(nullptr,PWGStepPose::AuthoredLocomotionPath(I==1));
+        auto Clip=MakeShared<PWGStepPose::FLocomotionClip>();
+        if(!Sequence||!Clip->Build(*Sequence))
+        {
+            StepClips[0].Reset();StepClips[1].Reset();
+            UE_LOG(LogTemp,Error,TEXT("GP050_STEP_CLIP_LOAD_FAILED run=%d"),I);
+            return;
+        }
+        StepClips[I]=Clip;
+    }
+    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_CLIPS_READY walk=%s run=%s"),*StepClips[0]->Source,*StepClips[1]->Source);
+}
 void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Locals)
 {
-    bStepPoseApplied=false;
+    bStepPoseApplied=false;StepReadbackFoot=NAME_None;
     if(!PWGv3ContinuousStep::StandaloneRequested())return;
     const auto* Pawn=Cast<APawn>(GetOwner());
     FPWGv3ContinuousStepRead Sample;
-    auto Clear=[&](){StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;};
+    auto Clear=[&](){StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;bStepTransferred=false;StepTransferProgress=.45;};
     if(!Pawn||!CombatPose.IsEmpty()||!SourceMesh||!VisualMesh||!SourceMesh->GetSkeletalMeshAsset()||
        !PWGv3ContinuousStep::Read(*Pawn,Sample)){Clear();return;}
     // Do not stack the active trace-based biped Control Rig with direct
@@ -390,6 +412,8 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
     const auto* Anim=SourceMesh->GetAnimInstance();
     const auto* Mode=Anim?FindFProperty<FIntProperty>(Anim->GetClass(),TEXT("FootPlacementMode")):nullptr;
     if(!Mode||Mode->GetPropertyValue_InContainer(Anim)==2){Clear();return;}
+    if(!bStepClipsAttempted)PrepareStepClips();
+    if(!StepClips[0]||!StepClips[1]){Clear();return;}
     using namespace PWGStepPose;
     const auto& Ref=SourceMesh->GetSkeletalMeshAsset()->GetRefSkeleton();
     if(Ref.GetNum()!=Locals.Num()){Clear();return;}
@@ -430,10 +454,25 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         }
         StepEpoch=Sample.Epoch;StepGeometry=Sample.Geometry;StepSourceKey=Sample.SourceKey;StepTargetKey=Sample.TargetKey;
         StepSourceXZ=Sample.SourceXZ;StepTargetXZ=Sample.TargetXZ;
+        bStepRun=FMath::Abs(Pawn->GetVelocity().X)>200.;
+        bStepTransferred=false;StepTransferProgress=.45;
     }
+    if(Sample.bTargetStance&&!bStepTransferred){StepTransferProgress=Sample.Progress;bStepTransferred=true;}
+    if(!Sample.bTargetStance&&bStepTransferred){Clear();return;}
     StepFrame=Sample.Frame;
+    // Replace the complete authored leg chain and pelvis local motion,
+    // not the root, with the matched adjacent gait cycle before direct IK.
+    // Existing hand/upper-body layers still compose afterwards.
+    auto AuthoredLocals=Locals;
+    if(!StepClips[bStepRun?1:0]->Apply(Ref,StepSourceLeg,Sample.Progress,1.,AuthoredLocals)){Clear();return;}
+    for(int32 I=0;I<Ref.GetNum();++I)
+    {
+        const int32 P=Ref.GetParentIndex(I);
+        Pose[I]=P==INDEX_NONE?AuthoredLocals[I]:AuthoredLocals[I]*Pose[P];
+    }
     FRequest Request;Request.MeshToWorld=MeshToWorld;Request.SourceXZ=StepSourceXZ;Request.TargetXZ=StepTargetXZ;
     Request.Progress=Sample.Progress;Request.SourceLeg=StepSourceLeg;Request.bTargetStance=Sample.bTargetStance;
+    Request.TransferProgress=StepTransferProgress;
     for(int32 Side=0;Side<2;++Side){Request.FootWorldY[Side]=StepFootY[Side];Request.FootWorldRotation[Side]=StepFootRotation[Side];}
     FResult Result;
     if(!Solve(Binding,Request,Pose,Result))
@@ -450,7 +489,9 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         Candidate.Add(Local);
     }
     Locals=MoveTemp(Candidate);bStepPoseApplied=true;
-    if(bNew||Sample.Frame%15==0)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_POSE_APPLIED frame=%llu kind=%d stance=%d progress=%.3f error=%.3f dip=%.3f"),Sample.Frame,Sample.Kind,Result.StanceLeg,Sample.Progress,Result.StanceErrorCm,Result.PelvisDipCm);
+    StepReadbackFoot=Ref.GetBoneName(Binding.Legs[Result.StanceLeg].Foot);
+    StepReadbackTarget=Result.RequestedWorld;
+    if(bNew||Sample.Frame%15==0)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_POSE_APPLIED frame=%llu kind=%d stance=%d progress=%.3f transfer=%.3f run=%d error=%.3f dip=%.3f shift=%.3f"),Sample.Frame,Sample.Kind,Result.StanceLeg,Sample.Progress,StepTransferProgress,int32(bStepRun),Result.StanceErrorCm,Result.PelvisDipCm,Result.PelvisShiftCm);
 }
 void USirrohPoseBridgeComponent::SyncVisualPose()
 {
@@ -568,6 +609,13 @@ void USirrohPoseBridgeComponent::SyncVisualPose()
 
 
     VisualMesh->RefreshBoneTransforms();
+    if(bStepPoseApplied&&!bInvalidVisual&&!StepReadbackFoot.IsNone())
+    {
+        const FVector Actual=VisualMesh->GetBoneTransformByName(StepReadbackFoot,EBoneSpaces::WorldSpace).GetLocation();
+        const double Error=FVector::Distance(Actual,StepReadbackTarget);
+        if(Error>.2||StepFrame%15==0)
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_RENDER_READBACK frame=%llu foot=%s error=%.4f valid=%d"),StepFrame,*StepReadbackFoot.ToString(),Error,int32(Error<=.2));
+    }
 }
 
 
