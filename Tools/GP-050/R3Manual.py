@@ -28,9 +28,9 @@ SRC = P / "Plugins/AST_PWGv3/Source/AST_PWGv3"
 DLL = P / "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 GAME = P / "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll"
 OLD = P / "Docs/Backups/GP050-MAIN5-CP87"
-BACK = P / "Docs/Backups/GP050-MAIN7-CP97"
-SOURCE = "b29239804a13ca172603a94c7b50a77a3b988f83"
-RUN = "20261213-GP050-R3-MAIN7-E"
+BACK = P / "Docs/Backups/GP050-MAIN7-CP98"
+SOURCE = "da0bd468b9d8b832da37f2a65efdf4926484014e"
+RUN = "20261213-GP050-R3-MAIN7-F"
 OUT = Path("D:/PWGT") / RUN
 ROOT = P / "Saved/ChatGPT/PWGv3/GP-010" / RUN / "GP-010-B/roles"
 WAL = OUT / "F5-Isolated/TerrainJournal"
@@ -43,7 +43,7 @@ STARTUP = O / "CP26-Startup-182-30359/trusted-startup-spec.txt"
 MAP = "/AST_PWGv3/Maps/L_PWGv3_Sandbox"
 ROLES = ("host", "client")
 DELTA = {
-    "Private/Physics2D/GP020D32/World32.h": "4b3ef690f7755c29a1f37b1116a5caa689a31c8dcd262ae1819bae471ec71fff",
+    "Private/Physics2D/GP020D32/World32.h": "440d9e1c24a544909945eee443eb6ffb500a8e7c868960fc15ebf36d164d0706",
     "Private/Physics2D/GP020D32/Runtime32.inl": "e62ad346b08e368600bda650759a0b8dcde464a91eb8c858e4a4964116e04ce0",
     "Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": "eabc203ffeb73d643558957950f7a9884998be1aa520262324439ce2544c3ac0",
     "Private/Physics2D/GP020Terrain/J3ReplicaUE.h": "ac741b1e521905b71b2a0aa7b19ef2e930e6f27df0734fe97be7b7db9d7a885b",
@@ -145,11 +145,11 @@ def argv(role, directory, nonce, build, spec):
          else ["-PWGv3CombatRigSlicedStartup", "-PWGv3CombatPrewarmPilot", "-PWGv3GP050R3Client="+spec])
 
 def ensure_build(expect):
-    receipt=BACK/"build-CP97.json"
+    receipt=BACK/"build-CP98.json"
     if receipt.exists():
         return prepare_build(expect)
     slot(build_only=True)
-    old=load(P/"Docs/Backups/GP050-MAIN7-CP95/build-CP95.json")
+    old=load(P/"Docs/Backups/GP050-MAIN7-CP97/build-CP97.json")
     need(sha(DLL)==old["dllSHA256"] and sha(GAME)==old["gameSHA256"],"unexpected prebuild DLL")
     tag=uuid.uuid4().hex
     binary_backup=BACK/("prebuild-"+tag)
@@ -158,8 +158,8 @@ def ensure_build(expect):
         dest=binary_backup/(("plugin-" if f.parent==DLL.parent else "game-")+f.name)
         shutil.copyfile(f,dest)
         need(sha(dest)==sha(f),"backup mismatch")
-    log=BACK/("UBT-CP97-"+tag+".log")
-    print("BUILD CP97: actual compilation, no game before PASS",flush=True)
+    log=BACK/("UBT-CP98-"+tag+".log")
+    print("BUILD CP98: actual compilation, no game before PASS",flush=True)
     env=dict(os.environ,PWGV3_BOX2D_VERSION="3.2.0")
     result=subprocess.run([str(DOTNET),str(UBT),"AST_V1_18Editor","Win64","Development",
                            "-Project="+str(PROJECT),"-WaitMutex","-NoHotReloadFromIDE","-Log="+str(log)],
@@ -174,11 +174,11 @@ def ensure_build(expect):
     return prepare_build(expect)
 
 def prepare_build(expect):
-    r=load(BACK/"build-CP97.json")
-    need(re.fullmatch(r"UBT-CP97(?:-[0-9a-f]{32})?\.log",r["logName"]),"build log name")
+    r=load(BACK/"build-CP98.json")
+    need(re.fullmatch(r"UBT-CP98(?:-final|-[0-9a-f]{32})?\.log",r["logName"]),"build log name")
     log=BACK/r["logName"]
     need(r["exit"]==0 and r["commit"]==SOURCE and r["logSHA256"]==sha(log) and
-         b"Result: Succeeded" in log.read_bytes(), "verified CP97 build missing")
+         b"Result: Succeeded" in log.read_bytes(), "verified CP98 build missing")
     need(r["dllSHA256"]==sha(DLL) and r["gameSHA256"]==sha(GAME), "compiled DLL pins changed")
     need(source_pins()==expect and protected()==PROTECTED, "source or original saves changed")
     need(load(DLL.parent/"UnrealEditor.modules")["BuildId"]==load(GAME.parent/"UnrealEditor.modules")["BuildId"], "module BuildId mismatch")
@@ -223,17 +223,78 @@ def full_ready(q, build, e):
             and "GP050_MANUAL_R3_NATIVE_WRITER " in log(q)
             and "D2_WRITER_OBSERVATION accepted=1 legacy_active=0" in log(q))
 
-def start(e,spec,expect):
+def observe_walk(e,roles,build,evidence):
+    """Observe the actual operator's locomotion, not another terrain mutation.
+    Full-rate native commits stay in UE.log. Compact live samples preserve
+    movement mode and ground truth without a fixed operator-time limit.
+    """
+    def ready():
+        h=e.marked(log(roles["host"]),"GP050_R3_PAIR_ACTIVE",epoch=2,tx=4)
+        c=e.marked(log(roles["client"]),"GP050_R3_AP_ACTIVE",epoch=2,tx=4)
+        if not h or not c:return None
+        need(len(h)==len(c)==1 and h[0][0]<=c[0][0],"actual live grant chronology")
+        states={r:C.read_state(q["root"]/"bridge/state.json") for r,q in roles.items()}
+        now=dt.datetime.now(dt.timezone.utc)
+        if not all(s and C.fresh(s,now,e.stamp) and e.stamp(s["utc"])>c[0][0] and s["state"]["dynamic2d"]["active"] for s in states.values()):
+            return None
+        session=states["host"]["state"]["session_id"];world=states["host"]["state"]["world_id"]
+        # Transient native readiness is not a failure or operator deadline.
+        # Exact identity pins are verified before any live sample is accepted.
+        try:
+            expected=e.scope(states,{r:{"pid":q["proc"].pid} for r,q in roles.items()},RUN,SOURCE,build,session,world)
+            binding=e.proof_helper("I1-native-identity.py")["bind"]({r:e.compact(s,r) for r,s in states.items()},states["host"],states["client"])
+            for r,s in states.items():
+                e.checked_state(s,r,expected,binding,session,world,c[0][0],dt.datetime.max.replace(tzinfo=dt.timezone.utc))
+        except (e.InvalidEvidence,KeyError,ValueError,RuntimeError,AssertionError):
+            return None
+        return states,expected,binding,c[0][0]
+    print("\nHOST = left. CLIENT = right. Press F9 ONCE on host.",flush=True)
+    states,expected,binding,after=wait(ready,None,roles)
+    evidence.mkdir(exist_ok=False)
+    for r,s in states.items():write(evidence/(r+"-ready.json"),{"state":s})
+    print("READY: Walk left and right across the uneven lower floor in both windows.",flush=True)
+    print("Test walking out of the notches WITHOUT jump. No F10 required. Close both windows when finished.",flush=True)
+    last={};counts={r:0 for r in ROLES};bounds={}
+    with (evidence/"host-walk.jsonl").open("x",encoding="utf-8") as host, (evidence/"client-walk.jsonl").open("x",encoding="utf-8") as client:
+        files=dict(host=host,client=client)
+        while all(q["proc"].poll() is None for q in roles.values()):
+            now=dt.datetime.now(dt.timezone.utc)
+            for r,q in roles.items():
+                s=C.read_state(q["root"]/"bridge/state.json")
+                if not s or not C.fresh(s,now,e.stamp) or e.stamp(s["utc"])<=after:continue
+                if r in last and s["seq"]<=last[r]["seq"]:continue
+                need(all(s.get(k)==v for k,v in expected[r].items()),"walking sample scope changed")
+                v=s["state"];d=v["dynamic2d"]
+                if not d["active"] or s["phase"]!="gameplay":continue
+                roots=[{k:x[k] for k in ("player_id","role","x","z","vx","vz","mover_last_tick_frame")} for x in d["actual_roots"]]
+                need({x["player_id"] for x in roots}=={x["native"] for x in binding.values()},"walking native roster changed")
+                sample=dict(seq=s["seq"],utc=s["utc"],pid=s["pid"],position=v["position_cm"],velocity=v["velocity_cm_s"],
+                            grounded=v["grounded"],mode=v["movement_state"],half=v["capsule_half_height_cm"],
+                            nativeSequence=d["sequence"],roots=roots)
+                files[r].write(json.dumps(sample,separators=(",",":"),allow_nan=False)+"\n")
+                files[r].flush()
+                counts[r]+=1;last[r]=s
+                x,z=v["position_cm"]["x"],v["position_cm"]["z"]
+                bound=bounds.setdefault(r,[x,x,z,z])
+                bound[:]=[min(bound[0],x),max(bound[1],x),min(bound[2],z),max(bound[3],z)]
+            time.sleep(.15)
+    for r,s in last.items():write(evidence/(r+"-last.json"),{"state":s})
+    need(all(counts.values()),"no actual paired walking samples")
+    return dict(status="STEP_WALK_OBSERVED",counts=counts,boundsCm=bounds,nativeBindings=binding,
+                note="Raw native commits and observed states; operator acceptance still required.")
+
+def start(e,spec,expect,walk_only=False):
     slot()
     build=ensure_build(expect)
     snapshot=inputs()
     slot()
-    write(OUT/"manual-attempt.json",dict(status="START_REQUESTED_BY_LOCAL_OPERATOR",utc=dt.datetime.now(dt.timezone.utc).isoformat(),source=SOURCE))
-    write(OUT/"manual-build.json",load(BACK/"build-CP97.json"))
+    write(OUT/"manual-attempt.json",dict(status="START_REQUESTED_BY_LOCAL_OPERATOR",utc=dt.datetime.now(dt.timezone.utc).isoformat(),source=SOURCE,test="STEP_WALK" if walk_only else "R3"))
+    write(OUT/"manual-build.json",load(BACK/"build-CP98.json"))
     write(OUT/"manual-inputs.json",snapshot)
     roles={}
     reason=None
     capture=None
+    observation=None
     collector=None
     evidence=OUT/"manual-evidence"
     try:
@@ -256,27 +317,30 @@ def start(e,spec,expect):
             if role=="host":
                 wait(lambda:"D2_INITIALIZED enabled=0" in log(roles["host"]),deadline,roles)
         wait(lambda:all(full_ready(q,build,e) for q in roles.values()),deadline,roles)
-        collector=subprocess.Popen([sys.executable,str(P/"Tools/GP-050/R3Capture.py"),
-            "--host",str(roles["host"]["root"]),"--client",str(roles["client"]["root"]),
-            "--observer",str(O),"--out",str(evidence),"--run",RUN,
-            "--source",SOURCE,"--build",build,"--seconds","0"])
-        print("\nHOST = left. CLIENT = right. Press F9 ONCE on host.",flush=True)
-        print("Wait for collector READY. Walk both players through the old opening, land and stop.",flush=True)
-        print("Then press F10 ONCE on CLIENT only. Compare the new hole on both windows.",flush=True)
-        while collector.poll() is None:
-            if any(q["proc"].poll() is not None for q in roles.values()):
-                raise RuntimeError("game exited before passage completed")
-            time.sleep(.2)
-        need(collector.poll()==0, "passage collector did not validate both crossings")
-        capture=load(evidence/"passage-capture.json")
-        need(capture["status"]=="PASSAGE_CAPTURE_ONLY","passage capture incomplete")
-        def successor():
-            h=log(roles["host"]); c=log(roles["client"])
-            return (e.marked(h,"GP050_F5_PUBLISHED",tx=5) and
-                    e.marked(c,"GP050_TOOL_OUTCOME",seq=1,status=1,request=4,tx=5) and
-                    all((WAL/("5."+s)).is_file() for s in ("record","commit","manifest")))
-        wait(successor,None,roles)
-        print("Tx5 publication and client ACK observed. Inspect both windows; close both normally (Alt+F4).",flush=True)
+        if walk_only:
+            observation=observe_walk(e,roles,build,evidence)
+        else:
+            collector=subprocess.Popen([sys.executable,str(P/"Tools/GP-050/R3Capture.py"),
+                "--host",str(roles["host"]["root"]),"--client",str(roles["client"]["root"]),
+                "--observer",str(O),"--out",str(evidence),"--run",RUN,
+                "--source",SOURCE,"--build",build,"--seconds","0"])
+            print("\nHOST = left. CLIENT = right. Press F9 ONCE on host.",flush=True)
+            print("Wait for collector READY. Walk both players through the old opening, land and stop.",flush=True)
+            print("Then press F10 ONCE on CLIENT only. Compare the new hole on both windows.",flush=True)
+            while collector.poll() is None:
+                if any(q["proc"].poll() is not None for q in roles.values()):
+                    raise RuntimeError("game exited before passage completed")
+                time.sleep(.2)
+            need(collector.poll()==0, "passage collector did not validate both crossings")
+            capture=load(evidence/"passage-capture.json")
+            need(capture["status"]=="PASSAGE_CAPTURE_ONLY","passage capture incomplete")
+            def successor():
+                h=log(roles["host"]); c=log(roles["client"])
+                return (e.marked(h,"GP050_F5_PUBLISHED",tx=5) and
+                        e.marked(c,"GP050_TOOL_OUTCOME",seq=1,status=1,request=4,tx=5) and
+                        all((WAL/("5."+s)).is_file() for s in ("record","commit","manifest")))
+            wait(successor,None,roles)
+            print("Tx5 publication and client ACK observed. Inspect both windows; close both normally (Alt+F4).",flush=True)
     except Exception as exc:
         reason=str(exc)
         print("TEST NOT ACCEPTED:",reason,flush=True)
@@ -314,6 +378,17 @@ def start(e,spec,expect):
             if capture:
                 result["verdict"]={k:capture[k] for k in ("nativeBindings","r3EvidenceSHA256")}
             candidate=evidence/"runtime-result.json"
+            if walk_only:
+                result["status"]="STEP_WALK_NOT_OBSERVED"
+                if observation:
+                    result["verdict"]=observation
+                if (not reason and observation and result["slotReleased"] and result["protectedSavesUnchanged"]
+                    and result["inputsUnchanged"] and result["archiveOriginalUnchanged"] and result["archivePrefixUnchanged"]
+                    and set(roles)==set(ROLES) and all(q["exit"]==0 and not q["faults"] for q in result["roles"].values())):
+                    result["status"]="STEP_WALK_MANUAL_OBSERVED"
+                write(candidate,result)
+                print("Evidence:",evidence,flush=True)
+                return 0 if result["status"]=="STEP_WALK_MANUAL_OBSERVED" else 1
             if (not reason and capture and result["slotReleased"] and result["protectedSavesUnchanged"]
                 and result["inputsUnchanged"] and result["archiveOriginalUnchanged"] and result["archivePrefixUnchanged"]
                 and set(roles)==set(ROLES) and all(q["exit"]==0 and not q["faults"] for q in result["roles"].values())):
@@ -346,6 +421,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     modes=p.add_mutually_exclusive_group()
     modes.add_argument("--start",action="store_true")
+    modes.add_argument("--start-walk",action="store_true")
     modes.add_argument("--build-only",action="store_true")
     args=p.parse_args()
     e,spec,expect=preflight()
@@ -354,15 +430,15 @@ if __name__=="__main__":
     if args.build_only:
         print("UBT PASS:",ensure_build(expect),flush=True)
         sys.exit(0)
-    if args.start:
-        sys.exit(start(e,spec,expect))
+    if args.start or args.start_walk:
+        sys.exit(start(e,spec,expect,walk_only=args.start_walk))
     for role in ROLES:
         a=argv(role,ROOT/role/"1","0"*32,"0"*64,spec)
         need("-PWGv3D2Pilot" not in a and "-PWGv3Persistence" not in a,"private command/persistence enabled")
         need(("-PWGv3GP050R3PairLive" in a) and ("-PWGv3GP050ManualR3" in a),"manual flags missing")
         need(any(x.startswith("-PWGv3GP031F5Root=") for x in a)==(role=="host"),"host-only F5 root")
     inputs()
-    if (BACK/"build-CP97.json").exists():
+    if (BACK/"build-CP98.json").exists():
         prepare_build(expect)
         print("PLAN_VALIDATED; UBT PASS; actual gameplay NOT_RUN. No launch or ACL change.",flush=True)
     else:
