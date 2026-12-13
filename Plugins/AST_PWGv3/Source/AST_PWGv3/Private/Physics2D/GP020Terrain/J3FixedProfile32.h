@@ -28,7 +28,9 @@ inline std::optional<wire::Profile> npProfile(uint8_t protocol)noexcept{
 }
 inline uint8_t npProtocol(wire::Profile p,transport::Profile tp=transport::Profile::Legacy,
                            wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)noexcept{
-    if(!wire::validTraversalReceipt(traversal))return 0;
+    // V3 gait receipts are offline-only until a distinct NP protocol,
+    // native owner and compression budget are explicitly negotiated.
+    if(!wire::validTraversalReceipt(traversal)||wire::hasSteps(traversal))return 0;
     if(traversal==wire::TraversalReceipt::Version2Owners)return p==wire::Profile::Legacy&&tp==transport::Profile::Scaled?TraversalOwnersScaledNP:0;
     const bool action=traversal==wire::TraversalReceipt::Version1;
     if(tp==transport::Profile::Scaled)return p==wire::Profile::Legacy?(action?TraversalScaledNP:ScaledNP):0;
