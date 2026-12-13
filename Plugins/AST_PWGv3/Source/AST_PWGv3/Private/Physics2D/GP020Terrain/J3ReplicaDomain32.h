@@ -31,6 +31,7 @@ class ReplicaDomain final {
     std::unique_ptr<World> preparedTerrain_; // actual static geometry only; never stepped
     bool fieldOnlyCommitted_=false,fieldOnlyPresented_=false;
     R3ClientCheckpoint::Lease checkpoint_; // exact worker result, no NP authorization
+    uint8_t checkpointWaitPhase_=0; // transfer -> presented -> neutral; never renew the same phase
     // Retained immutable mapping for successor closures after the R3 pair
     // opens. The archive root/activation themselves never become live IDs.
     std::optional<pwg::gp050::fresh::CheckpointPin> checkpointProjection_;
@@ -55,7 +56,7 @@ class ReplicaDomain final {
         token_.reset();if(field_)field_->discard();
         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();stagedGripIndex_.reset();
         fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
-        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();checkpoint_.reset();checkpointProjection_.reset();productJoin_.reset();
+        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();checkpoint_.reset();checkpointWaitPhase_=0;checkpointProjection_.reset();productJoin_.reset();
     }
     void close()noexcept{
         discard();closed_=true;waitingDisplay_=false;resume_.suspend();
@@ -155,6 +156,16 @@ public:
             }));
         }catch(...){return false;}
     }
+    // Each distinct native phase owns one bounded interval. A completed
+    // transfer must not consume the later neutral alignment interval. This
+    // changes time accounting only; the same checkpoint/field/owner proof
+    // must remain true, and no NP or gameplay permission is granted here.
+    std::optional<Clock::time_point> beginCheckpointWait(const R3ClientCheckpoint::Lease& expected,
+            const pwg::gp050::catchup::TransferScope& actualScope,bool neutral){
+        if(checkpointWaitPhase_!=(neutral?1:0)||!checkpointPresented(expected,actualScope))return {};
+        preparedLimit_=Clock::now()+std::chrono::seconds(neutral?15:35);
+        ++checkpointWaitPhase_;return preparedLimit_;
+    }
     // Only the actual NP call site may stage the aligned candidate after
     // checking the real Mover/native pose and frame. Still no AP gameplay.
     bool stageCheckpointPair(const R3ClientCheckpoint::Lease& expected,
@@ -188,7 +199,7 @@ public:
                !barrier.alignedAuthority(p->geometry.transaction,p->seed.frame)){close();return false;}
             checkpointProjection_=expected->pin();
             active_.swap(preparedPair_);preparedPair_.reset();resume_=barrier;
-            preparedTerrain_.reset();fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedLimit_.reset();checkpoint_.reset();
+            preparedTerrain_.reset();fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedLimit_.reset();checkpoint_.reset();checkpointWaitPhase_=0;
             return interactive();
         }catch(...){return false;}
     }
