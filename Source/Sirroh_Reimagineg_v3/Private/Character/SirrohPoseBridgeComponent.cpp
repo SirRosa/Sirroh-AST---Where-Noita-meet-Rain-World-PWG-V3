@@ -517,7 +517,7 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         Candidate.Add(Local);
     }
     Locals=MoveTemp(Candidate);bStepPoseApplied=true;
-    StepHistory->Commit(Sample.Frame,Result);
+    // Commit history only after the actual rendered pose has been refreshed.
     if(Result.bContinuityInfeasible)UE_LOG(LogTemp,Warning,TEXT("GP050_STEP_CONTINUITY_CONFLICT frame=%llu progress=%.3f"),Sample.Frame,Sample.Progress);
     StepReadbackFoot=Ref.GetBoneName(Binding.Legs[Result.StanceLeg].Foot);
     StepReadbackTarget=Result.RequestedWorld;
@@ -656,6 +656,19 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
     else StepVisibleFrame=MAX_uint64;
     if(bStepPoseApplied&&!bInvalidVisual&&!StepReadbackFoot.IsNone())
     {
+        // The next solve must constrain the visible pelvis, not the
+        // unsmoothed candidate. Same-native-frame commits preserve the
+        // previous tick's history base (FFrameHistory).
+        if(StepHistory&&VisualMesh->GetBoneIndex(TEXT("pelvis"))!=INDEX_NONE)
+        {
+            const FVector VisibleRelative=VisualMesh->GetBoneTransformByName(TEXT("pelvis"),EBoneSpaces::WorldSpace).GetLocation()-VisualMesh->GetComponentLocation();
+            if(!VisibleRelative.ContainsNaN())
+            {
+                PWGStepPose::FResult Rendered;
+                Rendered.PelvisRelativeXZ=FVector2D(VisibleRelative.X,VisibleRelative.Z);
+                StepHistory->Commit(StepFrame,Rendered);
+            }
+        }
         const FVector Actual=VisualMesh->GetBoneTransformByName(StepReadbackFoot,EBoneSpaces::WorldSpace).GetLocation();
         const double Error=FVector::Distance(Actual,StepReadbackTarget);
         if(Error>.2||StepFrame%15==0)
