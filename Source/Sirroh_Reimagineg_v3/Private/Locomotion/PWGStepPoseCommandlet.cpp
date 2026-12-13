@@ -1,5 +1,6 @@
 #include "PWGStepPoseCommandlet.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Parse.h"
 
 UPWGStepPoseCommandlet::UPWGStepPoseCommandlet()
 {
@@ -9,16 +10,18 @@ UPWGStepPoseCommandlet::UPWGStepPoseCommandlet()
     LogToConsole=true;
     ShowErrorCount=true;
 }
-int32 UPWGStepPoseCommandlet::Main(const FString&)
+int32 UPWGStepPoseCommandlet::Main(const FString& Params)
 {
 #if WITH_DEV_AUTOMATION_TESTS
     auto& Framework=FAutomationTestFramework::Get();
     Framework.SetRequestedTestFilter(EAutomationTestFlags::EngineFilter);
     TArray<FAutomationTestInfo> Tests;
     Framework.GetValidTestNames(Tests);
+    const TCHAR* Requested=FParse::Param(*Params,TEXT("AnimatedTrace"))?
+        TEXT("PWG.GP050.ContinuousStep.AnimatedNativeTrace"):TEXT("PWG.GP050.ContinuousStep.DragonDirectPose");
     for(const auto& Test:Tests)
     {
-        if(Test.GetDisplayName()!=TEXT("PWG.GP050.ContinuousStep.DragonDirectPose"))continue;
+        if(Test.GetDisplayName()!=Requested)continue;
         Framework.StartTestByName(Test.GetTestName(),0);
         FAutomationTestExecutionInfo Info;
         const bool Ok=Framework.StopTest(Info);
