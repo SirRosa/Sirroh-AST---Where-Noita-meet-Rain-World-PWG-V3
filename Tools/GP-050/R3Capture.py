@@ -1,0 +1,198 @@
+"""R3 passive passage capture. Reads existing bridge/log files only.
+No launch, input, ACL, save, WAL, or process operation; never emits runtime PASS.
+Use the CP37 observer from the pinned CP12 folder.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import importlib
+import json
+from pathlib import Path
+import sys
+import time
+
+ROLES = ("host", "client")
+SOURCE = "37562a5d2be832c6cfdcde8cc1e2f34f8d70b19f"
+BUILD = "aefdd0ec06152143caba1552717b454631aeacc81fbb10746276e9fddcf12266"
+PINS = {
+    "R3NativeEvidence.py": "f86f6088b71285027fc5d3eaf9d3c0f354c884091c9b3e61f89a7c31055a676c",
+    "R3MixedWalOracle.py": "b0f4f1bfd8d6d12d2badb65caebd58f4a24b7bc4c2f7337352ee85db986af8d5",
+}
+UTC = dt.timezone.utc
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def dump(path, value):
+    with path.open("x", encoding="utf-8") as f:
+        json.dump(value, f, indent=2, allow_nan=False)
+        f.write("\n")
+
+def fresh(state, now, stamp):
+    age = (now - stamp(state["utc"])).total_seconds()
+    return -0.5 <= age <= 2
+
+def shared_bytes(path):
+    # Read-only sharing permits the native atomic state publisher to replace
+    # its file while the observer is sampling. No write or privilege change.
+    if sys.platform != "win32":
+        return path.read_bytes()
+    import ctypes as c
+    from ctypes import wintypes as w
+    import msvcrt
+    import os
+    k = c.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID,
+                              w.DWORD, w.DWORD, w.HANDLE]
+    k.CreateFileW.restype = w.HANDLE
+    k.CloseHandle.argtypes = [w.HANDLE]
+    k.CloseHandle.restype = w.BOOL
+    handle = k.CreateFileW(str(path), 0x80000000, 7, None, 3, 0, None)
+    if handle == c.c_void_p(-1).value:
+        raise c.WinError(c.get_last_error())
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        k.CloseHandle(handle)
+        raise
+    with os.fdopen(fd, "rb") as f:
+        return f.read()
+
+def read_state(path):
+    try:
+        return json.loads(shared_bytes(path))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+def observer(path):
+    path = path.resolve(strict=True)
+    for name, pin in PINS.items():
+        require(sha(path / name) == pin, "observer pin mismatch: " + name)
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(path))
+    return importlib.import_module("R3NativeEvidence")
+
+def markers(e, path, name, **scope):
+    try:
+        raw = shared_bytes(path)
+        # Exclude an incomplete final log line while UE is still writing it.
+        complete = raw[:raw.rfind(b"\n") + 1]
+        return e.marked(complete.decode("utf-8-sig", errors="replace"), name, **scope)
+    except FileNotFoundError:
+        return []
+
+def capture(args):
+    e = observer(args.observer)
+    dirs = dict(host=args.host, client=args.client)
+    require(dirs["host"].resolve() != dirs["client"].resolve(), "same role directory")
+    for p in dirs.values():
+        require(p.is_absolute(), "absolute role directory required")
+    require(args.out.is_absolute(), "absolute evidence directory required")
+    require(all(args.out.resolve() not in (p.resolve(), *p.resolve().parents)
+                and p.resolve() not in args.out.resolve().parents
+                for p in dirs.values()), "output must be separate from game role paths")
+    args.out.mkdir(parents=False, exist_ok=False)
+    deadline = time.monotonic() + args.seconds
+    ready = expected = binding = session = world = after = before = None
+    samples = {r: [] for r in ROLES}
+    last = {r: None for r in ROLES}
+    pending = {}
+    cutoff = dt.datetime.max.replace(tzinfo=UTC)
+    proof = e.proof_helper("I1-capsule-section-proof.py")["proof"]
+    identity = e.proof_helper("I1-native-identity.py")["bind"]
+    aperture = {"apertureCm": [-60, 20], "safeCenterCm": [-29, -11]}
+    logs = {r: dirs[r] / "UE.log" for r in ROLES}
+    next_log = 0.0
+    reason = "timeout"
+    try:
+        while time.monotonic() < deadline:
+            if time.monotonic() >= next_log:
+                next_log = time.monotonic() + .2
+                h = markers(e, logs["host"], "GP050_R3_PAIR_ACTIVE", epoch=2, tx=4)
+                c = markers(e, logs["client"], "GP050_R3_AP_ACTIVE", epoch=2, tx=4)
+                acc = markers(e, logs["host"], "GP050_D1_ACCEPT")
+                require(len(h) <= 1 and len(c) <= 1 and len(acc) <= 1, "duplicate native marker")
+                if acc:
+                    before = acc[0][0]
+                    reason = "first native tool acceptance"
+                    break
+                if h and c:
+                    require(h[0][0] <= c[0][0], "grant chronology")
+                    after = c[0][0]
+            if after is None:
+                time.sleep(.025)
+                continue
+            now = dt.datetime.now(UTC)
+            for role in ROLES:
+                s = read_state(dirs[role] / "bridge" / "state.json")
+                if s is not None and fresh(s, now, e.stamp):
+                    require(s["run_id"] == args.run and s["role"] == role
+                            and s["commit"] == SOURCE and s["build_id"] == BUILD,
+                            "unexpected run/source/build/role")
+                    if e.stamp(s["utc"]) > after:
+                        pending[role] = s
+            if len(pending) != 2:
+                time.sleep(.025)
+                continue
+            if ready is None:
+                if not all(fresh(s, now, e.stamp) for s in pending.values()):
+                    continue
+                try:
+                    candidate = dict(pending)
+                    se = candidate["host"]["state"]["session_id"]
+                    wo = candidate["host"]["state"]["world_id"]
+                    roles = {r: {"pid": candidate[r]["pid"]} for r in ROLES}
+                    ex = e.scope(candidate, roles, args.run, SOURCE, BUILD, se, wo)
+                    bi = identity({r: e.compact(candidate[r], r) for r in ROLES},
+                                  candidate["host"], candidate["client"])
+                    for r in ROLES:
+                        e.checked_state(candidate[r], r, ex, bi, se, wo, after, cutoff)
+                except (KeyError, ValueError, RuntimeError, AssertionError, e.InvalidEvidence):
+                    time.sleep(.025)
+                    continue
+                ready, expected, binding, session, world = candidate, ex, bi, se, wo
+                for r in ROLES:
+                    dump(args.out / (r + "-ready.json"), {"state": ready[r]})
+                print("READY: both actual native grants and identities observed; begin passages", flush=True)
+            for r in ROLES:
+                s = pending[r]
+                if not fresh(s, now, e.stamp) or (last[r] and s["seq"] == last[r][0]):
+                    continue
+                when, _ = e.checked_state(s, r, expected, binding, session, world, after, cutoff)
+                require(not last[r] or (s["seq"] > last[r][0] and when > last[r][1]), "nonmonotonic state")
+                require(len(samples[r]) < 20000, "capture size limit")
+                samples[r].append(s)
+                last[r] = (s["seq"], when)
+            time.sleep(.025)
+    finally:
+        for r in ROLES:
+            with (args.out / (r + "-passage-states.jsonl")).open("x", encoding="utf-8") as f:
+                for s in samples[r]:
+                    if before is None or e.stamp(s["utc"]) < before:
+                        f.write(json.dumps(s, separators=(",", ":"), allow_nan=False) + "\n")
+    require(ready is not None and before is not None, "no complete live capture: " + reason)
+    streams = {r: e.trace((args.out / (r + "-passage-states.jsonl")).read_bytes(),
+                         r, expected, binding, session, world, after, before) for r in ROLES}
+    passages = {r: e.crossing(streams[r], streams["host"], r, binding, aperture, proof)
+                for r in ROLES}
+    hashes = {p.name: sha(p) for p in args.out.iterdir() if p.suffix in (".json", ".jsonl")}
+    dump(args.out / "passage-capture.json", dict(status="PASSAGE_CAPTURE_ONLY",
+         run=args.run, commit=SOURCE, build=BUILD, nativeBindings=binding,
+         r3EvidenceSHA256=hashes, passages=passages,
+         firstToolAcceptUTC=before.isoformat(),
+         note="No Tx5, exit, WAL or runtime verdict. CP37 final audit remains required."))
+    print("PASSAGE_CAPTURE_ONLY; Tx5 and terminal evidence NOT verified", flush=True)
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--host", type=Path, required=True, help="existing host role/attempt directory")
+    p.add_argument("--client", type=Path, required=True, help="existing client role/attempt directory")
+    p.add_argument("--observer", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True, help="new separate evidence directory")
+    p.add_argument("--run", required=True)
+    p.add_argument("--seconds", type=int, default=500, choices=range(1,501), metavar="1..500")
+    capture(p.parse_args())
