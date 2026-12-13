@@ -383,6 +383,18 @@ void APWGv3SandboxController::BeginPlay()
     }
     if (IsLocalController())
     {
+        // Opt-in walking candidate only. The stock FootPlacement node
+        // requires CharacterMovement to accept a terrain hit; our authored
+        // pawn is Mover-based. Select its existing mutually exclusive
+        // biped Control Rig path, not a second solver or global config edit.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepWalk"))&&
+           APWGv3DynamicPlayground::R3PairRequested()){
+            auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.FootPlacementMode"));
+            const int32 Before=Mode?Mode->GetInt():INDEX_NONE;
+            if(Mode)Mode->Set(2,ECVF_SetByCode);
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_WALK_IK_SELECT before=%d actual=%d"),Before,Mode?Mode->GetInt():INDEX_NONE);
+        }
         SetInputMode(FInputModeGameOnly());
         SetControlRotation(FRotator(0,-90,0));
         AttachFixtureCamera();
@@ -1552,6 +1564,45 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
         State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
         State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepWalk"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3"))&&
+           APWGv3DynamicPlayground::R3PairRequested()){
+            // Read the displayed bone buffer and actual graph mode. This
+            // witness never changes poses, ground contacts or simulation.
+            auto WalkIK=MakeShared<FJsonObject>();
+            const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.FootPlacementMode"));
+            WalkIK->SetNumberField(TEXT("cvar_mode"),Mode?Mode->GetInt():INDEX_NONE);
+            auto* Mesh=M->GetPrimaryVisualComponent<USkeletalMeshComponent>();
+            auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+            const auto* Prop=Anim?FindFProperty<FIntProperty>(Anim->GetClass(),TEXT("FootPlacementMode")):nullptr;
+            WalkIK->SetNumberField(TEXT("anim_mode"),Prop?Prop->GetPropertyValue_InContainer(Anim):INDEX_NONE);
+            WalkIK->SetStringField(TEXT("anim_class"),Anim?Anim->GetClass()->GetPathName():FString());
+            if(Mesh){
+                WalkIK->SetObjectField(TEXT("mesh_origin"),VectorJson(Mesh->GetComponentLocation()));
+                const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
+                for(const FName Bone:{FName(TEXT("pelvis")),FName(TEXT("foot_l")),FName(TEXT("foot_r")),FName(TEXT("ball_l")),FName(TEXT("ball_r"))}){
+                    if(Mesh->GetBoneIndex(Bone)==INDEX_NONE)continue;
+                    const FVector Position=Mesh->GetBoneLocation(Bone);
+                    auto Item=MakeShared<FJsonObject>();
+                    Item->SetObjectField(TEXT("position"),VectorJson(Position));
+                    if(Bone!=TEXT("pelvis")&&Channel!=ECC_MAX){
+                        FCollisionQueryParams Params(SCENE_QUERY_STAT(PWGv3StepFootWitness),true,P);
+                        FHitResult Hit;
+                        const bool bHit=GetWorld()->LineTraceSingleByChannel(Hit,Position+FVector(0,0,60),
+                            Position-FVector(0,0,80),Channel,Params)&&Hit.ImpactNormal.Z>=.7;
+                        Item->SetBoolField(TEXT("walkable_hit"),bHit);
+                        Item->SetBoolField(TEXT("pwg_surface"),bHit&&Hit.GetComponent()&&Hit.GetComponent()->ComponentHasTag(TEXT("PWGv3AstQuery")));
+                        if(bHit){
+                            Item->SetObjectField(TEXT("surface"),VectorJson(Hit.ImpactPoint));
+                            Item->SetObjectField(TEXT("normal"),VectorJson(Hit.ImpactNormal));
+                            Item->SetNumberField(TEXT("bone_above_surface_cm"),Position.Z-Hit.ImpactPoint.Z);
+                        }
+                    }
+                    WalkIK->SetObjectField(Bone.ToString(),Item);
+                }
+            }
+            State->SetObjectField(TEXT("walking_ik"),WalkIK);
+        }
         if(APWGv3DynamicPlayground::Requested()){
             if(auto* Playground=APWGv3DynamicPlayground::Find(GetWorld()))Playground->Observe(*State);
             State->SetNumberField(TEXT("dynamic_denied_requests"),GS?GS->PhysicsDeniedRequests:0);
