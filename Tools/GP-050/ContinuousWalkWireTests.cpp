@@ -1,6 +1,8 @@
 // CP103: existing topology codec, explicit experimental V3 receipt;
 // round trip actual in-progress gait, not invented source states.
 #include "Physics2D/GP020Wire/TopologyWire32.h"
+#include "Physics2D/GP020Terrain/J3FixedProfile32.h"
+#include "Physics2D/GP020Terrain/J3NPCompact32.h"
 #include <iostream>
 #include <cstdlib>
 using namespace d32;
@@ -56,6 +58,13 @@ static void run(TP tp,int kind){
     auto decoded=W::decode(*bytes,W::Profile::Legacy,tp,V);check(decoded&&decoded->steps,"decode V3");
     check(decoded->steps->plans==packet.steps->plans,"exact plan values");
     auto canonical=W::encode(*decoded,W::Profile::Legacy,tp,V);check(canonical==bytes,"canonical byte roundtrip");
+    namespace J=d32::terrain::j3;
+    check(J::npProtocol(W::Profile::Legacy,tp,V)==0,"V3 cannot accidentally select legacy NP");
+    if(tp==TP::Scaled)check(J::npProtocol(W::Profile::Legacy,tp,V2)==J::TraversalOwnersScaledNP,"NP10 unchanged");
+    // Generic packet-local compression feasibility only; this deliberately
+    // does not change the production archive codec or claim its NP budget.
+    const auto compressed=J::npcompact::packLocal(*bytes,W::HeaderBytes,W::profileCap(W::Profile::Legacy,tp,V));
+    check(compressed&&J::npcompact::unpackLocal(*compressed,bytes->size(),W::HeaderBytes,W::profileCap(W::Profile::Legacy,tp,V))==bytes,"bounded packet-local codec roundtrip");
     W::Gate gate(W::Profile::Legacy,tp,V);
     check(gate.inspect(*bytes,legacy)==W::Admission::RequiresReseed,"gate requires reconstruction");
     auto client=FrozenDomain::fromAuthority(decoded->seed,&*decoded->steps);check(bool(client),"native validation of decoded plan");
