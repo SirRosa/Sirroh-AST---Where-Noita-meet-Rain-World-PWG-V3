@@ -1195,10 +1195,11 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     // API (the same PlayerController/EnhancedInput path as gameplay). Never
     // operates on desktop windows, modifies permissions, or writes physics.
     const bool MP=APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11;
+    const bool bMutation=MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"));
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))||
        !PWGv3ManualR3::StepCourseRequested()||!IsLocalController()||
        (MP?(GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client):(!HasAuthority()||GetNetMode()!=NM_Standalone))||
-       StepAutoPhase>=11)return;
+       StepAutoPhase>=(bMutation?17:11))return;
     const bool bMPClient=MP&&GetNetMode()==NM_Client;
     auto Left=[&](){return MP?(bMPClient?(StepAutoPhase==5||StepAutoPhase==9):(StepAutoPhase==3||StepAutoPhase==7)):
                                 (StepAutoPhase==3||StepAutoPhase==7);};
@@ -1210,7 +1211,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     auto Fail=[&](const TCHAR* Why){
         StepCourseAutoRelease();
         UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_STEP_AUTO_RESULT complete=0 phase=%d reason=%s"),StepAutoPhase,Why);
-        StepAutoPhase=11;
+        StepAutoPhase=bMutation?17:11;
         FPlatformMisc::RequestExitWithStatus(false,44,TEXT("GP050StepCourseAuto"));
     };
     const bool bReady=GS&&PS&&P&&W&&P->GetController()==this&&GS->PlayerArray.Num()==(MP?2:1)&&
@@ -1219,6 +1220,12 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         ObservedWriterPawnEpoch==PS->PawnEpoch&&ObservedWriterReadyEpoch==GS->ReadyEpoch&&
         !bPanelOpen&&!IsMoveInputIgnored()&&!bGamePaused&&CanRunController(GetWorld());
     if(!bReady){
+        // Only a real cutover may temporarily quarantine the unchanged
+        // actual pawn. No movement input during the closed field gate.
+        if(bMutation&&StepAutoPhase>=11&&StepAutoPhase<=14&&GS&&PS&&P&&W&&
+           P->GetController()==this&&PS->PawnEpoch==StepAutoPawnEpoch&&
+           GS->PlayerArray.Num()==2&&GS->bFixtureReady&&!GS->bPersistenceEnabled&&
+           Now-StepAutoSince<90.)return;
         if(StepAutoPhase>1)Fail(TEXT("owner_or_readiness_changed"));
         return;
     }
@@ -1290,9 +1297,75 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(Now-StepAutoSince>(MP?300.:70.))Fail(TEXT("interactive_timeout"));
         return;
     }
+    if(bMutation&&StepAutoPhase>=11){
+        int64 Tx=0,Tick=0;
+        const bool Stamp=W->J3RemovalStamp(Tx,Tick);
+        if(Now-StepAutoSince>90.){Fail(TEXT("mutation_timeout"));return;}
+        if(StepAutoPhase==11&&bMPClient&&Stamp&&Tx==1){
+            // Real RemovalAuthority requires the capsule inside the 240cm
+            // seam and supported on its original 30cm top. Walk to -75cm,
+            // then release; do not write pawn pose, speed, or field state.
+            Phase(12);StepAutoMoveKey=EKeys::D;
+            if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("mutation_approach_input"));return;}
+            return;
+        }
+        if(StepAutoPhase==12){
+            if(!Stamp||Tx!=1){Fail(TEXT("mutation_approach_gate"));return;}
+            if(X>=-75.){
+                StepCourseAutoRelease();Phase(13);
+            }else if(Now-StepAutoSince>20.)Fail(TEXT("mutation_approach_timeout"));
+            return;
+        }
+        if(StepAutoPhase==13){
+            if(!Stamp||Tx!=1){Fail(TEXT("mutation_request_gate"));return;}
+            if(Now-StepAutoSince<1.0||Speed>2.5||FMath::Abs(P->GetVelocity().Z)>2.5)return;
+            const auto* Capsule=P->FindComponentByClass<UCapsuleComponent>();
+            if(!Capsule||FMath::Abs(X)+Capsule->GetScaledCapsuleRadius()+1.>=120.||
+               FMath::Abs(P->GetActorLocation().Z-Capsule->GetScaledCapsuleHalfHeight()-30.)>1.8){
+                Fail(TEXT("mutation_seam_position"));return;
+            }
+            Phase(14);
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_MP_MUTATION_INPUT tx=%lld tick=%lld player=%d x=%.3f z=%.3f"),
+                Tx,Tick,PS->GetPlayerId(),X,P->GetActorLocation().Z);
+            Key(EKeys::F10,IE_Pressed);Key(EKeys::F10,IE_Released);return;
+        }
+        if(StepAutoPhase==11||StepAutoPhase==14){
+            if(!Stamp||Tx==1)return;
+            if(Tx!=2||Tick<=0){Fail(TEXT("unexpected_mutation_transaction"));return;}
+            if(bMPClient){
+                // Removed real support: observe native fall after exact Tx2
+                // release, not an impossible walk across the new hole.
+                const auto* Capsule=P->FindComponentByClass<UCapsuleComponent>();
+                if(!Capsule||P->GetActorLocation().Z>=Capsule->GetScaledCapsuleHalfHeight()+25.)return;
+                Capture(TEXT("post-mutation-fall"));
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_MP_MUTATION_RESULT complete=1 tx=%lld tick=%lld player=%d x=%.3f z=%.3f fall=1"),
+                    Tx,Tick,PS->GetPlayerId(),X,P->GetActorLocation().Z);
+                StepAutoPhase=17;return;
+            }
+            Phase(15);StepAutoMoveKey=EKeys::A;
+            if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("mutation_motion_injection"));return;}
+            return;
+        }
+        if(!Stamp||Tx!=2||!W->J1Interactive()){Fail(TEXT("mutation_postrelease_gate"));return;}
+        if(StepAutoPhase==15){
+            if(StepAutoStartX-X>=100.){
+                StepCourseAutoRelease();Phase(16);
+            }else if(Now-StepAutoSince>20.)Fail(TEXT("mutation_motion_timeout"));
+            return;
+        }
+        if(StepAutoPhase==16&&Speed<5.&&Now-StepAutoSince>=1.){
+            Capture(TEXT("post-mutation-motion"));
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_MP_MUTATION_RESULT complete=1 tx=%lld tick=%lld player=%d x=%.3f z=%.3f moved=1"),
+                Tx,Tick,PS->GetPlayerId(),X,P->GetActorLocation().Z);
+            StepAutoPhase=17;return;
+        }
+        return;
+    }
     if(!W->J1Interactive()){Fail(TEXT("world_not_interactive"));return;}
     // Diagnostic camera only after the actual terrain pixel/owner gate.
     // Keep the original orthographic orientation, input mapping and game state.
+    double CaptureX=X;
+    bool bWatchRemote=false;
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseCloseup")))
     {
         auto* Camera=Cast<ACameraActor>(GetViewTarget());
@@ -1300,9 +1373,21 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(!Camera||!C||!Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))){Fail(TEXT("closeup_camera_missing"));return;}
         const FVector Old=Camera->GetActorLocation();
         const bool bFirst=C->OrthoWidth>601.f;
+        // Diagnostic scene is unlit terrain, but character materials
+        // need the supported unlit view to be visible. Only after Tx1 gate.
+        if(MP&&bFirst&&GEngine&&GEngine->GameViewport)
+            GEngine->GameViewport->SetViewMode(VMI_Unlit);
+        APawn* Watched=P;
+        if(bMPClient&&(StepAutoPhase==3||StepAutoPhase==7)){
+            for(const auto& State:GS->PlayerArray){
+                auto* Peer=State?State->GetPawn():nullptr;
+                if(Peer&&Peer!=P&&Peer->GetLocalRole()==ROLE_SimulatedProxy){Watched=Peer;bWatchRemote=true;break;}
+            }
+        }
+        CaptureX=Watched->GetActorLocation().X;
         C->SetOrthoWidth(600.f);
-        Camera->SetActorLocation(FVector(X,Old.Y,P->GetActorLocation().Z+20.),false);
-        if(bFirst)UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_CLOSEUP width=600 phase=%d x=%.3f"),StepAutoPhase,X);
+        Camera->SetActorLocation(FVector(CaptureX,Old.Y,Watched->GetActorLocation().Z+20.),false);
+        if(bFirst)UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_CLOSEUP width=600 phase=%d x=%.3f"),StepAutoPhase,CaptureX);
     }
     const bool bIdle=StepAutoPhase%2==0;
     if(bIdle){
@@ -1313,6 +1398,16 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         if(StepAutoPhase==10){
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
+            if(bMutation){
+                // Restore the original independently verified J2 projection
+                // before initiating Tx2. Never narrow during a pixel gate.
+                auto* Cam=Cast<ACameraActor>(GetViewTarget());
+                auto* Camera=Cam?Cam->GetCameraComponent():nullptr;
+                if(!Cam||!Camera||!Cam->ActorHasTag(TEXT("PWGv3FixtureCamera"))){Fail(TEXT("mutation_camera"));return;}
+                Camera->SetOrthoWidth(2680.f);
+                Cam->SetActorLocationAndRotation(FVector(0,2000,440),FRotator(0,-90,0));
+                Phase(11);return;
+            }
             StepAutoPhase=11;
             // Keep the paired session alive until the owned launcher has both terminal receipts.
             if(!MP)FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050StepCourseAuto"));
@@ -1332,8 +1427,13 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     if(Now-StepAutoSince>3.&&((X-StepAutoStartX)*(bLeft?-1.:1.))<20.){Fail(TEXT("no_expected_motion"));return;}
     if(Now-StepAutoSince>(MP?60.:35.)){Fail(TEXT("route_timeout"));return;}
     // Captures are additional evidence; they never replace actual position.
-    if(!bStepAutoCaptureA&&((bLeft&&X<-680.)||(!bLeft&&X>-250.)))bStepAutoCaptureA=Capture(TEXT("moving-a"));
-    if(!bStepAutoCaptureB&&((bLeft&&X<-980.)||(!bLeft&&X>700.)))bStepAutoCaptureB=Capture(TEXT("moving-b"));
+    if(bWatchRemote){
+        if(!bStepAutoCaptureA&&CaptureX<-680.)bStepAutoCaptureA=Capture(TEXT("remote-moving-a"));
+        if(!bStepAutoCaptureB&&CaptureX<-980.)bStepAutoCaptureB=Capture(TEXT("remote-moving-b"));
+    }else{
+        if(!bStepAutoCaptureA&&((bLeft&&X<-680.)||(!bLeft&&X>-250.)))bStepAutoCaptureA=Capture(TEXT("moving-a"));
+        if(!bStepAutoCaptureB&&((bLeft&&X<-980.)||(!bLeft&&X>700.)))bStepAutoCaptureB=Capture(TEXT("moving-b"));
+    }
     if((bLeft&&X<=Target)||(!bLeft&&X>=Target)){
         const bool bSprint=StepAutoPhase>=7;
         const double Peak=StepAutoPeakSpeed;
