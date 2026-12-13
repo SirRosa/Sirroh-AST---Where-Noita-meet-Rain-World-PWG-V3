@@ -28,9 +28,11 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
     if(!ValidPose(B,ComponentPose)||R.MeshToWorld.ContainsNaN()||
        !R.MeshToWorld.GetScale3D().Equals(FVector::OneVector,0.001)||
        R.SourceLeg<0||R.SourceLeg>1||!FMath::IsFinite(R.Progress)||R.Progress<0||R.Progress>1||
+       !FMath::IsFinite(R.TransferProgress)||R.TransferProgress<0||R.TransferProgress>1||
+       (R.bTargetStance&&R.TransferProgress>R.Progress+.0001)||
        R.SourceXZ.ContainsNaN()||R.TargetXZ.ContainsNaN())return false;
     TArray<FTransform> Pose=ComponentPose; // fail atomically, no partial solve
-    FVector Goals[2];double Lengths[2][2];double Weights[2];double Dip=0;
+    FVector Goals[2],Hips[2],Anchors[2];double Lengths[2][2];double Weights[2];
     const int32 Stance=R.bTargetStance?1-R.SourceLeg:R.SourceLeg;
     for(int32 Side=0;Side<2;++Side)
     {
@@ -44,30 +46,53 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
         if(!FMath::IsFinite(R.FootWorldY[Side])||R.FootWorldRotation[Side].ContainsNaN()||
            !R.FootWorldRotation[Side].IsNormalized())return false;
         const FVector Target(Anchor.X,R.FootWorldY[Side],Anchor.Y+L.AnkleHeightCm);
+        Hips[Side]=A;Anchors[Side]=Target;
         // Keep the stance foot fully locked. Prepare the next plant
         // before switching; release the old plant back to authored pose.
         double Weight=1.0;
         if(Side!=Stance)
-            Weight=R.bTargetStance?1.0-FMath::Clamp((R.Progress-.45)/.55,0.0,1.0):
+            Weight=R.bTargetStance?1.0-FMath::Clamp((R.Progress-R.TransferProgress)/FMath::Max(.15,1.0-R.TransferProgress),0.0,1.0):
                 FMath::Clamp(R.Progress/.45,0.0,1.0);
         const double Smooth=Weight*Weight*(3.0-2.0*Weight);
         Weights[Side]=Smooth;
         Goals[Side]=FMath::Lerp(F,Target,Smooth);
         if(Side!=Stance&&!R.bTargetStance)
             Goals[Side].Z+=8.0*FMath::Sin(PI*FMath::Clamp(R.Progress/.45,0.0,1.0));
-        const FVector Delta=A-Goals[Side];
-        const double Reach=(Lengths[Side][0]+Lengths[Side][1])*.98;
-        const double Horizontal=FVector2D(Delta.X,Delta.Y).Size();
-        // Only the planted leg may demand pelvic movement. The released
-        // foot follows a feasible swing arc, not a second rigid lock.
-        if(Side==Stance)
-        {
-            if(Horizontal>=Reach)return false;
-            Dip=FMath::Max(Dip,Delta.Z-FMath::Sqrt(FMath::Max(0.0,Reach*Reach-Horizontal*Horizontal)));
-        }
     }
-    if(!FMath::IsFinite(Dip)||Dip>20.0)return false;
-    const FVector Offset=R.MeshToWorld.InverseTransformVectorNoScale(FVector(0,0,-Dip));
+    // Predict the transfer before it happens. Search the small bounded
+    // visual pelvis offset, never the capsule or movement root. A planted
+    // foot is a hard reach constraint; the approaching/releasing foot
+    // gradually contributes the dip needed to reach its next/old anchor.
+    // The correction remains in the XZ plane; no lateral skating.
+    const auto Smooth=[](double A,double Z,double X){
+        const double U=FMath::Clamp((X-A)/(Z-A),0.0,1.0);return U*U*(3.0-2.0*U);
+    };
+    const int32 Free=1-Stance;
+    const double OtherWeight=R.bTargetStance?1.0-Smooth(FMath::Min(.85,FMath::Max(.70,R.TransferProgress)),1.0,R.Progress):Smooth(.0,.30,R.Progress);
+    auto Needed=[&](int32 Side,double Shift){
+        const FVector Delta=Hips[Side]+FVector(Shift,0,0)-Anchors[Side];
+        const double Reach=(Lengths[Side][0]+Lengths[Side][1])*.979;
+        const double H=FVector2D(Delta.X,Delta.Y).Size();
+        if(H>=Reach)return MAX_dbl;
+        return FMath::Max(0.0,Delta.Z-FMath::Sqrt(FMath::Max(0.0,Reach*Reach-H*H)));
+    };
+    double Dip=0,Shift=0,Best=MAX_dbl;
+    auto Consider=[&](double X){
+        const double Required=Needed(Stance,X);
+        if(Required>24.0)return;
+        // Never demand an impossible second lock. Only anticipate a
+        // reachable alternative and cap its contribution continuously.
+        const double Other=Needed(Free,X);
+        const double Wanted=FMath::Max(Required,OtherWeight*FMath::Min(24.0,Other));
+        const double Excess=FMath::Max(0.,FMath::Min(60.,Other)-24.);
+        const double Cost=Wanted*Wanted+2.25*X*X+OtherWeight*4.*Excess*Excess;
+        if(Cost<Best){Best=Cost;Dip=Wanted;Shift=X;}
+    };
+    for(int32 I=-24;I<=24;++I)Consider(I*.5);
+    if(Best==MAX_dbl||!FMath::IsFinite(Dip)||!FMath::IsFinite(Shift))return false;
+    const double Coarse=Shift;
+    for(int32 I=-5;I<=5;++I)Consider(FMath::Clamp(Coarse+I*.05,-12.0,12.0));
+    const FVector Offset=R.MeshToWorld.InverseTransformVectorNoScale(FVector(Shift,0,-Dip));
     for(int32 I=0;I<Pose.Num();++I)if(Below(B,I,B.Pelvis))Pose[I].AddToTranslation(Offset);
     for(int32 Side=0;Side<2;++Side)
     {
@@ -111,7 +136,7 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
             if(P!=INDEX_NONE)Pose[I]=Pose[I].GetRelativeTransform(P==L.Thigh?OldA:P==L.Calf?OldK:OldF)*Pose[P];
         }
     }
-    Out.PelvisDipCm=Dip;Out.StanceLeg=Stance;Out.RequestedWorld=Goals[Stance];
+    Out.PelvisDipCm=Dip;Out.PelvisShiftCm=Shift;Out.StanceLeg=Stance;Out.RequestedWorld=Goals[Stance];
     Out.SolvedWorld=R.MeshToWorld.TransformPosition(Pose[B.Legs[Stance].Foot].GetLocation());
     Out.StanceErrorCm=FVector::Distance(Out.RequestedWorld,Out.SolvedWorld);
     ComponentPose=MoveTemp(Pose);return true;
