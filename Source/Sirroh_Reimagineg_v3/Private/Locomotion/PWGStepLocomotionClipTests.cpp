@@ -104,7 +104,13 @@ bool FPWGStepAnimatedTraceTest::RunTest(const FString&)
                 if(H.bValid&&bConsecutive){
                     MaxDipChange=FMath::Max(MaxDipChange,FMath::Abs(Result.PelvisDipCm-H.Dip));
                     MaxShiftChange=FMath::Max(MaxShiftChange,FMath::Abs(Result.PelvisShiftCm-H.Shift));
-                    MaxPelvisDelta=FMath::Max(MaxPelvisDelta,FVector::Distance(H.Pelvis,MeshToWorld.TransformPosition(Pose[Binding.Pelvis].GetLocation())));
+                    const FVector Pelvis=MeshToWorld.TransformPosition(Pose[Binding.Pelvis].GetLocation());
+                    const double Delta=FVector::Distance(H.Pelvis,Pelvis);
+                    if(Delta>MaxPelvisDelta){
+                        MaxPelvisDelta=Delta;
+                        if(Delta>5.)AddInfo(FString::Printf(TEXT("GP050_PELVIS_PEAK case=%d tick=%lld side=%d phase=%.4f nativeStance=%d previous=%d delta=%.3f dip=%.3f->%.3f shift=%.3f->%.3f previousPelvis=%s pelvis=%s"),
+                            Case,Tick,Side,U,Result.StanceLeg,H.Stance,Delta,H.Dip,Result.PelvisDipCm,H.Shift,Result.PelvisShiftCm,*H.Pelvis.ToString(),*Pelvis.ToString()));
+                    }
                     if(H.Stance==Result.StanceLeg){
                         const double Drift=FVector::Distance(H.Foot,World.GetLocation());
                         MaxDrift=FMath::Max(MaxDrift,Drift);Valid&=Drift<.2;
