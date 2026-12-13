@@ -284,6 +284,7 @@ private:
     uint64 StepTemporalRequestFrame=0;
     int32 StepTemporalPhase=0,StepTemporalIndex=0,StepTemporalLocalCount=0,StepTemporalRemoteCount=0;
     double StepTemporalNext=0.;
+    bool bStepTemporalPeerArrived=false;
     bool ScheduleGP020Fixture();
     bool bD2SaveProbeSent = false;
     bool bAcceptingRoleWriterEvidence = false;

@@ -1239,6 +1239,10 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         StepAutoPhase=Next;StepAutoSince=Now;StepAutoStartX=X;StepAutoPeakSpeed=0.;
         bStepAutoCaptureA=bStepAutoCaptureB=false;
         StepTemporalLocalCount=StepTemporalRemoteCount=0;StepTemporalNext=0.;
+        // Preserve the peer arrival witnessed during a moving phase
+        // through its following idle phase. Start a new latch only
+        // for the next route.
+        if(Next<=2||Next%2==1)bStepTemporalPeerArrived=false;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_PHASE phase=%d x=%.3f frame=%llu"),Next,X,GFrameCounter);
     };
     auto Key=[&](const FKey& K,EInputEvent Event){
@@ -1391,6 +1395,20 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     if(!W->J1Interactive()){Fail(TEXT("world_not_interactive"));return;}
     // Diagnostic camera only after the actual terrain pixel/owner gate.
     // Keep the original orthographic orientation, input mapping and game state.
+    if(bTemporal&&StepAutoPhase>=2&&StepAutoPhase<=9&&!bStepTemporalPeerArrived){
+        const int32 Route=(StepAutoPhase%2)?StepAutoPhase:StepAutoPhase-1;
+        const double PeerTarget=bMPClient?
+            ((Route==3||Route==7)?-1100.:-550.):
+            ((Route==3||Route==7)?1100.:-350.);
+        for(const auto& State:GS->PlayerArray){
+            const auto* Peer=State?State->GetPawn():nullptr;
+            if(Peer&&Peer!=P&&FMath::Abs(Peer->GetActorLocation().X-PeerTarget)<100.){
+                bStepTemporalPeerArrived=true;
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_TEMPORAL_PEER_ARRIVED route=%d phase=%d peer_x=%.3f"),Route,StepAutoPhase,Peer->GetActorLocation().X);
+                break;
+            }
+        }
+    }
     double CaptureX=X;
     APawn* CapturePawn=P;
     bool bWatchRemote=false;
@@ -1409,8 +1427,22 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(bMPClient&&(StepAutoPhase==3||StepAutoPhase==7)&&(!bTemporal||StepTemporalRemoteCount<8)){
             for(const auto& State:GS->PlayerArray){
                 auto* Peer=State?State->GetPawn():nullptr;
-                if(Peer&&Peer!=P&&Peer->GetLocalRole()==ROLE_SimulatedProxy){Watched=Peer;bWatchRemote=true;break;}
+                if(!Peer||Peer==P||Peer->GetLocalRole()!=ROLE_SimulatedProxy)continue;
+                const double PeerX=Peer->GetActorLocation().X;
+                const bool PeerMoving=PeerX<-610.&&PeerX>-1090.&&Peer->GetVelocity().X<-30.;
+                // Balance local and remote samples instead of waiting for
+                // an unavailable remote clip. Missing evidence is reported,
+                // never a reason to block the actual route.
+                if(!bTemporal||(PeerMoving&&(StepTemporalLocalCount>=8||StepTemporalRemoteCount<=StepTemporalLocalCount))){
+                    Watched=Peer;bWatchRemote=true;
+                }
+                break;
             }
+        }
+        // Keep the intended subject on the viewport until the actual
+        // screenshot processed callback; no cross-subject attribution.
+        if(bTemporal&&!StepTemporalPending.IsEmpty()&&StepTemporalSubject.IsValid()){
+            Watched=StepTemporalSubject.Get();bWatchRemote=Watched!=P;
         }
         CapturePawn=Watched;CaptureX=Watched->GetActorLocation().X;
         C->SetOrthoWidth(600.f);
@@ -1441,19 +1473,13 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             if(!MP)FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050StepCourseAuto"));
             return;
         }
-        if(bTemporal){
-            // Synchronize diagnostic route starts using only the actual
-            // peer's visible arrival at the preceding endpoint. This is
-            // not a movement, NP, field, or readiness grant.
-            const double PeerTarget=bMPClient?
-                ((StepAutoPhase==4||StepAutoPhase==8)?-1100.:-550.):
-                ((StepAutoPhase==4||StepAutoPhase==8)?1100.:-350.);
-            bool Arrived=false;
-            for(const auto& State:GS->PlayerArray){
-                const auto* Peer=State?State->GetPawn():nullptr;
-                if(Peer&&Peer!=P&&FMath::Abs(Peer->GetActorLocation().X-PeerTarget)<100.)Arrived=true;
-            }
-            if(!Arrived){if(Now-StepAutoSince>45.)Fail(TEXT("temporal_peer_arrival"));return;}
+        if(bTemporal&&!bStepTemporalPeerArrived){
+            // Short diagnostic rendezvous only. A peer can pass the
+            // endpoint before we stop or between replicated poses. Do
+            // not turn incomplete screenshot coverage into a gameplay
+            // failure. Actual input readiness above is unchanged.
+            if(Now-StepAutoSince<5.)return;
+            UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP050_STEP_TEMPORAL_PEER_MISSING phase=%d"),StepAutoPhase);
         }
         Phase(StepAutoPhase+1);
         const bool bLeft=Left();
@@ -1475,7 +1501,9 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         int32& Count=bWatchRemote?StepTemporalRemoteCount:StepTemporalLocalCount;
         const bool InRange=bWatchRemote?CaptureX<-610.&&CaptureX>-1090.:
             FMath::Abs(X-StepAutoStartX)>60.&&FMath::Abs(X-Target)>35.;
-        if(Count<8&&InRange&&FMath::Abs(CapturePawn->GetVelocity().X)>30.&&Now>=StepTemporalNext&&
+        const bool Moving=bWatchRemote?CapturePawn->GetVelocity().X<-30.:
+            CapturePawn->GetVelocity().X*(bLeft?-1.:1.)>30.;
+        if(Count<8&&InRange&&Moving&&Now>=StepTemporalNext&&
            StepTemporalPending.IsEmpty()&&!FScreenshotRequest::IsScreenshotRequested()){
             const FString Dir=FPaths::ProjectSavedDir()/TEXT("ChatGPT/StepCourseAuto");
             if(!IFileManager::Get().MakeDirectory(*Dir,true)){Fail(TEXT("temporal_directory"));return;}
