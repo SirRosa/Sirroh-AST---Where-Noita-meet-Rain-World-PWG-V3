@@ -34,6 +34,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #include "NetworkPredictionModelDefRegistry.h"
 #include "NetworkPredictionSimulation.h"
 #include "Integration/GP050ToolIntake.h"
+#include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "WorldField/GP050/IntentQueue.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
 #include "Physics2D/GP020D32/GP040RideViewportUE.h"
@@ -506,6 +507,49 @@ bool APWGv3DynamicPlayground::NativeAstBeam(const APawn& Pawn,double Right,doubl
             return HasAuthority()?Physics->Solver->beamEntryRay(Own,Beam,Start,Delta):
                 J3Client->Replica->BeamEntryRay(Own,Beam,Start,Delta,*Roster);
         });
+#else
+    return false;
+#endif
+}
+bool PWGv3ContinuousStep::StandaloneRequested(){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32
+    return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepSP"));
+#else
+    return false;
+#endif
+}
+bool PWGv3ContinuousStep::Read(const APawn& Pawn,FPWGv3ContinuousStepRead& Out){
+    Out={};
+    if(!IsInGameThread()||!StandaloneRequested()||Pawn.GetNetMode()!=NM_Standalone)return false;
+    const auto* World=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    return World&&World->ReadContinuousStep(Pawn,Out);
+}
+bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3ContinuousStepRead& Out)const{
+    Out={};
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!PWGv3ContinuousStep::StandaloneRequested()||GetNetMode()!=NM_Standalone||
+       Pawn.GetWorld()!=GetWorld()||!Pawn.HasAuthority()||!bActive||!Physics||!Physics->Solver||
+       !Physics->Session||!Physics->Clock||!Physics->Clock->healthy()||Physics->DesignedOwner58&&Physics->DesignedOwner58->active())return false;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&PS&&X.PawnEpoch==PS->PawnEpoch;});
+    if(!V||!PS||PS->GetPawn()!=&Pawn||!M||!Physics->Solver->healthy()||
+       V->CommittedFrame!=int32(Physics->Session->tick())||V->LastNativeFrame<0||
+       int64(V->LastNativeFrame)+1!=Physics->Clock->nextNative())return false;
+    const auto* Sync=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    const auto Actual=Physics->Solver->pose(V->Key);
+    if(!Sync||!Sync->GetLocation_WorldSpace().Equals(V->CommittedPosition,.2)||
+       !Pawn.GetActorLocation().Equals(V->CommittedPosition,.2)||
+       !V->CommittedPosition.Equals(FVector(Actual.p.x,0,Actual.p.z),.2))return false;
+    const auto Plan=Physics->Solver->continuousFootPlan(V->Key);
+    if(!Plan)return false;
+    const auto State=Physics->Solver->continuousStep(V->Key);
+    const auto Source=Plan->onTarget?Plan->otherPoint:Plan->stancePoint;
+    const auto Target=Plan->onTarget?Plan->stancePoint:Plan->otherPoint;
+    Out.Epoch=State.lower.epoch;Out.Geometry=State.geometry;Out.SourceKey=State.lower.id;Out.TargetKey=State.upper.id;
+    Out.Frame=Physics->Session->tick();Out.SourceXZ=FVector2D(Source.x,Source.z);Out.TargetXZ=FVector2D(Target.x,Target.z);
+    Out.Progress=Plan->progress;Out.Kind=Plan->kind;Out.bTargetStance=Plan->onTarget;
+    return true;
 #else
     return false;
 #endif
