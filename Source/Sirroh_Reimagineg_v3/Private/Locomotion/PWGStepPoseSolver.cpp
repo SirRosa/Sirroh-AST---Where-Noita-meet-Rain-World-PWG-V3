@@ -190,14 +190,18 @@ bool Solve(const FBinding& B,const FRequest& R,TArray<FTransform>& ComponentPose
     Out.StanceErrorCm=FVector::Distance(Out.RequestedWorld,Out.SolvedWorld);
     ComponentPose=MoveTemp(Pose);return true;
 }
-bool ProjectStance(const FBinding& B,const FTransform& MeshToWorld,int32 Side,
+static bool ProjectLegBounded(const FBinding& B,const FTransform& MeshToWorld,int32 Side,
     const FVector& PreviousWorld,const FVector& AnchorWorld,double MaxTravelCm,
-    TArray<FTransform>& ComponentPose,FContactProjection& Out)
+    TArray<FTransform>& ComponentPose,FContactProjection& Out,bool bVerticalClearance)
 {
     Out=FContactProjection{};
     if(!ValidPose(B,ComponentPose)||Side<0||Side>1||PreviousWorld.ContainsNaN()||AnchorWorld.ContainsNaN()||
        MeshToWorld.ContainsNaN()||!MeshToWorld.GetScale3D().Equals(FVector::OneVector,.001)||
-       !FMath::IsFinite(MaxTravelCm)||MaxTravelCm<0.||MaxTravelCm>12.)return false;
+       !FMath::IsFinite(MaxTravelCm)||MaxTravelCm<0.||
+       MaxTravelCm>(bVerticalClearance?40.:12.))return false;
+    if(bVerticalClearance&&(!PreviousWorld.Equals(MeshToWorld.TransformPosition(ComponentPose[B.Legs[Side].Foot].GetLocation()),.001)||
+       FMath::Abs(AnchorWorld.X-PreviousWorld.X)>.001||FMath::Abs(AnchorWorld.Y-PreviousWorld.Y)>.001||
+       AnchorWorld.Z<PreviousWorld.Z||FMath::Abs(AnchorWorld.Z-PreviousWorld.Z-MaxTravelCm)>.001))return false;
     const auto& L=B.Legs[Side];
     const FTransform OldA=ComponentPose[L.Thigh],OldK=ComponentPose[L.Calf],OldF=ComponentPose[L.Foot];
     const double Upper=FVector::Distance(OldA.GetLocation(),OldK.GetLocation());
@@ -234,7 +238,26 @@ bool ProjectStance(const FBinding& B,const FTransform& MeshToWorld,int32 Side,
         if(P!=INDEX_NONE)Pose[I]=ComponentPose[I].GetRelativeTransform(P==L.Thigh?OldA:P==L.Calf?OldK:OldF)*Pose[P];
     }
     Out.SolvedWorld=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
+    // Do not turn a clearance request into a horizontal slide or a lower
+    // foot when reach is infeasible. Commit only an actual vertical gain.
+    if(bVerticalClearance&&(!FMath::IsNearlyEqual(Out.SolvedWorld.X,PreviousWorld.X,.2)||
+       !FMath::IsNearlyEqual(Out.SolvedWorld.Y,PreviousWorld.Y,.2)||
+       Out.SolvedWorld.Z<=PreviousWorld.Z||Out.SolvedWorld.Z>AnchorWorld.Z+.2))return false;
     ComponentPose=MoveTemp(Pose);return true;
+}
+bool ProjectStance(const FBinding& B,const FTransform& MeshToWorld,int32 Side,
+    const FVector& PreviousWorld,const FVector& AnchorWorld,double MaxTravelCm,
+    TArray<FTransform>& ComponentPose,FContactProjection& Out)
+{
+    return ProjectLegBounded(B,MeshToWorld,Side,PreviousWorld,AnchorWorld,MaxTravelCm,ComponentPose,Out,false);
+}
+bool ProjectClearance(const FBinding& B,const FTransform& MeshToWorld,int32 Side,
+    double LiftCm,TArray<FTransform>& ComponentPose,FContactProjection& Out)
+{
+    Out={};
+    if(Side<0||Side>1||!ValidPose(B,ComponentPose)||!FMath::IsFinite(LiftCm)||LiftCm<=0.||LiftCm>40.)return false;
+    const FVector F=MeshToWorld.TransformPosition(ComponentPose[B.Legs[Side].Foot].GetLocation());
+    return ProjectLegBounded(B,MeshToWorld,Side,F,F+FVector(0,0,LiftCm),LiftCm,ComponentPose,Out,true);
 }
 }
 
@@ -333,6 +356,19 @@ bool FPWGPostBlendStanceTest::RunTest(const FString&)
         const auto Before=P;
         Ok&=TestFalse(TEXT("Reject invalid travel without mutation"),ProjectStance(B,Mesh,Side,Start,Anchor,13.,P,C));
         Ok&=TestTrue(TEXT("Atomic failure"),P[L.Foot].Equals(Before[L.Foot]));
+        for(double Lift:{13.,25.,39.}){
+            auto V=Before;const FVector Foot=Mesh.TransformPosition(V[L.Foot].GetLocation());
+            FContactProjection C2;
+            const bool Solved=ProjectClearance(B,Mesh,Side,Lift,V,C2);
+            Ok&=TestTrue(TEXT("Separate vertical clearance beyond 12cm"),Solved);
+            if(Solved){
+                Ok&=TestTrue(TEXT("Vertical-only target reached"),FVector::Distance(C2.SolvedWorld,Foot+FVector(0,0,Lift))<.2);
+                Ok&=TestTrue(TEXT("Root and other foot preserved"),V[0].Equals(Before[0])&&V[B.Pelvis].Equals(Before[B.Pelvis])&&V[Swing.Foot].Equals(Before[Swing.Foot]));
+            }
+            const auto Stable=V;
+            Ok&=TestFalse(TEXT("Reject lift beyond continuous-step envelope"),ProjectClearance(B,Mesh,Side,41.,V,C2));
+            Ok&=TestTrue(TEXT("Atomic rejected clearance"),V[L.Foot].Equals(Stable[L.Foot]));
+        }
     }
     return Ok;
 }

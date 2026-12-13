@@ -89,4 +89,8 @@ struct FContactProjection
 bool ProjectStance(const FBinding& Binding,const FTransform& MeshToWorld,int32 Side,
     const FVector& PreviousWorld,const FVector& AnchorWorld,double MaxTravelCm,
     TArray<FTransform>& ComponentPose,FContactProjection& Out);
+// Same leg geometry, but a separate bounded vertical penetration constraint.
+// It starts from the CURRENT composed foot, not a previous-frame plant.
+bool ProjectClearance(const FBinding& Binding,const FTransform& MeshToWorld,int32 Side,
+    double LiftCm,TArray<FTransform>& ComponentPose,FContactProjection& Out);
 }

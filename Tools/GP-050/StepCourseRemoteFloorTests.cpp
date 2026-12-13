@@ -49,7 +49,7 @@ int run(uint16_t side){
  C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
  // Capture an active native remote stance, then remove the exact supporting
  // canonical cell through the ordinary JointRuntime field owner.
- size_t floors=0,plans=0,negatives=0;
+ size_t floors=0,plans=0,negatives=0,interpolated=0;
  auto step=[&](float v){
     CHECK(clock.submit(clock.nextNative(),{p1,-v,0,v!=0})==D::SubmitResult::Accepted);
     CHECK(clock.submit(clock.nextNative(),{p2,v,0,v!=0})==D::SubmitResult::Accepted);
@@ -77,13 +77,17 @@ int run(uint16_t side){
     CHECK(world.continuousStaticFloor(p2,center.x,ref,refk)&&std::abs(z-ref)<.01&&k==refk);
     CHECK(!ap.remoteStepVisual(remote,2,2,center,roster,installed,true));
     CHECK(!ap.remoteStepVisual(remote,2,1,{center.x+100,center.z},roster,installed,true));
+    CHECK(!ap.remoteStepVisual(remote,2,1,{center.x+46,center.z},roster,installed,true));
+    auto shifted=ap.remoteStepVisual(remote,2,1,{center.x+25,center.z},roster,installed,true);
+    if(shifted){CHECK(shifted->floorOnly&&!shifted->plan.phase);++interpolated;}
+    CHECK(!ap.remoteStepVisual(remote,2,1,{center.x+25,center.z},roster,installed));
     auto wrong=*view;++wrong.geometry;CHECK(!ap.remoteStepFloor(wrong,center.x,z,k,roster,installed));
     auto jumping=remote;for(auto& m:jumping.seed.members)if(m.player==2)m.last.jump=200;
     CHECK(!ap.remoteStepVisual(jumping,2,1,center,roster,installed,true));
-    negatives+=4;++floors;
+    negatives+=6;++floors;
  }
- CHECK(plans>0&&floors>0);
- std::cout<<"CP138 FLOOR_ONLY PASS side="<<side<<" active_plans="<<plans<<" floor_only="<<floors<<" negative="<<negatives<<" UE=NOT_RUN\n";
+ CHECK(plans>0&&floors>0&&interpolated>0);
+ std::cout<<"CP138 FLOOR_ONLY PASS side="<<side<<" active_plans="<<plans<<" floor_only="<<floors<<" interpolated="<<interpolated<<" negative="<<negatives<<" UE=NOT_RUN\n";
  return 0;
 }
 

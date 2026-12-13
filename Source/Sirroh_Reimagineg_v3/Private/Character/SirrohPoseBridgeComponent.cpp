@@ -454,11 +454,12 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
             const auto MeshToWorld=VisualMesh->GetComponentTransform();
             const bool bFresh=StepVisibleFrame!=MAX_uint64&&StepVisibleFrame<=GFrameCounter&&GFrameCounter-StepVisibleFrame<=1;
             const double Dt=bNewRender&&FMath::IsFinite(DeltaTime)?FMath::Clamp(double(DeltaTime),0.,1./30.):0.;
-            auto ProjectLeg=[&](int32 Leg,const FVector& Target,double Travel,bool bSupport,bool bFromCurrent=false){
+            auto ProjectLeg=[&](int32 Leg,const FVector& Target,double Travel,bool bSupport,bool bFromCurrent=false,bool bClearance=false){
                 const auto& L=B.Legs[Leg];
                 const FVector Previous=bFresh&&!bFromCurrent?StepVisibleFeet[Leg]:MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
                 FContactProjection Projected;
-                bool bProjected=ProjectStance(B,MeshToWorld,Leg,Previous,Target,Travel,Pose,Projected);
+                bool bProjected=bClearance?ProjectClearance(B,MeshToWorld,Leg,Travel,Pose,Projected):
+                    ProjectStance(B,MeshToWorld,Leg,Previous,Target,Travel,Pose,Projected);
                 if(bProjected)
                 {
                     auto Corrected=Blended;
@@ -500,10 +501,11 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                     const FVector Foot=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
                     const FVector Toe=MeshToWorld.TransformPosition(Pose[Ball].GetLocation());
                     double FootFloor=0.,BallFloor=0.;uint64 FootKey=0,BallKey=0;
-                    if(!PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Foot.X,FootFloor,FootKey)||
-                       !PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Toe.X,BallFloor,BallKey))continue;
-                    const double Gap=Foot.Z-FootFloor-L.AnkleHeightCm;
-                    const double ToeGap=Toe.Z-BallFloor-Reference[Ball].GetLocation().Z;
+                    const bool bFoot=PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Foot.X,FootFloor,FootKey);
+                    const bool bToe=PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Toe.X,BallFloor,BallKey);
+                    if((!bFoot&&!bToe)||(!PWGv3ContinuousStep::NetworkRequested()&&(!bFoot||!bToe)))continue;
+                    const double Gap=bFoot?Foot.Z-FootFloor-L.AnkleHeightCm:0.;
+                    const double ToeGap=bToe?Toe.Z-BallFloor-Reference[Ball].GetLocation().Z:0.;
                     const double Lift=FootFloorLift(Gap,ToeGap);
                     const bool bPlant=StepFloorLeg==Leg;
                     double AheadLift=0.;
@@ -516,9 +518,9 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                             for(double Distance:{4.,8.,12.,16.,20.,24.})
                             {
                                 double NextZ=0.;uint64 NextKey=0;
-                                if(PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Foot.X+Dir*Distance,NextZ,NextKey))
+                                if(bFoot&&PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Foot.X+Dir*Distance,NextZ,NextKey))
                                     AheadLift=FMath::Max(AheadLift,AnticipatoryLift(Gap,NextZ-FootFloor,Distance));
-                                if(PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Toe.X+Dir*Distance,NextZ,NextKey))
+                                if(bToe&&PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,Toe.X+Dir*Distance,NextZ,NextKey))
                                     AheadLift=FMath::Max(AheadLift,AnticipatoryLift(ToeGap,NextZ-BallFloor,Distance));
                             }
                         }
@@ -536,20 +538,21 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                     // MP presentation may arrive several native ticks late.
                     // Enforce actual remaining vertical clearance after the
                     // bounded continuity solve, without chasing an old X/Y.
-                    if(bNewRender&&PWGv3ContinuousStep::NetworkRequested()&&bSolved)
+                    if(PWGv3ContinuousStep::NetworkRequested())
                     {
                         const FVector F=MeshToWorld.TransformPosition(Pose[L.Foot].GetLocation());
                         const FVector T=MeshToWorld.TransformPosition(Pose[Ball].GetLocation());
                         double Fz=0.,Tz=0.;uint64 Fk=0,Tk=0;
-                        if(PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,F.X,Fz,Fk)&&
-                           PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,T.X,Tz,Tk))
+                        const bool bF=PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,F.X,Fz,Fk);
+                        const bool bT=PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,T.X,Tz,Tk);
+                        const double Residual=FMath::Max(bF?Fz+L.AnkleHeightCm-F.Z:0.,bT?Tz+Reference[Ball].GetLocation().Z-T.Z:0.);
+                        if(FMath::IsFinite(Residual)&&Residual>.25&&Residual<=40.)
                         {
-                            const double Residual=FMath::Max(Fz+L.AnkleHeightCm-F.Z,Tz+Reference[Ball].GetLocation().Z-T.Z);
-                            if(FMath::IsFinite(Residual)&&Residual>.25&&Residual<=40.)
-                            {
-                                const bool Ok=ProjectLeg(Leg,F+FVector(0,0,Residual),Residual,false,true);
-                                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_MP_CLEARANCE render=%llu native=%llu side=%d residual=%.4f solved=%d"),GFrameCounter,StepFrame,Leg,Residual,int32(Ok));
-                            }
+                            // This is a geometric minimum, not a new
+                            // continuity/plant travel budget. The pose
+                            // solver checks vertical-only movement.
+                            const bool Ok=ProjectLeg(Leg,F+FVector(0,0,Residual),Residual,false,true,true);
+                            if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_MP_CLEARANCE render=%llu native=%llu side=%d residual=%.4f solved=%d player=%d role=%d"),GFrameCounter,StepFrame,Leg,Residual,int32(Ok),StepVisualPlayer(GetOwner()),int32(GetOwner()->GetLocalRole()));
                         }
                     }
                     if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_FLOOR_GUARD render=%llu native=%llu side=%d plant=%d ankle_gap=%.4f ball_gap=%.4f lift=%.4f solved=%d ahead=%.4f"),

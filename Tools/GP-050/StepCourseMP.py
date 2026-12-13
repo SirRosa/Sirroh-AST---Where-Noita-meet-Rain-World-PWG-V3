@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import datetime
 import StepCourseManual as SP
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138"}
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -123,8 +123,8 @@ if __name__=="__main__":
     a.add_argument("--mutation-only",action="store_true")
     a.add_argument("--closeup",action="store_true")
     args=a.parse_args()
-    need(not args.mutation or args.checkpoint in ("CP136","CP137"),"mutation requires CP136+")
-    need(not args.mutation_only or (args.mutation and args.checkpoint=="CP137"),"mutation-only requires CP137")
-    need(not args.closeup or (args.checkpoint=="CP138" and not args.mutation),"closeup delta requires CP138 without mutation")
+    need(not args.mutation or args.checkpoint in ("CP136","CP137","CP139"),"mutation requires verified mutation build")
+    need(not args.mutation_only or (args.mutation and args.checkpoint in ("CP137","CP139")),"mutation-only requires CP137 or CP139")
+    need(not args.closeup or (args.checkpoint in ("CP138","CP139") and not args.mutation),"closeup delta requires CP138 or CP139 without mutation")
     r=preflight(args.checkpoint);print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
     if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation,args.mutation_only,args.closeup))

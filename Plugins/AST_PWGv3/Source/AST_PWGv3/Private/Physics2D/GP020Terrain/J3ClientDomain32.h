@@ -1080,8 +1080,9 @@ public:
         const auto st=std::find_if(p.steps->plans.begin(),p.steps->plans.end(),[&](const auto& x){return x.first==m->capsule;});
         // Mover selects the nearest discrete NP sample while interpolating
         // the root. Reject excessive drift rather than posing a stale leg.
-        if(b==s.bodies.end()||std::abs(center.x-b->pose.p.x)>20.f||std::abs(center.z-b->pose.p.z)>12.f)return {};
-        if(st!=p.steps->plans.end()&&st->second.phase){
+        if(b==s.bodies.end()||std::abs(center.z-b->pose.p.z)>12.f)return {};
+        const float dx=std::abs(center.x-b->pose.p.x);
+        if(dx<=20.f&&st!=p.steps->plans.end()&&st->second.phase){
             const auto plan=world_->experimentalPresentedFootPlan(m->capsule,st->second,center);
             if(plan)return RemoteStepVisual{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center,st->second,*plan};
         }
@@ -1090,7 +1091,10 @@ public:
         // This is NOT a native plan, contact, mode grant or AP replay input.
         // Keep the exact same authenticated receipt, geometry, roster and
         // interpolation bounds; independently prove near-floor at both roots.
-        if(!allowFloorOnly||b->shape!=topology::Shape::Capsule||b->noContacts||
+        // The discrete step still has its original 20cm bound. Floor
+        // samples can span a short interpolation gap (at most 45cm) ONLY
+        // on the exact installed geometry with independent support checks.
+        if(!allowFloorOnly||dx>45.f||b->shape!=topology::Shape::Capsule||b->noContacts||
            m->last.jump!=0||std::abs(b->pose.v.z)>100.f||
            (std::abs(b->pose.v.x)<=5.f&&std::abs(m->last.targetX)<=5.f))return {};
         float z=0,authZ=0;Key floor{},authFloor{};

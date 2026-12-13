@@ -583,7 +583,20 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
            !Pawn.GetActorLocation().Equals(Sync->GetLocation_WorldSpace(),.2))return false;
         const auto Plan=J3Client->Replica->CurrentFootPlan(*S,K,*R);
         const auto Steps=J3Client->Replica->CurrentSteps(*S,*R);
-        if(!Plan||!Steps)return false;
+        if(!Steps)return false;
+        if(!Plan){
+            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose")))return false;
+            const auto Member=std::find_if(S->members.begin(),S->members.end(),[&](const auto& X){return X.capsule==K;});
+            float Height=0;d32::Key Surface{};
+            if(Member==S->members.end()||Member->rig||Member->action||Member->last.traversal||Member->last.jump||
+               B->shape!=d32::topology::Shape::Capsule||B->noContacts||FMath::Abs(B->pose.v.z)>100.f||
+               (FMath::Abs(B->pose.v.x)<=5.f&&FMath::Abs(Member->last.targetX)<=5.f)||
+               !J3Client->Replica->CurrentStaticFloor(*S,K,B->pose.p.x,Height,Surface,*R)||Surface.epoch!=S->epoch||
+               FMath::Abs(B->pose.p.z-B->half.z-Height)>6.f)return false;
+            Out.Epoch=S->epoch;Out.Geometry=S->geometryRevision;Out.Frame=S->frame;Out.bFloorOnly=true;
+            Out.FloorDirection=FMath::Sign(FMath::Abs(B->pose.v.x)>5.f?B->pose.v.x:Member->last.targetX);
+            return true;
+        }
         const auto I=std::find_if(Steps->plans.begin(),Steps->plans.end(),[&](const auto& X){return X.first==K;});
         if(I==Steps->plans.end()||!I->second.phase)return false;
         const auto& State=I->second;
@@ -609,7 +622,18 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
        !Pawn.GetActorLocation().Equals(V->CommittedPosition,.2)||
        !V->CommittedPosition.Equals(FVector(Actual.p.x,0,Actual.p.z),.2))return false;
     const auto Plan=Physics->Solver->continuousFootPlan(V->Key);
-    if(!Plan)return false;
+    if(!Plan){
+        if(!PWGv3ContinuousStep::NetworkRequested()||!J1Interactive()||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"))||
+           V->LastApplied.jump||V->LastApplied.traversal||Physics->Solver->traversalAction(V->Key)||
+           FMath::Abs(Actual.v.z)>100.f||(FMath::Abs(Actual.v.x)<=5.f&&FMath::Abs(V->LastApplied.targetX)<=5.f))return false;
+        float Height=0;d32::Key Surface{};
+        if(!Physics->Solver->continuousStaticFloor(V->Key,Actual.p.x,Height,Surface)||Surface.epoch!=V->Key.epoch||
+           FMath::Abs(Actual.p.z-V->HZ-Height)>6.f)return false;
+        Out.Epoch=V->Key.epoch;Out.Geometry=Physics->Solver->rev();Out.Frame=Physics->Session->tick();
+        Out.bFloorOnly=true;Out.FloorDirection=FMath::Sign(FMath::Abs(Actual.v.x)>5.f?Actual.v.x:V->LastApplied.targetX);
+        return true;
+    }
     const auto State=Physics->Solver->continuousStep(V->Key);
     const auto Source=Plan->onTarget?Plan->otherPoint:Plan->stancePoint;
     const auto Target=Plan->onTarget?Plan->stancePoint:Plan->otherPoint;
