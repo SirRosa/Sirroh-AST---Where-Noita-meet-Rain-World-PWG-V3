@@ -48,6 +48,7 @@ class FReplica final {
     std::shared_ptr<R3Mailbox> R3Work;
     C::R3ClientCheckpoint::Lease R3Verified;
     Clock::time_point R3PresentedDeadline{};
+    bool bR3NeutralWindow=false;
     uint64_t PreparedPairFrame=0;
     bool bPreparedPairCommit=false;
     C::CutoverReceipt Cutover;
@@ -270,12 +271,24 @@ public:
         return IsInGameThread()&&Healthy()&&R3Field&&R3Verified&&R3Field->pin()==Actual&&
             Domain->checkpointPresented(R3Verified,Actual.scope)&&!Domain->npAuthorized();
     }
+    // The exact authenticated neutral permit starts the native alignment
+    // phase, not the earlier presentation wait. A duplicate cannot renew it.
+    bool BeginR3NeutralWindow(const C::r3transfer::Pin& Actual){
+        if(!R3CheckpointPresented(Actual)||!R3PresentedDeadline.time_since_epoch().count()||
+           Clock::now()>=R3PresentedDeadline)return false;
+        if(!bR3NeutralWindow){
+            const auto Limit=Domain->beginCheckpointWait(R3Verified,Actual.scope,true);
+            if(!Limit)return false;
+            bR3NeutralWindow=true;R3PresentedDeadline=*Limit;
+        }
+        return true;
+    }
     // A real native authority correction, not the reliable permit alone,
     // supplies these bytes. Adopt the existing field and completed cursor
     // without re-CAS/re-rendering the archive. External input stays fenced
     // by the native FPWGv3J3Client until final authority activation.
     bool CommitR3Checkpoint(const C::r3transfer::Pin& Actual,std::span<const uint8_t> Bytes,const C::Roster& Roster){
-        if(!R3CheckpointPresented(Actual)||!R3PresentedDeadline.time_since_epoch().count()||
+        if(!bR3NeutralWindow||!R3CheckpointPresented(Actual)||!R3PresentedDeadline.time_since_epoch().count()||
            Clock::now()>=R3PresentedDeadline)return false;
         const auto P=Contract.decode(Bytes,Roster);
         const auto Done=R3Field->completed();
@@ -636,6 +649,7 @@ public:
         }
         if(R3Field){
             if((R3PresentedDeadline.time_since_epoch().count()?Clock::now()>=R3PresentedDeadline:R3Field->expired())){
+                UE_LOG(LogTemp,Error,TEXT("GP050_R3_AP_TIMEOUT phase=%s"),bR3NeutralWindow?TEXT("native_alignment"):TEXT("presentation_or_permit"));
                 Close();return J::Code::Cancelled;
             }
             if(R3Work){
@@ -652,8 +666,11 @@ public:
             // Bounded post-presentation grace ONLY in explicit live trial.
             if(!R3PresentedDeadline.time_since_epoch().count()&&
                FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3PairLive"))&&
-               Domain->checkpointPresented(R3Verified,R3Field->pin().scope))
-                R3PresentedDeadline=Clock::now()+std::chrono::seconds(35);
+               Domain->checkpointPresented(R3Verified,R3Field->pin().scope)){
+                const auto Limit=Domain->beginCheckpointWait(R3Verified,R3Field->pin().scope,false);
+                if(!Limit){Close();return J::Code::Cancelled;}
+                R3PresentedDeadline=*Limit;
+            }
             return J::Code::Pending; // no ordinary Installed, NP or input
         }
         if(PreparedField){
