@@ -32,7 +32,7 @@ inline pwg::j1::Digest closureHash(const pwg::field::a2::ActiveSet& active)noexc
 inline std::optional<Offer> make(const F::Identity& id,uint8_t np,uint16_t durableVersion)noexcept {
     if(!id.generalizedMaterials||!id.valid()||id.active.isLegacy()||
        durableVersion!=ProductF5||F::version(id.active)!=2||
-       (np!=TraversalScaledNP&&np!=TraversalOwnersScaledNP))return {};
+       (np!=TraversalScaledNP&&np!=TraversalOwnersScaledNP&&np!=TraversalStepsScaledNP))return {};
     Offer out{};size_t at=0;
     auto put=[&](uint64_t v,size_t n){while(n--){out[at++]=uint8_t(v);v>>=8;}};
     put(Magic,4);put(Version,2);put(IntentSchema,2);put(durableVersion,2);

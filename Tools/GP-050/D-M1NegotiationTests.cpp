@@ -24,7 +24,7 @@ int main(){
         const auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
         A::j3wire::Identity id{cfg,registry,9,9,{{0,0},1,2},*active,true};
         CHECK(id.valid()&&R::format(id)==2);
-        for(uint8_t np:{uint8_t(9),uint8_t(10)}){
+        for(uint8_t np:{uint8_t(9),uint8_t(10),uint8_t(11)}){
             const auto offer=M::make(id,np,R::format(id));CHECK(offer);
             CHECK(M::match(id,np,R::format(id),*offer)==Result::Accepted);
             // Reject every single-byte alteration in fixed envelope, not only
@@ -42,7 +42,8 @@ int main(){
             CHECK(flip(8)==Result::Durable);CHECK(flip(10)==Result::Field);
             CHECK(flip(12)==Result::Schema);CHECK(flip(16)==Result::Action);
             CHECK(flip(17)==Result::Policy);CHECK(flip(18)==Result::Identity);CHECK(flip(50)==Result::Closure);
-            CHECK(M::match(id,np==9?10:9,R::format(id),*offer)==Result::Action);
+            for(uint8_t other:{uint8_t(9),uint8_t(10),uint8_t(11)})
+                if(other!=np)CHECK(M::match(id,other,R::format(id),*offer)==Result::Action);
             CHECK(!M::make(id,5,R::format(id)));
             CHECK(!M::make(id,np,1));CHECK(!M::make(id,np,3));
             auto wrong=id;wrong.generalizedMaterials=false;
