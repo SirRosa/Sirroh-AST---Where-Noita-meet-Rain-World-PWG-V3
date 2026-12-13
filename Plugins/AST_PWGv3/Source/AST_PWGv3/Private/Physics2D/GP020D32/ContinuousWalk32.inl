@@ -282,9 +282,9 @@
                 last=root;
             }
             if(clear){
-                for(float d=.12f;d<=.55f;d+=.03f){
+                for(float ahead=.12f;ahead<=.55f;ahead+=.03f){
                     float nextZ=0;Key nextKey{};
-                    if(!continuousFloor(pawn,filter,p.edge+dir*d,base+p.rise,nextZ,nextKey,.96f))break;
+                    if(!continuousFloor(pawn,filter,p.edge+dir*ahead,base+p.rise,nextZ,nextKey,.96f))break;
                     if(nextZ>base+p.rise+.025f&&nextZ-base<=stepLimit+.002f){
                         p.speedLimit=std::min(p.speedLimit,.75f);break;
                     }
@@ -369,10 +369,10 @@
             p.start=pos.x;p.edge=pos.x+dir*span;p.base=base;p.rise=rise;
             p.dir=dir;p.half=half;p.lowerX=pos.x;p.upperX=p.edge;
             p.speedLimit=std::min(std::abs(in.relativeSpeedCm)*.01f,.60f);
-            float low=0,high=0;
+            float low=0,landingZ=0;
             if(!continuousFloor(pawn,filter,p.lowerX,base,low,p.lower)||
-               !continuousFloor(pawn,filter,p.upperX,base,high,p.upper)||
-               p.lower!=floor||std::abs(low-base)>.01f||std::abs(high-base-rise)>.01f)continue;
+               !continuousFloor(pawn,filter,p.upperX,base,landingZ,p.upper)||
+               p.lower!=floor||std::abs(low-base)>.01f||std::abs(landingZ-base-rise)>.01f)continue;
             p.lowerHeight=low;
             for(uint8_t power:{uint8_t(3),uint8_t(4),uint8_t(6),uint8_t(8),uint8_t(10)}){
                 p.curvePower=power;
@@ -470,7 +470,7 @@
         const auto pos=b2Body_GetPosition(pawn),v=b2Body_GetLinearVelocity(pawn);
         const float half=cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1));
         const float dir=requested>0?1.f:-1.f;
-        const float limit=std::min(.40f,half*.48f);
+        const float terrainLimit=std::min(.40f,half*.48f);
         const float base=pos.y-half;
         // The short rear survey keeps braking through the depression's
         // near edge. The forward survey covers a sprint's braking distance.
@@ -479,11 +479,11 @@
         for(float d=-.35f;d<=horizon;d+=.05f){
             float z=0;Key key{};
             if(!continuousFloor(pawn,filter,pos.x+dir*d,base,z,key,.96f)||
-               std::abs(z-base)>limit+.08f){have=false;dropAt=-10.f;continue;}
+               std::abs(z-base)>terrainLimit+.08f){have=false;dropAt=-10.f;continue;}
             if(have){
                 const float change=z-previous;
                 if(change<-.025f)dropAt=d;
-                else if(change>.025f&&d-dropAt<=.85f&&change<=limit+.002f&&dropAt>=-.35f)
+                else if(change>.025f&&d-dropAt<=.85f&&change<=terrainLimit+.002f&&dropAt>=-.35f)
                     return dir*.75f;
             }
             previous=z;have=true;
