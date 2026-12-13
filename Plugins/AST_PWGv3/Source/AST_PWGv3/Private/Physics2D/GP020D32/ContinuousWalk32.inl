@@ -136,7 +136,7 @@
             p.phase=1;p.geometry=revision;p.edge=pos.x+dir*it->edge;p.start=p.edge-dir*span;
             p.base=base;p.rise=climb;p.dir=dir;p.half=half;p.lowerHeight=base;
             p.lowerX=p.start+dir*.05f;p.upperX=p.edge+dir*.08f;
-            p.speedLimit=std::min(speed,span*std::sqrt(9.81f/(6.f*climb))*.95f);
+            p.speedLimit=continuousSpeedLimit(span,p.rise,p.kind);
             float a=0,b=0;
             if(!continuousFloor(pawn,filter,p.lowerX,base,a,p.lower)||
                !continuousFloor(pawn,filter,p.upperX,base,b,p.upper)||
@@ -207,7 +207,7 @@
                 p.edge=pos.x+dir*(mid+span*.5f);p.base=base;p.rise=peak+.006f;
                 p.dir=dir;p.half=half;p.lowerHeight=base;
                 p.lowerX=p.start+dir*.05f;p.upperX=p.edge+dir*.08f;
-                p.speedLimit=std::min(speed,continuousSpeedLimit(span,p.rise,p.kind));
+                p.speedLimit=continuousSpeedLimit(span,p.rise,p.kind);
                 float a=0,b=0;
                 if(!continuousFloor(pawn,filter,p.lowerX,base,a,p.lower)||
                    !continuousFloor(pawn,filter,p.upperX,base,b,p.upper)||
@@ -267,7 +267,7 @@
             p.base=base;p.rise=height;p.dir=dir;p.half=half;p.lowerHeight=base;
             p.lowerX=p.start+dir*.05f;p.upperX=p.edge+dir*.08f;p.upper=upperKey;
             const float span=std::abs(p.edge-p.start);
-            p.speedLimit=std::min(speed,span*std::sqrt(9.81f/(6.f*std::max(.025f,std::abs(height))))*.95f);
+            p.speedLimit=continuousSpeedLimit(span,p.rise,p.kind);
             float lower=0;
             if(!continuousFloor(pawn,filter,p.lowerX,base,lower,p.lower)||
                std::abs(lower-base)>.01f||!continuousStateValid(p,cap,pos))continue;
@@ -326,7 +326,7 @@
         p.phase=1;p.kind=2;p.geometry=revision;p.start=pos.x+dir*(hi+.05f);p.edge=p.start+dir*span;
         p.base=base;p.rise=-drop;p.dir=dir;p.half=half;p.lowerHeight=base;
         p.lowerX=p.start-dir*.10f;p.upperX=p.edge+dir*.08f;
-        p.speedLimit=std::min(speed,span*std::sqrt(9.81f/(6.f*drop))*.95f);
+        p.speedLimit=continuousSpeedLimit(span,p.rise,p.kind);
         float a=0,b=0;
         if(!continuousFloor(pawn,filter,p.lowerX,base,a,p.lower)||
            !continuousFloor(pawn,filter,p.upperX,base,b,p.upper,.96f)||
@@ -368,7 +368,7 @@
             p.phase=1;p.kind=1;p.geometry=revision;p.lower=floor;
             p.start=pos.x;p.edge=pos.x+dir*span;p.base=base;p.rise=rise;
             p.dir=dir;p.half=half;p.lowerX=pos.x;p.upperX=p.edge;
-            p.speedLimit=std::min(std::abs(in.relativeSpeedCm)*.01f,.60f);
+            p.speedLimit=.60f;
             float low=0,landingZ=0;
             if(!continuousFloor(pawn,filter,p.lowerX,base,low,p.lower)||
                !continuousFloor(pawn,filter,p.upperX,base,landingZ,p.upper)||
@@ -435,7 +435,7 @@
             p.phase=1;p.kind=1;p.geometry=revision;p.lower=source;p.upper=dest;
             p.start=pos.x;p.edge=pos.x+dir*d;p.base=foot;p.rise=top-foot;p.dir=dir;p.half=half;
             p.lowerX=lowerX;p.upperX=p.edge;p.lowerHeight=back;
-            p.speedLimit=std::min(std::abs(in.relativeSpeedCm)*.01f,.60f);
+            p.speedLimit=.60f;
             for(uint8_t power:{uint8_t(4),uint8_t(6),uint8_t(8),uint8_t(10)}){
                 p.curvePower=power;
                 if(!continuousStateValid(p,cap,pos))continue;
