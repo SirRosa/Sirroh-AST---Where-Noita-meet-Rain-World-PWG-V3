@@ -8,7 +8,7 @@ from datetime import datetime
 import StepCourseManual as SP
 from StepCourseMPMonitor import Monitor
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET","CP155-NET":P/"Docs/Backups/GP050-MAIN10-CP155-NET","CP156":P/"Docs/Backups/GP050-MAIN10-CP156","CP157":P/"Docs/Backups/GP050-MAIN10-CP157","CP158":P/"Docs/Backups/GP050-MAIN10-CP158","CP159":P/"Docs/Backups/GP050-MAIN10-CP159","CP160":P/"Docs/Backups/GP050-MAIN10-CP160","CP161":P/"Docs/Backups/GP050-MAIN10-CP161","CP162":P/"Docs/Backups/GP050-MAIN10-CP162","CP163":P/"Docs/Backups/GP050-MAIN10-CP163","CP167":P/"Docs/Backups/GP050-MAIN10-CP167","CP168":P/"Docs/Backups/GP050-MAIN10-CP168","CP169":P/"Docs/Backups/GP050-MAIN10-CP169"}
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET","CP155-NET":P/"Docs/Backups/GP050-MAIN10-CP155-NET","CP156":P/"Docs/Backups/GP050-MAIN10-CP156","CP157":P/"Docs/Backups/GP050-MAIN10-CP157","CP158":P/"Docs/Backups/GP050-MAIN10-CP158","CP159":P/"Docs/Backups/GP050-MAIN10-CP159","CP160":P/"Docs/Backups/GP050-MAIN10-CP160","CP161":P/"Docs/Backups/GP050-MAIN10-CP161","CP162":P/"Docs/Backups/GP050-MAIN10-CP162","CP163":P/"Docs/Backups/GP050-MAIN10-CP163","CP167":P/"Docs/Backups/GP050-MAIN10-CP167","CP168":P/"Docs/Backups/GP050-MAIN10-CP168","CP169":P/"Docs/Backups/GP050-MAIN10-CP169","CP170":P/"Docs/Backups/GP050-MAIN11-CP170"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -20,8 +20,8 @@ def preflight(checkpoint):
     need(r["exit"]==0 and SP.sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(SP.sha(DLL)==r["dllSHA256"] and SP.sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
-    if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169"):
-        need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
+    if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170"):
+        need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
     if r.get("nativeMultiprocessPair"):
         sdk=back/"AutoSDKInfo.txt";SP.safe(sdk)
         need(r.get("sdkExit")==0 and SP.sha(sdk)==r.get("sdkSHA256") and "##PlatformValidate: Win64 VALID " in sdk.read_text(errors="replace") and "Result: Succeeded" in sdk.read_text(errors="replace"),"native Win64 SDK receipt mismatch")
@@ -146,8 +146,17 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
     except Exception as e:
         reason=str(e);print("FAULT",reason,flush=True)
     finally:
+        # Only the two exact Popen processes created by this invocation.
+        # MP driver deliberately holds the pair open until both receipts.
+        for q in reversed(list(roles.values())):
+            proc=q["proc"]
+            if proc.poll() is None: proc.terminate()
+            proc.wait(timeout=30)
+        # Parse and hash one identical final byte snapshot, after all owned writers stop.
         for role,q in roles.items():
-            s=log(q)
+            p=q["root"]/"UE.log"
+            raw=p.read_bytes() if p.is_file() else None
+            s=raw.decode("utf-8-sig",errors="replace") if raw is not None else ""
             routes=[dict(re.findall(r"(\w+)=([^\s]+)",l)) for l in s.splitlines() if "GP050_STEP_AUTO_ROUTE phase=" in l]
             foot=source_foot_observe(s) if r.get("sourceFootOff") else dict(sourceFootTrials=[],sourceFootMoving=0,sourceFootUnexpected=0,sourceFootMalformed=0)
             records[role]=dict(routes=routes,**foot,writer="GP050_STEP_COURSE_NATIVE_WRITER" in s,
@@ -162,16 +171,8 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
               supportInvalidated="J2_SUPPORT_AFTER old_tx=1 tx=2" in s and "old_lease_rejected=1 old_feature_rejected=1 native_key_retired=1 no_stale_ground=1 current_controls=1 next_revision=1" in s,
               archives=s.count("J3H_NP_ARCHIVE"),apSupport=s.count("GP050_STEP_MP_AP_SUPPORT"),
               hostSupport=s.count("GP050_STEP_LOCOMOTION_MODE"),render=s.count("GP050_STEP_RENDER_FRAME"),
-              fault=s.count("GP050_STEP_POSE_REJECT"),netOverflow=s.count("FBitWriter overflowed"))
-        # Only the two exact Popen processes created by this invocation.
-        # MP driver deliberately holds the pair open until both receipts.
-        for q in reversed(list(roles.values())):
-            proc=q["proc"]
-            if proc.poll() is None: proc.terminate()
-            proc.wait(timeout=30)
-        for role,q in roles.items():
-            records[role]["exit"]=q["proc"].returncode
-            records[role]["logSHA256"]=SP.sha(q["root"]/"UE.log") if (q["root"]/"UE.log").is_file() else None
+              fault=s.count("GP050_STEP_POSE_REJECT"),netOverflow=s.count("FBitWriter overflowed"),exit=q["proc"].returncode,
+              logSHA256=hashlib.sha256(raw).hexdigest() if raw is not None else None)
         unchanged=SP.protected()==SP.PROTECTED
         complete=not reason and len(records)==2 and all(r["active"] and r["writer"] and r["pixels"] and len(r["routes"])==(0 if mutation_only else 4) and not r["netOverflow"] for r in records.values()) and records["host"]["protocol"] and unchanged
         if mutation:complete=complete and all(r["mutation"] and r["pixels2"] for r in records.values()) and records["host"]["supportInvalidated"]
@@ -195,10 +196,10 @@ if __name__=="__main__":
     args=a.parse_args()
     need(not args.mutation or args.checkpoint in ("CP136","CP137","CP139","CP143"),"mutation requires verified mutation build")
     need(not args.mutation_only or (args.mutation and args.checkpoint in ("CP137","CP139","CP143")),"mutation-only requires verified mutation build")
-    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169") and not args.mutation),"closeup delta requires verified presentation build")
-    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169") and args.closeup and not args.mutation),"temporal requires verified temporal build")
+    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170") and not args.mutation),"closeup delta requires verified presentation build")
+    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170") and args.closeup and not args.mutation),"temporal requires verified temporal build")
     need(args.interpolation_ms==100 or (args.checkpoint=="CP149" and args.temporal and not args.mutation),"buffer delta only on CP149 ordinary temporal trial")
     need(args.net_rate==100000 or (args.checkpoint=="CP155-NET" and args.temporal and args.interpolation_ms==100 and not args.mutation),"net rate variant requires exact isolated temporal trial")
-    need(not args.source_foot_off or (args.checkpoint=="CP169" and args.temporal and not args.mutation and args.net_rate==100000 and args.interpolation_ms==100),"source foot isolation requires CP169 ordinary temporal fixture")
+    need(not args.source_foot_off or (args.checkpoint in ("CP169","CP170") and args.temporal and not args.mutation and args.net_rate==100000 and args.interpolation_ms==100),"source foot isolation requires CP169/CP170 ordinary temporal fixture")
     r=preflight(args.checkpoint);r["sourceFootOff"]=args.source_foot_off;print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
     if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation,args.mutation_only,args.closeup,args.temporal,args.interpolation_ms,args.net_rate))
