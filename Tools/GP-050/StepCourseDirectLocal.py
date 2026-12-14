@@ -14,13 +14,15 @@ def main():
     (p/"Saved/SaveGames").mkdir(parents=True,exist_ok=False);(p/"bridge").mkdir()
     nonce=uuid.uuid4().hex
     args=[x for x in SP.argv(p,run,nonce,r["dllSHA256"]) if not x.startswith("-PWGv3Commit=")]
-    args+=["-PWGv3Commit="+r["commit"],"-PWGv3GP050StepCourseAuto","-PWGv3GP050StepCourseTemporal","-PWGv3GP031ScaledSide=128","-Multiprocess","-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]
+    args+=["-PWGv3Commit="+r["commit"],"-PWGv3GP050StepCourseAuto","-PWGv3GP050StepCourseTemporal","-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]
     args.extend(["-unattended","-asyncassetcompilationmaxconcurrency=1"])
     args=[a.replace("-DisablePlugins=LudusAI","-DisablePlugins=LudusAI,NeoStackAI") if a=="-DisablePlugins=LudusAI" else a for a in args]
     M.need("-DisablePlugins=LudusAI,NeoStackAI" in args,"optional editor plugin scope mismatch")
+    # Original accepted J1 standalone fixture has no MP scaled-profile argument.
+    M.need(not any(a.startswith("-PWGv3GP031ScaledSide=") or a=="-PWGv3J3TerrainMP" for a in args),"SP fixture must not request MP profile")
     SP.write(p/"launch.json",args)
     with (p/"stdout.log").open("xb") as f:proc=subprocess.Popen(args,cwd=M.P,stdout=f,stderr=subprocess.STDOUT)
-    SP.write(p/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=r["commit"],side=128))
+    SP.write(p/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=r["commit"],side=0))
     print("DIRECT_SP",proc.pid,p,flush=True)
     end=time.monotonic()+500;reason=None;unresolved=[];complete=False
     low_since=None;next_scan=0;minimum_memory=RC.memory()
