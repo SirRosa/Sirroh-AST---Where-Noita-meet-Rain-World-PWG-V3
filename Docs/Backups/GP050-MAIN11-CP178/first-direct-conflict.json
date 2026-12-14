@@ -1,0 +1,14 @@
+{
+  "conflicts": [
+    [
+      "dotnet.exe",
+      "50572"
+    ]
+  ],
+  "provenance": [
+    {
+      "pid": 50572,
+      "status": "exited_or_unavailable"
+    }
+  ]
+}
