@@ -959,6 +959,19 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
             const auto* Pawn=Cast<APawn>(GetOwner());
             UE_LOG(LogTemp,Display,TEXT("GP050_STEP_GAIT render=%llu native=%llu active=%d vx=%.4f base_lean=%.4f final_lean=%.4f class=%s"),
                 GFrameCounter,StepFrame,int32(bStepPoseApplied),Pawn?Pawn->GetVelocity().X:0.,Lean(Base),Lean(Locals),*GetNameSafe(Anim?Anim->GetClass():nullptr));
+            if(Anim&&Pawn)
+            {
+                const FProperty* Gait=FindFProperty<FProperty>(Anim->GetClass(),TEXT("Gait"));
+                const FProperty* Speed=FindFProperty<FProperty>(Anim->GetClass(),TEXT("Speed2D"));
+                if(Gait&&Speed)
+                {
+                    FString GaitValue,SpeedValue;
+                    Gait->ExportTextItem_Direct(GaitValue,Gait->ContainerPtrToValuePtr<void>(Anim),nullptr,nullptr,PPF_None);
+                    Speed->ExportTextItem_Direct(SpeedValue,Speed->ContainerPtrToValuePtr<void>(Anim),nullptr,nullptr,PPF_None);
+                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_GAIT_SELECTION render=%llu native=%llu player=%d role=%d gait=%s speed=%s vx=%.4f base_lean=%.4f final_lean=%.4f"),
+                        GFrameCounter,StepFrame,StepVisualPlayer(GetOwner()),int32(Pawn->GetLocalRole()),*GaitValue,*SpeedValue,Pawn->GetVelocity().X,Lean(Base),Lean(Locals));
+                }
+            }
             if(Anim&&GFrameCounter%60==0)
             {
                 FString Fields;
