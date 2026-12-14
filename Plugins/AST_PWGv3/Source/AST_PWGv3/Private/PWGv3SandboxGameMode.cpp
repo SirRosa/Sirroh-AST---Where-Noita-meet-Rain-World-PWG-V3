@@ -398,6 +398,22 @@ void APWGv3SandboxController::BeginPlay()
             if(Mode)Mode->Set(2,ECVF_SetByCode);
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_WALK_IK_SELECT before=%d actual=%d"),Before,Mode?Mode->GetInt():INDEX_NONE);
         }
+        // Ordinary temporal MP A/B only: isolate the original animation
+        // foot-placement node from the separately verified GP050 floor solve.
+        // Do not change production defaults, protected routes or movement.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseSourceFootOff"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMP"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseTemporal"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"))&&
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"))&&
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3"))&&
+           GetNetMode()!=NM_Standalone)
+        {
+            auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.FootPlacementMode"));
+            const int32 Before=Mode?Mode->GetInt():INDEX_NONE;
+            if(Mode&&Before==1)Mode->Set(0,ECVF_SetByCode);
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_SOURCE_FOOT_TRIAL before=%d actual=%d net=%d"),Before,Mode?Mode->GetInt():INDEX_NONE,int32(GetNetMode()));
+        }
         SetInputMode(FInputModeGameOnly());
         SetControlRotation(FRotator(0,-90,0));
         AttachFixtureCamera();
