@@ -1594,10 +1594,129 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     }
 #endif
 }
+void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
+{
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32
+    // Explicit isolated R3 passage-only fixture. Same native player input,
+    // same original writer/admission checks. Never requests a tool mutation.
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3PassageAuto"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+       !PWGv3ManualR3::Requested()||!IsLocalController()||
+       (GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client)||
+       R3AutoPhase>=6)return;
+    const bool Client=GetNetMode()==NM_Client;
+    auto* P=GetPawn().Get();
+    const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    auto* W=APWGv3DynamicPlayground::Find(GetWorld());
+    const double Now=FPlatformTime::Seconds();
+    auto Fail=[&](const TCHAR* Why){
+        StepCourseAutoRelease();R3AutoPhase=6;
+        UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_R3_AUTO_PASSAGE complete=0 reason=%s"),Why);
+        FPlatformMisc::RequestExitWithStatus(false,44,TEXT("GP050R3PassageAuto"));
+    };
+    const bool Ready=P&&PS&&GS&&W&&P->GetController()==this&&GS->PlayerArray.Num()==2&&
+        GS->bFixtureReady&&!GS->bPersistenceEnabled&&bPilotReadyPublished&&
+        bWriterObservationValid&&!bLegacyWritersActive&&PublishedReadyEpoch==GS->ReadyEpoch&&
+        ObservedWriterPawnEpoch==PS->PawnEpoch&&ObservedWriterReadyEpoch==GS->ReadyEpoch&&
+        !bPanelOpen&&!IsMoveInputIgnored()&&!bGamePaused&&CanRunController(GetWorld());
+    if(!Ready){
+        if(R3AutoPhase>=2)Fail(TEXT("owner_or_readiness_changed"));
+        return;
+    }
+    const auto Pos=P->GetActorLocation();
+    const auto Vel=P->GetVelocity();
+    auto Walking=[](const APawn* Subject){
+        const auto* M=Subject?Subject->FindComponentByClass<UCharacterMoverComponent>():nullptr;
+        return M&&M->GetMovementModeName()==TEXT("Walking");
+    };
+    auto Lower=[&](const APawn* Subject){
+        return Subject&&Walking(Subject)&&Subject->GetActorLocation().Z<-250.&&
+            FMath::Abs(Subject->GetVelocity().Z)<2.5;
+    };
+    const APawn* Peer=nullptr;
+    for(const auto* State:GS->PlayerArray)if(State&&State->GetPawn()!=P)Peer=State->GetPawn();
+    auto Phase=[&](int32 Next){
+        R3AutoPhase=Next;R3AutoSince=Now;R3AutoStableSince=0.;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_PHASE phase=%d player=%d x=%.3f z=%.3f"),Next,PS->GetPlayerId(),Pos.X,Pos.Z);
+    };
+    auto Move=[&](FKey Key){
+        if(Key==StepAutoMoveKey)return true;
+        StepCourseAutoRelease();
+        if(!Key.IsValid())return true;
+        auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+        const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
+        if(!Sub||!IMC||!Sub->HasMappingContext(IMC))return false;
+        const FEnhancedActionKeyMapping* Chosen=nullptr;
+        for(const auto& Mapping:IMC->GetMappings()){
+            if(!Mapping.Action||Mapping.Key!=Key||Mapping.Action->GetFName()!=TEXT("IA_Move"))continue;
+            if(Chosen)return false;Chosen=&Mapping;
+        }
+        if(!Chosen)return false;
+        TArray<UInputModifier*> Mods;TArray<UInputTrigger*> Triggers;
+        for(const auto& M:Chosen->Modifiers)if(M)Mods.Add(M.Get());
+        for(const auto& T:Chosen->Triggers)if(T)Triggers.Add(T.Get());
+        Sub->StartContinuousInputInjectionForAction(Chosen->Action,FInputActionValue(Chosen->Action->ValueType,FVector(.5,0,0)),Mods,Triggers);
+        StepAutoMoveKey=Key;
+        return true;
+    };
+    if(R3AutoPhase==0){
+        R3AutoPawnEpoch=PS->PawnEpoch;Phase(1);
+        if(!Client){
+            if(W->J1Interactive()){Fail(TEXT("unexpected_prior_activation"));return;}
+            InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F9,IE_Pressed,1.f));
+            InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F9,IE_Released,0.f));
+        }
+        return;
+    }
+    if(PS->PawnEpoch!=R3AutoPawnEpoch){Fail(TEXT("pawn_changed"));return;}
+    int64 Tx=0,Tick=0;
+    const bool Live=W->J3RemovalStamp(Tx,Tick)&&W->J1Interactive();
+    if(R3AutoPhase==1){
+        if(Now-R3AutoSince>300.){Fail(TEXT("live_pair_timeout"));return;}
+        if(!Live)return;
+        if(Tx!=4){Fail(TEXT("not_original_tx4"));return;}
+        // Actual archived trial crossed client first, then host. Keep
+        // host clear of the narrow aperture until the peer has landed.
+        if(Client||(Lower(Peer)&&Peer->GetActorLocation().X<-100.))Phase(2);
+        return;
+    }
+    if(!Live||Tx!=4){Fail(TEXT("live_tx4_changed"));return;}
+    if(Now-R3AutoSince>60.){Fail(TEXT("passage_timeout"));return;}
+    if(R3AutoPhase==2){
+        if(Pos.Z<100.&&!Walking(P)){StepCourseAutoRelease();Phase(3);return;}
+        FKey Key;
+        if(Pos.X<-60.)Key=EKeys::D;
+        else if(Pos.X<-29.&&Vel.X<40.)Key=EKeys::D;
+        else if(Pos.X>-11.&&Vel.X>-40.)Key=EKeys::A;
+        if(!Move(Key))Fail(TEXT("native_approach_input"));
+        return;
+    }
+    if(R3AutoPhase==3){
+        if(Lower(P)){Phase(4);return;}
+        if(Walking(P)&&Pos.Z>=100.)Phase(2);
+        return;
+    }
+    if(R3AutoPhase==4){
+        if(!Lower(P)){Fail(TEXT("lower_ground_lost"));return;}
+        const bool Clear=Client?Pos.X<=-150.:Pos.X>=100.;
+        if(!Clear){if(!Move(Client?EKeys::A:EKeys::D))Fail(TEXT("native_clearance_input"));return;}
+        StepCourseAutoRelease();Phase(5);return;
+    }
+    if(R3AutoPhase==5){
+        if(!Lower(P)||FMath::Abs(Vel.X)>2.5){R3AutoStableSince=0.;return;}
+        if(R3AutoStableSince==0.)R3AutoStableSince=Now;
+        if(Now-R3AutoStableSince<2.)return;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_PASSAGE complete=1 player=%d x=%.3f z=%.3f tx=%lld tick=%lld"),PS->GetPlayerId(),Pos.X,Pos.Z,Tx,Tick);
+        Phase(6); // Native landing witness only; CP37 observer must validate crossing.
+    }
+#endif
+}
 void APWGv3SandboxController::PreProcessInput(const float DeltaTime,const bool bGamePaused)
 {
     Super::PreProcessInput(DeltaTime,bGamePaused);
     TickStepCourseAuto(bGamePaused);
+    TickR3PassageAuto(bGamePaused);
 }
 void APWGv3SandboxController::PostProcessInput(const float DeltaTime,const bool bGamePaused)
 {
