@@ -18,6 +18,8 @@
 #include "Animation/AnimNodeBase.h"
 #include "Animation/Skeleton.h"
 #include "HAL/IConsoleManager.h"
+#include "AnimNode_ControlRig.h"
+#include "ControlRig.h"
 
 namespace
 {
@@ -49,6 +51,63 @@ FBlendStackAnimPlayer* ActiveSequence(UAnimInstance& Anim,UAnimSequence*& Sequen
         Found=&Player;
     }
     Sequence=Selected;return Found;
+}
+
+
+// CP215: defer the procedural foot rig's startup history initialization
+// until its client pawn is bound, at rest and in the original grounded mode.
+// Never restart an animation player or change gameplay/physics state.
+void InitializeBoundClientFootRig(APawn* Pawn,USkeletalMeshComponent* Mesh)
+{
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050BoundFootRigInit"))||
+       !IsInGameThread()||!PWGv3ContinuousStep::NetworkRequested()||!IsValid(Pawn)||!IsValid(Mesh)||
+       Pawn->GetNetMode()!=NM_Client||
+       (Pawn->GetLocalRole()!=ROLE_SimulatedProxy&&Pawn->GetLocalRole()!=ROLE_AutonomousProxy)||
+       Mesh->GetOwner()!=Pawn||Mesh->IsRunningParallelEvaluation()||
+       Mesh->GetCurrentBoneTransformFrame()!=uint32(GFrameCounter))return;
+    const auto* PS=Pawn->GetPlayerState();
+    auto* Anim=Mesh->GetAnimInstance();
+    if(!PS||PS->GetPlayerId()<=0||PS->GetPawn()!=Pawn||!Anim||
+       Anim->GetClass()->GetPathName()!=TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C"))return;
+    static TSet<TWeakObjectPtr<USkeletalMeshComponent>> Completed;
+    for(auto It=Completed.CreateIterator();It;++It)if(!It->IsValid())It.RemoveCurrent();
+    const TWeakObjectPtr<USkeletalMeshComponent> Key(Mesh);
+    if(Completed.Contains(Key))return;
+    const FVector Velocity=Pawn->GetVelocity();
+    if(Velocity.ContainsNaN())return;
+    if(Velocity.SizeSquared()>25.||Anim->IsAnyMontagePlaying())
+    {
+        Completed.Add(Key); // Never defer initialization into a later gameplay stop.
+        UE_LOG(LogTemp,Display,TEXT("GP050_BOUND_RIG_INIT_SKIPPED player=%d role=%d reason=already_moving_or_montage"),PS->GetPlayerId(),int32(Pawn->GetLocalRole()));
+        return;
+    }
+    const auto* Mode=FindFProperty<FProperty>(Anim->GetClass(),TEXT("MovementMode"));
+    FString ModeValue;
+    if(!Mode)return;
+    Mode->ExportTextItem_Direct(ModeValue,Mode->ContainerPtrToValuePtr<void>(Anim),nullptr,nullptr,PPF_None);
+    if(ModeValue!=TEXT("NewEnumerator4"))return; // exact authored OnGround enum
+    TArray<UControlRig*> Rigs;
+    TArray<UAnimInstance*> Instances{Anim};
+    for(auto* Linked:static_cast<const USkeletalMeshComponent*>(Mesh)->GetLinkedAnimInstances())
+        if(IsValid(Linked))Instances.AddUnique(Linked);
+    for(auto* Instance:Instances)
+    {
+        const auto* IC=IAnimClassInterface::GetFromClass(Instance->GetClass());
+        if(!IC)continue;
+        for(const auto* Property:IC->GetAnimNodeProperties())
+        {
+            if(!Property||Property->Struct!=FAnimNode_ControlRig::StaticStruct())continue;
+            auto* Node=Property->ContainerPtrToValuePtr<FAnimNode_ControlRig>(Instance);
+            auto* Rig=Node->GetControlRig();
+            if(IsValid(Rig)&&Rig->GetClass()->GetName()==TEXT("CR_Biped_FootPlacement_C"))Rigs.AddUnique(Rig);
+        }
+    }
+    if(Rigs.IsEmpty())return;
+    Completed.Add(Key);
+    const double Pelvis=Mesh->GetBoneLocation(TEXT("pelvis")).Z-Pawn->GetActorLocation().Z;
+    for(auto* Rig:Rigs)Rig->RequestInit(); // native VM/construction request, consumed by its next evaluation
+    UE_LOG(LogTemp,Display,TEXT("GP050_BOUND_RIG_INIT player=%d role=%d render=%llu rigs=%d pelvis_before=%.6f speed=%.6f mode=%s"),
+        PS->GetPlayerId(),int32(Pawn->GetLocalRole()),GFrameCounter,Rigs.Num(),Pelvis,Velocity.Size(),*ModeValue);
 }
 
 // Read the native evaluated graph, not the chooser's requested asset.
@@ -163,6 +222,7 @@ void ObserveWarp(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
 void PWGStepPhase::Tick(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
 {
 #if UE_BUILD_DEVELOPMENT
+    InitializeBoundClientFootRig(Pawn,Mesh);
     ObserveWarp(Pawn,Mesh,Dt);
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050PhaseSync"))||
        !IsInGameThread()||!PWGv3ContinuousStep::NetworkRequested()||!IsValid(Pawn)||!IsValid(Mesh)||
