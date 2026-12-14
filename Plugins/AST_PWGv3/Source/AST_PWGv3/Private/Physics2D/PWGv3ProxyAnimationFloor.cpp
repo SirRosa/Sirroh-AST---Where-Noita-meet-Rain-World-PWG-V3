@@ -126,3 +126,48 @@ void UPWGv3ProxyAnimationFloor::UpdateProxyDirectionalInput(UAnimInstance* Anim)
     }
 #endif
 }
+
+void UPWGv3ProxyAnimationFloor::UpdateProxyGroundLocation(UAnimInstance* Anim)
+{
+#if UE_BUILD_DEVELOPMENT
+    if(!IsInGameThread()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ProxyGroundLocation"))||
+       !PWGv3ContinuousStep::NetworkRequested()||!IsValid(Anim))return;
+    if(Anim->GetClass()->GetPathName()!=TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C"))return;
+    auto* Pawn=Anim->TryGetPawnOwner();
+    const auto* Mesh=Anim->GetSkelMeshComponent();
+    if(!IsValid(Pawn)||!IsValid(Mesh)||Mesh->GetOwner()!=Pawn||Mesh->GetAnimInstance()!=Anim)return;
+    const bool Proxy=Pawn->GetLocalRole()==ROLE_SimulatedProxy&&!Pawn->IsLocallyControlled();
+    const bool Owner=Pawn->HasAuthority()&&Pawn->IsLocallyControlled();
+    if(!Proxy&&!Owner)return;
+    FPWGv3ContinuousStepRead Ground;
+    if(!PWGv3ContinuousStep::Read(*Pawn,Ground)||!Ground.bFloorOnly||Ground.bClearanceOnly)return;
+    const auto* Capsule=Pawn->FindComponentByClass<UCapsuleComponent>();
+    const FVector Center=Pawn->GetActorLocation();
+    if(!Capsule||Center.ContainsNaN()||!Center.Equals(Capsule->GetComponentLocation(),.1))return;
+    const auto* Properties=FindFProperty<FStructProperty>(Anim->GetClass(),TEXT("CharacterProperties"));
+    if(!Properties||Properties->Struct->GetPathName()!=TEXT("/Game/Blueprints/Data/S_CharacterPropertiesForAnimation.S_CharacterPropertiesForAnimation"))return;
+    const auto* Location=FindFProperty<FStructProperty>(Properties->Struct,TEXT("GroundLocation_62_08A0EA404C60B46793D1378218DC1180"));
+    if(!Location||Location->Struct!=TBaseStructure<FVector>::Get())return;
+    auto* Value=Location->ContainerPtrToValuePtr<FVector>(Properties->ContainerPtrToValuePtr<void>(Anim));
+    const FVector Original=*Value;
+    const double Half=Capsule->GetScaledCapsuleHalfHeight();
+    double L=0.,C=0.,R=0.;
+    uint64 LK=0,CK=0,RK=0;
+    if(!PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Ground.Frame,Center.X-1.,L,LK)||
+       !PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Ground.Frame,Center.X,C,CK)||
+       !PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Ground.Frame,Center.X+1.,R,RK))return;
+    double NX=0.,NZ=0.;
+    if(!PWGProxyAnimationFloor::Resolve(L,C,R,LK,CK,RK,Center.Z-Half,NX,NZ))return;
+    PWGProxyAnimationFloor::Point Result{};
+    const bool Mismatch=PWGProxyAnimationFloor::ResolveLocation({Original.X,Original.Y,Original.Z},
+        {Center.X,Center.Y,Center.Z},Half,C,CK,Result);
+    const bool Apply=Proxy&&Mismatch;
+    if(Apply)*Value=FVector(Result.X,Result.Y,Result.Z);
+    if(Apply||GFrameCounter%10==0)
+    {
+        const auto* PS=Pawn->GetPlayerState();
+        UE_LOG(LogTemp,Display,TEXT("GP050_ANIM_FLOOR_LOCATION render=%llu frame=%llu player=%d role=%d key=%llu original_x=%.6f original_y=%.6f original_z=%.6f floor_x=%.6f floor_y=%.6f floor_z=%.6f result_z=%.6f mismatch=%d applied=%d"),
+            GFrameCounter,Ground.Frame,PS?PS->GetPlayerId():INDEX_NONE,int32(Pawn->GetLocalRole()),CK,Original.X,Original.Y,Original.Z,Center.X,Center.Y,C,Value->Z,int32(Mismatch),int32(Apply));
+    }
+#endif
+}
