@@ -22,7 +22,14 @@ def observe(root):
         rows=collections.defaultdict(list);deltas=collections.defaultdict(list)
         pending=[];target_stamp=None;current=None;blend=None;gait=None
         unmatched=0;bad=0;phase=0
-        for line in raw.decode("utf-8-sig",errors="replace").splitlines():
+        lines=raw.decode("utf-8-sig",errors="replace").splitlines()
+        omitted={}
+        if lines and not raw.endswith((b"\r",b"\n")) and "GP050_STEP_FINAL_DELTA " in lines[-1]:
+            r=values(lines[-1],"GP050_STEP_FINAL_DELTA ")
+            if not {"player","role","render","native","active","max_deg","max_cm","dt"} <= r.keys():
+                omitted={"terminalIncompleteFinalDelta":1,"sha256":hashlib.sha256(lines[-1].encode("utf-8")).hexdigest()}
+                lines.pop()
+        for line in lines:
             if "Command Line:" in line:continue
             eng=ENGINE.search(line)
             if not eng:continue
@@ -76,7 +83,7 @@ def observe(root):
                 activeLargeDeltas=len(large),largeDt=stats([float(r["dt"]) for r in large]),largeBlendPairs=len(paired),
                 largeBaseDelta=stats([float(r["blend"]["base_delta_deg"]) for r in paired]),largeCorrectionDelta=stats([float(r["blend"]["correction_delta_deg"]) for r in paired]),
                 gaitLean=stats([float(r["gait"]["final_lean"]) for r in ds if "gait" in r]))
-        views[role]=dict(pawns=summary,unmatchedTargets=unmatched+len(pending),unmatchedRender=bad)
+        views[role]=dict(pawns=summary,unmatchedTargets=unmatched+len(pending),unmatchedRender=bad,omitted=omitted)
     return dict(status="OBSERVATION_ONLY",run=root.parent.parent.name,role=views,limits=["Native floor gaps are proxy bone/reference offsets, not forces.","Ordered same-engine-frame attribution only; ambiguous targets discarded.","No visual acceptance inference."])
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("roles");print(json.dumps(observe(p.parse_args().roles),indent=2,allow_nan=False))
