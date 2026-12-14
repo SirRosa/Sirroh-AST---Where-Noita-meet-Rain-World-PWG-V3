@@ -1,0 +1,227 @@
+[
+  {
+    "status": "OBSERVATION_ONLY",
+    "run": "20261214-GP050-MP-CP188-PACKAGED-4b28f0471a8a",
+    "source": "68f7c9b2ebe88af38b11839925aeb4bec92398c0",
+    "side": 128,
+    "omitted": {
+      "host": {
+        "terminalIncompleteCommit": 1,
+        "sha256": "f5fc47e872aceb0db4a2af1e2b57e34d6db3a753a3f1615fe4f2a711789199c2"
+      }
+    },
+    "pairs": [
+      {
+        "player": "256",
+        "native": 2060,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 9,
+        "hostRender": 1450,
+        "proxyRender": 1450,
+        "setup": "0",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Transition_Walk_to_Run_Rfoot.M_Relaxed_Transition_Walk_to_Run_Rfoot",
+        "state": {
+          "gait": "NewEnumerator1",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 190.136536,
+        "proxySpeed": 190.1,
+        "authorityX": -552.767151,
+        "publishedX": -559.39,
+        "delta": {
+          "source_pelvis_actor_z": -39.1334,
+          "authored_pelvis_mesh_z": -39.1334,
+          "base_root_local_z": -2.5211,
+          "copy_delta_z": 0,
+          "compose_delta_z": 6.2116,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      }
+    ],
+    "rejected": {
+      "clip": 1
+    },
+    "n": 1,
+    "medianPelvisDelta": -39.1334,
+    "limitations": [
+      "Same authority seed and selected asset are not equal animation playback time or blend weights.",
+      "Publication generation and authority epoch are separate identities.",
+      "No causal or visual acceptance from this comparison."
+    ]
+  },
+  {
+    "status": "OBSERVATION_ONLY",
+    "run": "20261214-GP050-MP-CP188-PACKAGED-c949fd996163",
+    "source": "68f7c9b2ebe88af38b11839925aeb4bec92398c0",
+    "side": 128,
+    "omitted": {
+      "host": {
+        "terminalIncompleteCommit": 1,
+        "sha256": "ecfb7b1a9ed95d409986a784a6de51c4f15d7883bdf395dcf1238a9262e526a7"
+      }
+    },
+    "pairs": [
+      {
+        "player": "256",
+        "native": 297,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 3,
+        "hostRender": 690,
+        "proxyRender": 640,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Reface_Start_180_L_Lfoot.M_Relaxed_Walk_Reface_Start_180_L_Lfoot",
+        "state": {
+          "gait": "NewEnumerator0",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 40.439381,
+        "proxySpeed": 40.4,
+        "authorityX": -552.856689,
+        "publishedX": -552.86,
+        "delta": {
+          "source_pelvis_actor_z": -36.631,
+          "authored_pelvis_mesh_z": -36.631,
+          "base_root_local_z": 0.4518,
+          "copy_delta_z": 0,
+          "compose_delta_z": 1.1806,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      },
+      {
+        "player": "256",
+        "native": 323,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 3,
+        "hostRender": 700,
+        "proxyRender": 650,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Reface_Start_180_L_Lfoot.M_Relaxed_Walk_Reface_Start_180_L_Lfoot",
+        "state": {
+          "gait": "NewEnumerator0",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 60.000004,
+        "proxySpeed": 60,
+        "authorityX": -578.530884,
+        "publishedX": -573.068,
+        "delta": {
+          "source_pelvis_actor_z": -39.4973,
+          "authored_pelvis_mesh_z": -39.4973,
+          "base_root_local_z": -1.228,
+          "copy_delta_z": 0,
+          "compose_delta_z": 19.6638,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      },
+      {
+        "player": "256",
+        "native": 978,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 5,
+        "hostRender": 960,
+        "proxyRender": 940,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+        "state": {
+          "gait": "NewEnumerator1",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 190.136536,
+        "proxySpeed": 190.1,
+        "authorityX": -713.486938,
+        "publishedX": -712.772,
+        "delta": {
+          "source_pelvis_actor_z": -26.2619,
+          "authored_pelvis_mesh_z": -26.2619,
+          "base_root_local_z": 0.1044,
+          "copy_delta_z": 0,
+          "compose_delta_z": 0,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      }
+    ],
+    "rejected": {},
+    "n": 3,
+    "medianPelvisDelta": -36.631,
+    "limitations": [
+      "Same authority seed and selected asset are not equal animation playback time or blend weights.",
+      "Publication generation and authority epoch are separate identities.",
+      "No causal or visual acceptance from this comparison."
+    ]
+  },
+  {
+    "status": "OBSERVATION_ONLY",
+    "run": "20261214-GP050-MP-CP189-PACKAGED-6357ca30cfd2",
+    "source": "20437a72b5f20f3985f5dc1bf1fbb22e68876d9c",
+    "side": 128,
+    "omitted": {
+      "client": {
+        "terminalIncompleteCommit": 1,
+        "sha256": "3919cf8b8932bd918396101724f29023ab0c80713b5cdb714b6c185886b694ff"
+      }
+    },
+    "pairs": [
+      {
+        "player": "256",
+        "native": 1498,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 7,
+        "hostRender": 1190,
+        "proxyRender": 1130,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/BS_Relaxed_Walk_Loop_F_Slopes.BS_Relaxed_Walk_Loop_F_Slopes",
+        "state": {
+          "gait": "NewEnumerator0",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 60.000004,
+        "proxySpeed": 60,
+        "authorityX": -883.372375,
+        "publishedX": -876.61,
+        "delta": {
+          "source_pelvis_actor_z": -37.4539,
+          "authored_pelvis_mesh_z": -37.4539,
+          "base_root_local_z": -0.6986,
+          "copy_delta_z": 0,
+          "compose_delta_z": 9.0923,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      }
+    ],
+    "rejected": {
+      "speed": 1
+    },
+    "n": 1,
+    "medianPelvisDelta": -37.4539,
+    "limitations": [
+      "Same authority seed and selected asset are not equal animation playback time or blend weights.",
+      "Publication generation and authority epoch are separate identities.",
+      "No causal or visual acceptance from this comparison."
+    ]
+  }
+]
