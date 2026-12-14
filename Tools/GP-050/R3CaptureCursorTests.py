@@ -40,6 +40,16 @@ with tempfile.TemporaryDirectory(prefix="R3Cursor-") as t:
     p4=Path(t)/"missing.log";p4.write_bytes(q);d=C.MarkerCursor(p4,E,H);d.poll();p4.unlink();rejects(d.poll)
 print("13/13 cursor lifecycle and exact parser cases PASS")
 
+class BrokenCursor:
+    rows={"marker":[]}
+    def poll(self):raise RuntimeError("test cursor failure")
+
+worker=C.MarkerPoller(BrokenCursor(),BrokenCursor());worker.start()
+assert worker.stop.wait(2.),"worker did not report error"
+rejects(worker.snapshot);rejects(worker.close)
+assert not worker.thread.is_alive(),"worker escaped observer lifetime"
+print("2/2 marker worker failure propagation and bounded shutdown PASS")
+
 root=Path("D:/PWGT/20261213-GP050-R3-MAIN7-D/manual-evidence")
 times={}
 for name,queries in (("host",H),("client",A)):
