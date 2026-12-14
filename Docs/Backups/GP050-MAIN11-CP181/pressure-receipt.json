@@ -1,0 +1,33 @@
+{
+  "run": "20261214-GP050-MP-CP177-DIRECT-b5ab62691c64",
+  "source": "23ebdaeda6f8904b95bbd146eae1d244e97dc559",
+  "build": "13cff16961c4e6940c9ed949689909c9a59839b99471b469580ead431c6cd320",
+  "side": 128,
+  "status": "INCOMPLETE",
+  "reason": "hard or sustained memory pressure {'physicalFree': 1681940480, 'commitFree': 19433025536}",
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "slotObservation": "CONFLICT",
+  "runtimeMode": "ORDINARY_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 1681940480,
+    "commitFree": 19433025536
+  },
+  "unresolvedTransients": [],
+  "role": {
+    "host": {
+      "pid": 37308,
+      "exit": 1,
+      "logSHA256": "73e330664650aad412d159ea8bcc17b5c065a1576e50e995bf88b3ebc63a10d2",
+      "logBytes": 1765642
+    },
+    "client": {
+      "pid": 47640,
+      "exit": 1,
+      "logSHA256": "164650a9e0c59bec165cf1b0ec0b98cd6b2ee3cbddab1a514282c767d30cb039",
+      "logBytes": 252492
+    }
+  },
+  "slotScans": 58,
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
