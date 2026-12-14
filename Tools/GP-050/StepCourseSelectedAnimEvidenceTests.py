@@ -24,6 +24,13 @@ class Tests(unittest.TestCase):
         r=next(iter(summarize(match(self.logs,self.ws)[0]).values()))
         self.assertEqual(r["sharedSelections"],[])
         self.assertEqual(r["proxy"][0]["anim"],"/Game/Other")
+    def test_blend_stack_active(self):
+        for role,rows in self.logs.items():
+            self.logs[role]=[r.replace("setup=0","setup=1").replace("anim=/Game/Walk database=/Game/DB","anim=none database=none")+" blend_anim=/Game/Actual state=LocomotionLoop" for r in rows]
+        g,m=match(self.logs,self.ws);self.assertEqual(m,{})
+        r=next(iter(summarize(g).values()))
+        self.assertEqual(r["sharedSelections"][0]["anim"],"/Game/Actual")
+        self.assertEqual(r["sharedSelections"][0]["database"],"LocomotionLoop")
     def test_missing(self):
         self.logs["client"]=[]
         g,m=match(self.logs,self.ws);self.assertEqual(m,{"client/host-proxy/non_unique":2})
