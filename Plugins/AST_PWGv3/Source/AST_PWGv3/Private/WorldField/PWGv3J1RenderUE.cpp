@@ -348,18 +348,27 @@ public:
         }
         if(QueryPerf&&(N.bAstQueryExpected||(previous&&As(*previous).bAstQueryExpected))){
             TInlineComponentArray<UStaticMeshComponent*> Components(Owner.Get());
-            int32 Registered=0,Enabled=0,WrongChannel=0;
+            int32 Registered=0,Enabled=0,WrongMode=0,WrongResponse=0,FirstWrongResponse=-1;
+            // EngineTypes.h: 64 serialized response entries; the deprecated
+            // OverlapAll enum follows them and is NOT an array index.
+            constexpr int32 ResponseCount=int32(ECC_GameTraceChannel50)+1;
+            static_assert(ResponseCount==sizeof(FCollisionResponseContainer::EnumArray));
             const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
             for(const auto* C:Components)if(C&&C->ComponentHasTag(TEXT("PWGv3AstQuery"))&&C->IsRegistered()){
                 ++Registered;
                 if(C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision){
                     ++Enabled;
-                    if(C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly||C->GetCollisionResponseToChannel(Channel)!=ECR_Block)++WrongChannel;
-                    for(int32 I=0;I<int32(ECC_MAX);++I)if(I!=int32(Channel)&&C->GetCollisionResponseToChannel(ECollisionChannel(I))!=ECR_Ignore)++WrongChannel;
+                    if(C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly)++WrongMode;
+                    for(int32 I=0;I<ResponseCount;++I){
+                        const auto Expected=I==int32(Channel)?ECR_Block:ECR_Ignore;
+                        if(C->GetCollisionResponseToChannel(ECollisionChannel(I))!=Expected){
+                            ++WrongResponse;if(FirstWrongResponse<0)FirstWrongResponse=I;
+                        }
+                    }
                 }
             }
-            UE_LOG(LogTemp,Display,TEXT("GP040_AST_QUERY_ACTIVATE tx=%llu runs=%llu registered=%d enabled=%d wrong_channel=%d ms=%.6f"),
-                (unsigned long long)N.AstQueryTx,(unsigned long long)N.AstQueryRuns,Registered,Enabled,WrongChannel,(FPlatformTime::Seconds()-QueryStart)*1000.);
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_QUERY_ACTIVATE tx=%llu runs=%llu registered=%d enabled=%d wrong_channel=%d checked_channels=%d wrong_mode=%d wrong_response=%d first_wrong_response=%d ms=%.6f"),
+                (unsigned long long)N.AstQueryTx,(unsigned long long)N.AstQueryRuns,Registered,Enabled,WrongMode+WrongResponse,ResponseCount,WrongMode,WrongResponse,FirstWrongResponse,(FPlatformTime::Seconds()-QueryStart)*1000.);
         }
         N.Fence.BeginFence();submittedFrame=GFrameCounter;
         return Code::Ok;
