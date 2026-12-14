@@ -18,7 +18,7 @@ def make(commit,game_exit,editor_exit):
     M.need(re.fullmatch(r"[a-f0-9]{40}",commit) is not None,"source commit")
     old=M.BUILDS["CP211"];stage,back=PL.candidate("CP212")
     M.need(game_exit==editor_exit==0 and not PL.conflicts(),"terminal build/graph results and free slot required")
-    original=json.loads((old/"build-CP209.json").read_bytes())
+    original=json.loads((old/"build-CP211.json").read_bytes())
     for f,h in original["pins"].items():
         if f not in CHANGED:M.need(SP.blob(M.P/f)==h,"unexpected source change "+f)
     for f,h in original["assets"].items():
