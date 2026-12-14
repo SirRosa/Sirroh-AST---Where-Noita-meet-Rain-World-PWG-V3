@@ -1,0 +1,68 @@
+{
+  "status": "R3_FULL_AUTO_NOT_ACCEPTED",
+  "reason": "client native fault",
+  "run": "20261214-GP050-R3-FULL-CP198-d811f985bb3a",
+  "commit": "e82a2e807c043dac026a15c844cb8c6fd3ef67fc",
+  "requestedNetRate": 200000,
+  "actualNetRates": [
+    200000
+  ],
+  "runnerSHA256": "3fc32863ea5702814c46dff3bd885d341447b3494f60c7840dfb074485e99057",
+  "build": {
+    "commit": "e82a2e807c043dac026a15c844cb8c6fd3ef67fc",
+    "dllSHA256": "0fbe059371ae398ad37d98390c20ef47feb7681dcf544556d2bf9b5939971e56",
+    "identityKind": "PACKAGED_GAME_EXE"
+  },
+  "roles": {
+    "host": {
+      "pid": 8532,
+      "exit": 1,
+      "faults": [],
+      "logSHA256": "1a605497e9af114aced692c1274114d66d24b94e75da219a1ce9d8a99665bab3"
+    },
+    "client": {
+      "pid": 38352,
+      "exit": 1,
+      "faults": [
+        "[2026.12.14-12.18.58:909][ 30]LogGP020C: Error: J3_CLIENT_CLOSED replica_or_membership"
+      ],
+      "logSHA256": "d2ba689c0c3d28a34a725058c3d8c09567887484ca0aecd64b0b80b61a9d43ec"
+    }
+  },
+  "verdict": {
+    "nativeBindings": {
+      "host": {
+        "native": 256,
+        "epoch": 2,
+        "ready": 0
+      },
+      "client": {
+        "native": 257,
+        "epoch": 2,
+        "ready": 0
+      }
+    },
+    "r3EvidenceSHA256": {
+      "client-passage-states.jsonl": "6278d1990b54ecdefec99961eda08754a4e66811991bb9003fd079e64f5b2377",
+      "client-ready.json": "0b9e384a220fc9308b805b2df8325ccdcadd310014adf2aed52d311d988dbe09",
+      "host-passage-states.jsonl": "fd88b718c81d88c74e309b7bacabff8a1692b2b6e2f8bf3f4cedbf9d2bead40a",
+      "host-ready.json": "25d29c33c3e18d2c24a0f02a0e37a672ad8992262c8557501abb065a09e4885a"
+    }
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "archiveOriginalUnchanged": true,
+  "archivePrefixUnchanged": true,
+  "minimumMemory": {
+    "physicalFree": 18336845824,
+    "commitFree": 35297660928
+  },
+  "slotScans": 36,
+  "rawStateCounts": {
+    "host": 173,
+    "client": 160
+  },
+  "slotObservation": "NO_OBSERVED_CONFLICT",
+  "unresolvedTransients": []
+}

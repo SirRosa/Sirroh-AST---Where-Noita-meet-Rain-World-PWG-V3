@@ -23,6 +23,24 @@ inline std::optional<uint64_t> toolCompletedTick(uint64_t local,int64_t nextNati
     const auto tick=map?map->localCompleted(actual,local,nextNative):std::optional<uint64_t>(local);
     return tick&&*tick<=uint64_t(INT64_MAX)?tick:std::nullopt;
 }
+// The first live successor must advance the durable clock but its native
+// output belongs to the new epoch, not to the archived native sequence.
+// Only the exact coordinator-minted checkpoint stamp can authorize this
+// transition. Ordinary same-epoch monotonicity remains unchanged.
+inline bool replicaNativeSuccessor(const catchup::J::ActivationId& old,
+        const catchup::J::ActivationId& next,const catchup::J::CheckpointStamp* fresh=nullptr)noexcept{
+    if(next.content.request.domainEpoch==old.content.request.domainEpoch)
+        return next.nativeOutputFrame>old.nativeOutputFrame;
+    if(!fresh||fresh->sameDomainCompacted||!fresh->domainEpoch||
+       fresh->domainEpoch<=old.content.request.domainEpoch||
+       next.content.request.domainEpoch!=fresh->domainEpoch||
+       fresh->domainTick<=old.activationTick||fresh->nativeFrame<0||fresh->nativeFrame>=INT32_MAX||
+       next.completedDomainTick<fresh->domainTick||next.completedDomainTick==UINT64_MAX||
+       next.activationTick!=next.completedDomainTick+1)return false;
+    const auto offset=next.completedDomainTick-fresh->domainTick;
+    return offset<uint64_t(INT32_MAX-fresh->nativeFrame)&&
+        next.nativeOutputFrame==fresh->nativeFrame+int64_t(offset);
+}
 inline bool recentToolIntent(uint64_t clientLocal,uint64_t observedLocal,uint64_t maxAge=30)noexcept{
     return clientLocal&&clientLocal<=observedLocal&&observedLocal-clientLocal<=maxAge;
 }
