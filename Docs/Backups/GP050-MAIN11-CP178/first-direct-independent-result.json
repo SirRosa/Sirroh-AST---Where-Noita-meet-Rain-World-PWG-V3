@@ -1,0 +1,25 @@
+{
+  "scope": "DIRECT_NATIVE_TEMPORAL",
+  "status": "INCOMPLETE",
+  "reason": "unexpected game/build [('dotnet.exe', '50572')]",
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "logSHA256": "2357fc48ab6ad12f7dbd7c6131565f43d3e56dcc907df5fd00de636abb6d1cc4",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": []
+    }
+  },
+  "directReceiptSHA256": "eebb4e15e9c1f51275cbfd00688cbc34680d1282fa9e35336f58a0f638f65c6a",
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
