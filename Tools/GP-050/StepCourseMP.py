@@ -22,6 +22,7 @@ BUILDS["CP200"]=P/"Docs/Backups/GP050-MAIN12-CP200"
 BUILDS["CP203"]=P/"Docs/Backups/GP050-MAIN12-CP203"
 BUILDS["CP208"]=P/"Docs/Backups/GP050-MAIN13-CP207"
 BUILDS["CP209"]=P/"Docs/Backups/GP050-MAIN13-CP209"
+BUILDS["CP211"]=P/"Docs/Backups/GP050-MAIN13-CP211"
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -35,7 +36,7 @@ def preflight(checkpoint):
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
     if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177","CP182","CP183","CP184","CP185"):
         need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177","CP182","CP183","CP184","CP185") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
-    if checkpoint in ("CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP200","CP203","CP208","CP209"):
+    if checkpoint in ("CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP200","CP203","CP208","CP209","CP211"):
         need(len(r.get("assets",{}))==6 and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP189 asset mismatch")
     if r.get("nativeMultiprocessPair"):
         sdk=back/"AutoSDKInfo.txt";SP.safe(sdk)
