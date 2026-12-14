@@ -1,0 +1,54 @@
+{
+  "scope": "DIRECT_NATIVE_TEMPORAL",
+  "status": "INCOMPLETE",
+  "reason": "actual memory limit reached",
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "logSHA256": "34cc052c6b2add7a7dc9072470bc1ae9fd807c658f6d5786601d1f7fb3f25232",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": [
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_Loop_Fall.M_Relaxed_Jump_Loop_Fall",
+          "n": 521
+        }
+      ]
+    },
+    "client": {
+      "logSHA256": "f74b6d83d895c70ff3ad7cf874fe4830bb4e10070825e4bce9377153b57de0cf",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": []
+    }
+  },
+  "buildUnchanged": true,
+  "slotObservation": "CONFLICT",
+  "runtimeMode": "ORDINARY_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 2109505536,
+    "commitFree": 19660910592
+  },
+  "unresolvedTransientCount": 0,
+  "directReceiptSHA256": "d1102ed89d316f8eed66863fa626d8b7d5de4ccec44fae084188ee4c2ae155f3",
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
