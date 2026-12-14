@@ -697,17 +697,32 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
             }
             if(Plant!=INDEX_NONE)Goals[Plant]=Lock;
         }
-        const int32 Support=Plant!=INDEX_NONE?Plant:(Clearances[0]<=Clearances[1]?0:1);
         FReachRange Ranges[2];
+        FVector Hips[2];double Lengths[2];
         for(int32 Side=0;Side<2;++Side)
         {
             const auto& L=Binding.Legs[Side];
             if(!Pose.IsValidIndex(L.Thigh)||!Pose.IsValidIndex(L.Calf)||!Pose.IsValidIndex(L.Foot))return;
-            const FVector Hip=MeshToWorld.TransformPosition(Pose[L.Thigh].GetLocation());
-            const double Length=.979*(FVector::Distance(Pose[L.Thigh].GetLocation(),Pose[L.Calf].GetLocation())+
+            Hips[Side]=MeshToWorld.TransformPosition(Pose[L.Thigh].GetLocation());
+            Lengths[Side]=.979*(FVector::Distance(Pose[L.Thigh].GetLocation(),Pose[L.Calf].GetLocation())+
                 FVector::Distance(Pose[L.Calf].GetLocation(),Pose[L.Foot].GetLocation()));
-            Ranges[Side]=VerticalReach(Hip.Z,Goals[Side].Z,FVector::Dist2D(Hip,Goals[Side]),Length);
+            Ranges[Side]=VerticalReach(Hips[Side].Z,Goals[Side].Z,FVector::Dist2D(Hips[Side],Goals[Side]),Lengths[Side]);
         }
+        // A retained visual anchor can become unreachable as the root
+        // advances or the authored hip rises (actual CP146 frame 1697).
+        // Release that visual lock rather than drag a shortened leg
+        // toward an impossible point. Preserve the authored swing and
+        // use the actual floor under it; native support is unchanged.
+        if(Plant!=INDEX_NONE&&!Ranges[Plant].Valid)
+        {
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_PLANT_RELEASE frame=%llu side=%d lock_id=%llu key=%llu reason=unreachable player=%d role=%d"),
+                Sample.Frame,Plant,LockId,LockKey,StepVisualPlayer(GetOwner()),int32(Pawn->GetLocalRole()));
+            const auto& L=Binding.Legs[Plant];
+            Goals[Plant]=FVector(Authored[Plant].X,Authored[Plant].Y,Floors[Plant]+L.AnkleHeightCm+Clearances[Plant]);
+            Ranges[Plant]=VerticalReach(Hips[Plant].Z,Goals[Plant].Z,FVector::Dist2D(Hips[Plant],Goals[Plant]),Lengths[Plant]);
+            Plant=INDEX_NONE;LockId=LockKey=0;Lock=FVector::ZeroVector;
+        }
+        const int32 Support=Plant!=INDEX_NONE?Plant:(Clearances[0]<=Clearances[1]?0:1);
         const double Shift=PelvisShift(Ranges[Support],Ranges[1-Support]);
         if(!Pose.IsValidIndex(Binding.Pelvis))return;
         const FVector Offset=MeshToWorld.InverseTransformVectorNoScale(FVector(0,0,Shift));
