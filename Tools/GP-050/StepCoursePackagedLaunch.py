@@ -83,6 +83,8 @@ def receipt(stage=STAGE,evidence=B):
         for path, hashes in r["runtimeAssets"].items():
             need(SP.sha(M.P/path)==hashes["source"],"runtime source asset changed "+path)
             need(SP.sha(M.P/"Saved/Cooked/Windows/AST_V1_18"/path)==hashes["cooked"],"runtime cooked asset changed "+path)
+    if name=="CP209":
+        need(SP.sha(M.P/"Saved/Cooked/Windows/AST_V1_18/Content/Blueprints/SandboxCharacter_Mover_ABP.uexp")==r["restoredAnimCookedExport"],"restored animation export changed")
     need(SP.sha(log)==r["uatLogSHA256"] and b"ExitCode=0 (Success)" in log.read_bytes(),"successful UAT log mismatch")
     need(project==Path(r["project"]) and exe==Path(r["exe"]),"staged layout mismatch")
     need(SP.sha(exe)==r["exeSHA256"]==SP.sha(EXE),"staged Game binary mismatch")
