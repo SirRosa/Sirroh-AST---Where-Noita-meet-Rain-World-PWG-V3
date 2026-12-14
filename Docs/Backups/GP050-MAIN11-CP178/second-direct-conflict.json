@@ -1,0 +1,16 @@
+{
+  "conflicts": [
+    [
+      "dotnet.exe",
+      "34900"
+    ]
+  ],
+  "provenance": [
+    {
+      "pid": 34900,
+      "parent": 47176,
+      "name": "dotnet.exe",
+      "status": "UNEXPECTED"
+    }
+  ]
+}
