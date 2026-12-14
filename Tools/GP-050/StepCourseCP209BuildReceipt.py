@@ -10,7 +10,8 @@ T="Tools/GP-050/"
 CHANGED=(S+"Public/PWGv3SandboxGameMode.h",S+"Private/PWGv3SandboxGameMode.cpp",
          N+"Private/Character/SirrohPoseBridgeComponent.cpp",N+"Sirroh_Reimagineg_v3.Build.cs",
          *(T+x for x in ("StepCourseMP.py","StepCoursePackagedLaunch.py","StepCoursePackagedReceipt.py")))
-NEW=(N+"Private/Locomotion/PWGStepPhaseAlignment.h",N+"Private/Locomotion/PWGStepPhaseSync.h",
+NEW=(S+"Public/PWGv3CosmeticPhase.h",S+"Private/PWGv3CosmeticPhase.cpp",
+     N+"Private/Locomotion/PWGStepPhaseAlignment.h",N+"Private/Locomotion/PWGStepPhaseSync.h",
      N+"Private/Locomotion/PWGStepPhaseSync.cpp",T+"StepPhaseAlignmentTests.cpp",
      T+"StepCourseCP209BuildReceipt.py",T+"StepCoursePackagedPhasePair.py",N+"Sirroh_Reimagineg_v3.Build.cs")
 ASSET="Content/Blueprints/SandboxCharacter_Mover_ABP.uasset"
@@ -27,7 +28,7 @@ def make(commit,game_exit,editor_exit):
         M.need(SP.sha(M.P/f)==(ORIGINAL if f==ASSET else h),"unexpected asset change "+f)
     M.need(SP.sha(M.P/"Content/Blueprints/SandboxCharacter_Mover.uasset")==BASE_PAWN,"base pawn modified")
     M.need(SP.protected()==SP.PROTECTED,"protected saves changed")
-    logs=[back/"UBT-CP209-Game.log",back/"UBT-CP209-Editor.log"]
+    logs=[back/"UBT-CP210-Game.log",back/"UBT-CP210-Editor.log"]
     for log in logs:M.need(b"Result: Succeeded" in log.read_bytes(),"UBT result missing "+log.name)
     M.need(SP.sha(EXE)!=json.loads((old/"game-build-CP208.json").read_bytes())["exeSHA256"],"native Game unchanged")
     pins={f:SP.blob(M.P/f) for f in (*original["pins"],*NEW)}
