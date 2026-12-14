@@ -2,6 +2,9 @@
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "Physics2D/PWGv3ProxyAnimationFloorMath.h"
 #include "Components/CapsuleComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "UObject/UnrealType.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "Misc/CommandLine.h"
@@ -45,4 +48,23 @@ FVector UPWGv3ProxyAnimationFloor::ResolveProxyGroundNormal(APawn* Pawn, FVector
     }
 #endif
     return Normal;
+}
+
+void UPWGv3ProxyAnimationFloor::UpdateProxyGroundNormal(UAnimInstance* Anim)
+{
+#if UE_BUILD_DEVELOPMENT
+    if(!IsInGameThread()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ProxyGroundNormal"))||!IsValid(Anim))return;
+    if(Anim->GetClass()->GetPathName()!=TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C"))return;
+    auto* Pawn=Anim->TryGetPawnOwner();
+    const auto* Mesh=Anim->GetSkelMeshComponent();
+    if(!IsValid(Pawn)||!IsValid(Mesh)||Mesh->GetOwner()!=Pawn||Mesh->GetAnimInstance()!=Anim||
+       Pawn->GetLocalRole()!=ROLE_SimulatedProxy||Pawn->IsLocallyControlled())return;
+    const auto* Properties=FindFProperty<FStructProperty>(Anim->GetClass(),TEXT("CharacterProperties"));
+    if(!Properties||Properties->Struct->GetPathName()!=TEXT("/Game/Blueprints/Data/S_CharacterPropertiesForAnimation.S_CharacterPropertiesForAnimation"))return;
+    const auto* Ground=FindFProperty<FStructProperty>(Properties->Struct,TEXT("GroundNormal_58_F7B6873B4C61B0EC85BAA2B8F1340DDA"));
+    if(!Ground||Ground->Struct!=TBaseStructure<FVector>::Get())return;
+    void* Data=Properties->ContainerPtrToValuePtr<void>(Anim);
+    FVector* Normal=Ground->ContainerPtrToValuePtr<FVector>(Data);
+    *Normal=ResolveProxyGroundNormal(Pawn,*Normal);
+#endif
 }
