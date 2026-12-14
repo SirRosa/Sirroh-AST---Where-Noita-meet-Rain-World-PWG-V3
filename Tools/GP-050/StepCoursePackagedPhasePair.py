@@ -20,7 +20,8 @@ def preflight(name="CP209"):
 
 def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_off=False):
     M.need(not motion_matching and not post_off,"Authored-input trial requires enabled post-process")
-    targeted=name=="CP211"
+    targeted=name in ("CP211","CP212")
+    readback=name=="CP212"
     stage,evidence=PL.candidate(name)
     M.need(not PL.conflicts(),"active game/build")
     M.need(RC.enough_memory(RC.memory(),True),"initial memory reserve")
@@ -31,8 +32,8 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
     next_scan=start;scans=0;unresolved=[];seen=set();low=None;minimum=RC.memory()
     watch=[*(stage/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
-    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
-    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211"):watch.extend(M.P/path for path in package["runtimeAssets"])
+    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211","CP212"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
+    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211","CP212"):watch.extend(M.P/path for path in package["runtimeAssets"])
     baseline=RC.stamp(watch)
     def guard(force=False,launching=False):
         nonlocal next_scan,scans,low,minimum
@@ -67,8 +68,8 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
         args.append("-unattended")
         # Never force debug view modes in a package without the matching cooked shaders.
         # CP211 corrects source input only. Never enable rejected phase sync.
-        flag="-PWGv3GP050ProxyDirectionalInput" if targeted else "-PWGv3GP050PhaseSync"
-        M.need(not any(a.startswith("-ExecCmds=") or a in ("-PWGv3GP050PhaseSync","-PWGv3GP050ProxyDirectionalInput") for a in args),"unexpected trial flag")
+        flag="-PWGv3GP050WarpReadback" if readback else ("-PWGv3GP050ProxyDirectionalInput" if targeted else "-PWGv3GP050PhaseSync")
+        M.need(not any(a.startswith("-ExecCmds=") or a in ("-PWGv3GP050PhaseSync","-PWGv3GP050ProxyDirectionalInput","-PWGv3GP050WarpReadback") for a in args),"unexpected trial flag")
         args.append(flag)
         if motion_matching:
             M.need("-PWGv3GP050StepCourseMotionMatching" not in args,"unexpected branch trial flag")
@@ -78,7 +79,7 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
         with (directory/"stdout.log").open("xb") as f:
             p=subprocess.Popen(args,cwd=project,stdout=f,stderr=subprocess.STDOUT)
         roles[role]=dict(proc=p,root=directory)
-        SP.write(directory/"attempt.json",dict(pid=p.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=100,net_rate=100000,source_foot_off=False,motion_matching=motion_matching,source_postprocess_off=False,phase_sync=not targeted,directional_input=targeted))
+        SP.write(directory/"attempt.json",dict(pid=p.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=100,net_rate=100000,source_foot_off=False,motion_matching=motion_matching,source_postprocess_off=False,phase_sync=not targeted,directional_input=targeted and not readback,warp_readback=readback))
         print("PACKAGED_GAME",role,p.pid,str(directory),flush=True)
     try:
         start_role("host")
@@ -111,7 +112,7 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
         protected=SP.protected()==SP.PROTECTED
         try:unchanged=PL.receipt(stage,evidence)==package and M.preflight(PL.build_checkpoint(name))==r
         except Exception as exc:unchanged=False;reason=reason or str(exc)
-        receipt=dict(run=run,source=r["commit"],build=package["exeSHA256"],side=side,motionMatching=motion_matching,sourcePostProcessOff=False,phaseSync=not targeted,directionalInput=targeted,
+        receipt=dict(run=run,source=r["commit"],build=package["exeSHA256"],side=side,motionMatching=motion_matching,sourcePostProcessOff=False,phaseSync=not targeted,directionalInput=targeted and not readback,warpReadback=readback,
             status=("TARGETED_NATIVE_PHASE_OBSERVED" if targeted else "NATIVE_ROUTE_MARKERS_OBSERVED") if finished and not reason and protected and unchanged else "INCOMPLETE",
             reason=reason,protectedUnchanged=protected,buildUnchanged=unchanged,
             slotObservation="DOTNET_UNCERTAINTY" if unresolved else ("INCOMPLETE" if reason else "NO_OBSERVED_CONFLICT"),
@@ -124,5 +125,5 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=PL.CANDIDATES,default="CP209");p.add_argument("--motion-matching",action="store_true");p.add_argument("--post-off",action="store_true");a=p.parse_args()
     r,pkg,project,exe=preflight(a.candidate);print("PACKAGED PREFLIGHT PASS",project,PL.conflicts(),flush=True)
-    M.need(a.candidate in ("CP209","CP211") and not a.motion_matching and not a.post_off,"fixed authored branch only")
+    M.need(a.candidate in ("CP209","CP211","CP212") and not a.motion_matching and not a.post_off,"fixed authored branch only")
     if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side,a.candidate,a.motion_matching,a.post_off))
