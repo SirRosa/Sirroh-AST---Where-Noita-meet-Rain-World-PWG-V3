@@ -40,6 +40,37 @@ namespace
         const auto* PS=Pawn?Pawn->GetPlayerState():nullptr;
         return PS?PS->GetPlayerId():INDEX_NONE;
     }
+    // The authored inventory backpack is a separate rendered component, not a
+    // bone of the poseable mesh. Match its startup presentation without touching
+    // inventory, attachment transforms, collision or an originally hidden pack.
+    void SetStartupBackpackPending(AActor* Owner,USceneComponent* Source,USceneComponent* Visual,bool bPending)
+    {
+        if(!Owner)return;
+        static const FName HiddenByGate(TEXT("PWGv3.StartupBackpackHidden"));
+        for(UActorComponent* Component:Owner->GetComponents())
+        {
+            if(!Component||!Component->ComponentHasTag(TEXT("InventorySystem")))continue;
+            const auto* Property=FindFProperty<FObjectPropertyBase>(Component->GetClass(),TEXT("Backpack"));
+            auto* Pack=Property?Cast<USkeletalMeshComponent>(Property->GetObjectPropertyValue_InContainer(Component)):nullptr;
+            if(!IsValid(Pack))continue;
+            const bool bAttached=(Source&&Pack->GetAttachParent()==Source)||(Visual&&Pack->GetAttachParent()==Visual);
+            if(bPending&&bAttached)
+            {
+                if(Pack->IsVisible())
+                {
+                    const bool bOwned=Pack->ComponentHasTag(HiddenByGate);
+                    Pack->ComponentTags.AddUnique(HiddenByGate);
+                    Pack->SetVisibility(false,false);
+                    if(!bOwned)UE_LOG(LogTemp,Display,TEXT("GP050_STARTUP_BACKPACK_HIDDEN player=%d render=%llu"),StepVisualPlayer(Owner),GFrameCounter);
+                }
+            }
+            else if(Pack->ComponentTags.Remove(HiddenByGate)>0)
+            {
+                Pack->SetVisibility(true,false);
+                UE_LOG(LogTemp,Display,TEXT("GP050_STARTUP_BACKPACK_READY player=%d render=%llu"),StepVisualPlayer(Owner),GFrameCounter);
+            }
+        }
+    }
     bool NormalizePoseTransform(FTransform& Transform)
     {
         const double Norm=Transform.GetRotation().SizeSquared();
@@ -150,6 +181,7 @@ void USirrohPoseBridgeComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 
 
 
+    if(bStartupContourWaitLogged)SetStartupBackpackPending(GetOwner(),SourceMesh,VisualMesh,false);
     Super::EndPlay(EndPlayReason);
 }
 
@@ -267,6 +299,8 @@ void USirrohPoseBridgeComponent::EnsureVisualMesh()
     const bool bShow=StartupContourCanShow();
     VisualMesh->SetHiddenInGame(!bShow, false);
     VisualMesh->SetVisibility(bShow, false);
+    if(bStartupContourWaitLogged&&!bStartupContourPresented)
+        SetStartupBackpackPending(GetOwner(),SourceMesh,VisualMesh,!bShow);
 
 
 
@@ -312,6 +346,7 @@ void USirrohPoseBridgeComponent::UpdateStartupContourPresentation()
     if(Frame==StartupContourBoneFrame||Frame!=uint32(GFrameCounter)||SourceMesh->IsRunningParallelEvaluation()||!SourceMesh->GetAnimInstance())return;
     bStartupContourPresented=true;
     VisualMesh->SetHiddenInGame(false,false);VisualMesh->SetVisibility(true,false);
+    SetStartupBackpackPending(GetOwner(),SourceMesh,VisualMesh,false);
     UE_LOG(LogTemp,Display,TEXT("GP050_STARTUP_VISUAL_READY player=%d role=%d render=%llu previous_bone=%u bone=%u"),StepVisualPlayer(Pawn),int32(Pawn->GetLocalRole()),GFrameCounter,StartupContourBoneFrame,Frame);
 }
 
@@ -1266,6 +1301,7 @@ void USirrohPoseBridgeComponent::TickComponent(float DeltaTime, ELevelTick TickT
 
     if (!bCreateRuntime3DVisual)
     {
+        if(bStartupContourWaitLogged)SetStartupBackpackPending(GetOwner(),SourceMesh,VisualMesh,false);
         if (SourceMesh)
         {
             SourceMesh->SetHiddenInGame(false, false);
