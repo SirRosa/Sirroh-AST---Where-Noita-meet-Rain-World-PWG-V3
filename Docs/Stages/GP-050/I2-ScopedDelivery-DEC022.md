@@ -1,0 +1,42 @@
+# GP-050 — I2 delivery independent of posture (DEC-050-022)
+As of 2026-12-14 17:18 CET. **Scoped delivery, not full stage acceptance.** Decision c4a99d079fcccefe0d5614b699e01c821c932cac; original 22 cards at plan pin 1c2548cb2f9deceb2616de383d9dd140d0af0efe.
+## Retained runnable delivery
+Use the existing CP199 staged Windows package, not CP208/209 rejected experimental stages or current source build. No copying/repacking. D:/PWG/Saved/ChatGPT/PWGv3/GP-050/CP199-GameStage/Windows; native nested AST_V1_18/Binaries/Win64/AST_V1_18.exe SHA256 5cd1c4a2cb95995c9610e271563e60393e97b44bf71bc01a682215e58b7ca0b3. Source 3b4f27c2e7b27488fd3217f44d01a1a419fd76d8; receipt 950e92d5728590b4ed419fec49c4548f9f917cc9, 51 files / 2480513299 bytes. CP208 post-cook check already proved 51/51; no new R3 trial. Existing isolated sandbox launch/evidence contract documented in CP199 and CP200. This is the exact tested development package, not a general Steam release or a claim that arbitrary ordinary startup is accepted. Keep isolated save/evidence prefixes; never reuse production saves or protected grants. 
+## Independent product results
+| Result | Disposition | Evidence |
+|---|---|---|
+| Actual destruction and passage | PASS_SCOPED | CP143 f88f34ce005918dc5c09910332bc1bd588d1635d; CP199 full R3 subsequent F10 Tx5 durable and rendered |
+| Already-admitted peers synchronized | PASS_SCOPED | CP143 both profiles 128/10 and 256/5; CP199 NP9 local pair |
+| Reconnect retired principal | BLOCKED_EXTERNAL_GRANT | J3; new authorized channel/generation and actual passage after retirement missing |
+| First never-admitted principal joins altered session | BLOCKED_EXTERNAL_GRANT | J4; separate authorized fresh principal, not ordinary NP11 pair |
+| Fresh restart over persisted terrain, next mutation | PASS_SCOPED | CP199 independent acceptance 347c79d3cdbf3de82a72d3ed5f40fd627054cb42; Tx4 restored, both actual crossings, Tx5 persisted/published/ACK and both normal exits |
+| R4 rotation | BLOCKED_EXTERNAL_AUTHORITY | No configured independent protected service, durable monotonic PREPARED/ACTIVE and reader/retention fence |
+| Natural authored posture | OPEN | CP203/204/206/208/210 not adopted; latest CP210 actual 8/8 routes, 10872 contacts zero below -5cm but proxy deficit persists |
+## Original 22 card register
+Statuses distinguish group runtime evidence from independent full card acceptance; no retrospective blanket PASS. Existing portable receipts remain valid in their original scope. 
+| Card | Current disposition / retained evidence |
+|---|---|
+| D1 | SCOPED group evidence: actual F10 client request CP199, not every authorization negative |
+| D2 | SCOPED group evidence: CP143 both profile geometry, CP199 Tx5 removed10 |
+| D3 | SCOPED group evidence: CP199 request4/Tx5 single ACK; full duplicate/eviction matrix not asserted |
+| D4 | SCOPED group evidence: CP143 mutation closure; no new exhaustive concurrency claim |
+| D5 | PASS_SCOPED group: CP199 F5_PUBLISHED, AP install, identical ACK |
+| D6 | PASS_SCOPED actual tool and passage CP143/199 |
+| M1 | PASS_SCOPED negotiated CP199 NP9 profile; negative compatibility matrix not newly asserted |
+| M2 | PASS_SCOPED CP143 both profiles, CP199 subsequent delta |
+| M3 | SCOPED existing CP143 accelerated sync; retain earlier resync evidence, no broader claim |
+| A0 | DECIDED D50-AUTH-DEV; external issuer not confirmed for required lifecycle trial |
+| A1 | BLOCKED_EXTERNAL_GRANT for fresh protected grants; ordinary admitted pair not substitute |
+| A2 | SCOPED CP78 common barrier; fresh reservation lifecycle not complete |
+| J1 | SCOPED prior checkpoint/tail integration and CP78; no independent new late-join acceptance |
+| J2 | PARTIAL CP78 common barrier; BLOCKED for post-release movement/mutation/retirement |
+| J3 | BLOCKED_EXTERNAL_GRANT |
+| J4 | BLOCKED_EXTERNAL_GRANT |
+| R1 | PASS_SCOPED persisted CP199 Tx4 and new Tx5; exact archive retained |
+| R2 | SCOPED earlier portable recovery evidence; CP199 actual restart is not every crash window |
+| R3 | PASS_SCOPED CP199 strict actual restart |
+| R4 | BLOCKED_EXTERNAL_AUTHORITY |
+| I1 | PASS_SCOPED actual admitted pair/destruction CP143/CP199 |
+| I2 | SCOPED_DELIVERY_READY for review; full acceptance OPEN (J2–J4, R4, posture, Paweł final approval) |
+## Dependency escalation
+Clementine confirmed no independent issuer J2–J4 or configured R4 service in latest instruction. Issue #5 comment 7702420080 records exact missing prerequisites; no self-provision, ACL changes, or bypass. Do not spend remaining time repeating accepted mechanics or authority audits. Reuse accepted package while posture work proceeds separately. GP060 not started.
