@@ -7,7 +7,10 @@
 #include "BlendStack/AnimNode_BlendStack.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
-#include "PWGv3SandboxGameMode.h"
+#include "PWGv3CosmeticPhase.h"
+#include "GameFramework/PlayerState.h"
+#include "GameFramework/GameStateBase.h"
+#include "Engine/World.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -55,7 +58,7 @@ void PWGStepPhase::Tick(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
        Mesh->GetCurrentBoneTransformFrame()!=uint32(GFrameCounter))return;
     if(Pawn->GetNetMode()==NM_Standalone||
        (Pawn->GetLocalRole()!=ROLE_Authority&&Pawn->GetLocalRole()!=ROLE_SimulatedProxy))return;
-    auto* PS=Pawn->GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* PS=Pawn->GetPlayerState();
     if(!PS||PS->GetPawn()!=Pawn)return;
     const auto* GS=Pawn->GetWorld()->GetGameState<AGameStateBase>();
     if(!GS)return;
@@ -75,18 +78,15 @@ void PWGStepPhase::Tick(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
     const uint8 Mirror=uint8(Player->GetMirror());
     if(Pawn->HasAuthority())
     {
-        auto& Sample=PS->CosmeticPhase;
-        if(Sample.Serial&&Now-Sample.ServerTime<.125)return;
-        if(Sample.Serial==MAX_uint32)return;
-        ++Sample.Serial;Sample.Epoch=PS->PawnEpoch;Sample.Asset=Asset;Sample.ServerTime=Now;
+        FPWGv3CosmeticPhase Sample;
+        Sample.Asset=Asset;Sample.ServerTime=Now;
         Sample.Time=Time;Sample.Rate=Rate;Sample.X=P.X;Sample.VX=V.X;Sample.Mirror=Mirror;
-        PS->ForceNetUpdate(); // at most 8Hz, only opt-in trial, no protected/NP payload
-        if(GFrameCounter%10==0)UE_LOG(LogTemp,Display,TEXT("GP050_PHASE_PUBLISH player=%d serial=%u time=%.4f rate=%.3f asset=%s"),PS->GetPlayerId(),Sample.Serial,Time,Rate,*Asset.ToString());
+        if(PWGv3CosmeticPhase::Publish(*Pawn,Sample)&&GFrameCounter%10==0)
+            UE_LOG(LogTemp,Display,TEXT("GP050_PHASE_PUBLISH player=%d serial=%u time=%.4f rate=%.3f asset=%s"),PS->GetPlayerId(),Sample.Serial,Time,Rate,*Asset.ToString());
         return;
     }
-    if(Pawn->IsLocallyControlled())return;
-    const auto& Sample=PS->CosmeticPhase;
-    if(!Sample.Serial||Sample.Epoch!=PS->PawnEpoch||Sample.Asset!=Asset||Sample.Mirror!=Mirror)return;
+    FPWGv3CosmeticPhase Sample;
+    if(!PWGv3CosmeticPhase::Read(*Pawn,Sample)||Sample.Asset!=Asset||Sample.Mirror!=Mirror)return;
     double Next=Time;
     if(!Resolve({Time,Sample.Time,Length,Sample.Rate,Rate,P.X,Sample.X,V.X,Sample.VX,Now-Sample.ServerTime,Dt},Next))return;
     // Never cross or approach any authored notify boundary when adjusting a
