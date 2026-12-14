@@ -1,0 +1,16 @@
+{
+  "scope": "LOCAL_CLIP_REFERENCE_ONLY",
+  "status": "NATIVE_ROUTE_MARKERS_OBSERVED",
+  "reason": null,
+  "run": "20261214-GP050-SP-CP184-DIRECT-4dc3bfde04d1",
+  "source": "bbf102e429f930b787e36753ad20cf7259353c16",
+  "logSHA256": "3bfadaa7b866b2ca4f0a8a4c3062ee5dc8a4fc27f911f8c0ffa8cbf4a08f0b64",
+  "exit": 1,
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "minimumMemory": {
+    "physicalFree": 10154901504,
+    "commitFree": 27910254592
+  },
+  "unresolvedTransients": []
+}
