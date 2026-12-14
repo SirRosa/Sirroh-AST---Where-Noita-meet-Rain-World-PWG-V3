@@ -172,6 +172,8 @@ public:
     bool GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request,bool bAdjacent=false)const;
     bool GP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Request);
     static APWGv3DynamicPlayground* Find(UWorld* World);
+    // Read-only readiness for the original standalone course input fixture.
+    bool InitialStepCourseClockReady() const;
     bool Activate();
     // Called only by the authority Sandbox reset admission, before pawn destruction.
     bool PrepareD32FixtureReset(const APWGv3SandboxGameState& GS);
