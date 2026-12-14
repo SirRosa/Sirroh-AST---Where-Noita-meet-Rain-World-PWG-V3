@@ -55,13 +55,13 @@ TArray<FString> Edges(const UEdGraph& G)
     Result.Sort();
     return Result;
 }
-bool Integrated(UEdGraph& G,UEdGraphNode* Prior,UEdGraphNode* Next)
+bool Integrated(UEdGraph& G,UEdGraphNode* Prior,UEdGraphNode* Next,FName Function)
 {
     auto* H=Cast<UK2Node_CallFunction>(UniqueNode(G,HelperId));
     auto* S=Cast<UK2Node_Self>(UniqueNode(G,SelfId));
     if(!Prior||!Next||!H||!S||G.Nodes.Num()!=8||
        H->GetTargetFunction()!=UPWGv3ProxyAnimationFloor::StaticClass()->FindFunctionByName(
-           GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyGroundNormal)))return false;
+           Function))return false;
     return OnlyLink(Prior->FindPin(UEdGraphSchema_K2::PN_Then),H->GetExecPin())&&
         OnlyLink(H->GetThenPin(),Next->FindPin(UEdGraphSchema_K2::PN_Execute))&&
         OnlyLink(S->FindPin(UEdGraphSchema_K2::PN_Self),H->FindPin(TEXT("Anim")));
@@ -85,13 +85,19 @@ UPWGProxyGroundGraphCommandlet::UPWGProxyGroundGraphCommandlet()
 int32 UPWGProxyGroundGraphCommandlet::Main(const FString& Params)
 {
 #if WITH_EDITOR
-    const bool Apply=FParse::Param(*Params,TEXT("ApplyCP207"));
-    const bool Verify=FParse::Param(*Params,TEXT("VerifyCP207"));
-    if(Apply==Verify)return Failure(TEXT("choose exactly one explicit operation"));
+    const bool Apply207=FParse::Param(*Params,TEXT("ApplyCP207"));
+    const bool Verify207=FParse::Param(*Params,TEXT("VerifyCP207"));
+    const bool Apply211=FParse::Param(*Params,TEXT("ApplyCP211"));
+    const bool Verify211=FParse::Param(*Params,TEXT("VerifyCP211"));
+    if(int32(Apply207)+int32(Verify207)+int32(Apply211)+int32(Verify211)!=1)return Failure(TEXT("choose exactly one explicit operation"));
+    const bool Apply=Apply207||Apply211;
+    const bool Verify=!Apply;
+    const bool Direction=Apply211||Verify211;
+    const FName Function=Direction?GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyDirectionalInput):GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyGroundNormal);
     const FString Filename=FPackageName::LongPackageNameToFilename(TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP"),FPackageName::GetAssetPackageExtension());
     if(Apply)
     {
-        const FString Backup=FPaths::ProjectDir()/TEXT("Docs/Backups/GP050-MAIN13-CP207/SandboxCharacter_Mover_ABP.preimage.uasset");
+        const FString Backup=FPaths::ProjectDir()/(Direction?TEXT("Docs/Backups/GP050-MAIN13-CP211/SandboxCharacter_Mover_ABP.uasset"):TEXT("Docs/Backups/GP050-MAIN13-CP207/SandboxCharacter_Mover_ABP.preimage.uasset"));
         TArray<uint8> A,B;
         if(!FFileHelper::LoadFileToArray(A,*Filename)||!FFileHelper::LoadFileToArray(B,*Backup)||A.Num()!=6190494||A!=B)
             return Failure(TEXT("exact preimage mismatch; no asset save"));
@@ -110,9 +116,9 @@ int32 UPWGProxyGroundGraphCommandlet::Main(const FString& Params)
     if(!Prior||!Next)return Failure(TEXT("original GUIDs missing"));
     if(Verify)
     {
-        if(!Integrated(*G,Prior,Next))return Failure(TEXT("persisted topology mismatch"));
+        if(!Integrated(*G,Prior,Next,Function))return Failure(TEXT("persisted topology mismatch"));
         FKismetEditorUtilities::CompileBlueprint(BP);
-        if(BP->Status==BS_Error||!Integrated(*G,UniqueNode(*G,PriorId),UniqueNode(*G,NextId)))
+        if(BP->Status==BS_Error||!Integrated(*G,UniqueNode(*G,PriorId),UniqueNode(*G,NextId),Function))
             return Failure(TEXT("persisted compile/topology failed"));
         UE_LOG(LogTemp,Display,TEXT("GP050_PROXY_GRAPH_VERIFIED 8 nodes, original execution order retained"));
         return 0; // verify never saves
@@ -122,7 +128,7 @@ int32 UPWGProxyGroundGraphCommandlet::Main(const FString& Params)
     if(G->Nodes.Num()!=6||!OnlyLink(Out,In)||UniqueNode(*G,HelperId)||UniqueNode(*G,SelfId))
         return Failure(TEXT("original graph differs"));
     auto* Fn=UPWGv3ProxyAnimationFloor::StaticClass()->FindFunctionByName(
-        GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyGroundNormal));
+        Function);
     const auto* Schema=Cast<UEdGraphSchema_K2>(G->GetSchema());
     if(!Fn||!Schema)return Failure(TEXT("native helper or schema missing"));
     auto Expected=Edges(*G);
@@ -144,10 +150,10 @@ int32 UPWGProxyGroundGraphCommandlet::Main(const FString& Params)
     Expected.Add(Edge(*H->GetThenPin(),*In));
     Expected.Add(Edge(*SelfPin,*AnimPin));
     Expected.Sort();
-    if(Edges(*G)!=Expected||!Integrated(*G,Prior,Next))return Failure(TEXT("unrelated edge changed; no save"));
+    if(Edges(*G)!=Expected||!Integrated(*G,Prior,Next,Function))return Failure(TEXT("unrelated edge changed; no save"));
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(BP);
     FKismetEditorUtilities::CompileBlueprint(BP);
-    if(BP->Status==BS_Error||Edges(*G)!=Expected||!Integrated(*G,UniqueNode(*G,PriorId),UniqueNode(*G,NextId)))
+    if(BP->Status==BS_Error||Edges(*G)!=Expected||!Integrated(*G,UniqueNode(*G,PriorId),UniqueNode(*G,NextId),Function))
         return Failure(TEXT("compile or topology failed; no save"));
     UPackage* Package=BP->GetOutermost();
     FSavePackageArgs SaveArgs;
