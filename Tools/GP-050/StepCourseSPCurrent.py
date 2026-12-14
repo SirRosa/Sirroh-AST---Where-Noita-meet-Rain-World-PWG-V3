@@ -7,7 +7,7 @@ from datetime import datetime
 import StepCourseManual as SP
 import StepCourseMP as MP
 
-def start(r, checkpoint):
+def start(r, checkpoint, temporal=False):
     SP.need(not SP.conflicts(), "Conflicting game/build: "+repr(SP.conflicts()))
     run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-"+checkpoint+"-"+uuid.uuid4().hex[:12]
     directory=SP.ROOT/run/"GP-010-B/roles/standalone/1"
@@ -17,6 +17,7 @@ def start(r, checkpoint):
     nonce=uuid.uuid4().hex
     args=[x for x in SP.argv(directory,run,nonce,r["dllSHA256"]) if not x.startswith("-PWGv3Commit=")]
     args+=["-PWGv3Commit="+r["commit"],"-PWGv3GP050StepCourseAuto"]
+    if temporal:args+=["-PWGv3GP050StepCourseTemporal"]
     SP.write(directory/"launch.json",args)
     with (directory/"stdout.log").open("xb") as f:
         proc=subprocess.Popen(args,cwd=SP.P,stdout=f,stderr=subprocess.STDOUT)
@@ -56,10 +57,13 @@ def start(r, checkpoint):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--checkpoint",choices=["CP146"],default="CP146")
+    p.add_argument("--checkpoint",choices=["CP146","CP148","CP149"],default="CP149")
+    p.add_argument("--temporal",action="store_true")
     p.add_argument("--auto",action="store_true")
     a=p.parse_args()
     receipt=MP.preflight(a.checkpoint)
-    SP.need(receipt["commit"]=="d732ea2591356f644a2fe6ba1e3dc30b6c480ec2","CP146 identity mismatch")
+    SP.need(not a.temporal or a.checkpoint=="CP149","temporal requires CP149")
+    if a.checkpoint=="CP146":SP.need(receipt["commit"]=="d732ea2591356f644a2fe6ba1e3dc30b6c480ec2","CP146 identity mismatch")
+    SP.need(re.fullmatch(r"[0-9a-f]{40}",receipt["commit"]) is not None,"invalid source commit")
     print("Verified",a.checkpoint,"conflicts:",SP.conflicts(),flush=True)
-    if a.auto:raise SystemExit(start(receipt,a.checkpoint))
+    if a.auto:raise SystemExit(start(receipt,a.checkpoint,a.temporal))
