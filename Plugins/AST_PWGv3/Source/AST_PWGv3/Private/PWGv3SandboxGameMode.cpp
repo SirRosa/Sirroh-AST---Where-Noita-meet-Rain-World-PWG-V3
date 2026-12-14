@@ -1635,7 +1635,7 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
             FMath::Abs(Subject->GetVelocity().Z)<2.5;
     };
     const APawn* Peer=nullptr;
-    for(const auto* State:GS->PlayerArray)if(State&&State->GetPawn()!=P)Peer=State->GetPawn();
+    for(const APlayerState* State:GS->PlayerArray)if(State&&State->GetPawn()!=P)Peer=State->GetPawn();
     auto Phase=[&](int32 Next){
         R3AutoPhase=Next;R3AutoSince=Now;R3AutoStableSince=0.;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_PHASE phase=%d player=%d x=%.3f z=%.3f"),Next,PS->GetPlayerId(),Pos.X,Pos.Z);
