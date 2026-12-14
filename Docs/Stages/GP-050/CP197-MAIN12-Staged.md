@@ -1,0 +1,2 @@
+# CP197 terminal native builds / staging
+Game UBT8840 exit0 3/3 39.44s, Editor UBT34428 exit0 4/4 24.03s; receipt PID51308 exit0 101 source pins/6 assets. UAT43176 exit0 11.89s skipbuild/skipcook; package receipt PID11772 exit0 51 files 2480313619 bytes, Game EXE SHA256 2e900c6120fdc3489fe479e9a7b3f1c9df4b4aef1023d2e92bbc711a0fe83b63. Clear slot and 27435167744 bytes free 12:53:30 CET. Full R3 runner44160 host38372/client19700 launched. Runtime pending; earlier CP193 strict passage and Tx5 partial evidence retained.

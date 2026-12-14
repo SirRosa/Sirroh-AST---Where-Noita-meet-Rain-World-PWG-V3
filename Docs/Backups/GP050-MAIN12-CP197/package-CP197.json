@@ -1,0 +1,162 @@
+{
+  "scope": "SCOPED_COOK_STAGE_NOT_PRODUCT",
+  "uatExit": 0,
+  "project": "D:\\PWG\\Saved\\ChatGPT\\PWGv3\\GP-050\\CP197-GameStage\\Windows\\AST_V1_18",
+  "exe": "D:\\PWG\\Saved\\ChatGPT\\PWGv3\\GP-050\\CP197-GameStage\\Windows\\AST_V1_18\\Binaries\\Win64\\AST_V1_18.exe",
+  "exeSHA256": "2e900c6120fdc3489fe479e9a7b3f1c9df4b4aef1023d2e92bbc711a0fe83b63",
+  "targetReceiptSHA256": "7c5dc261634706e62d9fa29e18bc5a2cfb37e4903c54a9e741948fd4314ee79f",
+  "uatLogSHA256": "c86cb879b5f34922ddc39df8c4f64eb9dd1fa63afbd87b7779c1a47b58edea26",
+  "mapSHA256": "caf37f0c24f0b28ffff053668f3790951083a8a0943f8b2c6823bccb9cc13502",
+  "source": "1ab3a316f7ddef873c63c10ba614e07a599aa04a",
+  "files": {
+    "Windows/AST_V1_18/Binaries/Win64/AST_V1_18.exe": "2e900c6120fdc3489fe479e9a7b3f1c9df4b4aef1023d2e92bbc711a0fe83b63",
+    "Windows/AST_V1_18/Binaries/Win64/AST_V1_18.pdb": "1678457c23f4f0f58fb9c630adb2089bf801bf44a83cabc4176e7e5f86f62563",
+    "Windows/AST_V1_18/Binaries/Win64/D3D12/x64/D3D12Core.dll": "9734a9719f44af1f67b668a3513d55289d610ecf2fc10a389c91bddcac42eaf2",
+    "Windows/AST_V1_18/Binaries/Win64/D3D12/x64/d3d12SDKLayers.dll": "20ca160d9b47ae5cdc016202c2a0f81691e6c240f59df29b7c952b86986d747e",
+    "Windows/AST_V1_18/Binaries/Win64/DML/x64/DirectML.dll": "1a84c43657b71d5587385cdb97c2751b5b7d532f8e4ba8dba5d73748415e4e49",
+    "Windows/AST_V1_18/Binaries/Win64/tbb12.dll": "69c9c37c3175c4146f287b8c832d3b5c2050b770c9cd26f8acac2ba449372e9a",
+    "Windows/AST_V1_18/Binaries/Win64/tbbmalloc.dll": "a70c98e717ea7c1b3806e643a3df2e7a40ab1827a1096eab53731e4e2c5d92b5",
+    "Windows/AST_V1_18/Content/Movies/LookAtPOI/V_LookAtPOI__GesturesInfo.mp4": "b9bed3935358c489c019b21fe8fdcb7a2077e7386aa9045763b10ce6a42426ce",
+    "Windows/AST_V1_18/Content/Movies/LookAtPOI/V_LookAtPOI__LoopsInfo.mp4": "105ff39990faa5159c50ada355b7df79e11d79ca723d1d8c4ed100942d4d87ff",
+    "Windows/AST_V1_18/Content/Movies/LookAtPOI/V_LookAtPOI__PatrolInfo.mp4": "e71a829c642cef8e92ac454ecffe0df954972fea5ba97cbb7443f4055b50a040",
+    "Windows/AST_V1_18/Content/Paks/AST_V1_18-Windows.pak": "737233cb7624041cc4e78e5a7649d3f9c57fcfd554e638b6e4f868ca600d2f62",
+    "Windows/AST_V1_18/Content/Paks/AST_V1_18-Windows.ucas": "bc49fff9e67234c527273d8385da1903546bf6bb3f925cc7d4e2d0199bd20124",
+    "Windows/AST_V1_18/Content/Paks/AST_V1_18-Windows.utoc": "7b7e6a1c835f0d4a103638eff29b2985f2b8a2f2dc09fd8264ec0e713deedf73",
+    "Windows/AST_V1_18/Content/Paks/global.ucas": "8da124411d75f5bc4e50840c16ae06d0147ce8f088b9362c78bbbe83e409d1b9",
+    "Windows/AST_V1_18/Content/Paks/global.utoc": "f342cb6da73e35f4de2ed8533e56acce707f6d3a4def3b7c2b50c20563aa3636",
+    "Windows/AST_V1_18.exe": "471673cdac11e6ff58658ab78751f1191de25f6e5780e4f384ff6fe41a0e0b51",
+    "Windows/Engine/Binaries/ThirdParty/DbgHelp/dbghelp.dll": "0e7bf6483c6e021b74860fa69b272b8cbb3d37154fa832e650d9ecd066447d2b",
+    "Windows/Engine/Binaries/ThirdParty/MsQuic/v220/win64/msquic.dll": "4a45bb092ef8358253da6ffb33609839961582843761f4b35fbde6faeb8b3500",
+    "Windows/Engine/Binaries/ThirdParty/NVIDIA/NVaftermath/Win64/GFSDK_Aftermath_Lib.x64.dll": "343403805cbe0a9671385c762f2aede14ccc2d7a822b768f2ea0ce54b4b50eb6",
+    "Windows/Engine/Binaries/ThirdParty/Ogg/Win64/VS2015/libogg_64.dll": "3b49a6b1c8e9f877e78f5e17be5756e43d480149898d1ca70e7989e0cc7d0f63",
+    "Windows/Engine/Binaries/ThirdParty/Vorbis/Win64/VS2015/libvorbis_64.dll": "0bc486ed509ee87995c712f82688f147e5481997101b3ca96dc6731fb87efa74",
+    "Windows/Engine/Binaries/ThirdParty/Vorbis/Win64/VS2015/libvorbisfile_64.dll": "8b9cda6efa49c91f66dca10067965a1dc83e8778f05863159873e60f25d6a7e0",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_api_dump.dll": "64126a7a6f4803d2531bfd6745e0d556b2438ad378feb105acc3d817bd59b65f",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_api_dump.json": "9e55221c225dce4b5448bac7dadb7e39fd216f51354dde02e58f950f4a0dd80b",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_crash_diagnostic.dll": "68b9dcc00a493672b76ae13fb693d734a1ab8ec1cc351ab2bf122a2e97ba4a01",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_crash_diagnostic.json": "578bde354874789671dee1a96468c965619c9f3ba16cfa65f850e81a80674087",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_gfxreconstruct.dll": "9e5e23b84d8fc52720a46810995882bf333392f6d1cfee555cede4f65262c304",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_gfxreconstruct.json": "71d4e243a2af74874f4f61378bdfe3753cb01ce5eb9b98400d83612bf882a815",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_profiles.dll": "7b5e416de9639b5fda2b0a51b48e19bd840538b5b2ce6ad2b4ddb47fc311976f",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_profiles.json": "6095c28691757e083a8c1bef3c69ca76a8b5017e21acaf55d1bc7e82221a0fbe",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_shader_object.dll": "9bae672d8074202a59877b1dd6edca23a5a6ce43746a35d02cae9012011a28c8",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_shader_object.json": "18ecafc9a65e1b7af8cd0e36dc936026cdb3aed333c4ea5a7c17d6d9465cfaf4",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_synchronization2.dll": "4edee371f87a196c7cfb99026fcf574621828dcfdb2e4deab82f05496a603e75",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_synchronization2.json": "a1e980a24be9a16a826b00c27d61b85ee0e2e17226dc9c4e8eec031879e5f26a",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_validation.dll": "9f45276c954ea4f80dc250d62355c76d494aa18147fbd9f15ca42c3ff40ace2f",
+    "Windows/Engine/Binaries/ThirdParty/Vulkan/Win64/VkLayer_khronos_validation.json": "5c464b84457776d92a674de506f7b7a489294583a7d7609f78fcc52bc4406d09",
+    "Windows/Engine/Binaries/ThirdParty/Windows/WinPixEventRuntime/x64/WinPixEventRuntime.dll": "67ec9e449a024cf6d96a1e774744173356a5abbdb71f1b5e98cff0b11dcee54c",
+    "Windows/Engine/Binaries/ThirdParty/Windows/XAudio2_9/x64/xaudio2_9redist.dll": "a9e31476088b8b07a00b82c04de85e6b02c3671deae73ae8de502c6393505355",
+    "Windows/Engine/Config/StagedBuild_AST_V1_18.ini": "f1945cd6c19e56b3c1c78943ef5ec18116907a4ca1efc40a57d48ab1db7adfc5",
+    "Windows/Engine/Content/Renderer/TessellationTable.bin": "edc4f3b628a139c5e185bbaeca661c95c1f427368d3b92892c5cff36c56dd941",
+    "Windows/Engine/Content/Slate/Cursor/invisible.cur": "fef3980fa567e9c45d5d8dcaa432a2c1a3f3bb17fe67d7ab198164f56c142aa1",
+    "Windows/Engine/Content/SlateDebug/Fonts/LastResort.tps": "0f775fa99d05e21d43d2d06d55982b23dcdccdb512a9a5a07aff674f212c41b8",
+    "Windows/Engine/Content/SlateDebug/Fonts/LastResort.ttf": "fff0f8de0b868b964950fe97c9b60f893e9bc85a4f90b3629c5693db058b97b9",
+    "Windows/Engine/Extras/GPUDumpViewer/GPUDumpViewer.html": "eb599b5171e99d7c2e35732abf9525baeb39b9c2ac86619522f307c57cc90384",
+    "Windows/Engine/Extras/GPUDumpViewer/OpenGPUDumpViewer.bat": "e8f7ef9c88697041bd87902b76e52558979ca866c7450b1da108a94a027f441b",
+    "Windows/Engine/Extras/GPUDumpViewer/OpenGPUDumpViewer.sh": "1b222b5d5aad6dd9b5b9f0a1c72d38635149540f2c7a368600ec76c1d304390a",
+    "Windows/Engine/Plugins/NNE/NNERuntimeORT/Binaries/ThirdParty/Onnxruntime/Win64/onnxruntime.dll": "8ebbd55909e8ac94a0cc25282108e2371a56e1a060a82863c0d631415fc7855b",
+    "Windows/Manifest_DebugFiles_Win64.txt": "db674ad6f455e3d82d76c5e1878eae135b74aa46cd15a5b8b587b51e7e4e62a3",
+    "Windows/Manifest_NonUFSFiles_Win64.txt": "f5e869f2f38c0f0bc56c556be9a42dc9ab460472d8fbac759f4134ae063ce454",
+    "Windows/Manifest_UFSFiles_Win64.txt": "df61d99bf6bfe4484911702a2215651ab34921eaafd68db45e3ebad3f7721c2d",
+    "Windows/NOTICES.txt": "ba49ae5586f817b36a2772269f71f899cb1f54b5f2720fad951319edd5e140b8"
+  },
+  "totalBytes": 2480313619,
+  "configSHA256": "ebcc9c4b5e91696a5bec347a5e6abc4ba5ad8efb6b2b160c315a7041dc51aa07",
+  "instanceSourceSHA256": "5a414d2c9d1a02d17f3b4d3588fd6490f5bfa1e03781ebf81e4fdb0b1c37c8da",
+  "instanceCookedSHA256": "a60766598ba15fdfffe9a34f379af323dc8688dd3f023737d1fbd505a1afcef1",
+  "runtimeAssets": {
+    "Plugins/AST_InventorySystem/Content/Effects/Meshes/Rocks/Debris_Chunk1.uasset": {
+      "source": "7b52018cd9cc596af3e7bd79adab0c0a08ddc19ab807c85a495dcbf70c41da4d",
+      "cooked": "54e5d9e7af20879119046cf6571e57634940814da0f02a707415ae08e73b27a1"
+    },
+    "Plugins/AST_InventorySystem/Content/Effects/Meshes/Rocks/Debris_Chunk2.uasset": {
+      "source": "b2c356d3cd8e56d6268cc332f9b6bc72c8c6863124e6d574181320603d7d417d",
+      "cooked": "88948a37b33cdc4a7819dab07b9cd1113d9abf9bf409d6fd5934a9d1a4571540"
+    },
+    "Plugins/AST_InventorySystem/Content/Effects/Meshes/Rocks/Debris_Chunk3.uasset": {
+      "source": "cc7e22d9f7a94b4f92178cc270997bdd0d3fa2372d73c58f74365716ac359cac",
+      "cooked": "6e7cd10733786d9ccf49fdb2ff814e7948e082ec09b5265921e0385d38876edc"
+    },
+    "Plugins/AST_InventorySystem/Content/Effects/Meshes/Rocks/ultkedqjw_LOD7.uasset": {
+      "source": "f6e8273098176cfc8edd2f902087637be5024134b49c42a051becf51842603be",
+      "cooked": "fbe52405e3a5d61891ccb2ac446810566c719049e9ef029ba08dd4a86410fd80"
+    },
+    "Plugins/AST_InventorySystem/Content/Effects/Textures/Rocks/Debris_Chunk1_BaseColor.uasset": {
+      "source": "a9059efaf870e7d258bfd1281240e4a5be6cc8c077726deee8c26846234958a0",
+      "cooked": "e6390f84c9d6e1ed00be272842c822649c48379a06798cdc62d3bfd51a3f9b71"
+    },
+    "Plugins/AST_InventorySystem/Content/Effects/Textures/Rocks/Debris_Chunk2_BaseColor.uasset": {
+      "source": "2e5f91c441ccddacc40e62f4b5c1ca20411bd3bd65d83ddca46df419c612cb8d",
+      "cooked": "c9d6a5f987dbac6cf13158858b6c30b8858862079eeae5d8a863a0d663e21382"
+    },
+    "Plugins/AST_InventorySystem/Content/Effects/Textures/Rocks/Debris_Chunk3_BaseColor.uasset": {
+      "source": "b515f74ab5d92b69f1b8f3d2f6944a2e713089795a5896b7bc1017fbaa864e19",
+      "cooked": "5d3ba883436bd00ae9530202e97ba1f4ae52e19072b613002deed819faee7a9c"
+    },
+    "Plugins/AST_InventorySystem/Content/Effects/Textures/Rocks/ultkedqjw_4K_Albedo.uasset": {
+      "source": "630abbd5cc5f5d349d5eab7ccb773c82535791ce11497ebb66a123765470f87f",
+      "cooked": "c4275be6ec7926018dea893d90668179161ac5bb157f5db564f62863cced0626"
+    },
+    "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset": {
+      "source": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
+      "cooked": "3603d5380371afd8cd643583e6f94ac8f8ca9fd441a888c3487483a4a8ab448a"
+    },
+    "Plugins/AST_StateManager/Content/Blueprints/Pawn/SandboxCharacter_MoverNPC.uasset": {
+      "source": "0d19e78d8d7f22e7a35f282cff78cc6162fa93ee6c05d3a513a29ab633fa46e5",
+      "cooked": "a5ba59b8459757bf80e61a44290e7db80c0318f0a183b0448a32da925eca2966"
+    },
+    "Plugins/AST_StateManager/Content/Blueprints/Pawn/SandboxCharacter_MoverNPC_Ragdoll.uasset": {
+      "source": "1ad79d65705eabfd067409ede15857045e2029b8b0d548e3fa15892297a6f715",
+      "cooked": "90c873d8abcdad23377aae6d47881c22e99ce088279528a9a941e768b46fd974"
+    },
+    "Plugins/AST_StateManager/Content/Maps/LevelPrototyping/Meshes/SM_Cube.uasset": {
+      "source": "9e0cb0ee3ad9a571e1af2e19a449fd49d0d65adc9aa267f03b78742263cf43f1",
+      "cooked": "9e300d227f9cedafade84dee906ca3f39f5f04301fb4ff767c6346d635f44c6c"
+    },
+    "Content/Characters/GrimModular/Materials/M_Grim_PreviewUI.uasset": {
+      "source": "30d181ddd53da4f62dc6cbcf6022080ef2ee90863cd28b3998452ca8869d7ba0",
+      "cooked": "ddbe0018a479b99cbdaffbbb65f8538602ac6a52de1178200a68ec79eea74946"
+    },
+    "Content/Levels/LevelPrototyping/Obstacles/BP_PhysicsObstacle_MovingPlatform.uasset": {
+      "source": "9e52f664cdb5424417dd9371fed97525505a166003b3f5871a4fc8978bbeb839",
+      "cooked": "fc52fb213b523a77130eda1ec0d6258918095e6275a197d740c309b6c6087dab"
+    },
+    "Content/POIPrototype/DT_POIExamples.uasset": {
+      "source": "2d540c75e33d7b17f7b4c7dec6650313aff84cd80649388ee56b6835f66a0105",
+      "cooked": "5a8a5368c9d05b17f180fc671abe406ee8c3236f921d91683a162334e97ec2f3"
+    },
+    "Content/POIPrototype/M_POIImage.uasset": {
+      "source": "5debea16e4d6b95b4577f60cf2e92cc0abd55b1dcab06fc263f10e5180b4983c",
+      "cooked": "fbdc6ee85c0f44b9e0dc7778c323429f0d1505f5f0deced40bc20d269f9b3eb6"
+    },
+    "Content/Sirroh/Integration/BP_SirrohASTNPC.uasset": {
+      "source": "6a8df48a509f99f0cdacfe060d3fa50e0fb52cf92a0d37f7d82cb79c1fc130d6",
+      "cooked": "647c4bb65fcfb0b3f371a27bd55a0b5e525f674966aff8c6f75a682728089fd2"
+    },
+    "Content/Systems/Sprite2Bone/Biomes/BP_PWGEnvironmentV2.uasset": {
+      "source": "ccabdbbe362d9899a73aecbbbff0ccc03b32f618ad8285087e335c2f5b64982e",
+      "cooked": "228824f0d554dfd7d1446d6f9092e8c5a3a097155768800041a6de8b90eef524"
+    },
+    "Content/Systems/Sprite2Bone/Biomes/Meadow/Meadow_Bushes/Meadows_Bush_Atlas.uasset": {
+      "source": "738177e597bc9eaa84481612b7522a451b1a07c65adf903f663bf5056a7c00a0",
+      "cooked": "e0c84a043e3f71daf29b18b275a5fd6a3cae5d610b05bbc43dd53f920039bd85"
+    },
+    "Content/Systems/Sprite2Bone/Biomes/Meadow/Meadow_Clouds/Meadows_Clouds_Atlas_01.uasset": {
+      "source": "0efd54055f11d13040412de2bb2d4df9ecff73901caef9b4d69fb6aa8df1dbc1",
+      "cooked": "b06c93b56945b0fdcc027be34579b0fd2079fd592cb540e5c56b78cf691ccfc5"
+    },
+    "Content/Systems/Sprite2Bone/Materials/M_PWG_Overhang.uasset": {
+      "source": "dac6fd108a6da8175aa6b94feb44cb0018e61278400401f053bd041bb9917920",
+      "cooked": "e9aaf5c07b54ca10c66669f142dd93d361fcfda60fe4529c12262e883429295a"
+    },
+    "Content/ZL_retroCaves/Meshes/decos/m_deco_cave_mushromBlueA.uasset": {
+      "source": "7592806a82518d376b70a70ae3b2d22a45949eced2b8e532e353ec32582d26eb",
+      "cooked": "ea0a553d2616e6a53722dee066fd899dd052280c0c4b7aa1e16d8b9620ee8d39"
+    },
+    "Content/ZL_retroCaves/Meshes/decos/m_deco_cave_rockA.uasset": {
+      "source": "2a8b0413d460c76532fc0d53a3ac4a7afbdabd475595864eb4ee8c42233384dd",
+      "cooked": "1af8bdab1531b4d2e84954017eb41bd92b2c375f56ad28dec8306560f32f3c50"
+    }
+  }
+}
