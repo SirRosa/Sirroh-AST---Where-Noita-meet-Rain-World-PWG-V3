@@ -1731,8 +1731,22 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
         return;
     }
     if(R3AutoPhase==3){
-        if(Lower(P)){Phase(4);return;}
-        if(Walking(P)&&Pos.Z>=100.)Phase(2);
+        if(Lower(P)){StepCourseAutoRelease();Phase(4);return;}
+        if(Walking(P)&&Pos.Z>=100.){StepCourseAutoRelease();Phase(2);return;}
+        // The archived aperture is [-60,20], center -20 cm. CP189
+        // released input while carrying leftward velocity, touching -30.
+        // Steer only via the same Enhanced Input action during the descent.
+        // No pose, gravity, collision, native authority or proof changes.
+        FKey Key;
+        if(Pos.Z>-80.){
+            const double PredictedX=Pos.X+.25*Vel.X;
+            if(PredictedX<-22.)Key=EKeys::D;
+            else if(PredictedX>-18.)Key=EKeys::A;
+            if(GFrameCounter%10==0)
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_AIR_STEER x=%.3f z=%.3f vx=%.3f predicted=%.3f direction=%d"),
+                    Pos.X,Pos.Z,Vel.X,PredictedX,Key==EKeys::D?1:Key==EKeys::A?-1:0);
+        }
+        if(!Move(Key))Fail(TEXT("native_descent_input"));
         return;
     }
     if(R3AutoPhase==4){
