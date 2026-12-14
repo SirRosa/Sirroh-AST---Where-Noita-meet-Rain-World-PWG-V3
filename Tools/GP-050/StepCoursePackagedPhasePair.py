@@ -20,8 +20,8 @@ def preflight(name="CP209"):
 
 def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_off=False):
     M.need(not motion_matching and not post_off,"Authored-input trial requires enabled post-process")
-    targeted=name in ("CP211","CP212")
-    readback=name=="CP212"
+    targeted=name in ("CP211","CP212","CP213")
+    readback=name in ("CP212","CP213")
     stage,evidence=PL.candidate(name)
     M.need(not PL.conflicts(),"active game/build")
     M.need(RC.enough_memory(RC.memory(),True),"initial memory reserve")
@@ -32,8 +32,8 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
     next_scan=start;scans=0;unresolved=[];seen=set();low=None;minimum=RC.memory()
     watch=[*(stage/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
-    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211","CP212"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
-    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211","CP212"):watch.extend(M.P/path for path in package["runtimeAssets"])
+    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211","CP212","CP213"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
+    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211","CP212","CP213"):watch.extend(M.P/path for path in package["runtimeAssets"])
     baseline=RC.stamp(watch)
     def guard(force=False,launching=False):
         nonlocal next_scan,scans,low,minimum
@@ -125,5 +125,5 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=PL.CANDIDATES,default="CP209");p.add_argument("--motion-matching",action="store_true");p.add_argument("--post-off",action="store_true");a=p.parse_args()
     r,pkg,project,exe=preflight(a.candidate);print("PACKAGED PREFLIGHT PASS",project,PL.conflicts(),flush=True)
-    M.need(a.candidate in ("CP209","CP211","CP212") and not a.motion_matching and not a.post_off,"fixed authored branch only")
+    M.need(a.candidate in ("CP209","CP211","CP212","CP213") and not a.motion_matching and not a.post_off,"fixed authored branch only")
     if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side,a.candidate,a.motion_matching,a.post_off))
