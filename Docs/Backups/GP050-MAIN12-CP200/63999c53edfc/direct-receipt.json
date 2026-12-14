@@ -1,0 +1,28 @@
+{
+  "run": "20261214-GP050-MP-CP200-DIRECT-63999c53edfc",
+  "source": "62059c3ec091bd119160e7a4e7635949d5830a5b",
+  "build": "e20702626b9fefc863d48e8e3d90fa2ca24c6bc4f9570b0b66040c549214d380",
+  "side": 128,
+  "sourcePostProcessOff": false,
+  "status": "INCOMPLETE",
+  "reason": "actual competing workload [{'pid': 15592, 'kind': 'COMPETING_GAME_OR_BUILD', 'blocking': True}]",
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "slotObservation": "CONFLICT",
+  "runtimeMode": "ORDINARY_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 17448206336,
+    "commitFree": 35047002112
+  },
+  "unresolvedTransients": [],
+  "role": {
+    "host": {
+      "pid": 33236,
+      "exit": 1,
+      "logSHA256": "39f715167c2d6086f805fc4733787aa9617056f663d7ca4267882b219ec7daa7",
+      "logBytes": 192852
+    }
+  },
+  "slotScans": 36,
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
