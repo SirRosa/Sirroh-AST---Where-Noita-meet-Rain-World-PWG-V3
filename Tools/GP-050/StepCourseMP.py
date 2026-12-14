@@ -8,7 +8,7 @@ from datetime import datetime
 import StepCourseManual as SP
 from StepCourseMPMonitor import Monitor
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET","CP155-NET":P/"Docs/Backups/GP050-MAIN10-CP155-NET","CP156":P/"Docs/Backups/GP050-MAIN10-CP156","CP157":P/"Docs/Backups/GP050-MAIN10-CP157","CP158":P/"Docs/Backups/GP050-MAIN10-CP158","CP159":P/"Docs/Backups/GP050-MAIN10-CP159","CP160":P/"Docs/Backups/GP050-MAIN10-CP160","CP161":P/"Docs/Backups/GP050-MAIN10-CP161","CP162":P/"Docs/Backups/GP050-MAIN10-CP162","CP163":P/"Docs/Backups/GP050-MAIN10-CP163","CP167":P/"Docs/Backups/GP050-MAIN10-CP167","CP168":P/"Docs/Backups/GP050-MAIN10-CP168","CP169":P/"Docs/Backups/GP050-MAIN10-CP169","CP170":P/"Docs/Backups/GP050-MAIN11-CP170","CP171":P/"Docs/Backups/GP050-MAIN11-CP171","CP172":P/"Docs/Backups/GP050-MAIN11-CP172","CP173":P/"Docs/Backups/GP050-MAIN11-CP173","CP174":P/"Docs/Backups/GP050-MAIN11-CP174","CP175":P/"Docs/Backups/GP050-MAIN11-CP175"}
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET","CP155-NET":P/"Docs/Backups/GP050-MAIN10-CP155-NET","CP156":P/"Docs/Backups/GP050-MAIN10-CP156","CP157":P/"Docs/Backups/GP050-MAIN10-CP157","CP158":P/"Docs/Backups/GP050-MAIN10-CP158","CP159":P/"Docs/Backups/GP050-MAIN10-CP159","CP160":P/"Docs/Backups/GP050-MAIN10-CP160","CP161":P/"Docs/Backups/GP050-MAIN10-CP161","CP162":P/"Docs/Backups/GP050-MAIN10-CP162","CP163":P/"Docs/Backups/GP050-MAIN10-CP163","CP167":P/"Docs/Backups/GP050-MAIN10-CP167","CP168":P/"Docs/Backups/GP050-MAIN10-CP168","CP169":P/"Docs/Backups/GP050-MAIN10-CP169","CP170":P/"Docs/Backups/GP050-MAIN11-CP170","CP171":P/"Docs/Backups/GP050-MAIN11-CP171","CP172":P/"Docs/Backups/GP050-MAIN11-CP172","CP173":P/"Docs/Backups/GP050-MAIN11-CP173","CP174":P/"Docs/Backups/GP050-MAIN11-CP174","CP175":P/"Docs/Backups/GP050-MAIN11-CP175","CP177":P/"Docs/Backups/GP050-MAIN11-CP177"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -20,8 +20,8 @@ def preflight(checkpoint):
     need(r["exit"]==0 and SP.sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(SP.sha(DLL)==r["dllSHA256"] and SP.sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
-    if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175"):
-        need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
+    if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177"):
+        need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
     if r.get("nativeMultiprocessPair"):
         sdk=back/"AutoSDKInfo.txt";SP.safe(sdk)
         need(r.get("sdkExit")==0 and SP.sha(sdk)==r.get("sdkSHA256") and "##PlatformValidate: Win64 VALID " in sdk.read_text(errors="replace") and "Result: Succeeded" in sdk.read_text(errors="replace"),"native Win64 SDK receipt mismatch")
@@ -52,6 +52,7 @@ def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup,temporal,inte
       ["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"] if role=="client" else [])+(
       ["-Multiprocess"] if r.get("nativeMultiprocessPair") or (role=="client" and r.get("nativeMultiprocessClient")) else [])+(
       ["-PWGv3GP050StepCourseSourceFootOff"] if r.get("sourceFootOff") else [])+(
+      ["-PWGv3GP050StepCourseMotionMatching"] if r.get("motionMatching") else [])+(
       ["-PWGv3GP050StepCourseMutation"]+(["-PWGv3GP050StepCourseMutationOnly"] if mutation_only else ["-PWGv3GP050StepCourseCloseup"]) if mutation else [])+(["-PWGv3GP050StepCourseCloseup"] if closeup and not mutation else [])+(["-PWGv3GP050StepCourseTemporal"] if temporal else [])
 def source_foot_observe(s):
     trials=[];moving=[];malformed=0
@@ -70,6 +71,32 @@ def source_foot_observe(s):
             malformed+=1;continue
         if player>=0 and native>0 and speed>=30:moving.append(v.get("foot_mode","missing"))
     return dict(sourceFootTrials=trials,sourceFootMoving=len(moving),sourceFootUnexpected=sum(v!="0" for v in moving),sourceFootMalformed=malformed)
+
+def locomotion_branch_observe(s):
+    trials=[];selected={}
+    moving=[]
+    for line in s.splitlines():
+        if "Command Line:" in line:continue
+        if "GP050_LOCOMOTION_BRANCH_TRIAL " in line:
+            m=re.search(r"GP050_LOCOMOTION_BRANCH_TRIAL before=(-?\d+) actual=(-?\d+) net=(\d+)",line)
+            if m:trials.append(m.groups())
+        for tag in ("GP050_STEP_SELECTED ","GP050_STEP_GAIT_SELECTION "):
+            if tag not in line:continue
+            v=dict(re.findall(r"(\w+)=([^\s]+)",line.split(tag,1)[1]))
+            try:key=tuple(int(v[k]) for k in ("player","role","render","native"))
+            except (KeyError,ValueError):continue
+            if tag=="GP050_STEP_SELECTED ":
+                if key in selected:selected[key]=None
+                else:selected[key]=v
+            else:
+                try:
+                    if key[0]>=0 and key[3]>0 and float(v["speed"])>=30:moving.append(key)
+                except (KeyError,ValueError):pass
+    actual=[selected.get(k) for k in moving]
+    return dict(branchTrials=trials,branchMoving=len(moving),
+        branchMM=sum(v is not None and v.get("setup")=="0" for v in actual),
+        branchSelected=sum(v is not None and v.get("setup")=="0" and
+            v.get("anim","missing") not in ("none","missing","unavailable") for v in actual))
 
 def conflicting(roles, observed):
     own={str(q["proc"].pid) for q in roles.values()}
@@ -159,7 +186,8 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
             s=raw.decode("utf-8-sig",errors="replace") if raw is not None else ""
             routes=[dict(re.findall(r"(\w+)=([^\s]+)",l)) for l in s.splitlines() if "GP050_STEP_AUTO_ROUTE phase=" in l]
             foot=source_foot_observe(s) if r.get("sourceFootOff") else dict(sourceFootTrials=[],sourceFootMoving=0,sourceFootUnexpected=0,sourceFootMalformed=0)
-            records[role]=dict(routes=routes,**foot,writer="GP050_STEP_COURSE_NATIVE_WRITER" in s,
+            branch=locomotion_branch_observe(s) if r.get("motionMatching") else {}
+            records[role]=dict(routes=routes,**foot,**branch,writer="GP050_STEP_COURSE_NATIVE_WRITER" in s,
               pixels=bool(re.search(r"J2_VIEWPORT_OBSERVED result=1 .*tx=1 ",s)),
               protocol="GP040_NP_AGREED epoch=" in s and "protocol=11" in s,
               active=("GP050_STEP_MUTATION_ONLY_READY" if mutation_only else "GP050_STEP_AUTO_RESULT complete=1 phase=10") in s,
@@ -180,7 +208,11 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
         if closeup:complete=complete and records["client"]["remoteFloorOnly"]>0
         if r.get("sourceFootOff"):
             complete=complete and all(any(t[:2]==("1","0") for t in q["sourceFootTrials"]) and all(t[1]=="0" for t in q["sourceFootTrials"]) and q["sourceFootMoving"]>0 and q["sourceFootUnexpected"]==0 and q["sourceFootMalformed"]==0 for q in records.values())
-        result=dict(scope="MUTATION_ONLY" if mutation_only else ("TEMPORAL" if temporal else ("VISUAL_DELTA" if closeup else "COURSE")),status="OBSERVATION_ONLY" if complete else "INCOMPLETE",reason=reason,protectedUnchanged=unchanged,interpolation_ms=interpolation_ms,net_rate=net_rate,source_foot_off=bool(r.get("sourceFootOff")),role=records,shutdown="owned processes after receipts; not graceful-exit proof")
+        if r.get("motionMatching"):
+            complete=complete and all(any(t[:2]==("1","0") for t in q["branchTrials"]) and
+                all(t[1]=="0" for t in q["branchTrials"]) and q["branchMoving"]>0 and
+                q["branchMM"]==q["branchMoving"] and q["branchSelected"]>0 for q in records.values())
+        result=dict(motion_matching=bool(r.get("motionMatching")),scope="MUTATION_ONLY" if mutation_only else ("TEMPORAL" if temporal else ("VISUAL_DELTA" if closeup else "COURSE")),status="OBSERVATION_ONLY" if complete else "INCOMPLETE",reason=reason,protectedUnchanged=unchanged,interpolation_ms=interpolation_ms,net_rate=net_rate,source_foot_off=bool(r.get("sourceFootOff")),role=records,shutdown="owned processes after receipts; not graceful-exit proof")
         if root.exists():SP.write(root/"result.json",result)
         print(json.dumps(result),flush=True)
     return 0 if complete else 1
@@ -193,13 +225,15 @@ if __name__=="__main__":
     a.add_argument("--interpolation-ms",type=int,choices=(100,150,200),default=100)
     a.add_argument("--net-rate",type=int,choices=(100000,200000),default=100000)
     a.add_argument("--source-foot-off",action="store_true")
+    a.add_argument("--motion-matching",action="store_true")
     args=a.parse_args()
+    need(not args.motion_matching or (args.checkpoint=="CP177" and args.temporal and args.closeup and not args.mutation and not args.source_foot_off and args.interpolation_ms==100 and args.net_rate==100000),"MM branch trial requires exact CP177 ordinary temporal fixture")
     need(not args.mutation or args.checkpoint in ("CP136","CP137","CP139","CP143"),"mutation requires verified mutation build")
     need(not args.mutation_only or (args.mutation and args.checkpoint in ("CP137","CP139","CP143")),"mutation-only requires verified mutation build")
-    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175") and not args.mutation),"closeup delta requires verified presentation build")
-    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175") and args.closeup and not args.mutation),"temporal requires verified temporal build")
+    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177") and not args.mutation),"closeup delta requires verified presentation build")
+    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177") and args.closeup and not args.mutation),"temporal requires verified temporal build")
     need(args.interpolation_ms==100 or (args.checkpoint=="CP149" and args.temporal and not args.mutation),"buffer delta only on CP149 ordinary temporal trial")
     need(args.net_rate==100000 or (args.checkpoint=="CP155-NET" and args.temporal and args.interpolation_ms==100 and not args.mutation),"net rate variant requires exact isolated temporal trial")
     need(not args.source_foot_off or (args.checkpoint in ("CP169","CP170") and args.temporal and not args.mutation and args.net_rate==100000 and args.interpolation_ms==100),"source foot isolation requires CP169/CP170 ordinary temporal fixture")
-    r=preflight(args.checkpoint);r["sourceFootOff"]=args.source_foot_off;print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
+    r=preflight(args.checkpoint);r["sourceFootOff"]=args.source_foot_off;r["motionMatching"]=args.motion_matching;print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
     if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation,args.mutation_only,args.closeup,args.temporal,args.interpolation_ms,args.net_rate))
