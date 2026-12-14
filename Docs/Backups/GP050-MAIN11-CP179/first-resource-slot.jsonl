@@ -1,0 +1,3 @@
+{"observed": [["dotnet.exe", "41660"]], "classification": [{"pid": 41660, "kind": "DOTNET_IDENTITY_UNAVAILABLE", "blocking": false, "uncertain": true}], "memory": {"physicalFree": 18882908160, "commitFree": 35908677632}}
+{"observed": [["dotnet.exe", "50776"]], "classification": [{"pid": 50776, "kind": "DOTNET_IDENTITY_UNAVAILABLE", "blocking": false, "uncertain": true}], "memory": {"physicalFree": 8843464704, "commitFree": 26722275328}}
+{"observed": [["dotnet.exe", "45348"]], "classification": [{"pid": 45348, "parent": 41320, "kind": "IDENTIFIED_BUILD_OR_PROJECT_TOOL", "blocking": true}], "memory": {"physicalFree": 8615993344, "commitFree": 26455175168}}
