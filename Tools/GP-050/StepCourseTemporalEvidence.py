@@ -8,9 +8,16 @@ NAME=re.compile(r"phase-(\d\d)-temporal-(local|remote)-(\d\d)\.png")
 def sha(data):return hashlib.sha256(data).hexdigest()
 def obs(root):
     root=Path(root).resolve()
-    result=json.loads((root/"result.json").read_bytes())
+    paired=root/"result.json"
+    single=root/"standalone/1/result.json"
+    if paired.is_file() and not single.is_file():
+        roles=json.loads(paired.read_bytes())["role"]
+        if set(roles)!={"host","client"}:raise ValueError("not a completed paired receipt")
+    elif single.is_file() and not paired.is_file():
+        roles={"standalone":json.loads(single.read_bytes())}
+    else:raise ValueError("ambiguous or missing run receipt")
     all_roles={}
-    for role,receipt in result["role"].items():
+    for role,receipt in roles.items():
         folder=root/role/"1"; raw=(folder/"UE.log").read_bytes()
         if sha(raw)!=receipt["logSHA256"]:raise ValueError(role+" log mismatch")
         saved=folder/"Saved/ChatGPT/StepCourseAuto"
@@ -33,8 +40,8 @@ def obs(root):
                     errors.append("name/receipt mismatch "+path.name);continue
                 if int(r["draw"])<int(r["request"]) or int(r["draw"])-int(r["request"])>4 or int(r["player"])<=0 or int(r["generation"])<=0:
                     errors.append("bad draw identity "+path.name);continue
-                expected=3 if role=="host" else (1 if kind=="remote" else 2)
-                if int(r["role"])!=expected or (role=="host" and kind!="local"):
+                expected=3 if role in ("host","standalone") else (1 if kind=="remote" else 2)
+                if int(r["role"])!=expected or (role in ("host","standalone") and kind!="local"):
                     errors.append("bad subject "+path.name);continue
                 import PIL.Image
                 with PIL.Image.open(path) as im:
@@ -54,7 +61,7 @@ def obs(root):
         for (phase,kind),rows in sorted(series.items()):
             rows.sort(key=lambda d:d["index"])
             gaps=[b["time"]-a["time"] for a,b in zip(rows,rows[1:])]
-            direction=(-1 if phase in (3,7) else 1) if role=="host" or kind=="remote" else (1 if phase in (3,7) else -1)
+            direction=(-1 if phase in (3,7) else 1) if role in ("host","standalone") or kind=="remote" else (1 if phase in (3,7) else -1)
             forward=(rows[-1]["x"]-rows[0]["x"])*direction
             complete=len(rows)==8 and [r["index"] for r in rows]==list(range(8)) and len({(r["player"],r["generation"],r["role"]) for r in rows})==1 and all(b["draw"]>a["draw"] for a,b in zip(rows,rows[1:])) and all(0<g<=.5 for g in gaps) and forward>15
             summaries[f"{phase:02d}-{kind}"]=dict(count=len(rows),complete=complete,span_seconds=round(rows[-1]["time"]-rows[0]["time"],4),
