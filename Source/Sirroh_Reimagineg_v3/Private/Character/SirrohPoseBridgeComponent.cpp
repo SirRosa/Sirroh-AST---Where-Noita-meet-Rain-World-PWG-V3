@@ -985,9 +985,27 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
                         const UObject* Obj=Prop?Prop->GetObjectPropertyValue_InContainer(Anim):nullptr;
                         return Obj?Obj->GetPathName():Prop?FString(TEXT("none")):FString(TEXT("missing"));
                     };
-                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_SELECTED render=%llu native=%llu player=%d role=%d setup=%s anim=%s database=%s"),
+                    // Setup 1 is the authored state-machine/Blend Stack branch.
+                    // Read the chooser output struct, not the inactive MM selection.
+                    FString BlendAnim=TEXT("missing");
+                    const auto* Inputs=FindFProperty<FStructProperty>(Anim->GetClass(),TEXT("BlendStackInputs"));
+                    if(Inputs)
+                    {
+                        const void* Data=Inputs->ContainerPtrToValuePtr<void>(Anim);
+                        for(TFieldIterator<FObjectPropertyBase> It(Inputs->Struct);It;++It)
+                        {
+                            if(It->GetName()==TEXT("Anim")||It->GetName().StartsWith(TEXT("Anim_")))
+                            {
+                                const UObject* Asset=It->GetObjectPropertyValue_InContainer(Data);
+                                BlendAnim=Asset?Asset->GetPathName():TEXT("none");
+                                break;
+                            }
+                        }
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_SELECTED render=%llu native=%llu player=%d role=%d setup=%s anim=%s database=%s blend_anim=%s state=%s"),
                         GFrameCounter,StepFrame,StepVisualPlayer(GetOwner()),int32(Pawn->GetLocalRole()),
-                        *AnimValue(TEXT("LocomotionSetup")),*SelectedPath(TEXT("CurrentSelectedAnim")),*SelectedPath(TEXT("CurrentSelectedDatabase")));
+                        *AnimValue(TEXT("LocomotionSetup")),*SelectedPath(TEXT("CurrentSelectedAnim")),*SelectedPath(TEXT("CurrentSelectedDatabase")),
+                        *BlendAnim,*AnimValue(TEXT("StateName")));
                     const double SourcePelvisZ=SourceMesh->GetBoneLocation(TEXT("pelvis")).Z-ActorZ;
                     UE_LOG(LogTemp,Display,TEXT("GP050_STEP_GAIT_SELECTION render=%llu native=%llu player=%d role=%d gait=%s speed=%s vx=%.4f base_lean=%.4f final_lean=%.4f source_mesh_actor_z=%.4f visual_mesh_actor_z=%.4f base_pelvis_actor_z=%.4f composed_pelvis_actor_z=%.4f capsule_half=%.4f source_pelvis_actor_z=%.4f base_root_local_z=%.4f stance=%s movement_state=%s movement_mode=%s foot_mode=%s"),
                         GFrameCounter,StepFrame,StepVisualPlayer(GetOwner()),int32(Pawn->GetLocalRole()),*GaitValue,*SpeedValue,Pawn->GetVelocity().X,Lean(Base),Lean(Locals),
