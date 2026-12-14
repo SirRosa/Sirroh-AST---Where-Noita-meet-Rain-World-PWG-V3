@@ -2,20 +2,22 @@
 import hashlib,json,subprocess,time,uuid
 from datetime import datetime
 import StepCourseMP as M
-from StepCourseDirectPair import preflight,native_lines,observed,BAD,expired_only
+from StepCourseDirectPair import CHECKPOINT,preflight,native_lines,observed,BAD,expired_only
 from StepCourseConflictWitness import classify
 import StepCourseRuntimeCompetition as RC
 SP=M.SP
 def main():
     r=preflight();M.need(not SP.conflicts(),"active game/build")
     M.need(RC.enough_memory(RC.memory(),True),"insufficient memory before local start")
-    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP182-DIRECT-"+uuid.uuid4().hex[:12]
+    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-"+CHECKPOINT+"-DIRECT-"+uuid.uuid4().hex[:12]
     p=M.ROOT/run/"GP-010-B/roles/standalone/1";SP.safe(p)
     (p/"Saved/SaveGames").mkdir(parents=True,exist_ok=False);(p/"bridge").mkdir()
     nonce=uuid.uuid4().hex
     args=[x for x in SP.argv(p,run,nonce,r["dllSHA256"]) if not x.startswith("-PWGv3Commit=")]
     args+=["-PWGv3Commit="+r["commit"],"-PWGv3GP050StepCourseAuto","-PWGv3GP050StepCourseTemporal","-PWGv3GP031ScaledSide=128","-Multiprocess","-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]
     args.extend(["-unattended","-asyncassetcompilationmaxconcurrency=1"])
+    args=[a.replace("-DisablePlugins=LudusAI","-DisablePlugins=LudusAI,NeoStackAI") if a=="-DisablePlugins=LudusAI" else a for a in args]
+    M.need("-DisablePlugins=LudusAI,NeoStackAI" in args,"optional editor plugin scope mismatch")
     SP.write(p/"launch.json",args)
     with (p/"stdout.log").open("xb") as f:proc=subprocess.Popen(args,cwd=M.P,stdout=f,stderr=subprocess.STDOUT)
     SP.write(p/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=r["commit"],side=128))
@@ -51,7 +53,7 @@ def main():
         proc.wait(timeout=15)
         log=p/"UE.log";raw=log.read_bytes() if log.is_file() else b""
         protected=SP.protected()==SP.PROTECTED
-        try:build=M.preflight("CP182")==r
+        try:build=M.preflight(CHECKPOINT)==r
         except Exception:build=False
         receipt=dict(scope="LOCAL_CLIP_REFERENCE_ONLY",status="NATIVE_ROUTE_MARKERS_OBSERVED" if complete and not reason and protected and build else "INCOMPLETE",reason=reason,run=run,source=r["commit"],logSHA256=hashlib.sha256(raw).hexdigest(),exit=proc.returncode,protectedUnchanged=protected,buildUnchanged=build,minimumMemory=minimum_memory,unresolvedTransients=unresolved)
         SP.write(p/"result.json",receipt);print(json.dumps(receipt),flush=True)
