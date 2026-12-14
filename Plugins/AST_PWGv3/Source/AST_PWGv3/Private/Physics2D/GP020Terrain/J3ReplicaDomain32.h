@@ -345,7 +345,9 @@ public:
            r->initial->bound()!=closure_->bound()||!receiver.finish(authorized))return false;
         productJoin_.reset();return true;
     }
-    j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
+    j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster,const char** rejection=nullptr){
+        auto note=[&](const char* why){if(rejection)*rejection=why;};
+        note("owner_readiness");
         if(!healthy())return j::Code::Poisoned;
         if(productJoin_)return j::Code::NotReady; // exact initial join has not finished NP/ACK
         if(fieldPrepared_)return j::Code::NotReady; // real field CAS/display first
@@ -367,8 +369,10 @@ public:
         }
         suspend();
         try{
+            note("verified_receipt");
             if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>transport::cutover(transportProfile()))return j::Code::Invalid;
             const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
+            note("geometry_closure");
             auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_,checkpointProjection_?&*checkpointProjection_:nullptr);
             if(!next)return j::Code::Invalid;
             std::optional<gripcutover::Envelope> envelope;
@@ -394,16 +398,20 @@ public:
                 candidateResolve=[candidate=gripCandidate](const auto& g,const auto& m,uint64_t tick,const auto& a){return candidate->resolve(g,m,tick,a);};
                 topologyBytes=nativeEnvelope->topology;
             }
+            note("receipt_cap");
             if(topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
-            auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind,std::move(candidateResolve));
+            auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind,std::move(candidateResolve),rejection);
             if(!replacement)return j::Code::Stale;
+            note("field_owner");
             if(!field_){
                 if(kind!=FieldInstall::Snapshot)return j::Code::Stale;
                 field_=ReplicaOwner::create(v,allowMock_,{},activeSet_);
                 if(!field_)return j::Code::Invalid;
             }
+            note("field_stage");
             auto c=field_->stage(v);
             if(c!=j::Code::Ok){if(!field_->committedRoot())field_.reset();return c;}
+            note("renderer_stage");
             auto render=renderer_->stageReplica(v,field_->expectedLocal());
             if(render.code!=j::Code::Ok||!render.token){
                 if(render.token)renderer_->discard(*render.token);

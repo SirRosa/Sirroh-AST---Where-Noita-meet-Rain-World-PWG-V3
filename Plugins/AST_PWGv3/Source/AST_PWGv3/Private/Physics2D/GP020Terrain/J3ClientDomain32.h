@@ -785,35 +785,42 @@ public:
     // matching local presentation. Allocation and native binding validation
     // finish before the field owner commits.
     std::unique_ptr<ClientDomain> prepareCutover(std::span<const uint8_t> data,const Roster& roster,
-            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind,wire::ActionResolver candidateResolve={}){
+            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind,wire::ActionResolver candidateResolve={},const char** rejection=nullptr){
+        auto note=[&](const char* why){if(rejection)*rejection=why;};
         blocked_=true;
         try{
+            note("cutover_membership");
             if(membershipClosed_||!target)return {};
             const auto* old=gate_.receipt();
             if(old&&!descriptor(*old,roster)){membershipClosed_=true;return {};}
             const auto& resolver=candidateResolve?candidateResolve:resolve_;
             auto stagedGate=gate_.withResolver(resolver);
             auto p=wire::decode(data,profile_,transport_,traversal_,resolver);
-            if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target)||
-               (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return {};
-            if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
-               p->seed.geometryRevision<=old->seed.geometryRevision||
-               p->geometry.transaction<=old->geometry.transaction||p->geometry.job<=old->geometry.job||
-               p->geometry.activationTick<=old->seed.frame))return {};
+            note("cutover_decode");if(!p)return {};
+            note("cutover_descriptor");if(!descriptor(*p,roster))return {};
+            note("cutover_geometry");if(!geometryMatches(*p,*target))return {};
+            note("cutover_initial");if(!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1)return {};
+            if(old){
+                note("cutover_session");if(!sameSession(*p,*old))return {};
+                note("cutover_fixed_members");if(!fixedMembers(p->seed,old->seed))return {};
+                note("cutover_revision");if(p->seed.geometryRevision<=old->seed.geometryRevision||
+                    p->geometry.transaction<=old->geometry.transaction||p->geometry.job<=old->geometry.job)return {};
+                note("cutover_activation");if(p->geometry.activationTick<=old->seed.frame)return {};
+            }
             const bool gap=!old||p->geometry.transaction-old->geometry.transaction!=1||
                 p->seed.geometryRevision-old->seed.geometryRevision!=1;
-            if(gap&&kind!=FieldInstall::Snapshot)return {};
-            if(old&&kind==FieldInstall::Delta&&target->bound()->id.content.baseTx!=old->geometry.transaction)return {};
-            if(!remember(*p))return {};
-            auto admission=stagedGate.inspect(data,*p);
+            note("cutover_gap");if(gap&&kind!=FieldInstall::Snapshot)return {};
+            note("cutover_base");if(old&&kind==FieldInstall::Delta&&target->bound()->id.content.baseTx!=old->geometry.transaction)return {};
+            note("cutover_remember");if(!remember(*p))return {};
+            note("cutover_gate");auto admission=stagedGate.inspect(data,*p);
             if(admission==wire::Admission::Rejected||admission==wire::Admission::Duplicate)return {};
-            auto replacement=reconstruct(*p);
+            note("cutover_reconstruct");auto replacement=reconstruct(*p);
             if(!replacement)return {};
-            for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
+            note("cutover_bindings");for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
             auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolver,objects_);
             out->gate_=std::move(stagedGate);
-            if(!out->gate_.commit(data,*p,admission))return {};
+            note("cutover_commit");if(!out->gate_.commit(data,*p,admission))return {};
             out->geometry_=target;out->world_=std::move(replacement);
             out->pending_=pending_;out->blocked_=true;
             return out;

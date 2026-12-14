@@ -708,11 +708,19 @@ public:
             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_DECODE serial=%llu elapsed_ms=%.3f"),(unsigned long long)Transfer.serial,Work->elapsedMs);
             auto decoded=std::move(Work->result);Work.reset();
             if(Clock::now()>=Deadline||decoded.status!=F::j3wire::Status::Ok||!decoded.value||
-               decoded.value->bound()->id.content.nextTx!=Transfer.transaction){bSnapshot=true;return J::Code::Stale;}
+               decoded.value->bound()->id.content.nextTx!=Transfer.transaction){
+                UE_LOG(LogTemp,Warning,TEXT("GP050_J3_REJECT phase=decode serial=%llu tx=%llu code=%d lease=%d expired=%d"),
+                    (unsigned long long)Transfer.serial,(unsigned long long)Transfer.transaction,int(decoded.status),int(bool(decoded.value)),int(Clock::now()>=Deadline));
+                bSnapshot=true;return J::Code::Stale;
+            }
             Verified=std::move(decoded.value);DecodeFinished=Clock::now();
         }
         if(Verified){
-            if(Clock::now()>=Deadline||LatestTx>Transfer.transaction){Verified={};bSnapshot=true;return J::Code::Stale;}
+            if(Clock::now()>=Deadline||LatestTx>Transfer.transaction){
+                UE_LOG(LogTemp,Warning,TEXT("GP050_J3_REJECT phase=verified_clock serial=%llu tx=%llu latest=%llu expired=%d"),
+                    (unsigned long long)Transfer.serial,(unsigned long long)Transfer.transaction,(unsigned long long)LatestTx,int(Clock::now()>=Deadline));
+                Verified={};bSnapshot=true;return J::Code::Stale;
+            }
             // A transfer-local committed topology receipt proves exactly the
             // same native geometry closure independently of the NP correction
             // schedule. It cannot update LatestFrame/LatestTx or open motion.
@@ -722,6 +730,8 @@ public:
                 // native dependency checks run on the reconstructed bytes.
                 auto raw=C::projectedcutover::expand(ProjectedCutover,Verified->bound(),Identity.active);
                 if(ProjectedCutoverHeader->id!=Transfer||!raw||!Cutover.part(*ProjectedCutoverHeader,*raw,Roster)){
+                    UE_LOG(LogTemp,Warning,TEXT("GP050_J3_REJECT phase=projected_receipt serial=%llu tx=%llu expanded=%d"),
+                        (unsigned long long)Transfer.serial,(unsigned long long)Transfer.transaction,int(bool(raw)));
                     ProjectedCutoverHeader.reset();ProjectedCutover.clear();Verified={};bSnapshot=true;return J::Code::Stale;
                 }
                 ProjectedCutoverHeader.reset();ProjectedCutover.clear();
@@ -729,7 +739,15 @@ public:
             const auto preparation=Cutover.forTransfer(Transfer);
             const auto before=Clock::now();
             const bool snapshot=Verified->kind()==F::j3wire::Kind::Snapshot;
-            auto stage=Domain->stage(Verified,preparation,Roster);
+            const char* rejection="none";
+            auto stage=Domain->stage(Verified,preparation,Roster,&rejection);
+            if(stage!=J::Code::Pending&&stage!=J::Code::Busy){
+                const auto& id=Verified->bound()->id;
+                UE_LOG(LogTemp,Warning,TEXT("GP050_J3_REJECT phase=stage serial=%llu tx=%llu code=%d why=%s epoch=%llu completed=%llu activation=%llu native=%lld receipt_bytes=%d"),
+                    (unsigned long long)Transfer.serial,(unsigned long long)Transfer.transaction,int(stage),ANSI_TO_TCHAR(rejection),
+                    (unsigned long long)id.content.request.domainEpoch,(unsigned long long)id.completedDomainTick,
+                    (unsigned long long)id.activationTick,(long long)id.nativeOutputFrame,int32(preparation.size()));
+            }
             if(stage==J::Code::Busy)return J::Code::Pending;
             Verified={};
             bInstallingSnapshot=snapshot;
