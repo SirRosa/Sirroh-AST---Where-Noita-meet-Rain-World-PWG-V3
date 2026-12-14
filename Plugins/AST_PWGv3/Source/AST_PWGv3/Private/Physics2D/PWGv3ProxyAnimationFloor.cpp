@@ -1,5 +1,6 @@
 #include "Physics2D/PWGv3ProxyAnimationFloor.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
+#include "Physics2D/PWGv3ProxyAnimationFloorMath.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
@@ -8,6 +9,12 @@
 
 FVector UPWGv3ProxyAnimationFloor::ResolveProxyGroundNormal(APawn* Pawn, FVector OriginalNormal)
 {
+    // Candidate remains explicitly opt-in until a scoped runtime acceptance.
+#if UE_BUILD_DEVELOPMENT
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ProxyGroundNormal")))return OriginalNormal;
+#else
+    return OriginalNormal;
+#endif
     // Do not change any original AST movement/stance, physics or terrain
     // state. Leave unsupported, airborne and locally owned paths untouched.
     if(!IsInGameThread()||!IsValid(Pawn)||!PWGv3ContinuousStep::NetworkRequested()||
@@ -24,11 +31,10 @@ FVector UPWGv3ProxyAnimationFloor::ResolveProxyGroundNormal(APawn* Pawn, FVector
     uint64 LK=0,CK=0,RK=0;
     if(!PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Center.X-DX,L,LK)||
        !PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Center.X,C,CK)||
-       !PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Center.X+DX,R,RK)||
-       !CK||LK!=CK||RK!=CK||!FMath::IsFinite(L)||!FMath::IsFinite(C)||!FMath::IsFinite(R)||
-       FMath::Abs(C-(L+R)*.5)>.1||
-       FMath::Abs(Center.Z-Capsule->GetScaledCapsuleHalfHeight()-C)>6.)return OriginalNormal;
-    const FVector Normal=FVector(L-R,0.,2.*DX).GetSafeNormal();
+       !PWGv3ContinuousStep::ReadStaticFloor(*Pawn,Sample.Frame,Center.X+DX,R,RK))return OriginalNormal;
+    double NX=0.,NZ=0.;
+    if(!PWGProxyAnimationFloor::Resolve(L,C,R,LK,CK,RK,Center.Z-Capsule->GetScaledCapsuleHalfHeight(),NX,NZ))return OriginalNormal;
+    const FVector Normal(NX,0.,NZ);
     if(Normal.ContainsNaN()||!Normal.IsNormalized()||Normal.Z<=0.)return OriginalNormal;
 #if UE_BUILD_DEVELOPMENT
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"))&&GFrameCounter%10==0)
