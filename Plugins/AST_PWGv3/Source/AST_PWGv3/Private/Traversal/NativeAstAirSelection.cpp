@@ -1453,7 +1453,8 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 }
 }
 
-#if WITH_DEV_AUTOMATION_TESTS
+// Every test in this block uses EditorContext and authored editor data.
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #if PWGV3_WITH_BOX2D32
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
 #include "Physics2D/GP020D32/NativeVaultMotor32.h"
