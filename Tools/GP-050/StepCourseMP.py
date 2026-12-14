@@ -15,7 +15,7 @@ def preflight(checkpoint):
     back=BUILDS[checkpoint]
     for x in (SP.EXE,SP.PROJECT,DLL,GAME,ROOT,back): SP.safe(x)
     r=json.loads((back/("build-"+checkpoint+".json")).read_bytes())
-    log=back/("UBT-"+checkpoint+("b" if checkpoint=="CP139" else "")+".log")
+    log=back/("UBT-"+checkpoint+("b" if checkpoint in ("CP139","CP146") else "")+".log")
     need(r["exit"]==0 and SP.sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(SP.sha(DLL)==r["dllSHA256"] and SP.sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
