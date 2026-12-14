@@ -3,9 +3,11 @@
 No StepCourseMP.start, no build, no desktop input, no protected commands,
 no persistence. Existing native in-game input driver only. This launcher
 collects raw terminal receipts; a separate reader decides observations.
-Unknown or competing game/build processes remain fail-closed. The only
-non-game process distinguished from a competitor is the existing exact
-owned read-only SDK status query, with full ancestry/argv proof.
+Active unknown or competing game/build processes remain fail-closed.
+Only an exact owned read-only SDK query is positively classified safe.
+An already-ended, unidentified dotnet event can be retained as unresolved
+observation ONLY after two fresh inventories show no active competitor;
+this prevents claiming exclusive-slot acceptance for that run.
 """
 import argparse, datetime as dt, json, os, re, socket, subprocess, time, uuid
 from pathlib import Path
@@ -32,6 +34,12 @@ def preflight():
     # not a new engine setting or a source rebuild.
     need(r.get("nativeMultiprocessPair"),"native pair SDK startup mode missing")
     return r
+def expired_only(rejected,receipts,first_clear,second_clear):
+    """Distinguish a vanished event from an active workload, not safe identity."""
+    return bool(rejected) and first_clear and second_clear and all(
+        n.lower()=="dotnet.exe" and any(v.get("pid")==int(pid) and
+            v.get("status")=="exited_or_unavailable" for v in receipts)
+        for n,pid in rejected)
 def launch(r,side):
     need(not SP.conflicts(),"active game/build")
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:probe.bind(("127.0.0.1",M.PORT))
@@ -39,7 +47,7 @@ def launch(r,side):
     root=M.ROOT/run/"GP-010-B/roles";SP.safe(root);root.mkdir(parents=True,exist_ok=False)
     SP.write(root/"sdk-preflight.json",dict(sha256=r["sdkSHA256"],exit=r["sdkExit"],platform="Win64"))
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
-    next_scan=start;scans=0
+    next_scan=start;scans=0;unresolved=[]
     def guard(force=False):
         nonlocal next_scan,scans
         now=time.monotonic()
@@ -49,14 +57,28 @@ def launch(r,side):
             owned={q["proc"].pid:q["root"] for q in roles.values()}
             candidates=[(n,p) for n,p in SP.conflicts() if int(p) not in owned]
             if candidates:
-                # Read-only exact classification already provided by CP161.
-                # If a process has exited or identity/argv cannot be proven,
-                # it is rejected; no generic dotnet or PID exemption.
                 rejected,receipts=classify(candidates,owned,SP.PROJECT,SP.E)
+                event=dict(observed=candidates,rejected=rejected,provenance=receipts)
+                expired=False
+                # Do not call an unidentified transient safe. If no active
+                # competitor remains in two fresh scans, retain only a scoped
+                # observation; never launch while an active conflict exists.
+                if rejected and all(n.lower()=="dotnet.exe" for n,_ in rejected) and all(
+                    any(v.get("pid")==int(p) and v.get("status")=="exited_or_unavailable" for v in receipts)
+                    for _,p in rejected):
+                    first=[(n,p) for n,p in SP.conflicts() if int(p) not in owned]
+                    time.sleep(.25)
+                    second=[(n,p) for n,p in SP.conflicts() if int(p) not in owned]
+                    expired=expired_only(rejected,receipts,not first,not second)
+                    event.update(recheckFirst=first,recheckSecond=second,expiredUnresolved=expired)
                 with (root/"slot-observations.jsonl").open("a",encoding="utf-8") as f:
-                    f.write(json.dumps(dict(observed=candidates,rejected=rejected,provenance=receipts))+"\n")
-                if rejected:SP.write(root/"conflict.json",dict(conflicts=rejected,provenance=receipts))
-                need(not rejected,"unexpected game/build "+repr(rejected))
+                    f.write(json.dumps(event)+"\n")
+                if expired:
+                    unresolved.append(event)
+                    print("UNRESOLVED_EXPIRED_EVENT",repr(rejected),flush=True)
+                elif rejected:
+                    SP.write(root/"conflict.json",dict(conflicts=rejected,provenance=receipts))
+                    need(False,"unexpected active or identified game/build "+repr(rejected))
         need(all(q["proc"].poll() is None for q in roles.values()),"native game exited")
     def start_role(role):
         guard(True)
@@ -113,9 +135,18 @@ def launch(r,side):
             raw[role]=dict(pid=q["proc"].pid,exit=q["proc"].returncode,
                 logSHA256=__import__("hashlib").sha256(b).hexdigest(),logBytes=len(b))
         protected=SP.protected()==SP.PROTECTED
+        try:
+            after=M.preflight(CHECKPOINT)
+            build_unchanged=after==r
+        except Exception as exc:
+            build_unchanged=False
+            if reason is None:reason="final build pins: "+str(exc)
         receipt=dict(run=run,source=r["commit"],build=r["dllSHA256"],side=side,
-            status="NATIVE_ROUTE_MARKERS_OBSERVED" if finished and not reason and protected else "INCOMPLETE",
-            reason=reason,protectedUnchanged=protected,role=raw,slotScans=scans,
+            status="NATIVE_ROUTE_MARKERS_OBSERVED" if finished and not reason and protected and build_unchanged else "INCOMPLETE",
+            reason=reason,protectedUnchanged=protected,buildUnchanged=build_unchanged,
+            slotObservation="UNRESOLVED_EXPIRED" if unresolved else ("CONFLICT" if reason else "NO_OBSERVED_CONFLICT"),
+            unresolvedTransients=unresolved,
+            role=raw,slotScans=scans,
             shutdown="owned native processes after observations; not graceful exit evidence")
         SP.write(root/"direct-receipt.json",receipt);print(json.dumps(receipt),flush=True)
     return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
