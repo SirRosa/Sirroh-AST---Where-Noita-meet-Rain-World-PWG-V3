@@ -23,6 +23,10 @@ def match(logs, witnesses):
         rows=indexed[(role,w["player"],w["render"],w["native"],rr)]
         if len(rows)!=1:missing[w["view"]+"/non_unique"]+=1;continue
         row=rows[0]
+        if row.get("setup")=="1":
+            # Use the actual chooser output and state in the active branch.
+            # Do not mislabel inactive Motion Matching fields as a null selection.
+            row=dict(row,anim=row.get("blend_anim","missing"),database=row.get("state","missing"))
         if not all(k in row for k in KEYS):missing[w["view"]+"/absent_fields"]+=1;continue
         # A null/unavailable clip is a real observation of missing selection,
         # not evidence that the two roles chose the same sequence.
