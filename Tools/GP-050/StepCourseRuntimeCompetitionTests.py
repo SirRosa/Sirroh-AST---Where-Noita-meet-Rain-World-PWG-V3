@@ -1,7 +1,7 @@
 """Delta-only resource/project classification tests; never runtime acceptance."""
 import unittest
 from unittest.mock import patch
-from StepCourseRuntimeCompetition import classify_row,enough_memory,GIB
+from StepCourseRuntimeCompetition import classify_row,enough_memory,memory_pressure,GIB
 P="D:/PWG/AST_V1_18.uproject"
 E="D:/UE/Engine"
 class Tests(unittest.TestCase):
@@ -41,6 +41,16 @@ class Tests(unittest.TestCase):
     def test_unknown_not_whitelist(self):
         for r in (classify_row("dotnet.exe",42,None,{},P,E),self.row(["dotnet","unknown.dll"])):
             self.assertFalse(r["blocking"]);self.assertTrue(r["uncertain"])
+    def test_sustained_pressure(self):
+        low=dict(physicalFree=int(1.99*GIB),commitFree=18*GIB)
+        high=dict(physicalFree=3*GIB,commitFree=18*GIB)
+        self.assertEqual(memory_pressure(low,10),(True,10))
+        self.assertEqual(memory_pressure(low,13,10),(True,10))
+        self.assertEqual(memory_pressure(low,14,10),(False,10))
+        self.assertEqual(memory_pressure(high,14,10),(True,None))
+        self.assertFalse(memory_pressure(dict(low,physicalFree=GIB-1),10)[0])
+        self.assertFalse(memory_pressure(dict(low,commitFree=3*GIB-1),10)[0])
+        self.assertFalse(memory_pressure(low,10,launching=True)[0])
     def test_actual_resource_floor(self):
         self.assertTrue(enough_memory(dict(physicalFree=4*GIB,commitFree=6*GIB),True))
         self.assertFalse(enough_memory(dict(physicalFree=3*GIB,commitFree=8*GIB),True))
