@@ -1,5 +1,5 @@
 # GP-050 — I2 delivery independent of posture (DEC-050-022)
-As of 2026-12-14 17:18 CET. **Scoped delivery, not full stage acceptance.** Decision c4a99d079fcccefe0d5614b699e01c821c932cac; original 22 cards at plan pin 1c2548cb2f9deceb2616de383d9dd140d0af0efe.
+Updated 2026-12-14, MAIN14 / DEC-050-023. **Scoped delivery, not full stage acceptance.** Decision c4a99d079fcccefe0d5614b699e01c821c932cac; original 22 cards at plan pin 1c2548cb2f9deceb2616de383d9dd140d0af0efe.
 ## Retained runnable delivery
 Use the existing CP199 staged Windows package, not CP208/209 rejected experimental stages or current source build. No copying/repacking. D:/PWG/Saved/ChatGPT/PWGv3/GP-050/CP199-GameStage/Windows; native nested AST_V1_18/Binaries/Win64/AST_V1_18.exe SHA256 5cd1c4a2cb95995c9610e271563e60393e97b44bf71bc01a682215e58b7ca0b3. Source 3b4f27c2e7b27488fd3217f44d01a1a419fd76d8; receipt 950e92d5728590b4ed419fec49c4548f9f917cc9, 51 files / 2480513299 bytes. CP208 post-cook check already proved 51/51; no new R3 trial. Existing isolated sandbox launch/evidence contract documented in CP199 and CP200. This is the exact tested development package, not a general Steam release or a claim that arbitrary ordinary startup is accepted. Keep isolated save/evidence prefixes; never reuse production saves or protected grants. 
 ## Independent product results
@@ -11,7 +11,10 @@ Use the existing CP199 staged Windows package, not CP208/209 rejected experiment
 | First never-admitted principal joins altered session | BLOCKED_EXTERNAL_GRANT | J4; separate authorized fresh principal, not ordinary NP11 pair |
 | Fresh restart over persisted terrain, next mutation | PASS_SCOPED | CP199 independent acceptance 347c79d3cdbf3de82a72d3ed5f40fd627054cb42; Tx4 restored, both actual crossings, Tx5 persisted/published/ACK and both normal exits |
 | R4 rotation | BLOCKED_EXTERNAL_AUTHORITY | No configured independent protected service, durable monotonic PREPARED/ACTIVE and reader/retention fence |
-| Natural authored posture | OPEN | CP203/204/206/208/210 not adopted; latest CP210 actual 8/8 routes, 10872 contacts zero below -5cm but proxy deficit persists |
+| Natural authored posture | SCOPED / startup accessory open | CP219/220 both-profile full courses retained; CP224 default NP11 128 query; CP225 existing product NP9 startup; CP226 actual NP11 128 startup presentation/idle/motion, 3007/3008 hits and visual inspection; CP227 corrects floating backpack at initialization, runtime pending |
+## Separate current development candidates
+- CP225: actual existing product NP9 startup contour query scope only, not a new complete product run.
+- CP226: D:/PWG/Saved/ChatGPT/PWGv3/GP-050/CP226-GameStage/Windows; source 64ed541b44487dd3cc4e8dbdd88b317e99b6e2b9; 51 files / 2480729475 bytes; nested EXE SHA256 8e1513bf1ce1f8b75b7ddfe32f1bc259a51af1582987a1b169d1d66c6940da49. Actual short NP11 128 run verified readiness/idle/movement with visual evidence, but floating backpack before activation is open. See CP226-MAIN14-StartupPresentation.md. CP227 is a separate corrective source 8da064ee80df95438ab55a8bf9f0464294d3c7d0, not yet accepted. Keep original CP199 delivery independent; do not overwrite or rerun R3.
 ## Original 22 card register
 Statuses distinguish group runtime evidence from independent full card acceptance; no retrospective blanket PASS. Existing portable receipts remain valid in their original scope. 
 | Card | Current disposition / retained evidence |
@@ -39,4 +42,4 @@ Statuses distinguish group runtime evidence from independent full card acceptanc
 | I1 | PASS_SCOPED actual admitted pair/destruction CP143/CP199 |
 | I2 | SCOPED_DELIVERY_READY for review; full acceptance OPEN (J2–J4, R4, posture, Paweł final approval) |
 ## Dependency escalation
-Clementine confirmed no independent issuer J2–J4 or configured R4 service in latest instruction. Issue #5 comment 7702420080 records exact missing prerequisites; no self-provision, ACL changes, or bypass. Do not spend remaining time repeating accepted mechanics or authority audits. Reuse accepted package while posture work proceeds separately. GP060 not started.
+Clementine confirmed no independent issuer J2–J4 or configured R4 service in latest instruction. Issue #5 comments 7702420080 and 7710846996 record exact missing prerequisites; no self-provision, ACL changes, or bypass. Do not spend remaining time repeating accepted mechanics or authority audits. Reuse accepted package while posture work proceeds separately. GP060 not started.
