@@ -28,7 +28,7 @@ const FGuid SelfId(0xAD207001,0x137A3E01,0xAB207001,0x00000002);
 UEdGraphNode* UniqueNode(UEdGraph& G,const FGuid& Id)
 {
     UEdGraphNode* Result=nullptr;
-    for(auto* N:G.Nodes)
+    for(UEdGraphNode* N:G.Nodes)
     {
         if(N&&N->NodeGuid==Id)
         {
@@ -50,7 +50,7 @@ FString Edge(const UEdGraphPin& A,const UEdGraphPin& B)
 TArray<FString> Edges(const UEdGraph& G)
 {
     TArray<FString> Result;
-    for(auto* N:G.Nodes)if(N)for(auto* P:N->Pins)
+    for(UEdGraphNode* N:G.Nodes)if(N)for(auto* P:N->Pins)
         if(P&&P->Direction==EGPD_Output)for(auto* Q:P->LinkedTo)if(Q)Result.Add(Edge(*P,*Q));
     Result.Sort();
     return Result;
@@ -99,7 +99,7 @@ int32 UPWGProxyGroundGraphCommandlet::Main(const FString& Params)
     auto* BP=LoadObject<UAnimBlueprint>(nullptr,AssetPath);
     if(!BP||BP->GetOutermost()->IsDirty())return Failure(TEXT("missing or dirty blueprint"));
     UEdGraph* G=nullptr;
-    for(auto* F:BP->FunctionGraphs)if(F&&F->GetFName()==FName(GraphName))
+    for(UEdGraph* F:BP->FunctionGraphs)if(F&&F->GetFName()==FName(GraphName))
     {
         if(G)return Failure(TEXT("ambiguous graph"));
         G=F;
