@@ -16,7 +16,7 @@ import StepCourseMP as M
 from StepCourseConflictWitness import classify
 import StepCourseRuntimeCompetition as RC
 SP=M.SP
-CHECKPOINT="CP177"
+CHECKPOINT="CP182"
 ROLES=("host","client")
 BAD=("Fatal error:","Ensure condition failed:","GP050_STEP_AUTO_RESULT complete=0",
      "GP050_STEP_COURSE_NATIVE_WRITER_DENIED","GP020C_ACTIVATION_REFUSED",
@@ -46,7 +46,7 @@ def launch(r,side,ordinary=False):
     need(not SP.conflicts(),"active game/build")
     if ordinary:need(RC.enough_memory(RC.memory(),True),"insufficient physical or commit memory before launch")
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:probe.bind(("127.0.0.1",M.PORT))
-    run=dt.datetime.now().strftime("%Y%m%d")+"-GP050-MP-CP177-DIRECT-"+uuid.uuid4().hex[:12]
+    run=dt.datetime.now().strftime("%Y%m%d")+"-GP050-MP-"+CHECKPOINT+"-DIRECT-"+uuid.uuid4().hex[:12]
     root=M.ROOT/run/"GP-010-B/roles";SP.safe(root);root.mkdir(parents=True,exist_ok=False)
     SP.write(root/"sdk-preflight.json",dict(sha256=r["sdkSHA256"],exit=r["sdkExit"],platform="Win64"))
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
@@ -200,5 +200,5 @@ def launch(r,side,ordinary=False):
     return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--ordinary-observe",action="store_true",help="resource-aware ordinary game observations only; no exclusive-slot acceptance");a=p.parse_args()
-    r=preflight();print("DIRECT CP177 exact build, conflicts",SP.conflicts(),flush=True)
+    r=preflight();print("DIRECT "+CHECKPOINT+" exact build, conflicts",SP.conflicts(),flush=True)
     if a.auto:raise SystemExit(launch(r,a.side,a.ordinary_observe))
