@@ -101,6 +101,51 @@ void ObserveWarp(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
     {
         if(C->GetInt()!=1)C->Set(1,ECVF_SetByCode);
     }
+    // Linked functions inside the same generated class may not be walked
+    // by GatherDebugData. Read their actual runtime node properties directly;
+    // also include linked and post-process instances, without forcing evaluation.
+    TArray<UAnimInstance*> Instances{Anim};
+    for(auto* Linked:static_cast<const USkeletalMeshComponent*>(Mesh)->GetLinkedAnimInstances())
+        if(IsValid(Linked))Instances.AddUnique(Linked);
+    if(auto* Post=Mesh->GetPostProcessInstance())Instances.AddUnique(Post);
+    for(auto* Instance:Instances)
+    {
+        const auto* IC=IAnimClassInterface::GetFromClass(Instance->GetClass());
+        if(!IC)continue;
+        for(const auto* Property:IC->GetAnimNodeProperties())
+        {
+            if(!Property||!Property->Struct)continue;
+            const FString Type=Property->Struct->GetName();
+            if(!Type.Contains(TEXT("StrideWarping"))&&!Type.Contains(TEXT("FootPlacement"))&&
+               !Type.Contains(TEXT("ControlRig"))&&!Type.Contains(TEXT("OffsetRootBone")))continue;
+            void* Node=Property->ContainerPtrToValuePtr<void>(Instance);
+            auto Numeric=[&](const TCHAR* Name)
+            {
+                const auto* P=FindFProperty<FNumericProperty>(Property->Struct,Name);
+                if(!P||!P->IsFloatingPoint())return -999.;
+                return P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(Node));
+            };
+            const double Alpha=Numeric(TEXT("ActualAlpha"));
+            const double Speed=Numeric(TEXT("LocomotionSpeed"));
+            UE_LOG(LogTemp,Display,TEXT("GP050_WARP_REFLECT player=%d role=%d render=%llu frame=%llu class=%s node=%s type=%s alpha=%.6f speed=%.6f stride_input=%.6f threshold=%.6f pelvis=%.6f"),
+                PS->GetPlayerId(),int32(Pawn->GetLocalRole()),GFrameCounter,Ground.Frame,*Instance->GetClass()->GetName(),*Property->GetName(),*Type,Alpha,Speed,Numeric(TEXT("StrideScale")),Numeric(TEXT("MinRootMotionSpeedThreshold")),Pelvis);
+            if(Type==TEXT("AnimNode_StrideWarping")&&Alpha>0.001&&FMath::IsFinite(Speed)&&
+               Property->Struct->IsChildOf(FAnimNode_Base::StaticStruct()))
+            {
+                FNodeDebugData Direct(Instance);
+                static_cast<FAnimNode_Base*>(Node)->GatherDebugData(Direct);
+                for(const auto& Item:Direct.GetFlattenedDebugData())
+                {
+                    if(!Item.DebugLine.Contains(TEXT("StrideWarping")))continue;
+                    FString Line=Item.DebugLine;
+                    Line.ReplaceInline(TEXT("\r"),TEXT(" "));Line.ReplaceInline(TEXT("\n"),TEXT(" | "));
+                    UE_LOG(LogTemp,Display,TEXT("GP050_WARP_DIRECT player=%d role=%d render=%llu frame=%llu class=%s node=%s alpha=%.6f pelvis=%.6f detail=%s"),
+                        PS->GetPlayerId(),int32(Pawn->GetLocalRole()),GFrameCounter,Ground.Frame,*Instance->GetClass()->GetName(),*Property->GetName(),Alpha,Pelvis,*Line);
+                    break;
+                }
+            }
+        }
+    }
     FNodeDebugData Data(Anim);
     Anim->GatherDebugData(Data);
     for(const auto& Item:Data.GetFlattenedDebugData())
