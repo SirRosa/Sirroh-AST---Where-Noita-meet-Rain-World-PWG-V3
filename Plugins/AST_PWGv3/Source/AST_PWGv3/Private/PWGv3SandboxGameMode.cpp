@@ -1234,6 +1234,34 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(StepAutoPhase>1)Fail(TEXT("owner_or_readiness_changed"));
         return;
     }
+    // Ordinary MP fixture only. Observe the actual UE connection budget
+    // and pawn scheduling; do not write net speed, queues or actor rates.
+    if(MP&&!bMutation&&GFrameCounter%10==0)
+    {
+        if(auto* Driver=GetWorld()->GetNetDriver())
+        {
+            auto ObserveConnection=[&](const UNetConnection* C)
+            {
+                if(!C||C->IsClosingOrClosed())return;
+                const auto* Remote=C->PlayerController.Get();
+                const auto* State=Remote?Remote->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_NET_BUDGET render=%llu phase=%d mode=%d peer=%d speed=%d queued=%d ready=%d in_bps=%d out_bps=%d in_total=%d out_total=%d lost_in=%d lost_out=%d tick_rate=%d"),
+                    GFrameCounter,StepAutoPhase,int32(GetNetMode()),State?State->GetPlayerId():INDEX_NONE,
+                    C->CurrentNetSpeed,C->QueuedBits,int32(C->IsNetReady()),C->InBytesPerSecond,C->OutBytesPerSecond,
+                    C->InTotalBytes,C->OutTotalBytes,C->InTotalPacketsLost,C->OutTotalPacketsLost,Driver->GetNetServerMaxTickRate());
+            };
+            if(bMPClient)ObserveConnection(Driver->ServerConnection);
+            else for(const auto& C:Driver->ClientConnections)ObserveConnection(C);
+        }
+        for(const APlayerState* State:GS->PlayerArray)
+        {
+            const auto* Subject=State?State->GetPawn():nullptr;
+            if(!Subject)continue;
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_NET_PAWN render=%llu phase=%d player=%d role=%d hz=%.3f min_hz=%.3f replicated=%d vx=%.4f"),
+                GFrameCounter,StepAutoPhase,State->GetPlayerId(),int32(Subject->GetLocalRole()),
+                Subject->GetNetUpdateFrequency(),Subject->GetMinNetUpdateFrequency(),int32(Subject->GetIsReplicated()),Subject->GetVelocity().X);
+        }
+    }
     const double X=P->GetActorLocation().X,Speed=FMath::Abs(P->GetVelocity().X);
     auto Phase=[&](int32 Next){
         StepAutoPhase=Next;StepAutoSince=Now;StepAutoStartX=X;StepAutoPeakSpeed=0.;
