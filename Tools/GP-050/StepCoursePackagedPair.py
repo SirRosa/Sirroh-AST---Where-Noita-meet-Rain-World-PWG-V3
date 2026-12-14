@@ -29,7 +29,8 @@ def launch(r,package,project,exe,side,name="CP185"):
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
     next_scan=start;scans=0;unresolved=[];seen=set();low=None;minimum=RC.memory()
     watch=[*(stage/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
-    if name=="CP187":watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
+    if name in ("CP187","CP188"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
+    if name=="CP188":watch.extend(M.P/path for path in package["runtimeAssets"])
     baseline=RC.stamp(watch)
     def guard(force=False,launching=False):
         nonlocal next_scan,scans,low,minimum
@@ -109,6 +110,6 @@ def launch(r,package,project,exe,side,name="CP185"):
     return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=("CP185","CP187"),default="CP185");a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=PL.CANDIDATES,default="CP185");a=p.parse_args()
     r,pkg,project,exe=preflight(a.candidate);print("PACKAGED PREFLIGHT PASS",project,PL.conflicts(),flush=True)
     if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side,a.candidate))

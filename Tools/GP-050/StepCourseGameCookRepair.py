@@ -2,23 +2,30 @@
 CP185 Game/Editor binaries and failed staged evidence are retained.
 Default read-only plan; no launch or writes.
 """
-import json,shutil,subprocess
+import argparse,json,shutil,subprocess
+from StepCoursePackagedAssetRequirements import CP188_DIRS,requirements
 import StepCoursePackagedLaunch as PL
 import StepCourseMP as M
 import StepCourseRuntimeCompetition as RC
 from StepCourseGameCookPlan import COOK,EXE,TARGET,UAT,DIRS
 SP=M.SP
 
-def plan():
-    stage,evidence=PL.candidate("CP187")
+def plan(name="CP187"):
+    stage,evidence=PL.candidate(name)
     current=M.P/"Config/DefaultGame.ini"
     backup=evidence/"DefaultGame.ini.before"
     for p in (stage,evidence,current,backup,M.P/PL.INSTANCE,UAT):SP.safe(p)
     before=backup.read_text(encoding="utf-8-sig")
-    anchor='+DirectoriesToAlwaysCook=(Path="/NNEDenoiser")'
-    added='+DirectoriesToAlwaysCook=(Path="/AST_StateManager/Blueprints/Instance")'
-    M.need(before.count(anchor)==1 and added not in before,"unexpected packaging backup")
-    M.need(current.read_text(encoding="utf-8-sig")==before.replace(anchor,anchor+"\n"+added),"unexpected config delta")
+    anchor='+DirectoriesToAlwaysCook=(Path="/NNEDenoiser")' if name=="CP187" else '+DirectoriesToAlwaysCook=(Path="/AST_StateManager/Blueprints/Instance")'
+    added=('+DirectoriesToAlwaysCook=(Path="/AST_StateManager/Blueprints/Instance")',) if name=="CP187" else tuple('+DirectoriesToAlwaysCook=(Path="'+d+'")' for d in CP188_DIRS)
+    M.need(before.count(anchor)==1 and all(line not in before for line in added),"unexpected packaging backup")
+    M.need(current.read_text(encoding="utf-8-sig")==before.replace(anchor,anchor+"\n"+"\n".join(added)),"unexpected config delta")
+    if name=="CP188":
+        M.need(all((M.P/path).is_file() for path in requirements()),"required runtime source absent")
+        previous_stage,previous_evidence=PL.candidate("CP187")
+        previous=json.loads((previous_evidence/"package-CP187.json").read_bytes())
+        project,_=PL.layout(previous_stage)
+        M.need({f.relative_to(previous_stage).as_posix():SP.sha(f) for f in PL.package_files(project,previous_stage)}==previous["files"],"previous stage changed")
     M.need((M.P/PL.INSTANCE).is_file(),"required AST instance source absent")
     M.need(not stage.exists(),"fresh corrected stage required")
     old=PL.receipt()
@@ -32,7 +39,10 @@ def plan():
         "-platform=Win64","-clientconfig=Development","-skipbuild","-cook","-iterativecooking","-stage","-pak","-nop4",
         "-unattended","-map=/AST_PWGv3/Maps/L_PWGv3_Sandbox","-stagingdirectory="+str(stage),
         "-AdditionalCookerOptions="+extra]
-    return dict(scope="CP187_AST_INSTANCE_REPAIR",command=subprocess.list2cmdline(args),cookRoot=str(COOK),
+    return dict(scope=name+"_PACKAGING_REPAIR",command=subprocess.list2cmdline(args),cookRoot=str(COOK),
                 stageRoot=str(stage),configSHA256=SP.sha(current),instanceSourceSHA256=SP.sha(M.P/PL.INSTANCE),
                 oldPackagePreserved=True,protectedUnchanged=True,gameEXESHA256=old["exeSHA256"])
-if __name__=="__main__":print(json.dumps(plan(),indent=2))
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--candidate",choices=("CP187","CP188"),default="CP187")
+    print(json.dumps(plan(p.parse_args().candidate),indent=2))
