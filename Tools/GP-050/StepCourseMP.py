@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import datetime
 import StepCourseManual as SP
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153"}
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -19,7 +19,7 @@ def preflight(checkpoint):
     need(r["exit"]==0 and SP.sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(SP.sha(DLL)==r["dllSHA256"] and SP.sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
-    if checkpoint in ("CP151","CP152","CP153"):
+    if checkpoint in ("CP151","CP152","CP153","CP154-NET"):
         need(len(r.get("assets",{}))==5 and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
     need(SP.protected()==SP.PROTECTED,"original saves changed")
     need(shutil.disk_usage(P).free>20*1024**3,"disk below 20 GiB")
@@ -28,12 +28,15 @@ def preflight(checkpoint):
 def log(q):
     p=q["root"]/"UE.log"
     return p.read_text(encoding="utf-8-sig",errors="replace") if p.is_file() else ""
-def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup,temporal,interpolation_ms=100):
+def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup,temporal,interpolation_ms=100,net_rate=100000):
     a=SP.argv(root,run,nonce,r["dllSHA256"])
     if interpolation_ms!=100:
         need(temporal and not mutation and interpolation_ms in (150,200),"interpolation experiment requires ordinary temporal fixture")
         need(sum("FixedTickInterpolationBufferedMS=100," in x for x in a)==1,"missing exact NP buffer baseline")
         a=[x.replace("FixedTickInterpolationBufferedMS=100,","FixedTickInterpolationBufferedMS="+str(interpolation_ms)+",") for x in a]
+    if net_rate!=100000:
+        need(net_rate==200000 and temporal and not mutation,"scoped loopback rate trial only")
+        a+=["-ini:Engine:[/Script/Engine.Player]:ConfiguredInternetSpeed=200000,ConfiguredLanSpeed=200000", "-ini:Engine:[/Script/OnlineSubsystemUtils.IpNetDriver]:MaxClientRate=200000,MaxInternetClientRate=200000"]
     a[2]="/AST_PWGv3/Maps/L_PWGv3_Sandbox?listen" if role=="host" else "127.0.0.1:"+str(PORT)
     a=[x for x in a if x not in ("-PWGv3GP050ContinuousStepSP","-PWGv3GP050StepCourseCloseup") and not x.startswith(("-PWGv3Role=","-PWGv3Commit=","-ResX=","-ResY="))]
     return a+["-PWGv3Role="+role,"-PWGv3Commit="+r["commit"],"-PWGv3GP050ContinuousStepMP",
@@ -43,7 +46,7 @@ def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup,temporal,inte
       "-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=100,r.ShadowQuality=0"]+(
       ["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"] if role=="client" else [])+(
       ["-PWGv3GP050StepCourseMutation"]+(["-PWGv3GP050StepCourseMutationOnly"] if mutation_only else ["-PWGv3GP050StepCourseCloseup"]) if mutation else [])+(["-PWGv3GP050StepCourseCloseup"] if closeup and not mutation else [])+(["-PWGv3GP050StepCourseTemporal"] if temporal else [])
-def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolation_ms=100):
+def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolation_ms=100,net_rate=100000):
     need(not SP.conflicts(),"conflict: "+repr(SP.conflicts()))
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe: probe.bind(("127.0.0.1",PORT))
     run=datetime.now().strftime("%Y%m%d")+"-GP050-MP-"+checkpoint+"-"+uuid.uuid4().hex[:12]
@@ -58,12 +61,12 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
             (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
             (directory/"bridge").mkdir()
             nonce=uuid.uuid4().hex
-            args=argv(role,directory,run,nonce,r,side,mutation,mutation_only,closeup,temporal,interpolation_ms)
+            args=argv(role,directory,run,nonce,r,side,mutation,mutation_only,closeup,temporal,interpolation_ms,net_rate)
             SP.write(directory/"launch.json",args)
             with (directory/"stdout.log").open("xb") as f:
                 proc=subprocess.Popen(args,cwd=P,stdout=f,stderr=subprocess.STDOUT)
             roles[role]=dict(proc=proc,root=directory)
-            SP.write(directory/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=interpolation_ms))
+            SP.write(directory/"attempt.json",dict(pid=proc.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=interpolation_ms,net_rate=net_rate))
             print("LAUNCHED",role,proc.pid,directory,flush=True)
             if role=="host":
                 while "D2_INITIALIZED enabled=0" not in log(roles["host"]):
@@ -120,7 +123,7 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
         if mutation:complete=complete and all(r["mutation"] and r["pixels2"] for r in records.values()) and records["host"]["supportInvalidated"]
         if mutation_only:complete=complete and records["client"]["terrainViewRestored"]
         if closeup:complete=complete and records["client"]["remoteFloorOnly"]>0
-        result=dict(scope="MUTATION_ONLY" if mutation_only else ("TEMPORAL" if temporal else ("VISUAL_DELTA" if closeup else "COURSE")),status="OBSERVATION_ONLY" if complete else "INCOMPLETE",reason=reason,protectedUnchanged=unchanged,interpolation_ms=interpolation_ms,role=records,shutdown="owned processes after receipts; not graceful-exit proof")
+        result=dict(scope="MUTATION_ONLY" if mutation_only else ("TEMPORAL" if temporal else ("VISUAL_DELTA" if closeup else "COURSE")),status="OBSERVATION_ONLY" if complete else "INCOMPLETE",reason=reason,protectedUnchanged=unchanged,interpolation_ms=interpolation_ms,net_rate=net_rate,role=records,shutdown="owned processes after receipts; not graceful-exit proof")
         if root.exists():SP.write(root/"result.json",result)
         print(json.dumps(result),flush=True)
     return 0 if complete else 1
@@ -131,11 +134,13 @@ if __name__=="__main__":
     a.add_argument("--closeup",action="store_true")
     a.add_argument("--temporal",action="store_true")
     a.add_argument("--interpolation-ms",type=int,choices=(100,150,200),default=100)
+    a.add_argument("--net-rate",type=int,choices=(100000,200000),default=100000)
     args=a.parse_args()
     need(not args.mutation or args.checkpoint in ("CP136","CP137","CP139","CP143"),"mutation requires verified mutation build")
     need(not args.mutation_only or (args.mutation and args.checkpoint in ("CP137","CP139","CP143")),"mutation-only requires verified mutation build")
-    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153") and not args.mutation),"closeup delta requires verified presentation build")
-    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153") and args.closeup and not args.mutation),"temporal requires verified temporal build")
+    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET") and not args.mutation),"closeup delta requires verified presentation build")
+    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET") and args.closeup and not args.mutation),"temporal requires verified temporal build")
     need(args.interpolation_ms==100 or (args.checkpoint=="CP149" and args.temporal and not args.mutation),"buffer delta only on CP149 ordinary temporal trial")
+    need(args.net_rate==100000 or (args.checkpoint=="CP154-NET" and args.temporal and args.interpolation_ms==100 and not args.mutation),"net rate variant requires exact isolated temporal trial")
     r=preflight(args.checkpoint);print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
-    if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation,args.mutation_only,args.closeup,args.temporal,args.interpolation_ms))
+    if args.auto:raise SystemExit(start(r,args.side,args.checkpoint,args.mutation,args.mutation_only,args.closeup,args.temporal,args.interpolation_ms,args.net_rate))
