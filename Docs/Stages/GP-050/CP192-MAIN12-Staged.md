@@ -1,0 +1,2 @@
+# CP192 terminal native builds / staging
+Game UBT33872 exit0 3/3 51.61s, Editor UBT44312 exit0 4/4 37.39s. Exact build receipts 90 source/6 assets, PID51512 exit0; all tests 31/31 (PID50904). UAT47180 exit0 in 15.89s, skipcook/skipbuild; 51 files, 2479868691 bytes, package receipt PID37848 exit0; Game SHA256 d65b84495bfabf86087951519ab2c24849e02b1d5cccf7ccb44b532aed7a9a11. Prior CP190 stage preserved. Actual resource-aware R3 observation PID6568 launched at 11:48 with host35180. No runtime verdict yet.
