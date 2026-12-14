@@ -2,6 +2,7 @@
 import hashlib,json,tempfile,unittest
 from pathlib import Path
 from StepCourseDirectEvidence import verify_role,compare_clips
+from StepCourseDirectPair import expired_only
 def w(view,render,native,z):
     return dict(view=view,render=render,native=native,player="256",phase=3,
         speed=180,gait="Run",stance="Stand",movement_state="Moving",movement_mode="Ground",
@@ -22,6 +23,16 @@ class Tests(unittest.TestCase):
         r=compare_clips({"client":[line(100,8,2),line(110,18,1),line(110,18,1)]},ws)
         self.assertEqual(r["missing"],{"non_unique":2})
         self.assertEqual(r["groups"],{})
+    def test_expired_unknown_is_not_active_or_safe(self):
+        rej=[("dotnet.exe","42")]
+        receipts=[dict(pid=42,status="exited_or_unavailable")]
+        self.assertTrue(expired_only(rej,receipts,True,True))
+        self.assertFalse(expired_only(rej,receipts,False,True))
+        self.assertFalse(expired_only(rej,receipts,True,False))
+        self.assertFalse(expired_only(rej,[dict(pid=42,status="UNEXPECTED")],True,True))
+        self.assertFalse(expired_only([("UnrealEditor.exe","42")],receipts,True,True))
+        self.assertFalse(expired_only(rej,[],True,True))
+        self.assertFalse(expired_only(rej+[("KingdomTwoCrowns.exe","43")],receipts,True,True))
     def test_exact_raw_digest_and_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);folder=root/"host/1";folder.mkdir(parents=True)
