@@ -1,0 +1,12 @@
+# CP220 — full distinct-profile MP256 regression of CP218
+DEC-050-022; CP219 128/10 accepted scoped result retained, no repeat. Fresh empty scan18:57:58 CET, D free60961718272 bytes. Exact CP218 executable c86abb5b5aab326fcbbdd604a1bbd3459c519e43c6456ce40eefe8d9d5a6b7a3, source5c05b8f3ff5d26b5535660375a3e0e166164dadb; existing full runner d7d7d5f4fdc826ee47d9c6e372453eecf1eb69e1 with --side 256. No rejected overrides or binary edits.
+- Actual run 20261214-GP050-MP-CP219-WORLDCOOKFULL-f6d57f1e19d2, runner47736 exit0 NATIVE_ROUTE_MARKERS_OBSERVED, owned host9428/client27176 both phase10, 35 scans NO_OBSERVED_CONFLICT, protected/build unchanged, no unresolved transient, owned termination not graceful exit evidence. Host log SHA256 063ee035d0d7a9aa2ac892ee6fd5875f978d9af1817b5a5ba125dd91b8c7526b, client 8c290f9c4d96e33dc097c8578225d53e83bc7dd4b832a56f9dbf4a1391110e93.
+- Query observer30204 exit0 QUERY_OBSERVED, each role tx1 gameworld1, trimeshes1, exact component and world hit, canonical error0. UE contacts host5770/5772, client4988/4988, total10758/10760. Two host misses: frame536 left foot point Z110.109, frame1605 right foot Z110.132. No causal explanation asserted. Separate native floor contact observer47808 exit0: 10760 hits, zero below -5cm. 8/8 scripted routes, native faults/overflow0, remote floor-only205, 80 temporal PNGs retained; visual inspection not completed.
+- Moving after successful query probe, speed>=30, unsynchronized descriptive source pelvis relative actor:
+| Role | n | Median cm | Min cm | Max cm |
+|---|---:|---:|---:|---:|
+| Host |149|-1.346|-19.416|10.516|
+| Client AP |127|+.706|-23.557|10.784|
+| Client remote |36|-3.328|-27.861|5.577|
+- Idle after probe speed<5: host median6.105 n173, AP5.203 n24, remote6.115 n116. Final host6.111/AP6.088/remote5.963cm. Both profiles now have actual complete native course with sustained client posture recovery; no persistent 30–40cm median depression. Remaining transient low samples, startup pre-contour pose and visual inspection not accepted.
+- PASS_SCOPED for full 256/5 course/query availability and sustained posture recovery. Do not equate 2 UE misses with native penetration or claim perfect query coverage. CP199 accepted independent stage, CP217 rejection and CP219 preserved. J2–J4/R4 external blockers unchanged. No promotion or full GP050 acceptance. Next distinct product gate: query mesh lifecycle after actual mutation/retirement, then safe default integration and startup presentation; no repeated same profile course.
