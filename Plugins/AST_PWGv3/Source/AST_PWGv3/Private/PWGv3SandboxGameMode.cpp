@@ -300,6 +300,7 @@ void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProper
     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceMarker);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceRequestStatus);
     DOREPLIFETIME_CONDITION(APWGv3SandboxPlayerState, D2RoleDeniedReceipt, COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(APWGv3SandboxPlayerState, CosmeticPhase, COND_SkipOwner);
 }
 void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
