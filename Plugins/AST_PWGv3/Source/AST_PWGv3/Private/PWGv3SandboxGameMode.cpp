@@ -414,6 +414,23 @@ void APWGv3SandboxController::BeginPlay()
             if(Mode&&Before==1)Mode->Set(0,ECVF_SetByCode);
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_SOURCE_FOOT_TRIAL before=%d actual=%d net=%d"),Before,Mode?Mode->GetInt():INDEX_NONE,int32(GetNetMode()));
         }
+        // Compare original AST locomotion branches in an isolated ordinary
+        // temporal MP fixture; production defaults remain unchanged.
+#if UE_BUILD_DEVELOPMENT
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMotionMatching"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMP"))&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseTemporal"))&&
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"))&&
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3"))&&
+           GetNetMode()!=NM_Standalone)
+        {
+            auto* Setup=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCvar.LocomotionSetupMover"));
+            const int32 Before=Setup?Setup->GetInt():INDEX_NONE;
+            if(Setup&&Before==1)Setup->Set(0,ECVF_SetByCode);
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_LOCOMOTION_BRANCH_TRIAL before=%d actual=%d net=%d"),Before,Setup?Setup->GetInt():INDEX_NONE,int32(GetNetMode()));
+        }
+#endif
         SetInputMode(FInputModeGameOnly());
         SetControlRotation(FRotator(0,-90,0));
         AttachFixtureCamera();
