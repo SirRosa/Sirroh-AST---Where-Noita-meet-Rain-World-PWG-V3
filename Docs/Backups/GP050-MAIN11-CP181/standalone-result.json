@@ -1,0 +1,16 @@
+{
+  "scope": "LOCAL_CLIP_REFERENCE_ONLY",
+  "status": "INCOMPLETE",
+  "reason": "native fault",
+  "run": "20261214-GP050-SP-CP177-DIRECT-987cbb063a3d",
+  "source": "23ebdaeda6f8904b95bbd146eae1d244e97dc559",
+  "logSHA256": "faffab8e76af1fc8406749e1240c4d8fd8a4d01726c462e7ea116b5378eb7407",
+  "exit": 1,
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "minimumMemory": {
+    "physicalFree": 10992705536,
+    "commitFree": 28654747648
+  },
+  "unresolvedTransients": []
+}
