@@ -81,8 +81,8 @@ void PWGStepPhase::Tick(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
         FPWGv3CosmeticPhase Sample;
         Sample.Asset=Asset;Sample.ServerTime=Now;
         Sample.Time=Time;Sample.Rate=Rate;Sample.X=P.X;Sample.VX=V.X;Sample.Mirror=Mirror;
-        if(PWGv3CosmeticPhase::Publish(*Pawn,Sample)&&GFrameCounter%10==0)
-            UE_LOG(LogTemp,Display,TEXT("GP050_PHASE_PUBLISH player=%d serial=%u time=%.4f rate=%.3f asset=%s"),PS->GetPlayerId(),Sample.Serial,Time,Rate,*Asset.ToString());
+        if(PWGv3CosmeticPhase::Publish(*Pawn,Sample))
+            UE_LOG(LogTemp,Display,TEXT("GP050_PHASE_PUBLISH player=%d serial=%u epoch=%d render=%llu frame=%llu time=%.6f rate=%.6f server=%.6f x=%.4f vx=%.4f mirror=%u asset=%s"),PS->GetPlayerId(),Sample.Serial,Sample.Epoch,GFrameCounter,Ground.Frame,Sample.Time,Sample.Rate,Sample.ServerTime,Sample.X,Sample.VX,uint32(Sample.Mirror),*Asset.ToString());
         return;
     }
     FPWGv3CosmeticPhase Sample;
@@ -97,6 +97,6 @@ void PWGStepPhase::Tick(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
     auto* Node=Player->GetAssetPlayerNode();
     if(!Node)return;
     Node->SetAccumulatedTime(float(Next));
-    UE_LOG(LogTemp,Display,TEXT("GP050_PHASE_APPLIED player=%d serial=%u render=%llu old=%.4f new=%.4f actual=%.4f asset=%s"),PS->GetPlayerId(),Sample.Serial,GFrameCounter,Time,Next,Player->GetAccumulatedTime(),*Asset.ToString());
+    UE_LOG(LogTemp,Display,TEXT("GP050_PHASE_APPLIED player=%d serial=%u epoch=%d render=%llu frame=%llu old=%.6f new=%.6f actual=%.6f length=%.6f rate=%.6f dt=%.6f age=%.6f x=%.4f vx=%.4f mirror=%u asset=%s"),PS->GetPlayerId(),Sample.Serial,Sample.Epoch,GFrameCounter,Ground.Frame,Time,Next,Player->GetAccumulatedTime(),Length,Rate,Dt,Now-Sample.ServerTime,P.X,V.X,uint32(Mirror),*Asset.ToString());
 #endif
 }
