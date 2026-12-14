@@ -19,11 +19,11 @@ def make(uat_log,exit_code,name="CP185"):
     checkpoint=PL.build_checkpoint(name)
     current=M.preflight(checkpoint)
     game=json.loads((M.BUILDS[checkpoint]/("game-build-"+checkpoint+".json")).read_bytes())
-    if name in ("CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212","CP213","CP214"):
+    if name in ("CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212","CP213","CP214","CP215"):
         gameLog="UBT-CP210-Game.log" if name=="CP209" else "UBT-"+name+"-Game.log"
         M.need(game["exit"]==0 and SP.sha(evidence/gameLog)==game["logSHA256"],"native Game build log mismatch")
         M.need(game["nativeSourceCommit"]==current["commit"] and game["pins"]==current["pins"] and game["assets"]==current["assets"],"Game/Editor source pins differ")
-        if name in ("CP208","CP209","CP211","CP212","CP214"):
+        if name in ("CP208","CP209","CP211","CP212","CP214","CP215"):
             M.need(b"-cook" in raw and b"-iterate" in raw,"CP208 must recook changed AnimBP")
         else:M.need(b"-skipcook" in raw,"CP189 must reuse existing cooked assets")
     project,exe=PL.layout(stage)
@@ -41,7 +41,7 @@ def make(uat_log,exit_code,name="CP185"):
         uatLogSHA256=SP.sha(uat_log),mapSHA256=SP.sha(maps[0]),source=current["commit"],
         files={f.relative_to(stage).as_posix():SP.sha(f) for f in files},
         totalBytes=sum(f.stat().st_size for f in files))
-    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212","CP213","CP214"):
+    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212","CP213","CP214","CP215"):
         instance=COOK/"Windows/AST_V1_18"/PL.INSTANCE
         M.need(instance.is_file(),"required AST_GameInstance not cooked")
         M.need(instance.with_suffix(".uexp").is_file(),"required AST_GameInstance export missing")
@@ -50,23 +50,23 @@ def make(uat_log,exit_code,name="CP185"):
         manifest.update(configSHA256=SP.sha(M.P/"Config/DefaultGame.ini"),
                         instanceSourceSHA256=SP.sha(M.P/PL.INSTANCE),
                         instanceCookedSHA256=SP.sha(instance))
-    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212","CP213","CP214"):
+    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212","CP213","CP214","CP215"):
         from StepCoursePackagedAssetRequirements import requirements
         staged=(stage/"Windows/Manifest_UFSFiles_Win64.txt").read_text(encoding="utf-8-sig")
         manifest["runtimeAssets"]={}
-        paths=(*requirements(),"Content/Blueprints/SandboxCharacter_Mover_ABP.uasset") if name in ("CP208","CP209","CP211","CP212","CP213","CP214") else requirements()
+        paths=(*requirements(),"Content/Blueprints/SandboxCharacter_Mover_ABP.uasset") if name in ("CP208","CP209","CP211","CP212","CP213","CP214","CP215") else requirements()
         for path in paths:
             source=M.P/path;cooked=COOK/"Windows/AST_V1_18"/path
             M.need(source.is_file() and cooked.is_file(),"required asset not cooked: "+path)
             M.need(("AST_V1_18/"+path+"\t") in staged,"required asset not staged: "+path)
             manifest["runtimeAssets"][path]=dict(source=SP.sha(source),cooked=SP.sha(cooked))
-    if name in ("CP209","CP212","CP213"):
+    if name in ("CP209","CP212","CP213","CP215"):
         # CP208 graph was rolled back at source. Do not silently package
         # its stale cooked graph even when iterative UAT returns success.
         asset=COOK/"Windows/AST_V1_18/Content/Blueprints/SandboxCharacter_Mover_ABP.uasset"
         export=asset.with_suffix(".uexp")
         M.need(SP.sha(M.P/"Content/Blueprints/SandboxCharacter_Mover_ABP.uasset")=="587ddae6f9b8de7634f12c4090f4b023f1d82283968aa503552083c742813e92","restored graph source mismatch")
-        M.need(b"UpdateProxyGroundNormal" not in asset.read_bytes() and b"UpdateProxyDirectionalInput" not in asset.read_bytes() and b"PWGv3ProxyAnimationFloor" not in asset.read_bytes(),"rejected CP208 graph still cooked")
+        M.need(b"UpdateProxyGroundNormal" not in asset.read_bytes() and b"UpdateProxyGroundLocation" not in asset.read_bytes() and b"UpdateProxyDirectionalInput" not in asset.read_bytes() and b"PWGv3ProxyAnimationFloor" not in asset.read_bytes(),"rejected CP208 graph still cooked")
         M.need(SP.sha(export)!="24d0ad598a3c5247bd425072fdfd92dacf780b9eccf065613e7f3aeeb4354e93","rejected CP208 export still cooked")
         manifest["restoredAnimCookedExport"]=SP.sha(export)
     if name=="CP211":
