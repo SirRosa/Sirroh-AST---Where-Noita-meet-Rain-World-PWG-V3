@@ -16,7 +16,7 @@ import StepCourseMP as M
 from StepCourseConflictWitness import classify
 import StepCourseRuntimeCompetition as RC
 SP=M.SP
-CHECKPOINT="CP183"
+CHECKPOINT="CP184"
 ROLES=("host","client")
 BAD=("Fatal error:","Ensure condition failed:","GP050_STEP_AUTO_RESULT complete=0",
      "GP050_STEP_COURSE_NATIVE_WRITER_DENIED","GP020C_ACTIVATION_REFUSED",
