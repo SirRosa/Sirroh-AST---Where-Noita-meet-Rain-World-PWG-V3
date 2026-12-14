@@ -15,6 +15,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UObject/UnrealType.h"
+#include "Animation/AnimNodeBase.h"
+#include "Animation/Skeleton.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -47,11 +50,75 @@ FBlendStackAnimPlayer* ActiveSequence(UAnimInstance& Anim,UAnimSequence*& Sequen
     }
     Sequence=Selected;return Found;
 }
+
+// Read the native evaluated graph, not the chooser's requested asset.
+// This is an opt-in measurement: no change to any pose, player, solver,
+// CVar Enable, replication, input or animation update clock.
+void ObserveWarp(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
+{
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050WarpReadback"))||
+       !IsInGameThread()||!PWGv3ContinuousStep::NetworkRequested()||!IsValid(Pawn)||!IsValid(Mesh)||
+       Mesh->GetOwner()!=Pawn||Mesh->IsRunningParallelEvaluation()||
+       Mesh->GetCurrentBoneTransformFrame()!=uint32(GFrameCounter)||GFrameCounter%10!=0)return;
+    const auto* PS=Pawn->GetPlayerState();
+    auto* Anim=Mesh->GetAnimInstance();
+    if(!PS||PS->GetPawn()!=Pawn||!Anim||Anim->GetClass()->GetPathName()!=TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C"))return;
+    if(Pawn->GetLocalRole()!=ROLE_SimulatedProxy&&!(Pawn->HasAuthority()&&Pawn->IsLocallyControlled()))return;
+    FPWGv3ContinuousStepRead Ground;
+    if(!PWGv3ContinuousStep::Read(*Pawn,Ground)||Ground.bClearanceOnly)return;
+    const double Pelvis=Mesh->GetBoneLocation(TEXT("pelvis")).Z-Pawn->GetActorLocation().Z;
+    const auto* Class=IAnimClassInterface::GetFromClass(Anim->GetClass());
+    if(!Class)return;
+    for(const auto* Property:Class->GetAnimNodeProperties())
+    {
+        if(!Property||Property->Struct!=FAnimNode_BlendStack::StaticStruct())continue;
+        auto* Node=Property->ContainerPtrToValuePtr<FAnimNode_BlendStack>(Anim);
+        int32 Index=0;
+        for(auto& Player:Node->AnimPlayers)
+        {
+            const auto* Seq=Cast<UAnimSequence>(Player.GetAnimationAsset());
+            const double Time=Player.GetAccumulatedTime();
+            double AuthoredPelvis=0;bool Valid=false;
+            if(Seq&&Seq->GetSkeleton()&&!Seq->IsValidAdditive()&&FMath::IsFinite(Time)&&Time>=0&&Time<=Seq->GetPlayLength())
+            {
+                const auto& R=Seq->GetSkeleton()->GetReferenceSkeleton();
+                const int32 P=R.FindBoneIndex(TEXT("pelvis"));
+                if(P!=INDEX_NONE)
+                {
+                    FTransform Bone=FTransform::Identity;
+                    Seq->GetBoneTransform(Bone,FSkeletonPoseBoneIndex(P),FAnimExtractContext(Time,false),false);
+                    AuthoredPelvis=Bone.GetTranslation().Z;
+                    Valid=!Bone.ContainsNaN();
+                }
+            }
+            UE_LOG(LogTemp,Display,TEXT("GP050_WARP_PLAYER player=%d role=%d render=%llu frame=%llu node=%s index=%d active=%d looping=%d postponed=%d weight=%.6f time=%.6f rate=%.6f mirror=%d pelvis=%.6f raw_valid=%d raw_local_z=%.6f dt=%.6f asset=%s"),
+                PS->GetPlayerId(),int32(Pawn->GetLocalRole()),GFrameCounter,Ground.Frame,*Property->GetName(),Index++,int32(Player.IsActive()),int32(Player.IsLooping()),int32(Player.IsPostponed()),Player.GetBlendInWeight(),Time,Player.GetPlayRate(),int32(Player.GetMirror()),Pelvis,int32(Valid),AuthoredPelvis,Dt,*GetNameSafe(Player.GetAnimationAsset()));
+        }
+    }
+    // Ask the engine's own active-tree debug implementation for evaluated
+    // stride scale and branch weight. Verbosity alone changes no solver.
+    if(auto* C=IConsoleManager::Get().FindConsoleVariable(TEXT("a.AnimNode.StrideWarping.Verbose")))
+    {
+        if(C->GetInt()!=1)C->Set(1,ECVF_SetByCode);
+    }
+    FNodeDebugData Data(Anim);
+    Anim->GatherDebugData(Data);
+    for(const auto& Item:Data.GetFlattenedDebugData())
+    {
+        FString Line=Item.DebugLine;
+        if(!Line.Contains(TEXT("StrideWarping"))&&!Line.Contains(TEXT("FootPlacement"))&&
+           !Line.Contains(TEXT("OffsetRootBone"))&&!Line.Contains(TEXT("Steering")))continue;
+        Line.ReplaceInline(TEXT("\r"),TEXT(" "));Line.ReplaceInline(TEXT("\n"),TEXT(" | "));
+        UE_LOG(LogTemp,Display,TEXT("GP050_WARP_NODE player=%d role=%d render=%llu frame=%llu weight=%.6f pelvis=%.6f node=%s"),
+            PS->GetPlayerId(),int32(Pawn->GetLocalRole()),GFrameCounter,Ground.Frame,Item.AbsoluteWeight,Pelvis,*Line);
+    }
+}
 }
 #endif
 void PWGStepPhase::Tick(APawn* Pawn,USkeletalMeshComponent* Mesh,float Dt)
 {
 #if UE_BUILD_DEVELOPMENT
+    ObserveWarp(Pawn,Mesh,Dt);
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050PhaseSync"))||
        !IsInGameThread()||!PWGv3ContinuousStep::NetworkRequested()||!IsValid(Pawn)||!IsValid(Mesh)||
        Mesh->GetOwner()!=Pawn||Mesh->IsRunningParallelEvaluation()||
