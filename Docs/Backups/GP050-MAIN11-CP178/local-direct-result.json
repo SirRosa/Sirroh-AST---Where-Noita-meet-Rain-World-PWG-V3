@@ -1,0 +1,12 @@
+{
+  "scope": "LOCAL_CLIP_REFERENCE_ONLY",
+  "status": "INCOMPLETE",
+  "reason": "active or identified conflict [('dotnet.exe', '49312')]",
+  "run": "20261214-GP050-SP-CP177-DIRECT-1c3df52c4927",
+  "source": "23ebdaeda6f8904b95bbd146eae1d244e97dc559",
+  "logSHA256": "1234be3dad7c02cba35e45ef710ed54ca538869033a90ae253022c78b52a3b0a",
+  "exit": 1,
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "unresolvedTransients": []
+}
