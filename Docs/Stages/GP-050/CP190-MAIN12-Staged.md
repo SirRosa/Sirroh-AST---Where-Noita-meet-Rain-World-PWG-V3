@@ -1,0 +1,1 @@
+CP190 native builds bound to 88 source/6 asset pins; receipt PID37404 exit0. UAT PID30040 exit0 11.80s, skipcook/skipbuild; 51 files, 2479875347 bytes, receipt PID49964 exit0. Actual R3 runner35388 host41020/client27428 launched. Terminal verdict pending; no full R3, Tx5 or animation acceptance.
