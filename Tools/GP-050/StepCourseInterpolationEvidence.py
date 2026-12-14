@@ -12,7 +12,8 @@ def stamp(line):
     return datetime.datetime.strptime(m[1],"%Y.%m.%d-%H.%M.%S:%f") if m else None
 
 def observe(root):
-    root=Path(root);logs,identity=read_bound(root)
+    omitted={}
+    root=Path(root);logs,identity=read_bound(root,omitted=omitted)
     result=json.loads((root/"result.json").read_bytes())
     # The fixture records both the launched and logged options. A variant
     # without these exact receipts is not accepted as a controlled trial.
@@ -78,7 +79,7 @@ def observe(root):
             maxJump=max(maxJump,dx)
             wasHold=isHold
     return dict(status="OBSERVATION_ONLY",run=identity[0],source=identity[1],side=identity[2],buffer_ms=opts["client"],
-        interpolationFaults=len(faults),matchedAdjacentIntervals=held+other,heldSameNative=held,
+        omitted=omitted,interpolationFaults=len(faults),matchedAdjacentIntervals=held+other,heldSameNative=held,
         heldNearFault75ms=near,otherNearFault75ms=otherNear,otherIntervals=other,
         heldNearCapture2frames=draw,heldSeconds=round(heldTime,4),longestHoldSeconds=round(worst,4),
         maximumAdjacentXJumpCm=round(maxJump,4),afterHold=following,
