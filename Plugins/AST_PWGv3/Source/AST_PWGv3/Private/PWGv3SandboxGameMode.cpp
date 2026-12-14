@@ -1358,6 +1358,9 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         });
     }
     if(StepAutoPhase==0){
+        // Wait for the original native clock prerequisites before sending F9.
+        // Never alter or bypass any of the Activate admission checks.
+        if(!MP&&!W->InitialStepCourseClockReady())return;
         if(!bMPClient&&W->J1Interactive()){Fail(TEXT("unexpected_prior_activation"));return;}
         const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
         const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
