@@ -19,7 +19,8 @@ def preflight(name="CP209"):
     return r,package,project,exe
 
 def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_off=False):
-    M.need(not motion_matching and not post_off,"Phase-alignment trial requires original authored graph and enabled post-process")
+    M.need(not motion_matching and not post_off,"Authored-input trial requires enabled post-process")
+    targeted=name=="CP211"
     stage,evidence=PL.candidate(name)
     M.need(not PL.conflicts(),"active game/build")
     M.need(RC.enough_memory(RC.memory(),True),"initial memory reserve")
@@ -30,8 +31,8 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
     next_scan=start;scans=0;unresolved=[];seen=set();low=None;minimum=RC.memory()
     watch=[*(stage/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
-    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
-    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209"):watch.extend(M.P/path for path in package["runtimeAssets"])
+    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
+    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP209","CP211"):watch.extend(M.P/path for path in package["runtimeAssets"])
     baseline=RC.stamp(watch)
     def guard(force=False,launching=False):
         nonlocal next_scan,scans,low,minimum
@@ -65,9 +66,10 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
         args=PL.transform(args,project,exe,directory)
         args.append("-unattended")
         # Never force debug view modes in a package without the matching cooked shaders.
-        # Authority publishes and simulated proxy consumes, both opt-in.
-        M.need(not any(a.startswith("-ExecCmds=") or a=="-PWGv3GP050PhaseSync" for a in args),"unexpected trial flag")
-        args.append("-PWGv3GP050PhaseSync")
+        # CP211 corrects source input only. Never enable rejected phase sync.
+        flag="-PWGv3GP050ProxyDirectionalInput" if targeted else "-PWGv3GP050PhaseSync"
+        M.need(not any(a.startswith("-ExecCmds=") or a in ("-PWGv3GP050PhaseSync","-PWGv3GP050ProxyDirectionalInput") for a in args),"unexpected trial flag")
+        args.append(flag)
         if motion_matching:
             M.need("-PWGv3GP050StepCourseMotionMatching" not in args,"unexpected branch trial flag")
             args.append("-PWGv3GP050StepCourseMotionMatching")
@@ -76,7 +78,7 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
         with (directory/"stdout.log").open("xb") as f:
             p=subprocess.Popen(args,cwd=project,stdout=f,stderr=subprocess.STDOUT)
         roles[role]=dict(proc=p,root=directory)
-        SP.write(directory/"attempt.json",dict(pid=p.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=100,net_rate=100000,source_foot_off=False,motion_matching=motion_matching,source_postprocess_off=False,phase_sync=True))
+        SP.write(directory/"attempt.json",dict(pid=p.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=100,net_rate=100000,source_foot_off=False,motion_matching=motion_matching,source_postprocess_off=False,phase_sync=not targeted,directional_input=targeted))
         print("PACKAGED_GAME",role,p.pid,str(directory),flush=True)
     try:
         start_role("host")
@@ -92,7 +94,9 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
                 M.need(not any(any(x in l for x in BAD+("PWGv3_GATE_DENIED","PWGv3_CLIENT_GATE_DENIED")) for l in lines),role+" native fault")
                 rows=[m.group(1) for l in lines if (m:=re.search(r"GP050_STEP_AUTO_PHASE phase=(\d+)",l))]
                 if rows and phases.get(role)!=rows[-1]:phases[role]=rows[-1];print("NATIVE_PHASE",role,rows[-1],flush=True)
-            if all(observed(l,"GP050_STEP_AUTO_RESULT complete=1 phase=10") for l in ls.values()):finished=True;break
+            if targeted:
+                if all(int(phases.get(k,0))>=4 for k in ("host","client")):finished=True;break
+            elif all(observed(l,"GP050_STEP_AUTO_RESULT complete=1 phase=10") for l in ls.values()):finished=True;break
             time.sleep(.5)
     except Exception as exc:reason=str(exc);print("PACKAGED_STOP",reason,flush=True)
     finally:
@@ -107,18 +111,18 @@ def launch(r,package,project,exe,side,name="CP209",motion_matching=False,post_of
         protected=SP.protected()==SP.PROTECTED
         try:unchanged=PL.receipt(stage,evidence)==package and M.preflight(PL.build_checkpoint(name))==r
         except Exception as exc:unchanged=False;reason=reason or str(exc)
-        receipt=dict(run=run,source=r["commit"],build=package["exeSHA256"],side=side,motionMatching=motion_matching,sourcePostProcessOff=False,phaseSync=True,
-            status="NATIVE_ROUTE_MARKERS_OBSERVED" if finished and not reason and protected and unchanged else "INCOMPLETE",
+        receipt=dict(run=run,source=r["commit"],build=package["exeSHA256"],side=side,motionMatching=motion_matching,sourcePostProcessOff=False,phaseSync=not targeted,directionalInput=targeted,
+            status=("TARGETED_NATIVE_PHASE_OBSERVED" if targeted else "NATIVE_ROUTE_MARKERS_OBSERVED") if finished and not reason and protected and unchanged else "INCOMPLETE",
             reason=reason,protectedUnchanged=protected,buildUnchanged=unchanged,
             slotObservation="DOTNET_UNCERTAINTY" if unresolved else ("INCOMPLETE" if reason else "NO_OBSERVED_CONFLICT"),
             runtimeMode="PACKAGED_RESOURCE_AWARE",minimumMemory=minimum,
             unresolvedTransients=unresolved,role=raw,slotScans=scans,
             shutdown="owned native processes after observations; not graceful exit evidence")
         SP.write(root/"direct-receipt.json",receipt);print(json.dumps(receipt),flush=True)
-    return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
+    return 0 if receipt["status"] in ("NATIVE_ROUTE_MARKERS_OBSERVED","TARGETED_NATIVE_PHASE_OBSERVED") else 1
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=PL.CANDIDATES,default="CP209");p.add_argument("--motion-matching",action="store_true");p.add_argument("--post-off",action="store_true");a=p.parse_args()
     r,pkg,project,exe=preflight(a.candidate);print("PACKAGED PREFLIGHT PASS",project,PL.conflicts(),flush=True)
-    M.need(a.candidate=="CP209" and not a.motion_matching and not a.post_off,"CP209 fixed authored branch only")
+    M.need(a.candidate in ("CP209","CP211") and not a.motion_matching and not a.post_off,"fixed authored branch only")
     if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side,a.candidate,a.motion_matching,a.post_off))
