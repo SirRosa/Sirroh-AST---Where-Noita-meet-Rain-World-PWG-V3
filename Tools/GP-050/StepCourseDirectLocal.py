@@ -9,7 +9,7 @@ SP=M.SP
 def main():
     r=preflight();M.need(not SP.conflicts(),"active game/build")
     M.need(RC.enough_memory(RC.memory(),True),"insufficient memory before local start")
-    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP177-DIRECT-"+uuid.uuid4().hex[:12]
+    run=datetime.now().strftime("%Y%m%d")+"-GP050-SP-CP182-DIRECT-"+uuid.uuid4().hex[:12]
     p=M.ROOT/run/"GP-010-B/roles/standalone/1";SP.safe(p)
     (p/"Saved/SaveGames").mkdir(parents=True,exist_ok=False);(p/"bridge").mkdir()
     nonce=uuid.uuid4().hex
@@ -51,7 +51,7 @@ def main():
         proc.wait(timeout=15)
         log=p/"UE.log";raw=log.read_bytes() if log.is_file() else b""
         protected=SP.protected()==SP.PROTECTED
-        try:build=M.preflight("CP177")==r
+        try:build=M.preflight("CP182")==r
         except Exception:build=False
         receipt=dict(scope="LOCAL_CLIP_REFERENCE_ONLY",status="NATIVE_ROUTE_MARKERS_OBSERVED" if complete and not reason and protected and build else "INCOMPLETE",reason=reason,run=run,source=r["commit"],logSHA256=hashlib.sha256(raw).hexdigest(),exit=proc.returncode,protectedUnchanged=protected,buildUnchanged=build,minimumMemory=minimum_memory,unresolvedTransients=unresolved)
         SP.write(p/"result.json",receipt);print(json.dumps(receipt),flush=True)
