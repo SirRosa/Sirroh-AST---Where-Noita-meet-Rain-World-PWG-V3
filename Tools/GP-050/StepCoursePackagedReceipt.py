@@ -8,36 +8,46 @@ import StepCoursePackagedLaunch as PL
 from StepCourseGameCookPlan import STAGE,COOK,B,EXE,TARGET
 SP=M.SP
 
-def make(uat_log,exit_code):
+def make(uat_log,exit_code,name="CP185"):
+    stage,evidence=PL.candidate(name)
     uat_log=Path(uat_log);SP.safe(uat_log)
     M.need(exit_code==0,"UAT process did not exit successfully")
     raw=uat_log.read_bytes()
     M.need(b"ExitCode=0 (Success)" in raw and b"BUILD SUCCESSFUL" in raw,"UAT terminal success missing")
-    M.need(b"BuildCookRun" in raw and b"L_PWGv3_Sandbox" in raw and b"CP185-GameStage" in raw,"wrong UAT scope")
+    M.need(b"BuildCookRun" in raw and b"L_PWGv3_Sandbox" in raw and stage.name.encode() in raw,"wrong UAT scope")
     M.need(not PL.conflicts(),"active game/build")
     current=M.preflight("CP185")
     game=json.loads((B/"game-build-CP185.json").read_bytes())
-    project,exe=PL.layout(STAGE)
+    project,exe=PL.layout(stage)
     M.need(SP.sha(exe)==game["exeSHA256"]==SP.sha(EXE),"staged Game binary mismatch")
     M.need(SP.sha(TARGET)==game["targetReceiptSHA256"],"native target receipt changed")
     maps=list((COOK/"Windows").rglob("L_PWGv3_Sandbox.umap"))
     M.need(len(maps)==1,"one actual cooked sandbox map required")
     M.need(any((project/"Content/Paks").glob("*.pak")),"staged pak missing")
-    files=PL.package_files(project,STAGE)
+    files=PL.package_files(project,stage)
     M.need(not any(f.suffix.lower()==".sav" for f in files),"unexpected staged save file")
     M.need(SP.protected()==SP.PROTECTED,"source protected saves changed")
     manifest=dict(scope="SCOPED_COOK_STAGE_NOT_PRODUCT",uatExit=exit_code,
         project=str(project),exe=str(exe),exeSHA256=game["exeSHA256"],
         targetReceiptSHA256=game["targetReceiptSHA256"],
         uatLogSHA256=SP.sha(uat_log),mapSHA256=SP.sha(maps[0]),source=current["commit"],
-        files={f.relative_to(STAGE).as_posix():SP.sha(f) for f in files},
+        files={f.relative_to(stage).as_posix():SP.sha(f) for f in files},
         totalBytes=sum(f.stat().st_size for f in files))
-    log=B/"UAT-CP185-terminal.log"
+    if name=="CP187":
+        instance=COOK/"Windows/AST_V1_18"/PL.INSTANCE
+        M.need(instance.is_file(),"required AST_GameInstance not cooked")
+        M.need(instance.with_suffix(".uexp").is_file(),"required AST_GameInstance export missing")
+        staged=(stage/"Windows/Manifest_UFSFiles_Win64.txt").read_text(encoding="utf-8-sig")
+        M.need(("AST_V1_18/"+PL.INSTANCE+"\t") in staged,"required AST_GameInstance not staged")
+        manifest.update(configSHA256=SP.sha(M.P/"Config/DefaultGame.ini"),
+                        instanceSourceSHA256=SP.sha(M.P/PL.INSTANCE),
+                        instanceCookedSHA256=SP.sha(instance))
+    log=evidence/("UAT-"+name+"-terminal.log")
     with log.open("xb") as f:f.write(raw)
-    SP.write(B/"package-CP185.json",manifest)
+    SP.write(evidence/("package-"+name+".json"),manifest)
     print("PACKAGE RECEIPT",len(files),manifest["totalBytes"],manifest["exeSHA256"])
     return manifest
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("uat_log");p.add_argument("--exit",type=int,required=True);a=p.parse_args()
-    make(a.uat_log,a.exit)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("uat_log");p.add_argument("--exit",type=int,required=True);p.add_argument("--candidate",choices=("CP185","CP187"),default="CP185");a=p.parse_args()
+    make(a.uat_log,a.exit,a.candidate)

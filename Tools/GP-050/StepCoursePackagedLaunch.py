@@ -10,6 +10,14 @@ from pathlib import Path
 import StepCourseMP as M
 from StepCourseGameCookPlan import STAGE,B,EXE,TARGET
 SP=M.SP
+FIXED_STAGE=M.P/"Saved/ChatGPT/PWGv3/GP-050/CP187-GameStage"
+FIXED_EVIDENCE=M.P/"Docs/Backups/GP050-MAIN12-CP187"
+INSTANCE="Plugins/AST_StateManager/Content/Blueprints/Instance/AST_GameInstance.uasset"
+
+def candidate(name):
+    if name=="CP185":return STAGE,B
+    if name=="CP187":return FIXED_STAGE,FIXED_EVIDENCE
+    raise ValueError("unknown candidate")
 
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -38,11 +46,17 @@ def package_files(project,stage=None):
         if f.is_file():files.append(f)
     return sorted(files)
 
-def receipt(stage=STAGE):
+def receipt(stage=STAGE,evidence=B):
     project,exe=layout(stage)
-    r=json.loads((B/"package-CP185.json").read_bytes())
+    name="CP187" if stage==FIXED_STAGE else "CP185"
+    need((stage,evidence)==candidate(name),"unknown package evidence")
+    r=json.loads((evidence/("package-"+name+".json")).read_bytes())
     need(r["scope"]=="SCOPED_COOK_STAGE_NOT_PRODUCT" and r["uatExit"]==0,"no successful UAT receipt")
-    log=B/"UAT-CP185-terminal.log"
+    log=evidence/("UAT-"+name+"-terminal.log")
+    if name=="CP187":
+        need(r["configSHA256"]==SP.sha(M.P/"Config/DefaultGame.ini"),"packaging config changed")
+        need(r["instanceSourceSHA256"]==SP.sha(M.P/INSTANCE),"AST instance source changed")
+        need(r["instanceCookedSHA256"]==SP.sha(M.P/"Saved/Cooked/Windows/AST_V1_18"/INSTANCE),"AST instance cooked pin changed")
     need(SP.sha(log)==r["uatLogSHA256"] and b"ExitCode=0 (Success)" in log.read_bytes(),"successful UAT log mismatch")
     need(project==Path(r["project"]) and exe==Path(r["exe"]),"staged layout mismatch")
     need(SP.sha(exe)==r["exeSHA256"]==SP.sha(EXE),"staged Game binary mismatch")

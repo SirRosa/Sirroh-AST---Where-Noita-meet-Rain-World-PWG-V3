@@ -10,23 +10,26 @@ import StepCourseRuntimeCompetition as RC
 from StepCourseDirectPair import BAD,native_lines,observed
 SP=M.SP
 
-def preflight():
+def preflight(name="CP185"):
     r=M.preflight("CP185")
-    package=PL.receipt()
+    stage,evidence=PL.candidate(name)
+    package=PL.receipt(stage,evidence)
     project=Path(package["project"]);exe=Path(package["exe"])
     M.need(shutil.disk_usage(project).free>20*1024**3,"stage disk reserve")
     return r,package,project,exe
 
-def launch(r,package,project,exe,side):
+def launch(r,package,project,exe,side,name="CP185"):
+    stage,evidence=PL.candidate(name)
     M.need(not PL.conflicts(),"active game/build")
     M.need(RC.enough_memory(RC.memory(),True),"initial memory reserve")
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:probe.bind(("127.0.0.1",M.PORT))
-    run=dt.datetime.now().strftime("%Y%m%d")+"-GP050-MP-CP185-PACKAGED-"+uuid.uuid4().hex[:12]
+    run=dt.datetime.now().strftime("%Y%m%d")+"-GP050-MP-"+name+"-PACKAGED-"+uuid.uuid4().hex[:12]
     root=project/"Saved/ChatGPT/PWGv3/GP-010"/run/"GP-010-B/roles"
     SP.safe(root);root.mkdir(parents=True,exist_ok=False)
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
     next_scan=start;scans=0;unresolved=[];seen=set();low=None;minimum=RC.memory()
-    watch=[*(PL.STAGE/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
+    watch=[*(stage/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
+    if name=="CP187":watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
     baseline=RC.stamp(watch)
     def guard(force=False,launching=False):
         nonlocal next_scan,scans,low,minimum
@@ -93,7 +96,7 @@ def launch(r,package,project,exe,side):
             f=q["root"]/"UE.log";b=f.read_bytes() if f.is_file() else b""
             raw[role]=dict(pid=q["proc"].pid,exit=q["proc"].returncode,logSHA256=hashlib.sha256(b).hexdigest(),logBytes=len(b))
         protected=SP.protected()==SP.PROTECTED
-        try:unchanged=PL.receipt()==package and M.preflight("CP185")==r
+        try:unchanged=PL.receipt(stage,evidence)==package and M.preflight("CP185")==r
         except Exception as exc:unchanged=False;reason=reason or str(exc)
         receipt=dict(run=run,source=r["commit"],build=package["exeSHA256"],side=side,
             status="NATIVE_ROUTE_MARKERS_OBSERVED" if finished and not reason and protected and unchanged else "INCOMPLETE",
@@ -106,6 +109,6 @@ def launch(r,package,project,exe,side):
     return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);a=p.parse_args()
-    r,pkg,project,exe=preflight();print("PACKAGED PREFLIGHT PASS",project,PL.conflicts(),flush=True)
-    if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=("CP185","CP187"),default="CP185");a=p.parse_args()
+    r,pkg,project,exe=preflight(a.candidate);print("PACKAGED PREFLIGHT PASS",project,PL.conflicts(),flush=True)
+    if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side,a.candidate))
