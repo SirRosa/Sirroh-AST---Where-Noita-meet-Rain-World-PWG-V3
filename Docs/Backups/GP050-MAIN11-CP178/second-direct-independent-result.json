@@ -1,0 +1,49 @@
+{
+  "scope": "DIRECT_NATIVE_TEMPORAL",
+  "status": "INCOMPLETE",
+  "reason": "unexpected active or identified game/build [('dotnet.exe', '34900')]",
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "logSHA256": "e7de288a3879606562e40bbcd06f7bade2f8f7296f4d06f7378bbaec2fc936d5",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": [
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_Loop_Fall.M_Relaxed_Jump_Loop_Fall",
+          "n": 37
+        }
+      ]
+    },
+    "client": {
+      "logSHA256": "469d55ac7a731408d4e780091de7de71b0effa9b29996ac38fb65743f8b7466c",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": []
+    }
+  },
+  "buildUnchanged": true,
+  "slotObservation": "CONFLICT",
+  "unresolvedTransientCount": 0,
+  "directReceiptSHA256": "ad658bebfbd183f36d0eba6fb04dc2d43f8687f212763d7c27e0a9a28a6524dd",
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
