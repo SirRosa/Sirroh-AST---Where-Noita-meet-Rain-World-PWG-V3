@@ -1770,13 +1770,23 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
     if(!Live||Tx!=4){Fail(TEXT("live_tx4_changed"));return;}
     if(Now-R3AutoSince>60.){Fail(TEXT("passage_timeout"));return;}
     if(R3AutoPhase==2){
-        if(Pos.Z<100.&&!Walking(P)){StepCourseAutoRelease();Phase(3);return;}
-        FKey Key;
-        if(Pos.X<-60.)Key=EKeys::D;
-        else if(Pos.X<-29.&&Vel.X<40.)Key=EKeys::D;
-        else if(Pos.X>-11.&&Vel.X>-40.)Key=EKeys::A;
-        if(!Move(Key))Fail(TEXT("native_approach_input"));
-        return;
+        // CP194: at the left lip both players still carried >340 cm/s,
+        // bounced onto the right lip and returned too fast. The AP actual
+        // sampled capsule clearance was .9963 cm, below the 1 cm contract.
+        // Brake on approach using the ordinary IA_Move action; start the
+        // existing air controller as soon as the real fall begins.
+        if(Pos.Z<115.5&&!Walking(P)){Phase(3);}
+        else{
+            const double PredictedStop=Pos.X+Vel.X*FMath::Abs(Vel.X)/1000.;
+            FKey Key;
+            if(PredictedStop<-24.)Key=EKeys::D;
+            else if(PredictedStop>-16.)Key=EKeys::A;
+            if(GFrameCounter%10==0)
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_APPROACH_BRAKE x=%.3f z=%.3f vx=%.3f predicted=%.3f direction=%d"),
+                    Pos.X,Pos.Z,Vel.X,PredictedStop,Key==EKeys::D?1:Key==EKeys::A?-1:0);
+            if(!Move(Key))Fail(TEXT("native_approach_input"));
+            return;
+        }
     }
     if(R3AutoPhase==3){
         if(Lower(P)){StepCourseAutoRelease();Phase(4);return;}

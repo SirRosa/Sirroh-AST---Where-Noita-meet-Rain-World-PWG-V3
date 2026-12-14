@@ -1,0 +1,63 @@
+{
+  "status": "R3_FULL_AUTO_NOT_ACCEPTED",
+  "reason": "pre-mutation passage proof not accepted",
+  "run": "20261214-GP050-R3-FULL-RATE200-207b983a21d1",
+  "commit": "cd9028a59ed3fd30b2674d611f830ae33b349677",
+  "requestedNetRate": 200000,
+  "actualNetRates": [
+    200000
+  ],
+  "runnerSHA256": "73a952493aca3787552417407ffb68871f8810d6529dbebe5358f6687683d204",
+  "build": {
+    "commit": "cd9028a59ed3fd30b2674d611f830ae33b349677",
+    "dllSHA256": "4d4b5ecbfc4f91a2f0c8e9c5b0a7cb69dc3d8ea5463d8b890764092dfba2458a",
+    "identityKind": "PACKAGED_GAME_EXE"
+  },
+  "roles": {
+    "host": {
+      "pid": 38996,
+      "exit": 1,
+      "faults": [],
+      "logSHA256": "74f205fb0f2274fe027244f7b55e34a1498e2107779ea09f97cf3f16c2b804b9"
+    },
+    "client": {
+      "pid": 18320,
+      "exit": 1,
+      "faults": [],
+      "logSHA256": "9c7f3c2ff46199a009a066e7529565742565f330865a4e77c512fdf0cf90681f"
+    }
+  },
+  "verdict": {},
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "archiveOriginalUnchanged": true,
+  "archivePrefixUnchanged": true,
+  "minimumMemory": {
+    "physicalFree": 18203709440,
+    "commitFree": 35139629056
+  },
+  "slotScans": 26,
+  "rawStateCounts": {
+    "host": 114,
+    "client": 104
+  },
+  "slotObservation": "DOTNET_UNCERTAINTY",
+  "unresolvedTransients": [
+    {
+      "pid": 31092,
+      "parent": 51280,
+      "evidence": {
+        "ubt": false,
+        "uat": false,
+        "compiler": true,
+        "projectReference": false,
+        "compileVerb": false,
+        "parentBuild": false
+      },
+      "kind": "DOTNET_SCOPE_UNRESOLVED",
+      "blocking": false,
+      "uncertain": true
+    }
+  ]
+}
