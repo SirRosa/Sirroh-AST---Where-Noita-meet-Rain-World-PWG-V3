@@ -396,7 +396,7 @@ FTransform USirrohPoseBridgeComponent::GetFinalBoneTransform(FName BoneName) con
 void USirrohPoseBridgeComponent::ResetStepPresentation()
 {
     StepSourceLeg=INDEX_NONE;StepEpoch=StepGeometry=StepSourceKey=StepTargetKey=StepFrame=0;
-    bStepTransferred=false;bStepPoseApplied=false;bStepWasCandidate=false;StepTransferProgress=.45;
+    bStepTransferred=false;bStepPoseApplied=false;bStepClearanceOnly=false;bStepWasCandidate=false;StepTransferProgress=.45;
     StepReadbackFoot=NAME_None;StepLastContactFrame=StepLastBlendFrame=StepVisibleFrame=MAX_uint64;
     if(StepHistory)StepHistory->Reset();
     if(StepContinuity)StepContinuity->Reset();
@@ -426,7 +426,7 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
     // Local angular interpolation alone does not preserve a Cartesian support point.
     // Constrain the stance leg after blending, using the last rendered world foot.
     const bool bFloor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050FloorPose"));
-    if(bStepPoseApplied&&!StepReadbackFoot.IsNone()&&VisualMesh)
+    if(bStepPoseApplied&&(bStepClearanceOnly||!StepReadbackFoot.IsNone())&&VisualMesh)
     {
         using namespace PWGStepPose;
         FBinding B;B.Pelvis=Ref.FindBoneIndex(TEXT("pelvis"));
@@ -508,6 +508,16 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
                     const double Gap=bFoot?Foot.Z-FootFloor-L.AnkleHeightCm:0.;
                     const double ToeGap=bToe?Toe.Z-BallFloor-Reference[Ball].GetLocation().Z:0.;
                     const double Lift=FootFloorLift(Gap,ToeGap);
+                    if(bStepClearanceOnly)
+                    {
+                        // This root is between treads, not a supported
+                        // capsule. No downward target, plant or anticipation.
+                        const double Residual=FMath::Max(0.,FMath::Max(-Gap,-ToeGap));
+                        const bool Ok=FMath::IsFinite(Residual)&&(Residual<=.25||
+                            (Residual<=40.&&ProjectLeg(Leg,Foot+FVector(0,0,Residual),Residual,false,true,true)));
+                        if(bNewRender)UE_LOG(LogTemp,Display,TEXT("GP050_STEP_REMOTE_CLEARANCE render=%llu native=%llu side=%d lift=%.4f solved=%d player=%d role=%d"),GFrameCounter,StepFrame,Leg,Residual,int32(Ok),StepVisualPlayer(GetOwner()),int32(GetOwner()->GetLocalRole()));
+                        continue;
+                    }
                     const bool bPlant=StepFloorLeg==Leg;
                     double AheadLift=0.;
                     if(!bPlant&&bFresh)
@@ -579,7 +589,7 @@ void USirrohPoseBridgeComponent::BlendStepPresentation(const TArray<FTransform>&
 }
 void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Locals)
 {
-    bStepPoseApplied=false;StepReadbackFoot=NAME_None;
+    bStepPoseApplied=false;bStepClearanceOnly=false;StepReadbackFoot=NAME_None;
     if(!PWGv3ContinuousStep::Requested())return;
     const auto* Pawn=Cast<APawn>(GetOwner());
     FPWGv3ContinuousStepRead Sample;
@@ -615,6 +625,20 @@ void USirrohPoseBridgeComponent::ApplyContinuousStepPose(TArray<FTransform>& Loc
         L.Foot=Ref.FindBoneIndex(Side==0?TEXT("foot_l"):TEXT("foot_r"));
         if(!Reference.IsValidIndex(L.Foot)){Clear();return;}
         L.AnkleHeightCm=Reference[L.Foot].GetLocation().Z;
+    }
+    if(Sample.bClearanceOnly)
+    {
+        if(!PWGv3ContinuousStep::NetworkRequested()||Pawn->GetLocalRole()!=ROLE_SimulatedProxy||!Sample.bFloorOnly)return;
+        // Only a valid current authenticated descent receipt can select
+        // this path. Blend the authored pose, then lift penetrating joints
+        // in BlendStepPresentation; never invent a supported pose.
+        StepFloorLeg=INDEX_NONE;StepFloorFrame=StepFloorLockId=StepFloorKey=0;StepFloorRenderFrame=MAX_uint64;
+        StepFloorAnchor=FVector::ZeroVector;StepFloorDirection=0.;
+        StepFrame=Sample.Frame;StepEpoch=Sample.Epoch;StepGeometry=Sample.Geometry;
+        StepSourceLeg=INDEX_NONE;StepSourceKey=StepTargetKey=0;bStepTransferred=false;
+        if(StepHistory)StepHistory->Reset();
+        bStepClearanceOnly=true;bStepPoseApplied=true;
+        return;
     }
     // Alternative isolated visual baseline: follow the actual terrain under
     // the authored feet, not the native solver's mathematical support point.
@@ -983,6 +1007,22 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
         StepVisibleFrame=GFrameCounter;
     }
     else StepVisibleFrame=MAX_uint64;
+    if(bStepPoseApplied&&bStepClearanceOnly&&!bInvalidVisual&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse")))
+    {
+        if(const auto* Pawn=Cast<APawn>(GetOwner()))
+            for(const FName Bone:{FName(TEXT("foot_l")),FName(TEXT("foot_r")),FName(TEXT("ball_l")),FName(TEXT("ball_r"))})
+            {
+                const int32 Index=Skeleton.FindBoneIndex(Bone);
+                if(Index==INDEX_NONE)continue;
+                const FVector P=VisualMesh->GetBoneTransformByName(Bone,EBoneSpaces::WorldSpace).GetLocation();
+                FTransform RefWorld=FTransform::Identity;
+                for(int32 I=Index;I!=INDEX_NONE;I=Skeleton.GetParentIndex(I))RefWorld=RefWorld*Reference[I];
+                double Floor=0.;uint64 Key=0;
+                const bool Hit=PWGv3ContinuousStep::ReadStaticFloor(*Pawn,StepFrame,P.X,Floor,Key);
+                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_REMOTE_CLEARANCE_WITNESS render=%llu native=%llu bone=%s hit=%d key=%llu gap=%.4f player=%d role=%d"),
+                    GFrameCounter,StepFrame,*Bone.ToString(),int32(Hit),Key,Hit?P.Z-RefWorld.GetLocation().Z-Floor:0.,StepVisualPlayer(GetOwner()),int32(GetOwner()->GetLocalRole()));
+            }
+    }
     if(bStepPoseApplied&&!bInvalidVisual&&!StepReadbackFoot.IsNone())
     {
         // The next solve must constrain the visible pelvis, not the

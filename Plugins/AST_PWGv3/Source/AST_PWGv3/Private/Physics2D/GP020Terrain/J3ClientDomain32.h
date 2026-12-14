@@ -1051,6 +1051,7 @@ public:
         Key pawn{}; XZ center{}; ContinuousStepState state{}; ContinuousFootPlan plan{};
         // Distinct presentation-only receipt. No fabricated native step.
         bool floorOnly=false;float floorDirection=0;
+        bool clearanceOnly=false;
     };
     // Presentation receipt belongs to the other admitted pawn, not the
     // local AP. It may be older than our prediction, but only on the exact
@@ -1101,9 +1102,16 @@ public:
         if(!world_->experimentalPresentedFloor(m->capsule,center,center.x,z,floor)||
            !world_->experimentalPresentedFloor(m->capsule,b->pose.p,b->pose.p.x,authZ,authFloor)||
            floor.epoch!=s.epoch||authFloor.epoch!=s.epoch||
-           std::abs(center.z-b->half.z-z)>6.f||std::abs(b->pose.p.z-b->half.z-authZ)>6.f)return {};
+           std::abs(b->pose.p.z-b->half.z-authZ)>6.f)return {};
+        const float gap=center.z-b->half.z-z;
+        // A displayed root interpolating over a lower, different tread
+        // is not grounded. Preserve the existing strict floor-only test.
+        // On this authenticated descent alone permit vertical anti-clip
+        // sampling, with no plant, plan, pelvis shift or gameplay support.
+        const bool clearance=gap>6.f&&gap<=40.5f&&floor!=authFloor&&z<authZ&&authZ-z<=40.5f;
+        if(std::abs(gap)>6.f&&!clearance)return {};
         RemoteStepVisual v{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center};
-        v.floorOnly=true;
+        v.floorOnly=true;v.clearanceOnly=clearance;
         const float vx=std::abs(b->pose.v.x)>5.f?b->pose.v.x:m->last.targetX;
         v.floorDirection=vx>0?1.f:-1.f;
         return v;

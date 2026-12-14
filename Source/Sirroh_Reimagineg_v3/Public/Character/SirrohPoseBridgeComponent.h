@@ -112,7 +112,7 @@ private:
     uint64 StepVisibleFrame=MAX_uint64;
     double StepFootY[2]={0,0};
     FQuat StepFootRotation[2]={FQuat::Identity,FQuat::Identity};
-    bool bStepPoseApplied=false,bStepRun=false,bStepTransferred=false;
+    bool bStepPoseApplied=false,bStepClearanceOnly=false,bStepRun=false,bStepTransferred=false;
     double StepTransferProgress=.45;
     TSharedPtr<PWGStepPose::FFrameHistory> StepHistory;
     TSharedPtr<PWGStepPose::FPoseContinuity> StepContinuity;

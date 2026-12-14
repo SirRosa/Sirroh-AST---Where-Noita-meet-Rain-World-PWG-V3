@@ -556,7 +556,7 @@ bool APWGv3DynamicPlayground::ReadContinuousStep(const APawn& Pawn,FPWGv3Continu
             if(!V)return false;
             if(V->floorOnly){
                 Out.Epoch=V->pawn.epoch;Out.Geometry=V->geometry;Out.Frame=V->frame;
-                Out.bFloorOnly=true;Out.FloorDirection=V->floorDirection;
+                Out.bFloorOnly=true;Out.FloorDirection=V->floorDirection;Out.bClearanceOnly=V->clearanceOnly;
                 return true; // no native anchors or step phase in this sample
             }
             const auto& Plan=V->plan;const auto& State=V->state;

@@ -49,7 +49,7 @@ int run(uint16_t side){
  C::InstalledField installed{closure,b->finalRoot,b,C::FieldInstall::Snapshot};
  // Capture an active native remote stance, then remove the exact supporting
  // canonical cell through the ordinary JointRuntime field owner.
- size_t floors=0,plans=0,negatives=0,interpolated=0,held=0,heldAfterAdvance=0,heldNeg=0;
+ size_t floors=0,plans=0,negatives=0,interpolated=0,held=0,heldAfterAdvance=0,heldNeg=0,descent=0,descentNeg=0;
  auto step=[&](float v){
     CHECK(clock.submit(clock.nextNative(),{p1,-v,0,v!=0})==D::SubmitResult::Accepted);
     CHECK(clock.submit(clock.nextNative(),{p2,v,0,v!=0})==D::SubmitResult::Accepted);
@@ -96,7 +96,32 @@ int run(uint16_t side){
     auto old=ap.remoteStepVisual(remote,2,1,center,roster,installed);
     auto view=ap.remoteStepVisual(remote,2,1,center,roster,installed,true);
     if(old){CHECK(view&&!view->floorOnly&&view->plan.phase==old->plan.phase);++plans;}
+    // Exercise plausible displayed interpolation between the actual
+    // authoritative capsule and the lower adjacent committed tread.
+    // These are synthetic visual positions over real native receipts;
+    // not claims of UE animation or actual network cadence.
+    float authZ=0;D::Key authKey{};
+    if(world.continuousStaticFloor(p2,center.x,authZ,authKey)&&std::abs(center.z-86.f-authZ)<=6.f){
+        for(float dx:{-40.f,-30.f,-25.f,25.f,30.f,40.f})for(float dz:{-10.f,-7.f,-4.f,0.f}){
+            D::XZ at{center.x+dx,center.z+dz};
+            auto v=ap.remoteStepVisual(remote,2,1,at,roster,installed,true);
+            if(!v||!v->clearanceOnly)continue;
+            CHECK(v->floorOnly&&!v->state.phase&&!v->plan.phase&&v->pawn==p2);
+            float floor=0;D::Key key{};
+            CHECK(ap.remoteStepFloor(*v,at.x,floor,key,roster,installed));
+            CHECK(key!=authKey&&floor<authZ&&at.z-86.f-floor>6.f&&at.z-86.f-floor<=40.5f);
+            CHECK(!ap.remoteStepVisual(remote,2,1,at,roster,installed));
+            CHECK(!ap.remoteStepVisual(remote,2,2,at,roster,installed,true));
+            CHECK(!ap.remoteStepVisual(remote,2,1,{center.x+100,at.z},roster,installed,true));
+            CHECK(!ap.remoteStepVisual(remote,2,1,{at.x,center.z+13},roster,installed,true));
+            auto wrong=*v;++wrong.geometry;CHECK(!ap.remoteStepFloor(wrong,at.x,floor,key,roster,installed));
+            auto jumping=remote;for(auto& m:jumping.seed.members)if(m.player==2)m.last.jump=200;
+            CHECK(!ap.remoteStepVisual(jumping,2,1,at,roster,installed,true));
+            ++descent;descentNeg+=6;
+        }
+    }
     if(!view||!view->floorOnly)continue;
+    CHECK(!view->clearanceOnly);
     CHECK(!old&&!view->plan.phase&&!view->state.phase&&view->floorDirection==1.f);
     float z=0,ref=0;D::Key k{},refk{};
     CHECK(ap.remoteStepFloor(*view,center.x,z,k,roster,installed));
@@ -112,9 +137,10 @@ int run(uint16_t side){
     CHECK(!ap.remoteStepVisual(jumping,2,1,center,roster,installed,true));
     negatives+=6;++floors;
  }
- CHECK(plans>0&&floors>0&&interpolated>0&&held>0&&heldAfterAdvance==held);
+ CHECK(plans>0&&floors>0&&interpolated>0&&held>0&&heldAfterAdvance==held&&descent>0);
  std::cout<<"CP140 FLOOR_ONLY PASS side="<<side<<" active_plans="<<plans<<" floor_only="<<floors<<" interpolated="<<interpolated<<" negative="<<negatives
-    <<" held="<<held<<" held_after_advance="<<heldAfterAdvance<<" held_negative="<<heldNeg<<" UE=NOT_RUN\n";
+    <<" held="<<held<<" held_after_advance="<<heldAfterAdvance<<" held_negative="<<heldNeg
+    <<" clearance_descent="<<descent<<" clearance_negative="<<descentNeg<<" UE=NOT_RUN\n";
  return 0;
 }
 

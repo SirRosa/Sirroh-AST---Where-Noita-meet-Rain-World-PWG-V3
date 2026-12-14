@@ -13,6 +13,7 @@ struct FPWGv3ContinuousStepRead
     uint8 Kind=0;
     bool bFloorOnly=false;
     float FloorDirection=0;
+    bool bClearanceOnly=false;
 };
 namespace PWGv3ContinuousStep
 {
