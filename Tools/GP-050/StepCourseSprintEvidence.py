@@ -15,7 +15,7 @@ def fields(line, tag):
 def distribution(xs):
     if not xs: return {"n": 0}
     return dict(n=len(xs), median=round(statistics.median(xs), 4), max=round(max(xs), 4))
-def read_bound(root):
+def read_bound(root, *, omitted=None):
     root = Path(root)
     result = json.loads((root / "result.json").read_bytes())
     logs, identities = {}, {}
@@ -28,7 +28,16 @@ def read_bound(root):
         if a["run"] != root.parent.parent.name or a["side"] not in (128, 256):
             raise ValueError(role + " attempt identity mismatch")
         identities[role] = (a["run"], a["commit"], a["side"])
-        logs[role] = raw.decode("utf-8-sig", errors="replace").splitlines()
+        lines = raw.decode("utf-8-sig", errors="replace").splitlines()
+        # Owned process termination may cut the last write. Only exclude an
+        # explicitly unobserved, unterminated native commit lacking fields;
+        # keep the original digest and reject malformed non-terminal records.
+        if omitted is not None and lines and not raw.endswith((b"\n", b"\r")) and "GP020D32_COMMIT " in lines[-1]:
+            r=fields(lines[-1],"GP020D32_COMMIT ")
+            if not {"player_id","role","resim","seed_epoch","seed_frame","x","vx"} <= r.keys():
+                omitted[role]={"terminalIncompleteCommit":1,"sha256":hashlib.sha256(lines[-1].encode("utf-8")).hexdigest()}
+                lines.pop()
+        logs[role] = lines
     if identities["host"] != identities["client"]:
         raise ValueError("paired attempts differ")
     return logs, identities["host"]
@@ -59,7 +68,8 @@ def summarize_routes(rows, value):
     return dict(phases=byphase,matched50cmBins=pairs)
 
 def observe(root):
-    logs, identity = read_bound(root)
+    omitted={}
+    logs, identity = read_bound(root,omitted=omitted)
     commits = collections.defaultdict(list)
     intents = collections.defaultdict(list)
     authority = collections.defaultdict(list)
@@ -148,7 +158,7 @@ def observe(root):
             stationarySameNative=repeated,stationaryAdvancedNative=advancing,
             longestStationarySeconds=round(longest,4))
     return dict(status="OBSERVATION_ONLY", run=identity[0], source=identity[1], side=identity[2],
-        localPlayerIds=ownerIds, routes=routeReceipts,
+        localPlayerIds=ownerIds, routes=routeReceipts, omitted=omitted,
         actualSpeed={k:summarize_routes(v,"vx") for k,v in commits.items()},
         hostRequestedSpeed=summarize_routes(ir,"requested"), hostCap=cap, proxy=pauses,
         limitations=["50cm bins with >=2 observations per condition are comparisons, not matched physics ticks.",
