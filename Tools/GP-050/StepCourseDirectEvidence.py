@@ -96,6 +96,7 @@ def observe(root):
     result=dict(scope="DIRECT_NATIVE_TEMPORAL",status=status,
         reason=r["reason"],protectedUnchanged=r["protectedUnchanged"],role=roles,
         buildUnchanged=r.get("buildUnchanged"),slotObservation=r.get("slotObservation"),
+        runtimeMode=r.get("runtimeMode"),minimumMemory=r.get("minimumMemory"),
         unresolvedTransientCount=len(r.get("unresolvedTransients",[])),
         directReceiptSHA256=hashlib.sha256((root/"direct-receipt.json").read_bytes()).hexdigest(),
         shutdown=r["shutdown"])
