@@ -1,0 +1,25 @@
+{
+  "status": "INCOMPLETE",
+  "reason": "unexpected game/build [('dotnet.exe', '40792')]",
+  "run": "20261214-GP050-R3-PASSAGE-7c34365eff29",
+  "source": "2a0eac1cec180e5cd3f5e5093dafba981c2f70e2",
+  "build": "f111579d8a9a6a64bfe8405e49cd5c8a081861cc4c25c3609637bc4b824fffe8",
+  "protectedUnchanged": true,
+  "archiveOriginalUnchanged": true,
+  "archiveIsolatedUnchanged": true,
+  "roles": {
+    "host": {
+      "pid": 53060,
+      "exit": 1,
+      "sha256": "cea3ae3b5a2134745fdea1d8b42d11e857b3ec4b9e2078551967fca1b69e7f08",
+      "mutation": false
+    },
+    "client": {
+      "pid": 43000,
+      "exit": 1,
+      "sha256": "758b2cb4c22444f0497c0b71e716178cbc02768a128607403da3c0cadc0c8e69",
+      "mutation": false
+    }
+  },
+  "note": "Tx5 and full CP37/R3 NOT_RUN; owned cleanup not graceful exit evidence."
+}
