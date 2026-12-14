@@ -89,15 +89,20 @@ int32 UPWGProxyGroundGraphCommandlet::Main(const FString& Params)
     const bool Verify207=FParse::Param(*Params,TEXT("VerifyCP207"));
     const bool Apply211=FParse::Param(*Params,TEXT("ApplyCP211"));
     const bool Verify211=FParse::Param(*Params,TEXT("VerifyCP211"));
-    if(int32(Apply207)+int32(Verify207)+int32(Apply211)+int32(Verify211)!=1)return Failure(TEXT("choose exactly one explicit operation"));
-    const bool Apply=Apply207||Apply211;
+    const bool Apply214=FParse::Param(*Params,TEXT("ApplyCP214"));
+    const bool Verify214=FParse::Param(*Params,TEXT("VerifyCP214"));
+    if(int32(Apply207)+int32(Verify207)+int32(Apply211)+int32(Verify211)+int32(Apply214)+int32(Verify214)!=1)return Failure(TEXT("choose exactly one explicit operation"));
+    const bool Apply=Apply207||Apply211||Apply214;
     const bool Verify=!Apply;
     const bool Direction=Apply211||Verify211;
-    const FName Function=Direction?GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyDirectionalInput):GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyGroundNormal);
+    const bool Location=Apply214||Verify214;
+    const FName Function=Location?GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyGroundLocation):
+        Direction?GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyDirectionalInput):GET_FUNCTION_NAME_CHECKED(UPWGv3ProxyAnimationFloor,UpdateProxyGroundNormal);
     const FString Filename=FPackageName::LongPackageNameToFilename(TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP"),FPackageName::GetAssetPackageExtension());
     if(Apply)
     {
-        const FString Backup=FPaths::ProjectDir()/(Direction?TEXT("Docs/Backups/GP050-MAIN13-CP211/SandboxCharacter_Mover_ABP.uasset"):TEXT("Docs/Backups/GP050-MAIN13-CP207/SandboxCharacter_Mover_ABP.preimage.uasset"));
+        const FString Backup=FPaths::ProjectDir()/(Location?TEXT("Docs/Backups/GP050-MAIN13-CP214/SandboxCharacter_Mover_ABP.uasset"):
+            Direction?TEXT("Docs/Backups/GP050-MAIN13-CP211/SandboxCharacter_Mover_ABP.uasset"):TEXT("Docs/Backups/GP050-MAIN13-CP207/SandboxCharacter_Mover_ABP.preimage.uasset"));
         TArray<uint8> A,B;
         if(!FFileHelper::LoadFileToArray(A,*Filename)||!FFileHelper::LoadFileToArray(B,*Backup)||A.Num()!=6190494||A!=B)
             return Failure(TEXT("exact preimage mismatch; no asset save"));
