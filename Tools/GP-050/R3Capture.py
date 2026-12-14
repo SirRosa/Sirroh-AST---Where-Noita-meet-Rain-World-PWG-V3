@@ -11,6 +11,7 @@ import os
 import re
 from pathlib import Path
 import sys
+import threading
 import time
 
 ROLES = ("host", "client")
@@ -151,6 +152,59 @@ class MarkerCursor:
                         self.evidence.marked(log, name, **self.queries[name]))
         return self.rows
 
+class MarkerPoller:
+    """Keep passive marker I/O off the bridge-state sampling thread.
+
+    Only completed marker scans are published. Failure propagates to capture;
+    the worker is bounded to the lifetime of this observer, never an action
+    on a native game or authority. CP37 marker parsing is unchanged.
+    """
+    def __init__(self, host, client):
+        self.cursors = {"host": host, "client": client}
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.error = None
+        self.max_poll_ms = 0.
+        self.result = {r: {k: list(v) for k, v in c.rows.items()}
+                       for r, c in self.cursors.items()}
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def _run(self):
+        try:
+            while not self.stop.is_set():
+                start = time.perf_counter()
+                result = {r: {k: list(v) for k, v in c.poll().items()}
+                          for r, c in self.cursors.items()}
+                elapsed = (time.perf_counter() - start) * 1000.
+                with self.lock:
+                    self.result = result
+                    self.max_poll_ms = max(self.max_poll_ms, elapsed)
+                self.stop.wait(.2)
+        except Exception as error:
+            with self.lock:
+                self.error = error
+            self.stop.set()
+
+    def snapshot(self):
+        with self.lock:
+            if self.error is not None:
+                raise RuntimeError("passive native marker observer failed") from self.error
+            return {r: {k: list(v) for k, v in rows.items()}
+                    for r, rows in self.result.items()}
+
+    def close(self):
+        self.stop.set()
+        if self.thread.ident is not None:
+            self.thread.join(5.)
+            require(not self.thread.is_alive(), "passive marker observer failed to close")
+        with self.lock:
+            if self.error is not None:
+                raise RuntimeError("passive native marker observer failed") from self.error
+
+
 def retain_witnesses(rows, section, aperture):
     """Bound memory, not operator time. Preserve real proof witnesses and
     newest raw states; never interpolate, alter, or invent an observation."""
@@ -214,24 +268,23 @@ def capture(args):
     client_markers = MarkerCursor(logs["client"], e, {
         "GP050_R3_AP_ACTIVE": {"epoch": 2, "tx": 4},
     })
-    next_log = 0.0
+    poller = MarkerPoller(host_markers, client_markers)
     reason = "timeout"
     try:
+        poller.start()
         while deadline is None or time.monotonic() < deadline:
-            if time.monotonic() >= next_log:
-                next_log = time.monotonic() + .2
-                hm, cm = host_markers.poll(), client_markers.poll()
-                h = hm["GP050_R3_PAIR_ACTIVE"]
-                c = cm["GP050_R3_AP_ACTIVE"]
-                acc = hm["GP050_D1_ACCEPT"]
-                require(len(h) <= 1 and len(c) <= 1 and len(acc) <= 1, "duplicate native marker")
-                if acc:
-                    before = acc[0][0]
-                    reason = "first native tool acceptance"
-                    break
-                if h and c:
-                    require(h[0][0] <= c[0][0], "grant chronology")
-                    after = c[0][0]
+            marker_snapshot = poller.snapshot()
+            h = marker_snapshot["host"]["GP050_R3_PAIR_ACTIVE"]
+            c = marker_snapshot["client"]["GP050_R3_AP_ACTIVE"]
+            acc = marker_snapshot["host"]["GP050_D1_ACCEPT"]
+            require(len(h) <= 1 and len(c) <= 1 and len(acc) <= 1, "duplicate native marker")
+            if acc:
+                before = acc[0][0]
+                reason = "first native tool acceptance"
+                break
+            if h and c:
+                require(h[0][0] <= c[0][0], "grant chronology")
+                after = c[0][0]
             if after is None:
                 time.sleep(.025)
                 continue
@@ -278,11 +331,14 @@ def capture(args):
                 last[r] = (s["seq"], when)
             time.sleep(.025)
     finally:
-        for r in ROLES:
-            with (args.out / (r + "-passage-states.jsonl")).open("x", encoding="utf-8") as f:
-                for s in samples[r]:
-                    if before is None or e.stamp(s["utc"]) < before:
-                        f.write(json.dumps(s, separators=(",", ":"), allow_nan=False) + "\n")
+        try:
+            poller.close()
+        finally:
+            for r in ROLES:
+                with (args.out / (r + "-passage-states.jsonl")).open("x", encoding="utf-8") as f:
+                    for s in samples[r]:
+                        if before is None or e.stamp(s["utc"]) < before:
+                            f.write(json.dumps(s, separators=(",", ":"), allow_nan=False) + "\n")
     require(ready is not None and before is not None, "no complete live capture: " + reason)
     streams = {r: e.trace((args.out / (r + "-passage-states.jsonl")).read_bytes(),
                          r, expected, binding, session, world, after, before) for r in ROLES}
