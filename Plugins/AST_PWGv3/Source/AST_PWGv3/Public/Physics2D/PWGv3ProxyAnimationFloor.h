@@ -24,4 +24,8 @@ public:
     // presentation direction, not from stale post-simulation commands.
     UFUNCTION(BlueprintCallable, Category="PWGv3|Animation")
     static void UpdateProxyDirectionalInput(UAnimInstance* Anim);
+
+    // CP214: exact installed floor point in world space, presentation only.
+    UFUNCTION(BlueprintCallable, Category="PWGv3|Animation")
+    static void UpdateProxyGroundLocation(UAnimInstance* Anim);
 };
