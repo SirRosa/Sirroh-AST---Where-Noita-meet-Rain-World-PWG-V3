@@ -1,3 +1,5 @@
+-- SUPERSEDED: do not modify the original Sandbox pawn; use CP207-ProxyGroundNormalAnimGraph.lua.
+if true then error('Superseded: base pawn must remain unchanged') end
 -- Execute only after the new native module has compiled and the exact
 -- SandboxCharacter_Mover asset preimage has been backed up. No runtime.
 -- Candidate is not saved until separately reviewed.
