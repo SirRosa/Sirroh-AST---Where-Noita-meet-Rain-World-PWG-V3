@@ -116,7 +116,11 @@ def launch(r,side,ordinary=False):
         # Native unattended mode is intended for autonomous, non-UI tests.
         # TurnkeySupportModule.cpp:3511 skips redundant SDK enumeration;
         # CP177 preflight already validates the exact Win64 SDK receipt.
-        if ordinary:args.append("-unattended")
+        if ordinary:
+            args.extend(["-unattended","-asyncassetcompilationmaxconcurrency=1"])
+            # Serialize asset preparation to limit overlapping transient
+            # allocations in the host/AP startup, not asset quality or input.
+            # Native AsyncCompilationHelpers.cpp parses this per-process flag.
         need("-game" in args and "-PWGv3GP050StepCourseAuto" in args
              and "-PWGv3GP050StepCourseMotionMatching" not in args
              and "-PWGv3GP050StepCourseMutation" not in args
