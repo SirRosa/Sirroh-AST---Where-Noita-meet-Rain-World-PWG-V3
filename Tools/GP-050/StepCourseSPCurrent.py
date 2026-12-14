@@ -57,12 +57,12 @@ def start(r, checkpoint, temporal=False):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--checkpoint",choices=["CP146","CP148","CP149","CP151","CP152"],default="CP152")
+    p.add_argument("--checkpoint",choices=["CP146","CP148","CP149","CP151","CP152","CP156"],default="CP156")
     p.add_argument("--temporal",action="store_true")
     p.add_argument("--auto",action="store_true")
     a=p.parse_args()
     receipt=MP.preflight(a.checkpoint)
-    SP.need(not a.temporal or a.checkpoint in ("CP149","CP151","CP152"),"temporal requires a verified temporal build")
+    SP.need(not a.temporal or a.checkpoint in ("CP149","CP151","CP152","CP156"),"temporal requires a verified temporal build")
     if a.checkpoint=="CP146":SP.need(receipt["commit"]=="d732ea2591356f644a2fe6ba1e3dc30b6c480ec2","CP146 identity mismatch")
     SP.need(re.fullmatch(r"[0-9a-f]{40}",receipt["commit"]) is not None,"invalid source commit")
     print("Verified",a.checkpoint,"conflicts:",SP.conflicts(),flush=True)
