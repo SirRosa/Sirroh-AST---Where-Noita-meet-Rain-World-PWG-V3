@@ -24,23 +24,40 @@ def classify_row(name,pid,data,owned,project,engine):
     args=[norm(a) for a in args]
     pwg=norm(Path(project).parent).rstrip("/")+"/"
     ue=norm(engine).rstrip("/")+"/"
-    # Exact executable/command argument evidence of the project/toolchain.
-    toolchains=("unrealbuildtool.dll","automationtool.dll","msbuild.dll","csc.dll","vbcscompiler.dll")
-    native=any(any(a.endswith("/"+x) or a==x for x in toolchains[:2]) for a in args)
+    # Record evidence categories, never raw command lines or private paths.
+    # A path or compiler host name alone is not proof of shared UE compilation.
+    def dll(x):return any(a==x or a.endswith("/"+x) for a in args)
+    ubt=dll("unrealbuildtool.dll");uat=dll("automationtool.dll")
+    compiler=any(dll(x) for x in ("msbuild.dll","csc.dll","vbcscompiler.dll"))
     same_project=any(pwg in a or ue in a or a.endswith(".uproject") for a in args[1:])
-    compile_cmd=bool(len(args)>1 and args[1] in ("build","publish","restore","msbuild"))
+    verb=args[1] if len(args)>1 else ""
+    compile_cmd=verb in ("build","publish","restore","msbuild")
     parent_build=any(norm(a.get("Name","")) in ("msbuild.exe","cl.exe","link.exe","automationtool.exe","unrealbuildtool.exe") for a in parents)
-    if native or same_project or compile_cmd or parent_build:
-        return dict(pid=pid,parent=row.get("ParentProcessId"),kind="IDENTIFIED_BUILD_OR_PROJECT_TOOL",blocking=True)
-    # A separate K8CI .NET test is not a concurrent UE or Kingdom game.
-    # Record that it was observed, without declaring exclusive-slot proof.
-    if len(args)>1 and args[1] in ("run","test"):
-        for i,a in enumerate(args[:-1]):
-            if a=="--project":
-                f=args[i+1]
-                if f.startswith("d:/k2c-int/") and "/tests/" in f and f.endswith(".csproj"):
-                    return dict(pid=pid,parent=row.get("ParentProcessId"),kind="SEPARATE_K8CI_TEST",blocking=False,uncertain=True)
-    return dict(pid=pid,parent=row.get("ParentProcessId"),kind="DOTNET_SCOPE_UNRESOLVED",blocking=False,uncertain=True)
+    evidence=dict(ubt=ubt,uat=uat,compiler=compiler,projectReference=same_project,
+                  compileVerb=compile_cmd,parentBuild=parent_build)
+    base=dict(pid=pid,parent=row.get("ParentProcessId"),evidence=evidence)
+    # Engine's documented ValidatePlatforms mode writes SDK status, not game
+    # DLLs. When ancestry is not proven, retain uncertainty, not a safe claim.
+    if ubt:
+        i=next((i for i,a in enumerate(args) if a=="unrealbuildtool.dll" or a.endswith("/unrealbuildtool.dll")),-1)
+        flags=args[i+1:]
+        valid=flags.count("-mode=validateplatforms")==1 and flags.count("-outputsdks")==1
+        allowed=all(a in ("-mode=validateplatforms","-outputsdks","-allplatforms","-verbose","-timestamps") or
+                    a.startswith(("-platforms=","-project=","-log=")) for a in flags)
+        if valid and allowed and not uat:
+            return dict(base,kind="SDK_VALIDATION_OBSERVED",blocking=False,uncertain=True)
+        return dict(base,kind="UNREAL_BUILD_TOOL",blocking=True)
+    if uat:
+        return dict(base,kind="UNREAL_AUTOMATION_TOOL",blocking=True)
+    if same_project and (compile_cmd or compiler or parent_build or verb in ("run","test")):
+        return dict(base,kind="SHARED_PROJECT_COMPILATION",blocking=True)
+    foreign=[a for a in args[1:] if a.startswith("d:/k2c-int/") and a.endswith(".csproj")]
+    if foreign and not same_project and verb in ("run","test","build","restore","publish"):
+        return dict(base,kind="SEPARATE_K8CI_TEST" if verb in ("run","test") else "SEPARATE_K8CI_BUILD",
+                    blocking=False,uncertain=True)
+    # Unattributed .NET tooling is monitored for real contention and changes
+    # to pinned files. Do not equate any managed compilation with shared UE.
+    return dict(base,kind="DOTNET_SCOPE_UNRESOLVED",blocking=False,uncertain=True)
 
 def classify_runtime(candidates,owned,project,engine):
     ids=[p for name,p in candidates if name.lower()=="dotnet.exe"]
