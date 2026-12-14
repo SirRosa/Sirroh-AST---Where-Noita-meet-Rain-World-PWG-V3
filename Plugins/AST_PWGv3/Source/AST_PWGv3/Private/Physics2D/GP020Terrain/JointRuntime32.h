@@ -433,7 +433,14 @@ public:
         auto active=boundary_->committed();
         return active?&active->keys:nullptr;
     }
-    std::optional<viewport::Target> viewportTarget()const noexcept{return healthy()&&boundary_?boundary_->viewportTarget():std::nullopt;}
+    // An exact accepted display receipt remains valid while the dormant
+    // checkpoint waits for the reserved native frame, or for durability.
+    // Do not repeatedly submit the same satisfied render target. The
+    // boundary's original target accessor still supports explicit negative
+    // cutover invalidation and a changed render identity needs new pixels.
+    std::optional<viewport::Target> viewportTarget()const noexcept{
+        return healthy()&&boundary_&&!boundary_->displayedBundle()?boundary_->viewportTarget():std::nullopt;
+    }
     bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
         return healthy()&&boundary_&&boundary_->recordViewport(target,serial,requestFrame,captureFrame,bottom,thickness,half,plan,pixels);

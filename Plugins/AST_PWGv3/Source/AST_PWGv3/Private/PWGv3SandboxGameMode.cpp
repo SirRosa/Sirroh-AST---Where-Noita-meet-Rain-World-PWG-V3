@@ -924,6 +924,14 @@ void APWGv3SandboxController::ClientGP050ToolOutcome_Implementation(const FPWGv3
     }else if(O.Tx||O.ActivationTick||!O.Root.IsEmpty()||!O.Record.IsEmpty())return;
     UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_TOOL_OUTCOME seq=%lld status=%u request=%llu tx=%llu root=%s record=%s"),
         O.Sequence,unsigned(O.Status),(unsigned long long)O.RequestId,(unsigned long long)O.Tx,*O.Root,*O.Record);
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3FullAuto"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3PassageAuto"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+       APWGv3DynamicPlayground::R3PairLiveRequested()&&PWGv3ManualR3::Requested()&&
+       GetNetMode()==NM_Client&&R3AutoPhase==7&&O.Sequence==1&&O.Status==1&&O.RequestId==4&&O.Tx==5)
+        bR3AutoToolAck=true;
+#endif
 }
 void APWGv3SandboxController::ServerGP050Tool_Implementation(const FPWGv3GP050ToolRequest& Request)
 {
@@ -1635,21 +1643,34 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
 void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
 {
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32
-    // Explicit isolated R3 passage-only fixture. Same native player input,
-    // same original writer/admission checks. Never requests a tool mutation.
+    // Passage-only by default. A separate opt-in full R3 fixture uses one
+    // normal client F10 after both stable passages, never an authority write.
+    const bool Full=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3FullAuto"))&&
+        APWGv3DynamicPlayground::R3PairLiveRequested()&&APWGv3DynamicPlayground::GP050ProductRequested();
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050R3PassageAuto"))||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
        !PWGv3ManualR3::Requested()||!IsLocalController()||
        (GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client)||
-       R3AutoPhase>=6)return;
+       R3AutoPhase>=(Full?9:6))return;
     const bool Client=GetNetMode()==NM_Client;
     auto* P=GetPawn().Get();
     const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
     auto* W=APWGv3DynamicPlayground::Find(GetWorld());
     const double Now=FPlatformTime::Seconds();
+    if(Full&&R3AutoPhase==8){
+        // The native Tx5 gate (and the AP owner ACK) already opened.
+        // Leave time for actual render/durable markers; request normal UE
+        // shutdown, with the host surviving the client's normal close.
+        if(Now-R3AutoSince>=(Client?4.:9.)){
+            R3AutoPhase=9;
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_NORMAL_EXIT role=%s tx=5"),Client?TEXT("client"):TEXT("host"));
+            FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050R3FullAuto"));
+        }
+        return;
+    }
     auto Fail=[&](const TCHAR* Why){
-        StepCourseAutoRelease();R3AutoPhase=6;
+        StepCourseAutoRelease();R3AutoPhase=Full?9:6;
         UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_R3_AUTO_PASSAGE complete=0 reason=%s"),Why);
         FPlatformMisc::RequestExitWithStatus(false,44,TEXT("GP050R3PassageAuto"));
     };
@@ -1659,7 +1680,9 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
         ObservedWriterPawnEpoch==PS->PawnEpoch&&ObservedWriterReadyEpoch==GS->ReadyEpoch&&
         !bPanelOpen&&!IsMoveInputIgnored()&&!bGamePaused&&CanRunController(GetWorld());
     if(!Ready){
-        if(R3AutoPhase>=2)Fail(TEXT("owner_or_readiness_changed"));
+        if(Full&&R3AutoPhase>=6){
+            if(Now-R3AutoSince>90.)Fail(TEXT("full_r3_readiness_timeout"));
+        }else if(R3AutoPhase>=2)Fail(TEXT("owner_or_readiness_changed"));
         return;
     }
     const auto Pos=P->GetActorLocation();
@@ -1710,6 +1733,31 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
     if(PS->PawnEpoch!=R3AutoPawnEpoch){Fail(TEXT("pawn_changed"));return;}
     int64 Tx=0,Tick=0;
     const bool Live=W->J3RemovalStamp(Tx,Tick)&&W->J1Interactive();
+    if(Full&&R3AutoPhase>=6){
+        if(Now-R3AutoSince>90.){Fail(TEXT("full_r3_successor_timeout"));return;}
+        if(R3AutoPhase==6&&Client){
+            if(!Live||Tx!=4||J3Nonce!=0){R3AutoStableSince=0.;return;}
+            const bool Stable=Lower(P)&&Lower(Peer)&&Pos.X<-150.&&
+                Peer->GetActorLocation().X>=100.&&Peer->GetActorLocation().X<=150.&&
+                FMath::Abs(Vel.X)<.5&&FMath::Abs(Vel.Z)<.5&&
+                FMath::Abs(Peer->GetVelocity().X)<.5&&FMath::Abs(Peer->GetVelocity().Z)<.5;
+            if(!Stable){R3AutoStableSince=0.;return;}
+            if(R3AutoStableSince==0.)R3AutoStableSince=Now;
+            // Host phase5 already requires two stable seconds. Allow the
+            // independent pre-mutation collector to observe both landings.
+            if(Now-R3AutoStableSince<7.)return;
+            bR3AutoToolAck=false;Phase(7);
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_SUCCESSOR_INPUT tx=%lld tick=%lld player=%d"),Tx,Tick,PS->GetPlayerId());
+            InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F10,IE_Pressed,1.f));
+            InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::F10,IE_Released,0.f));
+            return;
+        }
+        if(Live&&Tx==5&&((Client&&R3AutoPhase==7&&bR3AutoToolAck)||(!Client&&R3AutoPhase==6))){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_SUCCESSOR_OBSERVED tx=5 role=%s ack=%d"),Client?TEXT("client"):TEXT("host"),int32(bR3AutoToolAck));
+            Phase(8);
+        }
+        return;
+    }
     if(R3AutoPhase==1){
         if(Now-R3AutoSince>300.){Fail(TEXT("live_pair_timeout"));return;}
         if(!Live)return;

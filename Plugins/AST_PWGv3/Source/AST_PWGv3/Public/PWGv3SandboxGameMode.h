@@ -277,6 +277,7 @@ private:
     void TickR3PassageAuto(bool bGamePaused);
     int32 R3AutoPhase=0,R3AutoPawnEpoch=INDEX_NONE;
     double R3AutoSince=0.,R3AutoStableSince=0.;
+    bool bR3AutoToolAck=false;
     int32 StepAutoPhase=0,StepAutoPawnEpoch=INDEX_NONE;
     double StepAutoSince=0.,StepAutoStartX=0.,StepAutoPeakSpeed=0.;
     FKey StepAutoMoveKey,StepAutoSprintKey;
