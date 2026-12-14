@@ -6,6 +6,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/SaveGame.h"
 #include "PWGv3J3Transport.h"
+#include "PWGv3CosmeticPhase.h"
 #include "PWGv3SandboxGameMode.generated.h"
 
 namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
@@ -89,28 +90,6 @@ class AST_PWGV3_API UPWGv3ProbeSaveGame : public USaveGame
 public:
     UPROPERTY(SaveGame) FString Payload;
 };
-
-// Server-authored cosmetic snapshot only; no admission, NP or movement input.
-USTRUCT()
-struct FPWGv3CosmeticPhase
-{
-    GENERATED_BODY()
-    UPROPERTY() uint32 Serial=0;
-    UPROPERTY() int32 Epoch=0;
-    UPROPERTY() FName Asset=NAME_None;
-    UPROPERTY() float ServerTime=0;
-    UPROPERTY() float Time=0;
-    UPROPERTY() float Rate=0;
-    UPROPERTY() float X=0;
-    UPROPERTY() float VX=0;
-    UPROPERTY() uint8 Mirror=0;
-    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess)
-    {
-        Ar<<Serial<<Epoch<<Asset<<ServerTime<<Time<<Rate<<X<<VX<<Mirror;
-        bOutSuccess=!Ar.IsError();return bOutSuccess;
-    }
-};
-template<> struct TStructOpsTypeTraits<FPWGv3CosmeticPhase>:TStructOpsTypeTraitsBase2<FPWGv3CosmeticPhase>{enum{WithNetSerializer=true,WithCopy=true};};
 
 UCLASS()
 class AST_PWGV3_API APWGv3SandboxPlayerState : public APlayerState
