@@ -5,6 +5,7 @@ No ACL changes, desktop input, private D2 commands, F10 or original save writes.
 import argparse, datetime as dt, json, shutil, socket, subprocess, sys, time, uuid
 from pathlib import Path
 import R3Capture as C
+from R3PassageArchiveWitness import witness as archive_witness
 import R3Manual as R  # constants only: never invoke the old operator runner
 import StepCourseMP as M
 import StepCoursePackagedLaunch as PL
@@ -153,7 +154,8 @@ def start(r,e,spec,package_name=None):
             logs[role]=dict(pid=q["proc"].pid,exit=q["proc"].returncode,sha256=__import__("hashlib").sha256(raw).hexdigest(),
                 mutation=bool(e.marked(raw.decode("utf-8-sig",errors="replace"),"GP050_D1_ACCEPT")))
         original=all(SP.sha(R.ORIGINAL/n)==h for n,h in e.PREFIX.items())
-        isolated={p.name:SP.sha(p) for p in wal.iterdir() if p.is_file()}==e.PREFIX
+        archive=archive_witness(wal,e.PREFIX)
+        isolated=archive["prefixUnchanged"]
         protected=SP.protected()==SP.PROTECTED
         unchanged=True
         if package:
@@ -162,7 +164,7 @@ def start(r,e,spec,package_name=None):
         complete=not reason and capture is not None and len(logs)==2 and not any(q["mutation"] for q in logs.values()) and original and isolated and protected and unchanged
         result=dict(status="PASSAGE_ONLY_OBSERVED" if complete else "INCOMPLETE",reason=reason,run=run,source=r["commit"],build=build,
             packagedCandidate=package_name,packageUnchanged=unchanged,minimumMemory=minimum,
-            protectedUnchanged=protected,archiveOriginalUnchanged=original,archiveIsolatedUnchanged=isolated,roles=logs,
+            protectedUnchanged=protected,archiveOriginalUnchanged=original,archiveIsolatedUnchanged=isolated,archiveWitness=archive,roles=logs,
             note="Tx5 and full CP37/R3 NOT_RUN; owned cleanup not graceful exit evidence.")
         SP.write(out/"result.json",result);print(json.dumps(result),flush=True)
     return 0 if complete else 1

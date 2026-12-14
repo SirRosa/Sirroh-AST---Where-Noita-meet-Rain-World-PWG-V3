@@ -13,9 +13,11 @@ ADDED=(S+"Public/WorldField/Visual/ShowcaseUE.h",T+"StepCourseOwnerGaitEvidence.
        T+"StepCoursePackagedLaunch.py",T+"StepCoursePackagedReceipt.py",
        T+"StepCoursePackagedPair.py",T+"StepCoursePackagedAssetRequirements.py",
        T+"StepCoursePackagedAssetRequirementsTests.py",T+"R3PackagedPassage.py",
-       T+"StepCourseCP189BuildReceipt.py")
-def make(commit,game_exit,editor_exit):
-    M.need(re.fullmatch(r"[a-f0-9]{40}",commit) is not None,"source commit")
+       T+"StepCourseCP189BuildReceipt.py",T+"R3PassageArchiveWitness.py",
+       T+"R3PassageArchiveWitnessTests.py")
+def make(commit,game_exit,editor_exit,runner_commit=None):
+    runner_commit=runner_commit or commit
+    M.need(all(re.fullmatch(r"[a-f0-9]{40}",x) is not None for x in (commit,runner_commit)),"source/runner commit")
     old=M.BUILDS["CP185"];stage,back=PL.candidate("CP189")
     M.need(game_exit==editor_exit==0 and not PL.conflicts(),"terminal build results required")
     original=json.loads((old/"build-CP185.json").read_bytes())
@@ -29,7 +31,7 @@ def make(commit,game_exit,editor_exit):
     pins={f:SP.blob(M.P/f) for f in (*original["pins"],*ADDED)}
     sdk=back/"AutoSDKInfo.txt"
     with (old/"AutoSDKInfo.txt").open("rb") as src,sdk.open("xb") as dst:shutil.copyfileobj(src,dst)
-    r=dict(original,commit=commit,nativeBuildSource=commit,runnerCommit=commit,
+    r=dict(original,commit=commit,nativeBuildSource=commit,runnerCommit=runner_commit,
         logSHA256=SP.sha(logs[1]),dllSHA256=SP.sha(M.DLL),gameSHA256=SP.sha(M.GAME),
         pins=pins,assets=original["assets"])
     r.pop("nativeBuildReusedFrom",None)
@@ -66,6 +68,6 @@ def plan():
         "-map=/AST_PWGv3/Maps/L_PWGv3_Sandbox","-stagingdirectory="+str(stage),"-AdditionalCookerOptions="+extra]
     print(json.dumps(dict(command=subprocess.list2cmdline(args),scope="REUSE_EXACT_CP188_COOK",source=r["commit"],game=game["exeSHA256"]),indent=2))
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--commit");p.add_argument("--game-exit",type=int);p.add_argument("--editor-exit",type=int);a=p.parse_args()
-    if a.commit:make(a.commit,a.game_exit,a.editor_exit)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--commit");p.add_argument("--runner-commit");p.add_argument("--game-exit",type=int);p.add_argument("--editor-exit",type=int);a=p.parse_args()
+    if a.commit:make(a.commit,a.game_exit,a.editor_exit,a.runner_commit)
     else:plan()
