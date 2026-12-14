@@ -5,6 +5,7 @@
 #include "WorldField/Visual/SceneModeUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include <atomic>
@@ -118,12 +119,17 @@ private:
         // NP11 already has a closed development/role/profile admission policy.
         // Auto-enable only its two verified field sizes, not NP9 product,
         // unrelated GP040 traversal hooks, arbitrary worlds or other solvers.
-        bool DefaultNP11=false;
-        if(PWGv3ContinuousStep::NetworkRequested()&&Content&&Content->unboundPreview){
+        bool VerifiedProfile=false;
+        if(Content&&Content->unboundPreview){
             const auto& Cfg=Content->unboundPreview->config();
             const double CellCm=Cfg.cellCmDenominator?double(Cfg.cellCmNumerator)/double(Cfg.cellCmDenominator):0.;
-            DefaultNP11=(Cfg.side==128&&CellCm==10.)||(Cfg.side==256&&CellCm==5.);
+            VerifiedProfile=(Cfg.side==128&&CellCm==10.)||(Cfg.side==256&&CellCm==5.);
         }
+        const bool DefaultNP11=VerifiedProfile&&PWGv3ContinuousStep::NetworkRequested();
+        // Product NP9 already requests this bridge explicitly. Correct only
+        // its cooking, without adding any admission or traversal capability.
+        const bool DefaultProductCook=VerifiedProfile&&ExplicitNative&&
+            APWGv3DynamicPlayground::GP050ProductRequested()&&APWGv3DynamicPlayground::TraversalNPProtocolRequested()==9;
         if(!ExplicitNative&&!DefaultNP11)return true;
         if(!Content||Content->totalRuns>512||Content->geometry.size()!=Content->owners.size())return false;
         if(!Content->totalRuns)return true;
@@ -132,9 +138,9 @@ private:
         FMeshDescription Desc;FStaticMeshAttributes Attrs(Desc);Attrs.Register();
         FMeshDescriptionBuilder Builder;Builder.SetMeshDescription(&Desc);Builder.SetNumUVLayers(1);
         const auto Group=Builder.AppendPolygonGroup(TEXT("PWGAstQuery"));
-        const bool WorldCook=DefaultNP11||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"));
-        if(DefaultNP11)UE_LOG(LogTemp,Display,TEXT("GP050_CONTOUR_DEFAULT tx=%llu np=11 explicit_native=%d explicit_cook=%d"),
-            (unsigned long long)Content->id.nextTx,int32(ExplicitNative),int32(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"))));
+        const bool WorldCook=DefaultNP11||DefaultProductCook||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"));
+        if(DefaultNP11||DefaultProductCook)UE_LOG(LogTemp,Display,TEXT("GP050_CONTOUR_DEFAULT tx=%llu np=%d explicit_native=%d explicit_cook=%d"),
+            (unsigned long long)Content->id.nextTx,DefaultNP11?11:9,int32(ExplicitNative),int32(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"))));
         size_t Count=0;
         for(const auto& Packet:Content->geometry)for(const auto& Run:Packet.runs){
             if(++Count>Content->totalRuns||Run.direction>3)return false;
