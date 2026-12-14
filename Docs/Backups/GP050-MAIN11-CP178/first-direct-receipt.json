@@ -1,0 +1,19 @@
+{
+  "run": "20261214-GP050-MP-CP177-DIRECT-32d3e964140c",
+  "source": "23ebdaeda6f8904b95bbd146eae1d244e97dc559",
+  "build": "13cff16961c4e6940c9ed949689909c9a59839b99471b469580ead431c6cd320",
+  "side": 128,
+  "status": "INCOMPLETE",
+  "reason": "unexpected game/build [('dotnet.exe', '50572')]",
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "pid": 39228,
+      "exit": 1,
+      "logSHA256": "2357fc48ab6ad12f7dbd7c6131565f43d3e56dcc907df5fd00de636abb6d1cc4",
+      "logBytes": 135001
+    }
+  },
+  "slotScans": 10,
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
