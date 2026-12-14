@@ -1770,17 +1770,17 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
     if(!Live||Tx!=4){Fail(TEXT("live_tx4_changed"));return;}
     if(Now-R3AutoSince>60.){Fail(TEXT("passage_timeout"));return;}
     if(R3AutoPhase==2){
-        // CP194: at the left lip both players still carried >340 cm/s,
-        // bounced onto the right lip and returned too fast. The AP actual
-        // sampled capsule clearance was .9963 cm, below the 1 cm contract.
-        // Brake on approach using the ordinary IA_Move action; start the
-        // existing air controller as soon as the real fall begins.
-        if(Pos.Z<115.5&&!Walking(P)){Phase(3);}
+        // CP195 still entered the fall with vx=107..254 cm/s and the
+        // host clipped the right lip. First brake on the intact slab,
+        // then approach the aperture at a bounded horizontal speed.
+        // Ordinary IA_Move only; no solver/pose/geometry changes.
+        if(Pos.Z<115.8&&!Walking(P)){Phase(3);}
         else{
             const double PredictedStop=Pos.X+Vel.X*FMath::Abs(Vel.X)/1000.;
             FKey Key;
-            if(PredictedStop<-24.)Key=EKeys::D;
-            else if(PredictedStop>-16.)Key=EKeys::A;
+            if(Pos.X<-110.&&PredictedStop<-110.)Key=EKeys::D;
+            else if(Vel.X>75.)Key=EKeys::A;
+            else if(Vel.X<55.)Key=EKeys::D;
             if(GFrameCounter%10==0)
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_APPROACH_BRAKE x=%.3f z=%.3f vx=%.3f predicted=%.3f direction=%d"),
                     Pos.X,Pos.Z,Vel.X,PredictedStop,Key==EKeys::D?1:Key==EKeys::A?-1:0);
@@ -1797,7 +1797,10 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
         // No pose, gravity, collision, native authority or proof changes.
         FKey Key;
         if(Pos.Z>-80.){
-            const double PredictedX=Pos.X+.25*Vel.X;
+            // Actual CP195 airborne braking was about 120 cm/s^2.
+            // Predict the stop using that observed scale, not ground
+            // deceleration or a fixed quarter-second lookahead.
+            const double PredictedX=Pos.X+Vel.X*FMath::Abs(Vel.X)/240.;
             if(PredictedX<-22.)Key=EKeys::D;
             else if(PredictedX>-18.)Key=EKeys::A;
             if(GFrameCounter%10==0)

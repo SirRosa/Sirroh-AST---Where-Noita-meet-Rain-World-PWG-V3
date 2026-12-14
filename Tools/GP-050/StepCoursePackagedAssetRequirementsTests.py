@@ -5,9 +5,9 @@ from StepCoursePackagedAssetRequirements import CP188_DIRS,CP188_ASSETS,relative
 class RuntimeRequirements(unittest.TestCase):
     def test_candidate_roots_are_distinct(self):
         roots=[P.candidate(name) for name in P.CANDIDATES]
-        self.assertEqual(len(set(roots)),8)
-        self.assertEqual(len(set(x[0] for x in roots)),8)
-        self.assertEqual(len(set(x[1] for x in roots)),8)
+        self.assertEqual(len(set(roots)),9)
+        self.assertEqual(len(set(x[0] for x in roots)),9)
+        self.assertEqual(len(set(x[1] for x in roots)),9)
         with self.assertRaises(ValueError):P.candidate("arbitrary")
     def test_required_terrain_and_instance(self):
         self.assertIn("Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset",requirements())
