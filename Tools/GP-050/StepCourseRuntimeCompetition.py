@@ -48,6 +48,28 @@ def classify_row(name,pid,data,owned,project,engine):
             return dict(base,kind="SDK_VALIDATION_OBSERVED",blocking=False,uncertain=True)
         return dict(base,kind="UNREAL_BUILD_TOOL",blocking=True)
     if uat:
+        # UE -game actually launches two native Turnkey VerifySdk queries.
+        # Require the exact command, engine dotnet executable, project and
+        # report/log pair within one owned isolated role. No install/update.
+        import re
+        i=next((i for i,a in enumerate(args) if a=="automationtool.dll" or a.endswith("/automationtool.dll")),-1)
+        flags=args[i+1:]
+        engine_dotnet=norm(row.get("ExecutablePath") or "").startswith(ue+"binaries/thirdparty/dotnet/")
+        fixed={"turnkey","-command=verifysdk","-utf8output","-waitforuatmutex","-nocompile","-nocompileuat","-nop4"}
+        projectflag="-project="+norm(project);scriptflag="-scriptsforproject="+norm(project)
+        def allowed(a):
+            return a in fixed or a in (projectflag,scriptflag,"-platform=all") or bool(re.fullmatch(r"-device=win64@[a-z0-9._-]+",a)) or a.startswith(("-reportfilename=","-log="))
+        exact=engine_dotnet and flags.count("turnkey")==1 and flags.count("-command=verifysdk")==1 and projectflag in flags and scriptflag in flags and all(allowed(a) for a in flags)
+        for owner,folder in owned.items():
+            dest=norm(Path(folder)/"Intermediate").rstrip("/")+"/"
+            for index in ("0","1"):
+                log="-log="+dest+"turnkeylog_"+index+".log"
+                report="-reportfilename="+dest+"turnkeyreport_"+index+".log"
+                if exact and log in flags and report in flags and sum(a.startswith("-log=") for a in flags)==1 and sum(a.startswith("-reportfilename=") for a in flags)==1:
+                    # Exact role-bound SDK query; unresolved ancestry remains
+                    # observational uncertainty, not exclusive-slot evidence.
+                    chain=[a.get("ProcessId") for a in parents]
+                    return dict(base,kind="ROLE_BOUND_TURNKEY_VERIFYSDK",owner=owner,ownerInAncestry=owner in chain,blocking=False,uncertain=True)
         return dict(base,kind="UNREAL_AUTOMATION_TOOL",blocking=True)
     if same_project and (compile_cmd or compiler or parent_build or verb in ("run","test")):
         return dict(base,kind="SHARED_PROJECT_COMPILATION",blocking=True)
