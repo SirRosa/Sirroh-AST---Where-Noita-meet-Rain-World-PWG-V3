@@ -101,6 +101,19 @@ def memory():
 def enough_memory(sample,launching=False):
     return sample["physicalFree"]>=(4 if launching else 2)*GIB and sample["commitFree"]>=(6 if launching else 3)*GIB
 
+def memory_pressure(sample,now,low_since=None,launching=False):
+    """Stop at immediate hard limits or sustained physical pressure.
+    Launch requirements unchanged. One transient sample near 2 GiB is
+    not equivalent to exhausted memory. Commit reserve remains mandatory.
+    Return (allowed, low_since) with monotonic time only.
+    """
+    if launching:return enough_memory(sample,True),None
+    if sample["commitFree"]<3*GIB or sample["physicalFree"]<GIB:
+        return False,low_since
+    if sample["physicalFree"]>=2*GIB:return True,None
+    since=now if low_since is None else low_since
+    return now-since<4,since
+
 def stamp(paths):
     out={}
     for p in paths:
