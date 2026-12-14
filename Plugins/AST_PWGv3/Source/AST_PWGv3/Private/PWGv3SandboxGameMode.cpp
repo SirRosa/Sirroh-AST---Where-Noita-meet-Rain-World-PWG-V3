@@ -1204,7 +1204,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
        (MP?(GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client):(!HasAuthority()||GetNetMode()!=NM_Standalone))||
        StepAutoPhase>=(bMutation?17:11))return;
     const bool bMPClient=MP&&GetNetMode()==NM_Client;
-    const bool bTemporal=MP&&!bMutation&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseTemporal"))&&
+    const bool bTemporal=!bMutation&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseTemporal"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseCloseup"));
     auto Left=[&](){return MP?(bMPClient?(StepAutoPhase==5||StepAutoPhase==9):(StepAutoPhase==3||StepAutoPhase==7)):
                                 (StepAutoPhase==3||StepAutoPhase==7);};
@@ -1396,7 +1396,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     if(!W->J1Interactive()){Fail(TEXT("world_not_interactive"));return;}
     // Diagnostic camera only after the actual terrain pixel/owner gate.
     // Keep the original orthographic orientation, input mapping and game state.
-    if(bTemporal&&StepAutoPhase>=2&&StepAutoPhase<=9&&!bStepTemporalPeerArrived){
+    if(MP&&bTemporal&&StepAutoPhase>=2&&StepAutoPhase<=9&&!bStepTemporalPeerArrived){
         const int32 Route=(StepAutoPhase%2)?StepAutoPhase:StepAutoPhase-1;
         const double PeerTarget=bMPClient?
             ((Route==3||Route==7)?-1100.:-550.):
@@ -1513,7 +1513,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             if(!MP)FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP050StepCourseAuto"));
             return;
         }
-        if(bTemporal&&!bStepTemporalPeerArrived){
+        if(MP&&bTemporal&&!bStepTemporalPeerArrived){
             // Short diagnostic rendezvous only. A peer can pass the
             // endpoint before we stop or between replicated poses. Do
             // not turn incomplete screenshot coverage into a gameplay
