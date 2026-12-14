@@ -1,0 +1,136 @@
+{
+  "status": "R3_NATIVE_EVIDENCE_CHECK_PASS_SCOPED",
+  "terrain": {
+    "status": "WAL_GEOMETRY_PASS_SCOPED",
+    "records": [
+      {
+        "tx": 1,
+        "tick": 1,
+        "request": 0,
+        "domain": 1,
+        "field": 1,
+        "native": 3439,
+        "record": "e6e631d2acc47a81a1322d4a197a7a1ebe49b5d23064b44b8d3826db510b5e4d",
+        "root": "c6e8b0ff47dc28ce0eac56aa5416765cc2adec1969c067b8d12552bd4fd429f0",
+        "removed": 0,
+        "ledger": {},
+        "content": "67ea1f26fc889e18c6a616e828731d694cb7340faeff75b3d6a1bca31cd704e0"
+      },
+      {
+        "tx": 2,
+        "tick": 2292,
+        "request": 1,
+        "domain": 1,
+        "field": 1,
+        "native": 5730,
+        "record": "86cf7b5e37944f82626940cf8d5012f19e74c1e93261e17473be6f985706cd26",
+        "root": "35309459b875c3ebb35a1610fa680504bd5f3961fa9a6134e7f3644872c53036",
+        "removed": 4,
+        "ledger": {
+          "7": 4
+        },
+        "content": "16484f1d95ede866d162b2f57a4275c6136ac39886c10109704ac612d8512c4f"
+      },
+      {
+        "tx": 3,
+        "tick": 3339,
+        "request": 2,
+        "domain": 1,
+        "field": 1,
+        "native": 6777,
+        "record": "324fe38fab06eed76ce83b9cc86cd866af52b7547f7b6e661aa24d9dc69f134b",
+        "root": "54b12452e8a167883e408abf5b01de6f8a3130d0574697903e6f8302d8e4e569",
+        "removed": 4,
+        "ledger": {
+          "7": 6,
+          "42": 2
+        },
+        "content": "f916df7d5866cf7c57dfb7881c85916029510dd697032244d62664af4a3c716f"
+      },
+      {
+        "tx": 4,
+        "tick": 5497,
+        "request": 3,
+        "domain": 1,
+        "field": 1,
+        "native": 8935,
+        "record": "0a1c7cd4fdc0bd52f5b32d24b59239d34d6a561b4a5df32c6150eb2eac013294",
+        "root": "1e5790be477d378a325e30988119538cf211626278cd5c42428526d4217d0523",
+        "removed": 11,
+        "ledger": {
+          "7": 17,
+          "42": 2
+        },
+        "content": "d65eb80610aa00e1866ca54aae1cd6c0ca8b5ccb78203da5b23e849b81ac466e"
+      },
+      {
+        "tx": 5,
+        "tick": 7268,
+        "request": 4,
+        "domain": 2,
+        "field": 1,
+        "native": 3811,
+        "record": "5549576973001e7d806021468f05f3d76abdca9cb28d0f0f18c6fae314bc5ace",
+        "root": "0cd0840cd44caece400e8856997fe7b211921d792dc0c82123dcfac4c9011423",
+        "removed": 10,
+        "ledger": {
+          "7": 27,
+          "42": 2
+        },
+        "content": "99a8ed6f08f7322371145d0bc82ff2cd15ed59780fb4b1f72f764e52f0acecce"
+      }
+    ],
+    "aperture": {
+      "apertureCm": [
+        -60,
+        20
+      ],
+      "safeCenterCm": [
+        -29,
+        -11
+      ],
+      "airCells": [
+        -6,
+        -5,
+        -4,
+        -3,
+        -2,
+        -1,
+        0,
+        1
+      ]
+    },
+    "archiveUnchanged": true,
+    "innerHash": "7090995a3e2f80f72b5f28341558fbe10c0125e3b791024dedb76c0ca9fcdbe5",
+    "nativeGameplayNotProven": true
+  },
+  "passages": {
+    "host": {
+      "role": "host",
+      "firstCrossUTC": "2026-12-14T12:27:26.584000+00:00",
+      "localWitnesses": 4,
+      "authorityWitnesses": 3,
+      "landing": {
+        "x": 129.75408935546875,
+        "z": -484.0071716308594
+      },
+      "localRows": 366,
+      "authorityRows": 366
+    },
+    "client": {
+      "role": "client",
+      "firstCrossUTC": "2026-12-14T12:27:16.024000+00:00",
+      "localWitnesses": 5,
+      "authorityWitnesses": 1,
+      "landing": {
+        "x": -304.7005615234375,
+        "z": -504.006591796875
+      },
+      "localRows": 362,
+      "authorityRows": 366
+    }
+  },
+  "commit": "3b4f27c2e7b27488fd3217f44d01a1a419fd76d8",
+  "build": "5cd1c4a2cb95995c9610e271563e60393e97b44bf71bc01a682215e58b7ca0b3",
+  "note": "Read-only evidence audit; actual UE run and acceptance still separately required."
+}

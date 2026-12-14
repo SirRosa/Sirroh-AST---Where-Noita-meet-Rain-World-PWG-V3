@@ -1,0 +1,450 @@
+{
+  "state": {
+    "version": 1,
+    "pid": 46532,
+    "run_id": "20261214-GP050-R3-FULL-CP199-e0ba3fdb83fa",
+    "role": "client",
+    "nonce": "4b1cfdfd8e8441f9add66b0869e5ef61",
+    "map": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+    "commit": "3b4f27c2e7b27488fd3217f44d01a1a419fd76d8",
+    "build_id": "5cd1c4a2cb95995c9610e271563e60393e97b44bf71bc01a682215e58b7ca0b3",
+    "scenario": "GP010A_Control",
+    "seed": 847,
+    "utc": "2026-12-14T12:27:08.226Z",
+    "seq": 406,
+    "state_publish_failures": 0,
+    "pawn_epoch": 2,
+    "phase": "gameplay",
+    "possessed": true,
+    "input_enabled": true,
+    "player_id": "D94FB9B54D2718F635C41183B19E0391",
+    "pawn_id": "D94FB9B54D2718F635C41183B19E0391:2",
+    "ready_epoch": 0,
+    "state": {
+      "position_cm": {
+        "x": -200,
+        "y": 0,
+        "z": 115.99317932128906
+      },
+      "velocity_cm_s": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "grounded": true,
+      "movement_state": "Walking",
+      "capsule_radius_cm": 30,
+      "capsule_half_height_cm": 86,
+      "dynamic2d": {
+        "active": true,
+        "authority": false,
+        "native_reference": false,
+        "sequence": 26,
+        "step_us": 1089.89697265625,
+        "backlog_ms": 14.647390365600586,
+        "bodies": 85,
+        "contacts": 4,
+        "objects": [
+          {
+            "id": 1,
+            "x": -400,
+            "y": 0,
+            "z": 115.99317932128906,
+            "vx": 0,
+            "vz": 0,
+            "angle_rad": 0,
+            "omega": 0,
+            "contacts": 2,
+            "impulse_ns": 13.080000877380371,
+            "mass_kg": 80,
+            "snapshot_sequence": 26,
+            "pawn": true,
+            "player_id": 256,
+            "world_frame": 26,
+            "world_epoch": 2,
+            "world_revision": 85,
+            "peak_force_n": 0,
+            "peak_budget_n": 700,
+            "peak_speed_cmps": 0,
+            "support_id": 55,
+            "committed_world_frame": 26,
+            "native_frame": 2067,
+            "committed_x": -400,
+            "committed_z": 115.99317932128906,
+            "min_separation_m": -6.821751594543457e-05,
+            "joint_error_cm": 0,
+            "constraint_force_n": 0,
+            "drive_ns": 0,
+            "drive_budget_ns": 11.666666984558105,
+            "pre_vx_mps": 0,
+            "after_motor_vx_mps": 0,
+            "target_x_mps": 0,
+            "drive_intent": false
+          },
+          {
+            "id": 2,
+            "x": -200,
+            "y": 0,
+            "z": 115.99317932128906,
+            "vx": 0,
+            "vz": 0,
+            "angle_rad": 0,
+            "omega": 0,
+            "contacts": 2,
+            "impulse_ns": 13.080000877380371,
+            "mass_kg": 80,
+            "snapshot_sequence": 26,
+            "pawn": true,
+            "player_id": 257,
+            "world_frame": 26,
+            "world_epoch": 2,
+            "world_revision": 85,
+            "peak_force_n": 0,
+            "peak_budget_n": 700,
+            "peak_speed_cmps": 0,
+            "support_id": 55,
+            "committed_world_frame": 26,
+            "native_frame": 2067,
+            "committed_x": -200,
+            "committed_z": 115.99317932128906,
+            "min_separation_m": -6.821751594543457e-05,
+            "joint_error_cm": 0,
+            "constraint_force_n": 0,
+            "drive_ns": 0,
+            "drive_budget_ns": 11.666666984558105,
+            "pre_vx_mps": 0,
+            "after_motor_vx_mps": 0,
+            "target_x_mps": 0,
+            "drive_intent": false
+          }
+        ],
+        "np_observation_utc": "2026-12-14T12:27:08.226Z",
+        "np_observation_monotonic_s": 17760284.3616629,
+        "np_global": {
+          "pending_local_frame": 1830,
+          "server_frame_offset": 246,
+          "confirmed_local_frame": 1821,
+          "step_ms": 16,
+          "step_real_ms": 16.66666603088379,
+          "interp_to_frame": 2061,
+          "interp_pct": 1,
+          "interp_time_ms": 32976,
+          "latest_recv_ap_global_frame": 2067,
+          "latest_recv_sp_global_frame": 2063,
+          "configured_buffer_ms": 100,
+          "configured_sim_proxy_lod": 1
+        },
+        "actual_roots": [
+          {
+            "player_id": 257,
+            "role": 2,
+            "x": -200,
+            "y": 0,
+            "z": 115.99317932128906,
+            "vx": 0,
+            "vz": 0,
+            "observed_rep_sequence": 26,
+            "local_world_s": 31.552228402346373,
+            "server_clock_s": 34.48505611345172,
+            "playerstate_ping_ms": 31.85714340209961,
+            "mover_cached_sync": {
+              "x": -200,
+              "y": 0,
+              "z": 115.99317932128906,
+              "seed_epoch": 2,
+              "seed_world_frame": 35,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            },
+            "mover_last_tick_frame": 2076,
+            "updated_x": -200,
+            "updated_y": 0,
+            "updated_z": 115.99317932128906,
+            "visual_x": -200,
+            "visual_y": 0,
+            "visual_z": 27.993179321289062,
+            "np_view_frame": 2076,
+            "np_view_time_ms": 33200,
+            "np_pending_sync": {
+              "x": -200,
+              "y": 0,
+              "z": 115.99317932128906,
+              "seed_epoch": 2,
+              "seed_world_frame": 35,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            },
+            "np_presentation_sync": {
+              "x": -200,
+              "y": 0,
+              "z": 115.99317932128906,
+              "seed_epoch": 2,
+              "seed_world_frame": 35,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            }
+          },
+          {
+            "player_id": 256,
+            "role": 1,
+            "x": -400,
+            "y": 0,
+            "z": 115.99000000000001,
+            "vx": 0,
+            "vz": 0,
+            "observed_rep_sequence": 26,
+            "local_world_s": 31.552228402346373,
+            "server_clock_s": 34.48505611345172,
+            "playerstate_ping_ms": 0,
+            "mover_cached_sync": {
+              "x": -400,
+              "y": 0,
+              "z": 115.99000000000001,
+              "seed_epoch": 2,
+              "seed_world_frame": 22,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            },
+            "mover_last_tick_frame": 2060,
+            "updated_x": -400,
+            "updated_y": 0,
+            "updated_z": 115.99000000000001,
+            "visual_x": -400,
+            "visual_y": 0,
+            "visual_z": 27.99000000000001,
+            "np_view_frame": 2061,
+            "np_view_time_ms": 32976,
+            "np_pending_sync": {
+              "x": -400,
+              "y": 0,
+              "z": 115.99000000000001,
+              "seed_epoch": 2,
+              "seed_world_frame": 22,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            },
+            "np_presentation_sync": {
+              "x": -400,
+              "y": 0,
+              "z": 115.99000000000001,
+              "seed_epoch": 2,
+              "seed_world_frame": 22,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            }
+          }
+        ]
+      },
+      "dynamic_denied_requests": 0,
+      "dynamic_frame_ms": 20.338098526000977,
+      "native_ast": {
+        "applied_profile": "Kinematic",
+        "default_profile": "Kinematic",
+        "ragdoll_state": "missing_or_unsupported_getter",
+        "sim_bones": 0,
+        "max_sim_bone_y": 0,
+        "min_sim_bone_z": 0,
+        "pelvis": {
+          "x": -204.25634098052979,
+          "y": -1.9974961280822732,
+          "z": 108.39774308072992
+        },
+        "pelvis_velocity": {
+          "x": 15.316290855407715,
+          "y": 6.012094974517822,
+          "z": 70.63379669189453
+        },
+        "physics_control": "/Script/PhysicsControl.PhysicsControlComponent",
+        "ragdoll_keys": [
+          "NumPadOne"
+        ]
+      },
+      "net_role": "ROLE_AutonomousProxy",
+      "authority": false,
+      "plane_enabled": true,
+      "pawn_class": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+      "anim_instances": [
+        "/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C",
+        "/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C"
+      ],
+      "bound_actions": [
+        "/Game/Input/IA_Strafe.IA_Strafe",
+        "/Game/Input/IA_Look_Gamepad.IA_Look_Gamepad",
+        "/Game/Input/IA_Look.IA_Look",
+        "/Game/Input/IA_Jump.IA_Jump",
+        "/Game/Input/IA_Aim.IA_Aim",
+        "/Game/Input/IA_Crouch.IA_Crouch",
+        "/Game/Input/IA_Sprint.IA_Sprint",
+        "/AST_StateManager/Inputs/IA_Attack.IA_Attack",
+        "/AST_StateManager/Inputs/IA_InventorySlot1.IA_InventorySlot1",
+        "/AST_StateManager/Inputs/IA_InventorySlot1.IA_InventorySlot1",
+        "/AST_StateManager/Inputs/IA_InventorySlot1.IA_InventorySlot1",
+        "/AST_StateManager/Inputs/IA_MeleeAttack.IA_MeleeAttack",
+        "/AST_StateManager/Inputs/IA_UseMedkit.IA_UseMedkit",
+        "/AST_StateManager/Inputs/IA_DropWeapon.IA_DropWeapon",
+        "/AST_StateManager/Inputs/IA_ReloadWeapon.IA_ReloadWeapon",
+        "/AST_StateManager/Inputs/IA_TakeCover.IA_TakeCover",
+        "/AST_StateManager/Inputs/IA_InventorySlot4.IA_InventorySlot4",
+        "/AST_StateManager/Inputs/IA_InventorySlot4.IA_InventorySlot4",
+        "/AST_StateManager/Inputs/IA_InventorySlot4.IA_InventorySlot4",
+        "/AST_StateManager/Inputs/IA_InventorySlot3.IA_InventorySlot3",
+        "/AST_StateManager/Inputs/IA_InventorySlot3.IA_InventorySlot3",
+        "/AST_StateManager/Inputs/IA_InventorySlot3.IA_InventorySlot3",
+        "/AST_StateManager/Inputs/IA_InventorySlot2.IA_InventorySlot2",
+        "/AST_StateManager/Inputs/IA_InventorySlot2.IA_InventorySlot2",
+        "/AST_StateManager/Inputs/IA_InventorySlot2.IA_InventorySlot2",
+        "/Game/Input/IA_Interact.IA_Interact",
+        "/Game/Input/IA_Walk.IA_Walk",
+        "/Game/Input/IA_Takedown.IA_Takedown",
+        "/Game/Input/IA_Interact.IA_Interact",
+        "/Game/Input/IA_Jump.IA_Jump",
+        "/Game/Input/IA_TriggerRagdoll.IA_TriggerRagdoll",
+        "/Game/Input/IA_Interact.IA_Interact",
+        "/Game/Input/IA_Move.IA_Move"
+      ],
+      "input_chain": {
+        "key_a": false,
+        "key_d": false,
+        "move_ignored": false,
+        "look_ignored": false,
+        "control_yaw": -90,
+        "action_magnitudes": {
+          "/Game/Input/IA_Strafe.IA_Strafe": 0,
+          "/Game/Input/IA_Look_Gamepad.IA_Look_Gamepad": 0,
+          "/Game/Input/IA_Look.IA_Look": 0,
+          "/Game/Input/IA_Jump.IA_Jump": 0,
+          "/Game/Input/IA_Aim.IA_Aim": 0,
+          "/Game/Input/IA_Crouch.IA_Crouch": 0,
+          "/Game/Input/IA_Sprint.IA_Sprint": 0,
+          "/AST_StateManager/Inputs/IA_Attack.IA_Attack": 0,
+          "/AST_StateManager/Inputs/IA_InventorySlot1.IA_InventorySlot1": 0,
+          "/AST_StateManager/Inputs/IA_MeleeAttack.IA_MeleeAttack": 0,
+          "/AST_StateManager/Inputs/IA_UseMedkit.IA_UseMedkit": 0,
+          "/AST_StateManager/Inputs/IA_DropWeapon.IA_DropWeapon": 0,
+          "/AST_StateManager/Inputs/IA_ReloadWeapon.IA_ReloadWeapon": 0,
+          "/AST_StateManager/Inputs/IA_TakeCover.IA_TakeCover": 0,
+          "/AST_StateManager/Inputs/IA_InventorySlot4.IA_InventorySlot4": 0,
+          "/AST_StateManager/Inputs/IA_InventorySlot3.IA_InventorySlot3": 0,
+          "/AST_StateManager/Inputs/IA_InventorySlot2.IA_InventorySlot2": 0,
+          "/Game/Input/IA_Interact.IA_Interact": 0,
+          "/Game/Input/IA_Walk.IA_Walk": 0,
+          "/Game/Input/IA_Takedown.IA_Takedown": 0,
+          "/Game/Input/IA_TriggerRagdoll.IA_TriggerRagdoll": 0,
+          "/Game/Input/IA_Move.IA_Move": 0
+        },
+        "mover_input": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "mover_world_input": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "mover_input_type": 1
+      },
+      "profile_id": "",
+      "persistent_player_id": "",
+      "persistence_marker": 0,
+      "persistence_request_status": "",
+      "fixture_ready": true,
+      "world_id": "23df248d4b7b3d76e77eee9b0af856f1",
+      "session_id": "335bcf9548d4746062dd8a983fbdc0f3",
+      "persistence_enabled": false,
+      "physical_probe": true,
+      "imc_active": true,
+      "panel_open": false,
+      "render_profile": {
+        "settings": {
+          "resolution": "880x540",
+          "rhi": "D3D11",
+          "vsync": 0,
+          "max_fps": 0,
+          "quality": 3
+        },
+        "window_mode": 2,
+        "scalability_resolution_quality": 100,
+        "r.ScreenPercentage": 100,
+        "r.DynamicRes.OperationMode": 0
+      },
+      "panel": {
+        "seed": 0,
+        "scenario": "GP010A_Control",
+        "start_x": -960,
+        "start_z": 115,
+        "depth": 0,
+        "profile": 0,
+        "desired_persistence": false,
+        "status": "NOT_READY: integration pending",
+        "click_sequence": 0,
+        "last_click": "None"
+      },
+      "fixture_count": 2,
+      "fixture_blocks": [
+        {
+          "actor": "PWGv3FixtureBlock_2147481712",
+          "position_cm": {
+            "x": 124,
+            "y": 0,
+            "z": 20
+          },
+          "scale": {
+            "x": 1.1,
+            "y": 2.4,
+            "z": 0.4
+          },
+          "active": false,
+          "usable_mesh": true
+        },
+        {
+          "actor": "PWGv3FixtureBlock_2147481710",
+          "position_cm": {
+            "x": -419,
+            "y": 0,
+            "z": 18
+          },
+          "scale": {
+            "x": 0.86,
+            "y": 2.4,
+            "z": 0.36
+          },
+          "active": false,
+          "usable_mesh": true
+        }
+      ],
+      "game_instance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C",
+      "legacy_actor_count": 0,
+      "peers": [
+        {
+          "player_id": "424D3E5E426DF8F86E41A59D916FD159",
+          "profile_id": "",
+          "persistent_player_id": "",
+          "persistence_marker": 0,
+          "persistence_request_status": "",
+          "pawn_epoch": 2,
+          "position_cm": {
+            "x": -400,
+            "y": 0,
+            "z": 115.99000000000001
+          },
+          "net_role": "ROLE_SimulatedProxy"
+        },
+        {
+          "player_id": "D94FB9B54D2718F635C41183B19E0391",
+          "profile_id": "",
+          "persistent_player_id": "",
+          "persistence_marker": 0,
+          "persistence_request_status": "",
+          "pawn_epoch": 2,
+          "position_cm": {
+            "x": -200,
+            "y": 0,
+            "z": 115.99317932128906
+          },
+          "net_role": "ROLE_AutonomousProxy"
+        }
+      ]
+    }
+  }
+}
