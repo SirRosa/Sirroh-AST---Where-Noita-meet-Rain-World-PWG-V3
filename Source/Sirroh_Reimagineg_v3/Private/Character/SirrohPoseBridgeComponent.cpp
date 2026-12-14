@@ -968,8 +968,13 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
                     FString GaitValue,SpeedValue;
                     Gait->ExportTextItem_Direct(GaitValue,Gait->ContainerPtrToValuePtr<void>(Anim),nullptr,nullptr,PPF_None);
                     Speed->ExportTextItem_Direct(SpeedValue,Speed->ContainerPtrToValuePtr<void>(Anim),nullptr,nullptr,PPF_None);
-                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_GAIT_SELECTION render=%llu native=%llu player=%d role=%d gait=%s speed=%s vx=%.4f base_lean=%.4f final_lean=%.4f"),
-                        GFrameCounter,StepFrame,StepVisualPlayer(GetOwner()),int32(Pawn->GetLocalRole()),*GaitValue,*SpeedValue,Pawn->GetVelocity().X,Lean(Base),Lean(Locals));
+                    const double ActorZ=Pawn->GetActorLocation().Z;
+                    const auto* StepCapsule=Pawn->FindComponentByClass<UCapsuleComponent>();
+                    UE_LOG(LogTemp,Display,TEXT("GP050_STEP_GAIT_SELECTION render=%llu native=%llu player=%d role=%d gait=%s speed=%s vx=%.4f base_lean=%.4f final_lean=%.4f source_mesh_actor_z=%.4f visual_mesh_actor_z=%.4f base_pelvis_actor_z=%.4f composed_pelvis_actor_z=%.4f capsule_half=%.4f"),
+                        GFrameCounter,StepFrame,StepVisualPlayer(GetOwner()),int32(Pawn->GetLocalRole()),*GaitValue,*SpeedValue,Pawn->GetVelocity().X,Lean(Base),Lean(Locals),
+                        SourceMesh->GetComponentLocation().Z-ActorZ,VisualMesh->GetComponentLocation().Z-ActorZ,
+                        Position(Base,TEXT("pelvis")).Z-ActorZ,Position(Locals,TEXT("pelvis")).Z-ActorZ,
+                        StepCapsule?StepCapsule->GetScaledCapsuleHalfHeight():-1.);
                 }
             }
             if(Anim&&GFrameCounter%60==0)
