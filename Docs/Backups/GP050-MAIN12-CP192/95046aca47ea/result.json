@@ -1,0 +1,59 @@
+{
+  "status": "RESOURCE_AWARE_PASSAGE_OBSERVED",
+  "reason": null,
+  "run": "20261214-GP050-R3-PASSAGE-95046aca47ea",
+  "source": "60abe347ad3b3753cfce589532be18b3e8711e2a",
+  "build": "d65b84495bfabf86087951519ab2c24849e02b1d5cccf7ccb44b532aed7a9a11",
+  "slotObservation": "NO_OBSERVED_CONFLICT",
+  "runtimeMode": "RESOURCE_AWARE_OBSERVATION_ONLY",
+  "slotScans": 26,
+  "unresolvedTransients": [],
+  "rawStateCounts": {
+    "host": 115,
+    "client": 105
+  },
+  "evidenceSHA256": {
+    "client-raw-states.jsonl": "b343e0a373b6eb70fb3f7a08d2733fc213f16e434f89f194b09da05bfedcbdb5",
+    "host-raw-states.jsonl": "40a19320fecb2bd4aeddeafff1a77ee6756219f467250f06ed52e03983718f79",
+    "passage-evidence/client-passage-states.jsonl": "6beb2ff1199961618b0f66b7725ef8be4db2231f836e84fa5130fcba303779af",
+    "passage-evidence/client-ready.json": "9caaa803fc9d09cfa7c829c25a938e4a4f83567582a040445a6527e9ecf3a6b3",
+    "passage-evidence/host-passage-states.jsonl": "e0e8b3ef0e6ab19158d5f5447755bbc387dfa239f4ce0c1421b92b851e1b529f",
+    "passage-evidence/host-ready.json": "b9cf37fc73a780f5e910db22e42c62cc4484fb390ac98108712d1a6910125324",
+    "passage-evidence/passage-capture.json": "5da7bee621287e9d33587860febbf78ab9debb9ba0ca7b6c0f10cdd655871c10"
+  },
+  "packagedCandidate": "CP192",
+  "packageUnchanged": true,
+  "minimumMemory": {
+    "physicalFree": 18358984704,
+    "commitFree": 35332476928
+  },
+  "protectedUnchanged": true,
+  "archiveOriginalUnchanged": true,
+  "archiveIsolatedUnchanged": true,
+  "archiveWitness": {
+    "prefixUnchanged": true,
+    "missing": [],
+    "extra": [],
+    "changed": [],
+    "writerLock": {
+      "present": true,
+      "readable": true,
+      "bytes": 0
+    }
+  },
+  "roles": {
+    "host": {
+      "pid": 23028,
+      "exit": 1,
+      "sha256": "22f04dcc124036a160552397ad2122c8eb0c39fb7d7d7c8cb98d3937670aafba",
+      "mutation": false
+    },
+    "client": {
+      "pid": 27428,
+      "exit": 1,
+      "sha256": "ee97f4f5eb10e7331f645e75960d878219730f514362643ecaeeef565915e294",
+      "mutation": false
+    }
+  },
+  "note": "No strict slot claim; Tx5 and full CP37/R3 NOT_RUN; owned cleanup not graceful exit evidence."
+}
