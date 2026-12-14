@@ -1,0 +1,54 @@
+{
+  "scope": "DIRECT_NATIVE_TEMPORAL",
+  "status": "INCOMPLETE",
+  "reason": "actual competing workload [{'pid': 45348, 'parent': 41320, 'kind': 'IDENTIFIED_BUILD_OR_PROJECT_TOOL', 'blocking': True}]",
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "logSHA256": "686443df7e6dce09fba92b9058929a2d774c91c8d63954b48d28466d86da4fce",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": [
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_Loop_Fall.M_Relaxed_Jump_Loop_Fall",
+          "n": 60
+        }
+      ]
+    },
+    "client": {
+      "logSHA256": "afced617e3be6645ff3e60b0da83633f2633a9466d9aac7ef8ca87669074aca0",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": []
+    }
+  },
+  "buildUnchanged": true,
+  "slotObservation": "DOTNET_UNCERTAINTY",
+  "runtimeMode": "ORDINARY_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 8615993344,
+    "commitFree": 26455175168
+  },
+  "unresolvedTransientCount": 2,
+  "directReceiptSHA256": "90d2b665a41396eebbaf136f55ebfa7ea38c8cf471c693a004336450af69e690",
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
