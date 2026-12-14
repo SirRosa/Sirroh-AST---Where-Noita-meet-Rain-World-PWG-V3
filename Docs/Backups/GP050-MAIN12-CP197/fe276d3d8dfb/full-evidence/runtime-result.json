@@ -1,0 +1,66 @@
+{
+  "status": "R3_FULL_AUTO_NOT_ACCEPTED",
+  "reason": "game closed before full success",
+  "run": "20261214-GP050-R3-FULL-CP197-fe276d3d8dfb",
+  "commit": "1ab3a316f7ddef873c63c10ba614e07a599aa04a",
+  "requestedNetRate": 200000,
+  "actualNetRates": [
+    200000
+  ],
+  "runnerSHA256": "2e1338fbab45a0903c81bf5e8c3d3eaf9796dfffde31b5dfc60eca97fd6dac08",
+  "build": {
+    "commit": "1ab3a316f7ddef873c63c10ba614e07a599aa04a",
+    "dllSHA256": "2e900c6120fdc3489fe479e9a7b3f1c9df4b4aef1023d2e92bbc711a0fe83b63",
+    "identityKind": "PACKAGED_GAME_EXE"
+  },
+  "roles": {
+    "host": {
+      "pid": 38372,
+      "exit": 1,
+      "faults": [],
+      "logSHA256": "3b86726e53332bc357a0342d939106ebad88f588e6cfdc8516e70983e41c7117"
+    },
+    "client": {
+      "pid": 19700,
+      "exit": 0,
+      "faults": [],
+      "logSHA256": "075a8335a2af6dcbc27bd2acf4506e61e3ee328dea22f1732689795d95f26af4"
+    }
+  },
+  "verdict": {
+    "nativeBindings": {
+      "host": {
+        "native": 256,
+        "epoch": 2,
+        "ready": 0
+      },
+      "client": {
+        "native": 257,
+        "epoch": 2,
+        "ready": 0
+      }
+    },
+    "r3EvidenceSHA256": {
+      "client-passage-states.jsonl": "d33c84dcf5d40719b94a50a09741fef202b82c2bf44cbdd19893b0ca2aa44be0",
+      "client-ready.json": "725cc0854d893eaf7f55c5be9548c89ba8c8210e2a7dbf759661132026e1303e",
+      "host-passage-states.jsonl": "5c45251c78d3a26c38798ae4e0dfae5f0288fbda4e025f3350f45776363e0fdf",
+      "host-ready.json": "fa179d18d7324704cf79b43f95665b44b50b54547c4cba6ff8b77a0fc249e7bc"
+    }
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "archiveOriginalUnchanged": true,
+  "archivePrefixUnchanged": true,
+  "minimumMemory": {
+    "physicalFree": 18294444032,
+    "commitFree": 35299459072
+  },
+  "slotScans": 38,
+  "rawStateCounts": {
+    "host": 173,
+    "client": 159
+  },
+  "slotObservation": "NO_OBSERVED_CONFLICT",
+  "unresolvedTransients": []
+}

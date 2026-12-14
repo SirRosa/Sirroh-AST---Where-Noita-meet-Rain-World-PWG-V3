@@ -1,0 +1,53 @@
+{
+  "status": "PASSAGE_CAPTURE_ONLY",
+  "run": "20261214-GP050-R3-FULL-CP197-fe276d3d8dfb",
+  "commit": "1ab3a316f7ddef873c63c10ba614e07a599aa04a",
+  "build": "2e900c6120fdc3489fe479e9a7b3f1c9df4b4aef1023d2e92bbc711a0fe83b63",
+  "nativeBindings": {
+    "host": {
+      "native": 256,
+      "epoch": 2,
+      "ready": 0
+    },
+    "client": {
+      "native": 257,
+      "epoch": 2,
+      "ready": 0
+    }
+  },
+  "r3EvidenceSHA256": {
+    "client-passage-states.jsonl": "453f328e3f254f8dc7c7a7dc2346fa7cd75a4ae7ee05e431bddf9b88cf10097e",
+    "client-ready.json": "725cc0854d893eaf7f55c5be9548c89ba8c8210e2a7dbf759661132026e1303e",
+    "host-passage-states.jsonl": "527a8934892627b5f434ab6775d1399e547ba1d314360da9be5c722a4f22bdd6",
+    "host-ready.json": "fa179d18d7324704cf79b43f95665b44b50b54547c4cba6ff8b77a0fc249e7bc"
+  },
+  "passages": {
+    "host": {
+      "role": "host",
+      "firstCrossUTC": "2026-12-14T11:54:38.508000+00:00",
+      "localWitnesses": 6,
+      "authorityWitnesses": 3,
+      "landing": {
+        "x": 127.9486312866211,
+        "z": -484.0071716308594
+      },
+      "localRows": 344,
+      "authorityRows": 344
+    },
+    "client": {
+      "role": "client",
+      "firstCrossUTC": "2026-12-14T11:54:27.806000+00:00",
+      "localWitnesses": 4,
+      "authorityWitnesses": 1,
+      "landing": {
+        "x": -302.5369873046875,
+        "z": -504.006591796875
+      },
+      "localRows": 344,
+      "authorityRows": 344
+    }
+  },
+  "nativePassageCutoffUTC": "2026-12-14T11:54:45.540363+00:00",
+  "scope": "NATIVE_PASSAGE_ONLY",
+  "note": "No Tx5, exit, WAL or runtime verdict. CP37 final audit remains required."
+}
