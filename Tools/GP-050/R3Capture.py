@@ -7,6 +7,7 @@ import datetime as dt
 import hashlib
 import importlib
 import json
+import os
 import re
 from pathlib import Path
 import sys
@@ -37,11 +38,11 @@ def fresh(state, now, stamp):
     age = (now - stamp(state["utc"])).total_seconds()
     return -0.5 <= age <= 2
 
-def shared_bytes(path):
+def shared_open(path):
     # Read-only sharing permits the native atomic state publisher to replace
     # its file while the observer is sampling. No write or privilege change.
     if sys.platform != "win32":
-        return path.read_bytes()
+        return path.open("rb")
     import ctypes as c
     from ctypes import wintypes as w
     import msvcrt
@@ -60,7 +61,10 @@ def shared_bytes(path):
     except BaseException:
         k.CloseHandle(handle)
         raise
-    with os.fdopen(fd, "rb") as f:
+    return os.fdopen(fd, "rb")
+
+def shared_bytes(path):
+    with shared_open(path) as f:
         return f.read()
 
 def read_state(path):
@@ -85,6 +89,67 @@ def markers(e, path, name, **scope):
         return e.marked(complete.decode("utf-8-sig", errors="replace"), name, **scope)
     except FileNotFoundError:
         return []
+
+class MarkerCursor:
+    """Incremental, read-only log marker observation using the original CP37 parser.
+
+    Do not repeatedly rescan tens of megabytes on the same thread that samples
+    native bridge states. Preserve complete raw lines, marker multiplicity and
+    original UTC; fail on observed file replacement/truncation/tail rewriting.
+    The final CP37 audit still consumes the complete native evidence.
+    """
+    def __init__(self, path, evidence, queries):
+        self.path = path
+        self.evidence = evidence
+        self.queries = dict(queries)
+        self.rows = {name: [] for name in self.queries}
+        self.offset = 0
+        self.anchor = b""
+        self.tail = b""
+        self.identity = None
+
+    def poll(self):
+        try:
+            stream = shared_open(self.path)
+        except FileNotFoundError:
+            require(self.identity is None, "native marker log disappeared")
+            return self.rows
+        with stream:
+            st = os.fstat(stream.fileno())
+            identity = (st.st_dev, st.st_ino)
+            if self.identity is None:
+                self.identity = identity
+            require(identity == self.identity and st.st_size >= self.offset,
+                    "native marker log replaced or truncated")
+            if self.anchor:
+                stream.seek(self.offset - len(self.anchor))
+                require(stream.read(len(self.anchor)) == self.anchor,
+                        "native marker log tail rewritten")
+            stream.seek(self.offset)
+            remaining = st.st_size - self.offset
+            while remaining:
+                raw = stream.read(min(remaining, 256 * 1024))
+                require(bool(raw), "native marker log shortened during read")
+                remaining -= len(raw)
+                self.offset += len(raw)
+                self.anchor = (self.anchor + raw)[-128:]
+                buf = self.tail + raw
+                end = buf.rfind(b"\n") + 1
+                self.tail = buf[end:]
+                require(len(self.tail) <= 2 * 1024 * 1024,
+                        "native marker log contains unbounded incomplete line")
+                if not end:
+                    continue
+                complete = buf[:end]
+                names = [name for name in self.queries
+                         if (name + " ").encode("ascii") in complete]
+                if not names:
+                    continue
+                log = complete.decode("utf-8-sig", errors="replace")
+                for name in names:
+                    self.rows[name].extend(
+                        self.evidence.marked(log, name, **self.queries[name]))
+        return self.rows
 
 def retain_witnesses(rows, section, aperture):
     """Bound memory, not operator time. Preserve real proof witnesses and
@@ -142,15 +207,23 @@ def capture(args):
     identity = e.proof_helper("I1-native-identity.py")["bind"]
     aperture = {"apertureCm": [-60, 20], "safeCenterCm": [-29, -11]}
     logs = {r: dirs[r] / "UE.log" for r in ROLES}
+    host_markers = MarkerCursor(logs["host"], e, {
+        "GP050_R3_PAIR_ACTIVE": {"epoch": 2, "tx": 4},
+        "GP050_D1_ACCEPT": {},
+    })
+    client_markers = MarkerCursor(logs["client"], e, {
+        "GP050_R3_AP_ACTIVE": {"epoch": 2, "tx": 4},
+    })
     next_log = 0.0
     reason = "timeout"
     try:
         while deadline is None or time.monotonic() < deadline:
             if time.monotonic() >= next_log:
                 next_log = time.monotonic() + .2
-                h = markers(e, logs["host"], "GP050_R3_PAIR_ACTIVE", epoch=2, tx=4)
-                c = markers(e, logs["client"], "GP050_R3_AP_ACTIVE", epoch=2, tx=4)
-                acc = markers(e, logs["host"], "GP050_D1_ACCEPT")
+                hm, cm = host_markers.poll(), client_markers.poll()
+                h = hm["GP050_R3_PAIR_ACTIVE"]
+                c = cm["GP050_R3_AP_ACTIVE"]
+                acc = hm["GP050_D1_ACCEPT"]
                 require(len(h) <= 1 and len(c) <= 1 and len(acc) <= 1, "duplicate native marker")
                 if acc:
                     before = acc[0][0]
