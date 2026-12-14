@@ -19,4 +19,9 @@ public:
     // The pawn's base Blueprint and Mover are never changed.
     UFUNCTION(BlueprintCallable, Category="PWGv3|Animation")
     static void UpdateProxyGroundNormal(UAnimInstance* Anim);
+
+    // CP211: correct the sandbox animation input from the admitted NP
+    // presentation direction, not from stale post-simulation commands.
+    UFUNCTION(BlueprintCallable, Category="PWGv3|Animation")
+    static void UpdateProxyDirectionalInput(UAnimInstance* Anim);
 };
