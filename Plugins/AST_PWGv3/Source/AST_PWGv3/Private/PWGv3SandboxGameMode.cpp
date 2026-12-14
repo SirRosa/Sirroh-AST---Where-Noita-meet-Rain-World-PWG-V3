@@ -1764,7 +1764,17 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
         if(Tx!=4){Fail(TEXT("not_original_tx4"));return;}
         // Actual archived trial crossed client first, then host. Keep
         // host clear of the narrow aperture until the peer has landed.
-        if(Client||(Lower(Peer)&&Peer->GetActorLocation().X<-100.))Phase(2);
+        if(Client){
+            // Preserve a genuine stationary live pair before the first
+            // input, so independent CP37 identity samples can agree.
+            const bool Settled=Walking(P)&&Peer&&Walking(Peer)&&
+                Pos.Z>115.&&Peer->GetActorLocation().Z>115.&&
+                FMath::Abs(Vel.X)<.5&&FMath::Abs(Vel.Z)<.5&&
+                FMath::Abs(Peer->GetVelocity().X)<.5&&FMath::Abs(Peer->GetVelocity().Z)<.5;
+            if(!Settled){R3AutoStableSince=0.;return;}
+            if(R3AutoStableSince==0.)R3AutoStableSince=Now;
+            if(Now-R3AutoStableSince>=5.)Phase(2);
+        }else if(Lower(Peer)&&Peer->GetActorLocation().X<-100.)Phase(2);
         return;
     }
     if(!Live||Tx!=4){Fail(TEXT("live_tx4_changed"));return;}
@@ -1778,9 +1788,8 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
         else{
             const double PredictedStop=Pos.X+Vel.X*FMath::Abs(Vel.X)/1000.;
             FKey Key;
-            if(Pos.X<-110.&&PredictedStop<-110.)Key=EKeys::D;
-            else if(Vel.X>75.)Key=EKeys::A;
-            else if(Vel.X<55.)Key=EKeys::D;
+            if(Vel.X>75.)Key=EKeys::A;
+            else if(Vel.X<45.)Key=EKeys::D;
             if(GFrameCounter%10==0)
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_APPROACH_BRAKE x=%.3f z=%.3f vx=%.3f predicted=%.3f direction=%d"),
                     Pos.X,Pos.Z,Vel.X,PredictedStop,Key==EKeys::D?1:Key==EKeys::A?-1:0);

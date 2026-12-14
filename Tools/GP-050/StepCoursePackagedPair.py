@@ -29,8 +29,8 @@ def launch(r,package,project,exe,side,name="CP185",motion_matching=False):
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
     next_scan=start;scans=0;unresolved=[];seen=set();low=None;minimum=RC.memory()
     watch=[*(stage/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
-    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
-    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196"):watch.extend(M.P/path for path in package["runtimeAssets"])
+    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
+    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197"):watch.extend(M.P/path for path in package["runtimeAssets"])
     baseline=RC.stamp(watch)
     def guard(force=False,launching=False):
         nonlocal next_scan,scans,low,minimum
