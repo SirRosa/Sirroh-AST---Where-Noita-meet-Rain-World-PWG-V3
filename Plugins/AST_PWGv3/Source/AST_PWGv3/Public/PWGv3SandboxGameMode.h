@@ -273,6 +273,10 @@ private:
     // input RPC, console command, or movement-authority writes.
     void TickStepCourseAuto(bool bGamePaused);
     void StepCourseAutoRelease();
+    // Separate R3 passage-only driver; archive/admission/mutation gates unchanged.
+    void TickR3PassageAuto(bool bGamePaused);
+    int32 R3AutoPhase=0,R3AutoPawnEpoch=INDEX_NONE;
+    double R3AutoSince=0.,R3AutoStableSince=0.;
     int32 StepAutoPhase=0,StepAutoPawnEpoch=INDEX_NONE;
     double StepAutoSince=0.,StepAutoStartX=0.,StepAutoPeakSpeed=0.;
     FKey StepAutoMoveKey,StepAutoSprintKey;
