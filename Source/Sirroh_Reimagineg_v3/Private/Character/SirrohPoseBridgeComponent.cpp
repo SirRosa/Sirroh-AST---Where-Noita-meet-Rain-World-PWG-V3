@@ -912,6 +912,35 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
         StepVisibleFrame!=MAX_uint64&&GFrameCounter>StepVisibleFrame&&GFrameCounter-StepVisibleFrame==1;
     TArray<FTransform> PreviousStepLocals;
     if(bAdjacentStepRender)PreviousStepLocals=VisualMesh->BoneSpaceTransforms;
+#if UE_BUILD_DEVELOPMENT
+    // CP200: isolate the source mesh's actual post-process AnimBP only on
+    // simulated proxies in an explicit ordinary native diagnostic course.
+    // No asset, base Mover, ragdoll, authoritative motion or default change.
+    const TCHAR* Cmd=FCommandLine::Get();
+    const bool bCourse=FParse::Param(Cmd,TEXT("PWGv3GP050StepCourse"))&&
+        FParse::Param(Cmd,TEXT("PWGv3GP050StepCourseAuto"))&&
+        FParse::Param(Cmd,TEXT("PWGv3GP050StepCourseTemporal"))&&
+        FParse::Param(Cmd,TEXT("PWGv3GP050ContinuousStepMP"))&&
+        FParse::Param(Cmd,TEXT("PWGv3Harness"))&&
+        !FParse::Param(Cmd,TEXT("PWGv3GP050StepCourseMutation"))&&
+        !FParse::Param(Cmd,TEXT("PWGv3GP050ManualR3"));
+    if(bCourse)
+    {
+        const auto* Pawn=Cast<APawn>(GetOwner());
+        const auto* Post=SourceMesh->GetPostProcessInstance();
+        if(Pawn&&Pawn->GetNetMode()!=NM_Standalone&&Post)
+        {
+            const bool bTrial=FParse::Param(Cmd,TEXT("PWGv3GP050SourcePostProcessOff"));
+            if(bTrial&&Pawn->GetLocalRole()==ROLE_SimulatedProxy&&!SourceMesh->GetDisablePostProcessBlueprint())
+                SourceMesh->SetDisablePostProcessBlueprint(true);
+        }
+        if(Pawn&&GFrameCounter%10==0)
+            UE_LOG(LogTemp,Display,TEXT("GP050_SOURCE_POST_PROCESS render=%llu player=%d role=%d trial=%d present=%d disabled=%d class=%s"),
+                GFrameCounter,StepVisualPlayer(Pawn),int32(Pawn->GetLocalRole()),
+                int32(FParse::Param(Cmd,TEXT("PWGv3GP050SourcePostProcessOff"))),int32(Post!=nullptr),
+                int32(SourceMesh->GetDisablePostProcessBlueprint()),*GetNameSafe(Post?Post->GetClass():nullptr));
+    }
+#endif
     VisualMesh->CopyPoseFromSkeletalComponent(SourceMesh);
 
 
