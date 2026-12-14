@@ -1,0 +1,80 @@
+{
+  "scope": "DIRECT_NATIVE_TEMPORAL",
+  "status": "INCOMPLETE",
+  "reason": "hard or sustained memory pressure {'physicalFree': 1713315840, 'commitFree': 19390169088}",
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "logSHA256": "12950a1b8841ff1169be418a9fb010f5e5c81433eab21953878ffec83ff48467",
+      "exit": 1,
+      "routes": [],
+      "writer": true,
+      "pixels": false,
+      "protocol": true,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": [
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop.M_Relaxed_Stand_Idle_Loop",
+          "n": 2
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Stand_Light_Rfoot.M_Relaxed_Jump_F_Land_Stand_Light_Rfoot",
+          "n": 13
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_Loop_Fall.M_Relaxed_Jump_Loop_Fall",
+          "n": 551
+        }
+      ]
+    },
+    "client": {
+      "logSHA256": "860377fd787c15b8aaa25efe6c98034e9a947b255e42ab448ab1ab0383a4a0da",
+      "exit": 1,
+      "routes": [],
+      "writer": true,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": [
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop.M_Relaxed_Stand_Idle_Loop",
+          "n": 5
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Stand_Light_Rfoot.M_Relaxed_Jump_F_Land_Stand_Light_Rfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_Loop_Fall.M_Relaxed_Jump_Loop_Fall",
+          "n": 2
+        }
+      ]
+    }
+  },
+  "buildUnchanged": true,
+  "slotObservation": "CONFLICT",
+  "runtimeMode": "ORDINARY_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 1713315840,
+    "commitFree": 19390169088
+  },
+  "unresolvedTransientCount": 0,
+  "directReceiptSHA256": "5cddae07fbb81c3a0ca3ccd6742ce269d7d80229eba0129a85754f482bd55a1d",
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
