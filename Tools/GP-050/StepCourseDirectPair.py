@@ -5,14 +5,16 @@ no persistence. Existing native in-game input driver only. This launcher
 collects raw terminal receipts; a separate reader decides observations.
 Active unknown or competing game/build processes remain fail-closed.
 Only an exact owned read-only SDK query is positively classified safe.
-An already-ended, unidentified dotnet event can be retained as unresolved
-observation ONLY after two fresh inventories show no active competitor;
-this prevents claiming exclusive-slot acceptance for that run.
+Strict mode retains the existing expired-only policy. The explicitly selected
+ordinary observation mode uses project/toolchain and actual resource checks.
+Unattributed .NET events make that run non-exclusive observations; no change
+to the strict runner, build authorization, protected saves, or foreign processes.
 """
 import argparse, datetime as dt, json, os, re, socket, subprocess, time, uuid
 from pathlib import Path
 import StepCourseMP as M
 from StepCourseConflictWitness import classify
+import StepCourseRuntimeCompetition as RC
 SP=M.SP
 CHECKPOINT="CP177"
 ROLES=("host","client")
@@ -40,23 +42,46 @@ def expired_only(rejected,receipts,first_clear,second_clear):
         n.lower()=="dotnet.exe" and any(v.get("pid")==int(pid) and
             v.get("status")=="exited_or_unavailable" for v in receipts)
         for n,pid in rejected)
-def launch(r,side):
+def launch(r,side,ordinary=False):
     need(not SP.conflicts(),"active game/build")
+    if ordinary:need(RC.enough_memory(RC.memory(),True),"insufficient physical or commit memory before launch")
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:probe.bind(("127.0.0.1",M.PORT))
     run=dt.datetime.now().strftime("%Y%m%d")+"-GP050-MP-CP177-DIRECT-"+uuid.uuid4().hex[:12]
     root=M.ROOT/run/"GP-010-B/roles";SP.safe(root);root.mkdir(parents=True,exist_ok=False)
     SP.write(root/"sdk-preflight.json",dict(sha256=r["sdkSHA256"],exit=r["sdkExit"],platform="Win64"))
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
-    next_scan=start;scans=0;unresolved=[]
-    def guard(force=False):
-        nonlocal next_scan,scans
+    next_scan=start;scans=0;unresolved=[];observed_dotnet=set()
+    watch_paths=[M.DLL,M.GAME,SP.PROJECT,M.DLL.parent/"UnrealEditor.modules",M.GAME.parent/"UnrealEditor.modules",*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
+    baseline=RC.stamp(watch_paths) if ordinary else None
+    minimum_memory=RC.memory() if ordinary else None
+    def guard(force=False,launching=False):
+        nonlocal next_scan,scans,minimum_memory
         now=time.monotonic()
         need(now<end,"native pair deadline")
         if force or now>=next_scan:
             next_scan=now+1.5;scans+=1
             owned={q["proc"].pid:q["root"] for q in roles.values()}
             candidates=[(n,p) for n,p in SP.conflicts() if int(p) not in owned]
-            if candidates:
+            if ordinary:
+                sample=RC.memory()
+                minimum_memory={k:min(minimum_memory[k],sample[k]) for k in sample}
+                need(RC.enough_memory(sample,launching),"actual memory limit reached")
+                need(RC.stamp(watch_paths)==baseline,"pinned source/build/asset metadata changed during game")
+                need(SP.protected()==SP.PROTECTED,"protected saves changed during game")
+                if candidates:
+                    classifications=RC.classify_runtime(candidates,owned,SP.PROJECT,SP.E)
+                    hard=[q for q in classifications if q["blocking"]]
+                    for q in classifications:
+                        if q.get("uncertain") and (q["pid"],q["kind"]) not in observed_dotnet:
+                            observed_dotnet.add((q["pid"],q["kind"]))
+                            unresolved.append(q)
+                            print("DOTNET_OBSERVATION",q["pid"],q["kind"],flush=True)
+                    with (root/"slot-observations.jsonl").open("a",encoding="utf-8") as f:
+                        f.write(json.dumps(dict(observed=candidates,classification=classifications,memory=sample))+"\n")
+                    if hard:
+                        SP.write(root/"conflict.json",dict(conflicts=hard))
+                        need(False,"actual competing workload "+repr(hard))
+            elif candidates:
                 rejected,receipts=classify(candidates,owned,SP.PROJECT,SP.E)
                 event=dict(observed=candidates,rejected=rejected,provenance=receipts)
                 expired=False
@@ -81,7 +106,7 @@ def launch(r,side):
                     need(False,"unexpected active or identified game/build "+repr(rejected))
         need(all(q["proc"].poll() is None for q in roles.values()),"native game exited")
     def start_role(role):
-        guard(True)
+        guard(True,launching=True)
         directory=root/role/"1";SP.safe(directory)
         (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
         (directory/"bridge").mkdir();nonce=uuid.uuid4().hex
@@ -144,13 +169,14 @@ def launch(r,side):
         receipt=dict(run=run,source=r["commit"],build=r["dllSHA256"],side=side,
             status="NATIVE_ROUTE_MARKERS_OBSERVED" if finished and not reason and protected and build_unchanged else "INCOMPLETE",
             reason=reason,protectedUnchanged=protected,buildUnchanged=build_unchanged,
-            slotObservation="UNRESOLVED_EXPIRED" if unresolved else ("CONFLICT" if reason else "NO_OBSERVED_CONFLICT"),
-            unresolvedTransients=unresolved,
+            slotObservation=("DOTNET_UNCERTAINTY" if ordinary else "UNRESOLVED_EXPIRED") if unresolved else ("CONFLICT" if reason else "NO_OBSERVED_CONFLICT"),
+            runtimeMode="ORDINARY_RESOURCE_AWARE" if ordinary else "DIRECT_STRICT",
+            minimumMemory=minimum_memory,unresolvedTransients=unresolved,
             role=raw,slotScans=scans,
             shutdown="owned native processes after observations; not graceful exit evidence")
         SP.write(root/"direct-receipt.json",receipt);print(json.dumps(receipt),flush=True)
     return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--ordinary-observe",action="store_true",help="resource-aware ordinary game observations only; no exclusive-slot acceptance");a=p.parse_args()
     r=preflight();print("DIRECT CP177 exact build, conflicts",SP.conflicts(),flush=True)
-    if a.auto:raise SystemExit(launch(r,a.side))
+    if a.auto:raise SystemExit(launch(r,a.side,a.ordinary_observe))
