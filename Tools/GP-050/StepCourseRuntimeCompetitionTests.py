@@ -14,8 +14,16 @@ class Tests(unittest.TestCase):
     def test_engine_and_project_tool(self):
         self.assertTrue(self.row(["dotnet","D:/UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll","AST_V1_18Editor"])["blocking"])
         self.assertTrue(self.row(["dotnet","run","--project","D:/PWG/Tools/Test.csproj"])["blocking"])
-        self.assertTrue(self.row(["dotnet","build","D:/other/x.csproj"])["blocking"])
-        self.assertTrue(self.row(["dotnet","unknown.dll"],[dict(Name="MSBuild.exe")])["blocking"])
+        self.assertTrue(self.row(["dotnet","build","D:/PWG/Tools/x.csproj"])["blocking"])
+        self.assertTrue(self.row(["dotnet","D:/PWG/Tools/unknown.dll"],[dict(Name="MSBuild.exe")])["blocking"])
+        r=self.row(["dotnet","build","D:/other/x.csproj"])
+        self.assertFalse(r["blocking"]);self.assertTrue(r["uncertain"])
+    def test_exact_sdk_validation_not_compilation(self):
+        args=["dotnet","D:/UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll","-Mode=ValidatePlatforms","-OutputSDKs","-AllPlatforms","-Project=D:/PWG/AST_V1_18.uproject","-log=D:/PWG/Saved/Logs/AutoSDKInfo.txt","-verbose","-timestamps"]
+        r=self.row(args);self.assertEqual(r["kind"],"SDK_VALIDATION_OBSERVED")
+        self.assertFalse(r["blocking"]);self.assertTrue(r["uncertain"])
+        self.assertTrue(self.row(args+["-Mode=Build"])["blocking"])
+        self.assertTrue(self.row(args+["-target=AST_V1_18Editor"])["blocking"])
     def test_separate_test_is_not_exclusive(self):
         r=self.row(["dotnet","run","--project","D:/K2C-Int/K8CI-A8/Tests/ClassLanReplicaA10/ClassLanReplicaA10.Tests.csproj","-c","Release","--no-restore"])
         self.assertFalse(r["blocking"]);self.assertTrue(r["uncertain"]);self.assertEqual(r["kind"],"SEPARATE_K8CI_TEST")
