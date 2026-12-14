@@ -1,0 +1,42 @@
+{
+  "motion_matching": true,
+  "scope": "TEMPORAL",
+  "status": "INCOMPLETE",
+  "reason": "unexpected game/build: [('dotnet.exe', '33704')]",
+  "protectedUnchanged": true,
+  "interpolation_ms": 100,
+  "net_rate": 100000,
+  "source_foot_off": false,
+  "role": {
+    "host": {
+      "routes": [],
+      "sourceFootTrials": [],
+      "sourceFootMoving": 0,
+      "sourceFootUnexpected": 0,
+      "sourceFootMalformed": 0,
+      "branchTrials": [],
+      "branchMoving": 0,
+      "branchMM": 0,
+      "branchSelected": 0,
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "terrainViewRestored": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "mutation": false,
+      "pixels2": false,
+      "supportInvalidated": false,
+      "archives": 0,
+      "apSupport": 0,
+      "hostSupport": 0,
+      "render": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "exit": 1,
+      "logSHA256": "06ee0427f840d52c5aaad7777c960209eac362962548537fe5e6f8dad87b7ce3"
+    }
+  },
+  "shutdown": "owned processes after receipts; not graceful-exit proof"
+}
