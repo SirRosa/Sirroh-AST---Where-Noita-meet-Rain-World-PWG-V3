@@ -1,0 +1,41 @@
+{
+  "run": "20261214-GP050-MP-CP200-DIRECT-3dc0256c7971",
+  "source": "62059c3ec091bd119160e7a4e7635949d5830a5b",
+  "build": "e20702626b9fefc863d48e8e3d90fa2ca24c6bc4f9570b0b66040c549214d380",
+  "side": 128,
+  "sourcePostProcessOff": true,
+  "status": "INCOMPLETE",
+  "reason": "hard or sustained memory pressure {'physicalFree': 1652318208, 'commitFree': 20248694784}",
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "slotObservation": "DOTNET_UNCERTAINTY",
+  "runtimeMode": "ORDINARY_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 1652318208,
+    "commitFree": 20248694784
+  },
+  "unresolvedTransients": [
+    {
+      "pid": 38848,
+      "kind": "DOTNET_IDENTITY_UNAVAILABLE",
+      "blocking": false,
+      "uncertain": true
+    }
+  ],
+  "role": {
+    "host": {
+      "pid": 37072,
+      "exit": 1,
+      "logSHA256": "bc4d0779d520e75061af497c330dbb85a343c1852286a71ffe54ab0b2080cd95",
+      "logBytes": 1935522
+    },
+    "client": {
+      "pid": 35952,
+      "exit": 1,
+      "logSHA256": "51f87ddf85942e8d0aded8fb8d2238fc99dc87d030140d3bac24fd91e99dc209",
+      "logBytes": 263867
+    }
+  },
+  "slotScans": 83,
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
