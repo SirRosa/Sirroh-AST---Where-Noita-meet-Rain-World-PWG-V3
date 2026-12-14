@@ -2159,6 +2159,18 @@ bool APWGv3DynamicPlayground::PrepareD32FixtureReset(const APWGv3SandboxGameStat
     return true; // unchanged K / 3.1.1 fixture lifecycle
 #endif
 }
+bool APWGv3DynamicPlayground::InitialStepCourseClockReady() const
+{
+#if PWGV3_WITH_BOX2D32
+    // Same native clock prerequisites as Activate, with no side effects.
+    const auto* NP=GetWorld()?GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>():nullptr;
+    return NP&&D32Clock&&D32Clock->Proxy.ReadSyncState<FPWGv3D32ClockState>(ENetworkPredictionStateRead::Simulation)&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))&&NP->GetFixedTickState().Offset==0&&
+        FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::Activate(){
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
