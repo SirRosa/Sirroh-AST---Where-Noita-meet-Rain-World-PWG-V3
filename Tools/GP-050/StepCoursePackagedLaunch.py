@@ -12,7 +12,7 @@ from StepCourseGameCookPlan import STAGE,B,EXE,TARGET
 SP=M.SP
 FIXED_STAGE=M.P/"Saved/ChatGPT/PWGv3/GP-050/CP187-GameStage"
 FIXED_EVIDENCE=M.P/"Docs/Backups/GP050-MAIN12-CP187"
-CANDIDATES=("CP185","CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211")
+CANDIDATES=("CP185","CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212")
 INSTANCE="Plugins/AST_StateManager/Content/Blueprints/Instance/AST_GameInstance.uasset"
 
 def candidate(name):
@@ -32,10 +32,11 @@ def candidate(name):
     if name=="CP208":return M.P/"Saved/ChatGPT/PWGv3/GP-050/CP208-GameStage",M.P/"Docs/Backups/GP050-MAIN13-CP207"
     if name=="CP209":return M.P/"Saved/ChatGPT/PWGv3/GP-050/CP209-GameStage",M.P/"Docs/Backups/GP050-MAIN13-CP209"
     if name=="CP211":return M.P/"Saved/ChatGPT/PWGv3/GP-050/CP211-GameStage",M.P/"Docs/Backups/GP050-MAIN13-CP211"
+    if name=="CP212":return M.P/"Saved/ChatGPT/PWGv3/GP-050/CP212-GameStage",M.P/"Docs/Backups/GP050-MAIN13-CP212"
     raise ValueError("unknown candidate")
 
 def build_checkpoint(name):
-    return name if name in ("CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211") else "CP185"
+    return name if name in ("CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212") else "CP185"
 
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -72,19 +73,19 @@ def receipt(stage=STAGE,evidence=B):
     r=json.loads((evidence/("package-"+name+".json")).read_bytes())
     need(r["scope"]=="SCOPED_COOK_STAGE_NOT_PRODUCT" and r["uatExit"]==0,"no successful UAT receipt")
     log=evidence/("UAT-"+name+"-terminal.log")
-    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211"):
+    if name in ("CP187","CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212"):
         need(r["configSHA256"]==SP.sha(M.P/"Config/DefaultGame.ini"),"packaging config changed")
         need(r["instanceSourceSHA256"]==SP.sha(M.P/INSTANCE),"AST instance source changed")
         need(r["instanceCookedSHA256"]==SP.sha(M.P/"Saved/Cooked/Windows/AST_V1_18"/INSTANCE),"AST instance cooked pin changed")
-    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211"):
+    if name in ("CP188","CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209","CP211","CP212"):
         from StepCoursePackagedAssetRequirements import requirements
         expected=set(requirements())
-        if name in ("CP208","CP209","CP211"):expected.add("Content/Blueprints/SandboxCharacter_Mover_ABP.uasset")
+        if name in ("CP208","CP209","CP211","CP212"):expected.add("Content/Blueprints/SandboxCharacter_Mover_ABP.uasset")
         need(set(r["runtimeAssets"])==expected,"runtime asset receipt incomplete")
         for path, hashes in r["runtimeAssets"].items():
             need(SP.sha(M.P/path)==hashes["source"],"runtime source asset changed "+path)
             need(SP.sha(M.P/"Saved/Cooked/Windows/AST_V1_18"/path)==hashes["cooked"],"runtime cooked asset changed "+path)
-    if name=="CP209":
+    if name in ("CP209","CP212"):
         need(SP.sha(M.P/"Saved/Cooked/Windows/AST_V1_18/Content/Blueprints/SandboxCharacter_Mover_ABP.uexp")==r["restoredAnimCookedExport"],"restored animation export changed")
     need(SP.sha(log)==r["uatLogSHA256"] and b"ExitCode=0 (Success)" in log.read_bytes(),"successful UAT log mismatch")
     need(project==Path(r["project"]) and exe==Path(r["exe"]),"staged layout mismatch")
