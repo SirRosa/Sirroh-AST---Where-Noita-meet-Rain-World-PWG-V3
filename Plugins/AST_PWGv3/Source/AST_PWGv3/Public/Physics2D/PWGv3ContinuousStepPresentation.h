@@ -15,8 +15,11 @@ struct FPWGv3ContinuousStepRead
     float FloorDirection=0;
     bool bClearanceOnly=false;
 };
+// Local render readiness only; never grants gameplay access or physics authority.
+enum class EPWGv3ContourStartup : uint8 { NotRequired, Waiting, Ready };
 namespace PWGv3ContinuousStep
 {
+    AST_PWGV3_API EPWGv3ContourStartup ContourStartupState(const APawn& Pawn);
     AST_PWGV3_API bool StandaloneRequested();
     AST_PWGV3_API bool NetworkRequested();
     AST_PWGV3_API bool Requested();

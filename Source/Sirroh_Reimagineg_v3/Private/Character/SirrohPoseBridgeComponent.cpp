@@ -264,8 +264,9 @@ void USirrohPoseBridgeComponent::EnsureVisualMesh()
 
 
 
-    VisualMesh->SetHiddenInGame(false, false);
-    VisualMesh->SetVisibility(true, false);
+    const bool bShow=StartupContourCanShow();
+    VisualMesh->SetHiddenInGame(!bShow, false);
+    VisualMesh->SetVisibility(bShow, false);
 
 
 
@@ -279,6 +280,40 @@ void USirrohPoseBridgeComponent::EnsureVisualMesh()
 
 
 
+
+bool USirrohPoseBridgeComponent::StartupContourCanShow()
+{
+    if(bStartupContourPresented||!bHideAnimatedSourceMesh)return true;
+    const auto* Pawn=Cast<APawn>(GetOwner());
+    if(!Pawn)return true;
+    const auto State=PWGv3ContinuousStep::ContourStartupState(*Pawn);
+    if(State==EPWGv3ContourStartup::NotRequired)return true;
+    if(!bStartupContourWaitLogged)
+    {
+        bStartupContourWaitLogged=true;
+        UE_LOG(LogTemp,Display,TEXT("GP050_STARTUP_VISUAL_PENDING player=%d role=%d render=%llu"),StepVisualPlayer(Pawn),int32(Pawn->GetLocalRole()),GFrameCounter);
+    }
+    if(State==EPWGv3ContourStartup::Waiting)bStartupContourObserved=false;
+    else if(!bStartupContourObserved&&SourceMesh)
+    {
+        bStartupContourObserved=true;
+        StartupContourBoneFrame=SourceMesh->GetCurrentBoneTransformFrame();
+    }
+    return false;
+}
+
+void USirrohPoseBridgeComponent::UpdateStartupContourPresentation()
+{
+    if(bStartupContourPresented||!bStartupContourObserved||!SourceMesh||!VisualMesh||bReportedInvalidVisualPose)return;
+    const auto* Pawn=Cast<APawn>(GetOwner());
+    if(!Pawn||PWGv3ContinuousStep::ContourStartupState(*Pawn)!=EPWGv3ContourStartup::Ready)return;
+    const uint32 Frame=SourceMesh->GetCurrentBoneTransformFrame();
+    // Ensure the authored animation actually evaluated AFTER local contour readiness.
+    if(Frame==StartupContourBoneFrame||Frame!=uint32(GFrameCounter)||SourceMesh->IsRunningParallelEvaluation()||!SourceMesh->GetAnimInstance())return;
+    bStartupContourPresented=true;
+    VisualMesh->SetHiddenInGame(false,false);VisualMesh->SetVisibility(true,false);
+    UE_LOG(LogTemp,Display,TEXT("GP050_STARTUP_VISUAL_READY player=%d role=%d render=%llu previous_bone=%u bone=%u"),StepVisualPlayer(Pawn),int32(Pawn->GetLocalRole()),GFrameCounter,StartupContourBoneFrame,Frame);
+}
 
 void USirrohPoseBridgeComponent::SyncMaterials()
 {
@@ -1250,6 +1285,7 @@ void USirrohPoseBridgeComponent::TickComponent(float DeltaTime, ELevelTick TickT
     EnsureVisualMesh();
     SyncMaterials();
     SyncVisualPose(DeltaTime);
+    UpdateStartupContourPresentation();
     PWGStepPhase::Tick(Cast<APawn>(GetOwner()),SourceMesh,DeltaTime);
     if(auto* Hands=GetOwner()->FindComponentByClass<UPlaceholderHandsComponent>();Hands && !Hands->IsASTPickupActive())
         for(int32 Slot=0;Slot<2;++Slot)

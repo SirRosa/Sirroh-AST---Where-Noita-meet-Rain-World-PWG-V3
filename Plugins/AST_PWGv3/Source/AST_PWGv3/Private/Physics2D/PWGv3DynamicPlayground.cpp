@@ -540,6 +540,25 @@ bool PWGv3ContinuousStep::StandaloneRequested(){
 }
 bool PWGv3ContinuousStep::NetworkRequested(){return APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11;}
 bool PWGv3ContinuousStep::Requested(){return StandaloneRequested()||NetworkRequested();}
+EPWGv3ContourStartup PWGv3ContinuousStep::ContourStartupState(const APawn& Pawn){
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||(Pawn.GetNetMode()!=NM_Client&&Pawn.GetNetMode()!=NM_ListenServer))
+        return EPWGv3ContourStartup::NotRequired;
+    const auto Side=PWGv3J3UE::LocalScaledSide();
+    const bool Verified=Side&&(*Side==128||*Side==256);
+    const bool Product=APWGv3DynamicPlayground::GP050ProductRequested()&&
+        APWGv3DynamicPlayground::TraversalNPProtocolRequested()==9&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"));
+    if(!Verified||(!NetworkRequested()&&!Product))return EPWGv3ContourStartup::NotRequired;
+    const auto* World=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    // The local joint/replica gate opens only after its field presentation is installed.
+    // Do not infer readiness from replicated fixture state, a timer, or a pawn spawn.
+    if(World&&World->J1Interactive())return EPWGv3ContourStartup::Ready;
+    return EPWGv3ContourStartup::Waiting;
+#else
+    return EPWGv3ContourStartup::NotRequired;
+#endif
+}
 bool PWGv3ContinuousStep::Read(const APawn& Pawn,FPWGv3ContinuousStepRead& Out){
     Out={};
     if(!IsInGameThread()||!Requested())return false;

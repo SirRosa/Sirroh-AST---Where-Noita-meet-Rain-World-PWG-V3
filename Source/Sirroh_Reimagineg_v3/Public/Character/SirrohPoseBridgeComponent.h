@@ -136,6 +136,11 @@ private:
     void ApplyContinuousStepPose(TArray<FTransform>& Locals);
 
 
+    // One-time render publication gate. Animation continues to tick while waiting.
+    bool bStartupContourPresented=false,bStartupContourObserved=false,bStartupContourWaitLogged=false;
+    uint32 StartupContourBoneFrame=0;
+    bool StartupContourCanShow();
+    void UpdateStartupContourPresentation();
     void InitializeFromOwner();
     void EnsureVisualMesh();
     void SyncVisualPose(float DeltaTime);

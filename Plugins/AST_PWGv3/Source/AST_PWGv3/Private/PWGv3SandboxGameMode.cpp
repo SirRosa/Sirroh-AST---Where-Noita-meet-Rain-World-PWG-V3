@@ -1367,7 +1367,9 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             StepTemporalPending.Reset();StepTemporalSubject.Reset();
         });
     }
+    const bool bStartupEvidence=bTemporal&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StartupVisualEvidence"));
     if(StepAutoPhase==0){
+        if(bStartupEvidence&&!bStepAutoCaptureA){bStepAutoCaptureA=Capture(TEXT("startup-before"));if(bStepAutoCaptureA)return;}
         // Wait for the original native clock prerequisites before sending F9.
         // Never alter or bypass any of the Activate admission checks.
         if(!MP&&!W->InitialStepCourseClockReady())return;
@@ -1393,6 +1395,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     if(PS->PawnEpoch!=StepAutoPawnEpoch){Fail(TEXT("pawn_changed"));return;}
     if(StepAutoPhase==1){
         if(W->J1Interactive()){Phase(2);return;}
+        if(bStartupEvidence&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("startup-wait"));
         if(Now-StepAutoSince>(MP?300.:70.))Fail(TEXT("interactive_timeout"));
         return;
     }
@@ -1582,6 +1585,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
     }
     if(bIdle){
+        if(bStartupEvidence&&StepAutoPhase==2&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("startup-ready"));
         if(!bTemporal&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("idle"));
         if(Now-StepAutoSince<1.0||Speed>5.) {
             if(Now-StepAutoSince>5.)Fail(TEXT("not_stopped"));
