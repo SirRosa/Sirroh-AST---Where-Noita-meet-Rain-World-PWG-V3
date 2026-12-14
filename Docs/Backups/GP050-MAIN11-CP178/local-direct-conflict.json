@@ -1,0 +1,19 @@
+{
+  "rejected": [
+    [
+      "dotnet.exe",
+      "49312"
+    ]
+  ],
+  "provenance": [
+    {
+      "pid": 49312,
+      "parent": 35084,
+      "name": "dotnet.exe",
+      "status": "UNEXPECTED"
+    }
+  ],
+  "recheckFirst": [],
+  "recheckSecond": [],
+  "expired": false
+}
