@@ -1,0 +1,2 @@
+# CP193 staging
+Fresh clear slot 12:26 CET. Both native builds bound, 94 source pins and six assets verified, receipt PID36504. UAT PID50172 exit0, BuildCookRun 19.37s, existing 6844 cooked packages, skipbuild/skipcook. Package receipt PID46780 exit0, 51 files 2480501523 bytes, EXE SHA256 4d4b5ecbfc4f91a2f0c8e9c5b0a7cb69dc3d8ea5463d8b890764092dfba2458a. Full native auto R3 runner31596 host41832/client36332 launched. No verdict yet.
