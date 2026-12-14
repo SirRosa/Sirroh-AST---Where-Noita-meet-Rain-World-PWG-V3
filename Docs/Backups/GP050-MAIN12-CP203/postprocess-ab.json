@@ -1,0 +1,192 @@
+{
+  "status": "OBSERVATION_ONLY",
+  "baseline": {
+    "status": "OBSERVATION_ONLY",
+    "run": "20261214-GP050-MP-CP203-PACKAGED-9628cac8e049",
+    "source": "daef3f0ad5a3897183b22c1e7bdd50b17cdd4827",
+    "side": 128,
+    "build": "aca2261355c7b4e936d43b8a9cfe76ee98c7f4590789e1353d9baf7e41d71629",
+    "variant": false,
+    "missing": {},
+    "omitted": {
+      "client": {
+        "terminalIncompleteCommit": 1,
+        "sha256": "411905833fc1320ae855cab6a9b9f7f5fd62b7346a66f9298d0b520f0b96f3b5"
+      }
+    },
+    "pairs": [
+      {
+        "player": "256",
+        "native": 1004,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 5,
+        "hostRender": 940,
+        "proxyRender": 950,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+        "state": {
+          "gait": "NewEnumerator1",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 190.136536,
+        "proxySpeed": 190.1,
+        "authorityX": -694.473755,
+        "publishedX": -696.899,
+        "delta": {
+          "source_pelvis_actor_z": -21.7855,
+          "authored_pelvis_mesh_z": -21.7855,
+          "base_root_local_z": 0.0588,
+          "copy_delta_z": 0,
+          "compose_delta_z": 0,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      }
+    ],
+    "rejected": {
+      "speed": 2
+    },
+    "n": 1,
+    "medianPelvisDelta": -21.7855
+  },
+  "variant": {
+    "status": "OBSERVATION_ONLY",
+    "run": "20261214-GP050-MP-CP203-PACKAGED-a438b306da5b",
+    "source": "daef3f0ad5a3897183b22c1e7bdd50b17cdd4827",
+    "side": 128,
+    "build": "aca2261355c7b4e936d43b8a9cfe76ee98c7f4590789e1353d9baf7e41d71629",
+    "variant": true,
+    "missing": {},
+    "omitted": {
+      "host": {
+        "terminalIncompleteCommit": 1,
+        "sha256": "a7ae44002ff5db641e547d682d6b342e5a25050936793afc86b2a9f2f4d34fe0"
+      }
+    },
+    "pairs": [
+      {
+        "player": "256",
+        "native": 361,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 3,
+        "hostRender": 730,
+        "proxyRender": 690,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+        "state": {
+          "gait": "NewEnumerator1",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 143.854202,
+        "proxySpeed": 143.9,
+        "authorityX": -614.724182,
+        "publishedX": -614.72,
+        "delta": {
+          "source_pelvis_actor_z": -36.4581,
+          "authored_pelvis_mesh_z": -36.4581,
+          "base_root_local_z": -0.0805,
+          "copy_delta_z": 0,
+          "compose_delta_z": 1.655,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      },
+      {
+        "player": "256",
+        "native": 1022,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 5,
+        "hostRender": 990,
+        "proxyRender": 980,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+        "state": {
+          "gait": "NewEnumerator1",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 190.136536,
+        "proxySpeed": 190.1,
+        "authorityX": -593.069885,
+        "publishedX": -592.279,
+        "delta": {
+          "source_pelvis_actor_z": -37.9138,
+          "authored_pelvis_mesh_z": -37.9138,
+          "base_root_local_z": 0.2673,
+          "copy_delta_z": 0,
+          "compose_delta_z": 5.7345,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      },
+      {
+        "player": "256",
+        "native": 2050,
+        "authorityEpoch": 1,
+        "publicationGeneration": 2,
+        "phase": 9,
+        "hostRender": 1450,
+        "proxyRender": 1470,
+        "setup": "1",
+        "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+        "state": {
+          "gait": "NewEnumerator1",
+          "stance": "NewEnumerator0",
+          "movement_state": "NewEnumerator0",
+          "movement_mode": "NewEnumerator4",
+          "foot_mode": "1"
+        },
+        "hostSpeed": 190.136536,
+        "proxySpeed": 190.1,
+        "authorityX": -620.717163,
+        "publishedX": -603.796,
+        "delta": {
+          "source_pelvis_actor_z": -34.7088,
+          "authored_pelvis_mesh_z": -34.7088,
+          "base_root_local_z": 0.8871,
+          "copy_delta_z": 0,
+          "compose_delta_z": 0,
+          "source_mesh_actor_z": 0,
+          "capsule_half": 0
+        }
+      }
+    ],
+    "rejected": {
+      "state": 1
+    },
+    "n": 3,
+    "medianPelvisDelta": -36.4581
+  },
+  "groups": [
+    {
+      "player": "256",
+      "phase": 5,
+      "setup": "1",
+      "selectedClip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+      "state": {
+        "foot_mode": "1",
+        "gait": "NewEnumerator1",
+        "movement_mode": "NewEnumerator4",
+        "movement_state": "NewEnumerator0",
+        "stance": "NewEnumerator0"
+      },
+      "baselineN": 1,
+      "variantN": 1,
+      "baselineDelta": -21.7855,
+      "variantDelta": -37.9138,
+      "improvement": -16.128300000000003
+    }
+  ],
+  "limits": "Source update, bone revision, eligibility and counter readbacks do not establish equal animation time or blend weights. No visual or causal PASS."
+}

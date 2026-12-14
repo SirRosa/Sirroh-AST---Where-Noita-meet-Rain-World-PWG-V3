@@ -1,0 +1,35 @@
+{
+  "run": "20261214-GP050-MP-CP203-PACKAGED-9628cac8e049",
+  "source": "daef3f0ad5a3897183b22c1e7bdd50b17cdd4827",
+  "build": "aca2261355c7b4e936d43b8a9cfe76ee98c7f4590789e1353d9baf7e41d71629",
+  "side": 128,
+  "motionMatching": false,
+  "sourcePostProcessOff": false,
+  "status": "NATIVE_ROUTE_MARKERS_OBSERVED",
+  "reason": null,
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "slotObservation": "NO_OBSERVED_CONFLICT",
+  "runtimeMode": "PACKAGED_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 17540964352,
+    "commitFree": 34655825920
+  },
+  "unresolvedTransients": [],
+  "role": {
+    "host": {
+      "pid": 19472,
+      "exit": 1,
+      "logSHA256": "21c272811f6c8df2c238bb1bc9e129e22f27d939c3fe656e8e7686a0c7849bb7",
+      "logBytes": 9668052
+    },
+    "client": {
+      "pid": 19440,
+      "exit": 1,
+      "logSHA256": "c980709e7a5f49bff88cfe23a2060d8ed5cca1c2385b89726f70830463f45dbf",
+      "logBytes": 7108051
+    }
+  },
+  "slotScans": 35,
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}

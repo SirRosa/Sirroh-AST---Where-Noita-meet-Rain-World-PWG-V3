@@ -1,0 +1,396 @@
+{
+  "scope": "DIRECT_NATIVE_TEMPORAL",
+  "status": "OBSERVATION_ONLY",
+  "reason": null,
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "logSHA256": "92e73c7446e114c7a03384945bdd34dc45b890f91edd94fd9384559d3a8fc031",
+      "exit": 1,
+      "routes": [
+        {
+          "phase": "3",
+          "start": "-550.000",
+          "end": "-1101.216",
+          "target": "-1100.000",
+          "peak": "240.084",
+          "sprint": "0"
+        },
+        {
+          "phase": "5",
+          "start": "-1153.904",
+          "end": "-542.368",
+          "target": "-550.000",
+          "peak": "240.084",
+          "sprint": "0"
+        },
+        {
+          "phase": "7",
+          "start": "-512.598",
+          "end": "-1111.235",
+          "target": "-1100.000",
+          "peak": "240.084",
+          "sprint": "1"
+        },
+        {
+          "phase": "9",
+          "start": "-1176.661",
+          "end": "-547.833",
+          "target": "-550.000",
+          "peak": "240.084",
+          "sprint": "1"
+        }
+      ],
+      "writer": true,
+      "pixels": true,
+      "protocol": true,
+      "active": true,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 32,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": [
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v01.M_Relaxed_Stand_Idle_Break_v01",
+          "n": 38
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop.M_Relaxed_Stand_Idle_Loop",
+          "n": 77
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Run_Light_Lfoot.M_Relaxed_Jump_F_Land_Run_Light_Lfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Stand_Light_Rfoot.M_Relaxed_Jump_F_Land_Stand_Light_Rfoot",
+          "n": 26
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Walk_Light_Lfoot.M_Relaxed_Jump_F_Land_Walk_Light_Lfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Off_Run_Lfoot.M_Relaxed_Jump_F_Off_Run_Lfoot",
+          "n": 5
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Off_Run_Rfoot.M_Relaxed_Jump_F_Off_Run_Rfoot",
+          "n": 3
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_Loop_Fall.M_Relaxed_Jump_Loop_Fall",
+          "n": 47
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/BS_Relaxed_Run_Loop_F_Slopes.BS_Relaxed_Run_Loop_F_Slopes",
+          "n": 24
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Reface_Start_090_L_Lfoot.M_Relaxed_Run_Reface_Start_090_L_Lfoot",
+          "n": 1
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Reface_Start_090_R_Rfoot.M_Relaxed_Run_Reface_Start_090_R_Rfoot",
+          "n": 8
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Reface_Start_180_L_Lfoot.M_Relaxed_Run_Reface_Start_180_L_Lfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Reface_Start_180_R_Rfoot.M_Relaxed_Run_Reface_Start_180_R_Rfoot",
+          "n": 3
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+          "n": 8
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Rfoot.M_Relaxed_Run_Start_F_Rfoot",
+          "n": 13
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Stop_F_Lfoot.M_Relaxed_Run_Stop_F_Lfoot",
+          "n": 9
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Stop_F_Rfoot.M_Relaxed_Run_Stop_F_Rfoot",
+          "n": 10
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Transition_Walk_to_Run_Lfoot.M_Relaxed_Transition_Walk_to_Run_Lfoot",
+          "n": 6
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Transition_Walk_to_Run_Rfoot.M_Relaxed_Transition_Walk_to_Run_Rfoot",
+          "n": 1
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Relaxed_Transition_Run_to_Sprint_Lfoot.M_Relaxed_Transition_Run_to_Sprint_Lfoot",
+          "n": 2
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/BS_Relaxed_Walk_Loop_F_Slopes.BS_Relaxed_Walk_Loop_F_Slopes",
+          "n": 45
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Reface_Start_180_L_Lfoot.M_Relaxed_Walk_Reface_Start_180_L_Lfoot",
+          "n": 6
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Reface_Start_180_R_Rfoot.M_Relaxed_Walk_Reface_Start_180_R_Rfoot",
+          "n": 2
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Start_F_Lfoot.M_Relaxed_Walk_Start_F_Lfoot",
+          "n": 1
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Start_F_Rfoot.M_Relaxed_Walk_Start_F_Rfoot",
+          "n": 16
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Stop_F_Rfoot.M_Relaxed_Walk_Stop_F_Rfoot",
+          "n": 22
+        }
+      ]
+    },
+    "client": {
+      "logSHA256": "9f1492d8667420a0d836be74da131f1aa2121668876ede5c9d218dcfb4f4e79e",
+      "exit": 1,
+      "routes": [
+        {
+          "phase": "3",
+          "start": "-350.000",
+          "end": "1112.490",
+          "target": "1100.000",
+          "peak": "337.776",
+          "sprint": "0"
+        },
+        {
+          "phase": "5",
+          "start": "1176.848",
+          "end": "-352.699",
+          "target": "-350.000",
+          "peak": "357.199",
+          "sprint": "0"
+        },
+        {
+          "phase": "7",
+          "start": "-383.546",
+          "end": "1105.147",
+          "target": "1100.000",
+          "peak": "343.407",
+          "sprint": "1"
+        },
+        {
+          "phase": "9",
+          "start": "1164.931",
+          "end": "-354.965",
+          "target": "-350.000",
+          "peak": "383.235",
+          "sprint": "1"
+        }
+      ],
+      "writer": true,
+      "pixels": true,
+      "protocol": false,
+      "active": true,
+      "remoteFloorOnly": 190,
+      "temporalDraws": 48,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": [
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v01.M_Relaxed_Stand_Idle_Break_v01",
+          "n": 21
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v04.M_Relaxed_Stand_Idle_Break_v04",
+          "n": 15
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v05.M_Relaxed_Stand_Idle_Break_v05",
+          "n": 3
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v06.M_Relaxed_Stand_Idle_Break_v06",
+          "n": 15
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop.M_Relaxed_Stand_Idle_Loop",
+          "n": 87
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Run_Light_Rfoot.M_Relaxed_Jump_F_Land_Run_Light_Rfoot",
+          "n": 2
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Stand_Light_Rfoot.M_Relaxed_Jump_F_Land_Stand_Light_Rfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Land_Walk_Light_Rfoot.M_Relaxed_Jump_F_Land_Walk_Light_Rfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Off_Run_Lfoot.M_Relaxed_Jump_F_Off_Run_Lfoot",
+          "n": 2
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Off_Run_Rfoot.M_Relaxed_Jump_F_Off_Run_Rfoot",
+          "n": 2
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Off_Walk_Lfoot.M_Relaxed_Jump_F_Off_Walk_Lfoot",
+          "n": 1
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_F_Off_Walk_Rfoot.M_Relaxed_Jump_F_Off_Walk_Rfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Relaxed_Jump_Loop_Fall.M_Relaxed_Jump_Loop_Fall",
+          "n": 1
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/BS_Relaxed_Run_Loop_F_Slopes.BS_Relaxed_Run_Loop_F_Slopes",
+          "n": 15
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Reface_Start_090_L_Lfoot.M_Relaxed_Run_Reface_Start_090_L_Lfoot",
+          "n": 4
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Reface_Start_090_R_Rfoot.M_Relaxed_Run_Reface_Start_090_R_Rfoot",
+          "n": 14
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Lfoot.M_Relaxed_Run_Start_F_Lfoot",
+          "n": 9
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Start_F_Rfoot.M_Relaxed_Run_Start_F_Rfoot",
+          "n": 15
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Stop_F_Lfoot.M_Relaxed_Run_Stop_F_Lfoot",
+          "n": 3
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Transition_Walk_to_Run_Lfoot.M_Relaxed_Transition_Walk_to_Run_Lfoot",
+          "n": 5
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Transition_Walk_to_Run_Rfoot.M_Relaxed_Transition_Walk_to_Run_Rfoot",
+          "n": 16
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Relaxed_Transition_Run_to_Sprint_Rfoot.M_Relaxed_Transition_Run_to_Sprint_Rfoot",
+          "n": 1
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/BS_Relaxed_Walk_Loop_F_Slopes.BS_Relaxed_Walk_Loop_F_Slopes",
+          "n": 37
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Reface_Start_090_L_Lfoot.M_Relaxed_Walk_Reface_Start_090_L_Lfoot",
+          "n": 2
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Reface_Start_180_L_Lfoot.M_Relaxed_Walk_Reface_Start_180_L_Lfoot",
+          "n": 5
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Reface_Start_180_R_Rfoot.M_Relaxed_Walk_Reface_Start_180_R_Rfoot",
+          "n": 3
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Start_F_Lfoot.M_Relaxed_Walk_Start_F_Lfoot",
+          "n": 11
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Start_F_Rfoot.M_Relaxed_Walk_Start_F_Rfoot",
+          "n": 21
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Stop_F_Lfoot.M_Relaxed_Walk_Stop_F_Lfoot",
+          "n": 17
+        },
+        {
+          "setup": "1",
+          "clip": "/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Stop_F_Rfoot.M_Relaxed_Walk_Stop_F_Rfoot",
+          "n": 15
+        }
+      ]
+    }
+  },
+  "buildUnchanged": true,
+  "slotObservation": "NO_OBSERVED_CONFLICT",
+  "runtimeMode": "PACKAGED_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 17660665856,
+    "commitFree": 34769928192
+  },
+  "unresolvedTransientCount": 0,
+  "directReceiptSHA256": "719c8592a858c1a156c647a6ec6a0bffe383a1827819f0903f99ee33c4b58f03",
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
