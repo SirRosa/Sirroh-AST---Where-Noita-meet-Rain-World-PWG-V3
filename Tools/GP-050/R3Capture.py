@@ -238,6 +238,23 @@ def retain_witnesses(rows, section, aperture):
                     keep.add(i)
     return [rows[i] for i in sorted(keep)]
 
+def passage_cutoff(marker_snapshot, after, now):
+    """Passage-only cutoff from both actual native completion markers.
+    No tool mutation is accepted in this scope. Never grants full R3 PASS.
+    """
+    accept=marker_snapshot["host"]["GP050_D1_ACCEPT"]
+    require(not accept,"unexpected tool acceptance in passage-only trial")
+    rows={r:marker_snapshot[r]["GP050_R3_AUTO_PASSAGE"] for r in ROLES}
+    require(all(len(v)<=1 for v in rows.values()),"duplicate native passage completion")
+    if after is None or any(len(v)!=1 for v in rows.values()):
+        return None
+    stamps=[v[0][0] for v in rows.values()]
+    require(all(t>after for t in stamps),"passage completion predates live grant")
+    require(all(t<=now for t in stamps),"future native passage completion")
+    # Keep observing real fresh states after both drivers have stopped so
+    # the existing strict local/authority landing proof can compare them.
+    return now if (now-max(stamps)).total_seconds()>=3 else None
+
 def capture(args):
     require(re.fullmatch(r"[0-9a-f]{40}", args.source) and re.fullmatch(r"[0-9a-f]{64}", args.build), "invalid external build/source pin")
     e = observer(args.observer)
@@ -261,12 +278,15 @@ def capture(args):
     identity = e.proof_helper("I1-native-identity.py")["bind"]
     aperture = {"apertureCm": [-60, 20], "safeCenterCm": [-29, -11]}
     logs = {r: dirs[r] / "UE.log" for r in ROLES}
+    passage_only = bool(getattr(args,"passage_only",False))
     host_markers = MarkerCursor(logs["host"], e, {
         "GP050_R3_PAIR_ACTIVE": {"epoch": 2, "tx": 4},
         "GP050_D1_ACCEPT": {},
+        **({"GP050_R3_AUTO_PASSAGE":{"complete":1,"tx":4}} if passage_only else {}),
     })
     client_markers = MarkerCursor(logs["client"], e, {
         "GP050_R3_AP_ACTIVE": {"epoch": 2, "tx": 4},
+        **({"GP050_R3_AUTO_PASSAGE":{"complete":1,"tx":4}} if passage_only else {}),
     })
     poller = MarkerPoller(host_markers, client_markers)
     reason = "timeout"
@@ -278,13 +298,19 @@ def capture(args):
             c = marker_snapshot["client"]["GP050_R3_AP_ACTIVE"]
             acc = marker_snapshot["host"]["GP050_D1_ACCEPT"]
             require(len(h) <= 1 and len(c) <= 1 and len(acc) <= 1, "duplicate native marker")
-            if acc:
+            if acc and not passage_only:
                 before = acc[0][0]
                 reason = "first native tool acceptance"
                 break
             if h and c:
                 require(h[0][0] <= c[0][0], "grant chronology")
                 after = c[0][0]
+            if passage_only:
+                candidate_cutoff=passage_cutoff(marker_snapshot,after,dt.datetime.now(UTC))
+                if candidate_cutoff is not None and ready is not None and all(samples.values()):
+                    before=candidate_cutoff
+                    reason="both native passage completions"
+                    break
             if after is None:
                 time.sleep(.025)
                 continue
@@ -348,7 +374,8 @@ def capture(args):
     dump(args.out / "passage-capture.json", dict(status="PASSAGE_CAPTURE_ONLY",
          run=args.run, commit=args.source, build=args.build, nativeBindings=binding,
          r3EvidenceSHA256=hashes, passages=passages,
-         firstToolAcceptUTC=before.isoformat(),
+         **({"nativePassageCutoffUTC":before.isoformat(),"scope":"NATIVE_PASSAGE_ONLY"}
+            if passage_only else {"firstToolAcceptUTC":before.isoformat()}),
          note="No Tx5, exit, WAL or runtime verdict. CP37 final audit remains required."))
     print("PASSAGE_CAPTURE_ONLY; Tx5 and terminal evidence NOT verified", flush=True)
 
@@ -362,4 +389,8 @@ if __name__ == "__main__":
     p.add_argument("--source", default=SOURCE)
     p.add_argument("--build", default=BUILD)
     p.add_argument("--seconds", type=int, default=500, choices=range(0,501), metavar="0..500", help="0 waits for actual tool acceptance without a time limit")
-    capture(p.parse_args())
+    p.add_argument("--passage-only",action="store_true",help="observe both native Tx4 passage completions; no tool mutation or full R3 verdict")
+    args=p.parse_args()
+    if args.passage_only and args.seconds==0:
+        p.error("--passage-only requires a bounded observation")
+    capture(args)
