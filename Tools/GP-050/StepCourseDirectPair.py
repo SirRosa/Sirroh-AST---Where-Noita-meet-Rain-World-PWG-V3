@@ -54,8 +54,9 @@ def launch(r,side,ordinary=False):
     watch_paths=[M.DLL,M.GAME,SP.PROJECT,M.DLL.parent/"UnrealEditor.modules",M.GAME.parent/"UnrealEditor.modules",*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
     baseline=RC.stamp(watch_paths) if ordinary else None
     minimum_memory=RC.memory() if ordinary else None
+    low_since=None
     def guard(force=False,launching=False):
-        nonlocal next_scan,scans,minimum_memory
+        nonlocal next_scan,scans,minimum_memory,low_since
         now=time.monotonic()
         need(now<end,"native pair deadline")
         if force or now>=next_scan:
@@ -65,7 +66,13 @@ def launch(r,side,ordinary=False):
             if ordinary:
                 sample=RC.memory()
                 minimum_memory={k:min(minimum_memory[k],sample[k]) for k in sample}
-                need(RC.enough_memory(sample,launching),"actual memory limit reached")
+                previous=low_since
+                ok,low_since=RC.memory_pressure(sample,now,low_since,launching)
+                if low_since is not None and previous is None:
+                    print("PHYSICAL_MEMORY_PRESSURE",sample,flush=True)
+                if previous is not None and low_since is None:
+                    print("PHYSICAL_MEMORY_RECOVERED",sample,flush=True)
+                need(ok,"hard or sustained memory pressure "+repr(sample))
                 need(RC.stamp(watch_paths)==baseline,"pinned source/build/asset metadata changed during game")
                 need(SP.protected()==SP.PROTECTED,"protected saves changed during game")
                 if candidates:
