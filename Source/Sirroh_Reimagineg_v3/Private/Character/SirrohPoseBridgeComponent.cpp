@@ -7,6 +7,7 @@
 #include "Locomotion/PWGStepPoseContinuity.h"
 #include "Locomotion/PWGStepLegBinding.h"
 #include "Locomotion/PWGStepFloorTarget.h"
+#include "Locomotion/PWGStepPhaseSync.h"
 #include "Components/CapsuleComponent.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "GameFramework/Pawn.h"
@@ -1249,6 +1250,7 @@ void USirrohPoseBridgeComponent::TickComponent(float DeltaTime, ELevelTick TickT
     EnsureVisualMesh();
     SyncMaterials();
     SyncVisualPose(DeltaTime);
+    PWGStepPhase::Tick(Cast<APawn>(GetOwner()),SourceMesh,DeltaTime);
     if(auto* Hands=GetOwner()->FindComponentByClass<UPlaceholderHandsComponent>();Hands && !Hands->IsASTPickupActive())
         for(int32 Slot=0;Slot<2;++Slot)
             if(auto* Item=Hands->GetItem(Slot))
