@@ -89,11 +89,14 @@ def observe(root):
     need(set(r["role"])<={"host","client"},"unknown role")
     roles={};logs={}
     for role in r["role"]:roles[role],logs[role]=verify_role(root,role,r,identity)
-    complete=r["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" and r["protectedUnchanged"] and not r["reason"] and set(roles)=={"host","client"}
+    complete=r["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" and r["protectedUnchanged"] and r.get("buildUnchanged") is True and not r["reason"] and set(roles)=={"host","client"}
     complete=complete and all(q["active"] and q["writer"] and q["pixels"] and len(q["routes"])==4 and not q["netOverflow"] and not q["nativeFaults"] and not q["fault"] for q in roles.values())
     if complete:complete=roles["host"]["protocol"] and roles["client"]["remoteFloorOnly"]>0
-    result=dict(scope="DIRECT_NATIVE_TEMPORAL",status="OBSERVATION_ONLY" if complete else "INCOMPLETE",
+    status=("OBSERVATION_ONLY_UNVERIFIED_SLOT" if r.get("unresolvedTransients") else "OBSERVATION_ONLY") if complete else "INCOMPLETE"
+    result=dict(scope="DIRECT_NATIVE_TEMPORAL",status=status,
         reason=r["reason"],protectedUnchanged=r["protectedUnchanged"],role=roles,
+        buildUnchanged=r.get("buildUnchanged"),slotObservation=r.get("slotObservation"),
+        unresolvedTransientCount=len(r.get("unresolvedTransients",[])),
         directReceiptSHA256=hashlib.sha256((root/"direct-receipt.json").read_bytes()).hexdigest(),
         shutdown=r["shutdown"])
     p=root/"result.json"
