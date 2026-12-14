@@ -121,6 +121,13 @@ def launch(r,side,ordinary=False):
             # Serialize asset preparation to limit overlapping transient
             # allocations in the host/AP startup, not asset quality or input.
             # Native AsyncCompilationHelpers.cpp parses this per-process flag.
+            if role=="host":
+                # Rendered native host remains a player, but use less visual
+                # memory. The client viewport and native simulation are unchanged.
+                overrides={"-ResX=1280":"-ResX=640","-ResY=720":"-ResY=360",
+                    "-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512":"-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=128"}
+                args=[overrides.get(a,a) for a in args]
+                args.append("-ini:Engine:[SystemSettings]:r.Streaming.MipBias=2")
         need("-game" in args and "-PWGv3GP050StepCourseAuto" in args
              and "-PWGv3GP050StepCourseMotionMatching" not in args
              and "-PWGv3GP050StepCourseMutation" not in args
