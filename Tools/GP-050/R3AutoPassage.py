@@ -8,7 +8,7 @@ import R3Capture as C
 import R3Manual as R  # constants only: never invoke the old operator runner
 import StepCourseMP as M
 SP=M.SP
-CHECKPOINT="CP182"
+CHECKPOINT="CP183"
 ROLES=("host","client")
 PORT=17785
 def need(ok,msg):
