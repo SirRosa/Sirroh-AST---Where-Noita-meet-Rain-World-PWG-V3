@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import datetime
 import StepCourseManual as SP
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
-BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET","CP155-NET":P/"Docs/Backups/GP050-MAIN10-CP155-NET","CP156":P/"Docs/Backups/GP050-MAIN10-CP156","CP157":P/"Docs/Backups/GP050-MAIN10-CP157","CP158":P/"Docs/Backups/GP050-MAIN10-CP158","CP159":P/"Docs/Backups/GP050-MAIN10-CP159","CP160":P/"Docs/Backups/GP050-MAIN10-CP160","CP161":P/"Docs/Backups/GP050-MAIN10-CP161","CP162":P/"Docs/Backups/GP050-MAIN10-CP162"}
+BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET","CP155-NET":P/"Docs/Backups/GP050-MAIN10-CP155-NET","CP156":P/"Docs/Backups/GP050-MAIN10-CP156","CP157":P/"Docs/Backups/GP050-MAIN10-CP157","CP158":P/"Docs/Backups/GP050-MAIN10-CP158","CP159":P/"Docs/Backups/GP050-MAIN10-CP159","CP160":P/"Docs/Backups/GP050-MAIN10-CP160","CP161":P/"Docs/Backups/GP050-MAIN10-CP161","CP162":P/"Docs/Backups/GP050-MAIN10-CP162","CP163":P/"Docs/Backups/GP050-MAIN10-CP163"}
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -19,8 +19,11 @@ def preflight(checkpoint):
     need(r["exit"]==0 and SP.sha(log)==r["logSHA256"] and b"Result: Succeeded" in log.read_bytes(),"No verified UBT")
     need(SP.sha(DLL)==r["dllSHA256"] and SP.sha(GAME)==r["gameSHA256"],"DLL mismatch")
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
-    if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162"):
-        need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
+    if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163"):
+        need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
+    if r.get("nativeMultiprocessPair"):
+        sdk=back/"AutoSDKInfo.txt";SP.safe(sdk)
+        need(r.get("sdkExit")==0 and SP.sha(sdk)==r.get("sdkSHA256") and "##PlatformValidate: Win64 VALID " in sdk.read_text(errors="replace") and "Result: Succeeded" in sdk.read_text(errors="replace"),"native Win64 SDK receipt mismatch")
     need(SP.protected()==SP.PROTECTED,"original saves changed")
     need(shutil.disk_usage(P).free>20*1024**3,"disk below 20 GiB")
     need(json.loads((DLL.parent/"UnrealEditor.modules").read_bytes())["BuildId"]==json.loads((GAME.parent/"UnrealEditor.modules").read_bytes())["BuildId"],"module IDs differ")
@@ -46,7 +49,7 @@ def argv(role,root,run,nonce,r,side,mutation,mutation_only,closeup,temporal,inte
       "-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=512"]+(
       ["-ini:Engine:[SystemSettings]:r.Streaming.LimitPoolSizeToVRAM=1","-ini:Engine:[SystemSettings]:r.ScreenPercentage=100","-ini:Engine:[SystemSettings]:r.ShadowQuality=0"] if r.get("renderOverrideCorrected") else [])+(
       ["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"] if role=="client" else [])+(
-      ["-Multiprocess"] if role=="client" and r.get("nativeMultiprocessClient") else [])+(
+      ["-Multiprocess"] if r.get("nativeMultiprocessPair") or (role=="client" and r.get("nativeMultiprocessClient")) else [])+(
       ["-PWGv3GP050StepCourseMutation"]+(["-PWGv3GP050StepCourseMutationOnly"] if mutation_only else ["-PWGv3GP050StepCourseCloseup"]) if mutation else [])+(["-PWGv3GP050StepCourseCloseup"] if closeup and not mutation else [])+(["-PWGv3GP050StepCourseTemporal"] if temporal else [])
 def conflicting(roles, observed):
     own={str(q["proc"].pid) for q in roles.values()}
@@ -58,6 +61,9 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
     run=datetime.now().strftime("%Y%m%d")+"-GP050-MP-"+checkpoint+"-"+uuid.uuid4().hex[:12]
     root=ROOT/run/"GP-010-B/roles"
     SP.safe(root);roles={};reason=None;records={}
+    if r.get("nativeMultiprocessPair"):
+        root.mkdir(parents=True,exist_ok=False)
+        SP.write(root/"sdk-preflight.json",dict(sha256=r["sdkSHA256"],exit=r["sdkExit"],platform="Win64"))
     begin=time.monotonic(); deadline=begin+500
     next_slot=begin;active=False
     def check_slot(force=False):
@@ -78,7 +84,7 @@ def start(r,side,checkpoint,mutation,mutation_only,closeup,temporal,interpolatio
     try:
         for role in ("host","client"):
             check_slot(force=True)
-            if role=="client" and r.get("nativeMultiprocessClient"):
+            if role=="client" and r.get("nativeMultiprocessClient") and not r.get("nativeMultiprocessPair"):
                 sdk=roles["host"]["root"]/"Saved/Logs/AutoSDKInfo.txt"
                 need(sdk.is_file() and "Result: Succeeded" in sdk.read_text(errors="replace"),"host SDK status receipt missing")
                 SP.write(root/"host-sdk-receipt.json",dict(sha256=SP.sha(sdk),status="SUCCEEDED"))
@@ -165,8 +171,8 @@ if __name__=="__main__":
     args=a.parse_args()
     need(not args.mutation or args.checkpoint in ("CP136","CP137","CP139","CP143"),"mutation requires verified mutation build")
     need(not args.mutation_only or (args.mutation and args.checkpoint in ("CP137","CP139","CP143")),"mutation-only requires verified mutation build")
-    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162") and not args.mutation),"closeup delta requires verified presentation build")
-    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162") and args.closeup and not args.mutation),"temporal requires verified temporal build")
+    need(not args.closeup or (args.checkpoint in ("CP138","CP139","CP140","CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163") and not args.mutation),"closeup delta requires verified presentation build")
+    need(not args.temporal or (args.checkpoint in ("CP141","CP144","CP145","CP146","CP148","CP149","CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163") and args.closeup and not args.mutation),"temporal requires verified temporal build")
     need(args.interpolation_ms==100 or (args.checkpoint=="CP149" and args.temporal and not args.mutation),"buffer delta only on CP149 ordinary temporal trial")
     need(args.net_rate==100000 or (args.checkpoint=="CP155-NET" and args.temporal and args.interpolation_ms==100 and not args.mutation),"net rate variant requires exact isolated temporal trial")
     r=preflight(args.checkpoint);print(args.checkpoint,"pins and build verified; conflicts:",SP.conflicts(),flush=True)
