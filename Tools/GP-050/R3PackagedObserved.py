@@ -199,7 +199,7 @@ def start(r,e,spec,package_name=None):
     return 0 if complete else 1
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--packaged",choices=("CP190",),default="CP190");a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--packaged",choices=("CP190","CP192"),default="CP192");a=p.parse_args()
     r,e,spec=preflight(a.packaged)
     if a.packaged:PL.receipt(*PL.candidate(a.packaged))
     print("R3 PASSAGE PLAN: exact build, archive prefix and startup spec verified; conflicts",PL.conflicts() if a.packaged else SP.conflicts(),flush=True)

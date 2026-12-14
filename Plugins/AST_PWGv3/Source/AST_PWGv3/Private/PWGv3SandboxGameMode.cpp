@@ -1751,12 +1751,33 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
     }
     if(R3AutoPhase==4){
         if(!Lower(P)){Fail(TEXT("lower_ground_lost"));return;}
-        const bool Clear=Client?Pos.X<=-150.:Pos.X>=100.;
-        if(!Clear){if(!Move(Client?EKeys::A:EKeys::D))Fail(TEXT("native_clearance_input"));return;}
-        StepCourseAutoRelease();Phase(5);return;
+        if(Client){
+            if(Pos.X>-150.){if(!Move(EKeys::A))Fail(TEXT("native_clearance_input"));return;}
+            StepCourseAutoRelease();Phase(5);return;
+        }
+        // CP191 actually coasted from x102 at vx345 to the slope at x214.
+        // On the unchanged flat lower slab, x100..150 was observed at
+        // z=-484.007. Brake early using only the ordinary movement action.
+        // The stopping-distance estimate is controller guidance, not a
+        // physics change or evidence of an actual stop.
+        if(Pos.X>=100.&&Pos.X<=150.&&FMath::Abs(Vel.X)<.5){
+            StepCourseAutoRelease();Phase(5);return;
+        }
+        const double PredictedStop=Pos.X+Vel.X*FMath::Abs(Vel.X)/1000.;
+        FKey Key;
+        if(PredictedStop<118.)Key=EKeys::D;
+        else if(PredictedStop>132.)Key=EKeys::A;
+        if(GFrameCounter%10==0)
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_LAND_BRAKE x=%.3f z=%.3f vx=%.3f predicted=%.3f direction=%d"),
+                Pos.X,Pos.Z,Vel.X,PredictedStop,Key==EKeys::D?1:Key==EKeys::A?-1:0);
+        if(!Move(Key))Fail(TEXT("native_clearance_input"));
+        return;
     }
     if(R3AutoPhase==5){
-        if(!Lower(P)||FMath::Abs(Vel.X)>2.5){R3AutoStableSince=0.;return;}
+        if(!Client&&(Pos.X<100.||Pos.X>150.||FMath::Abs(Vel.X)>=.5)){
+            R3AutoStableSince=0.;Phase(4);return;
+        }
+        if(!Lower(P)||FMath::Abs(Vel.X)>=.5||FMath::Abs(Vel.Z)>=.5){R3AutoStableSince=0.;return;}
         if(R3AutoStableSince==0.)R3AutoStableSince=Now;
         if(Now-R3AutoStableSince<2.)return;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_R3_AUTO_PASSAGE complete=1 player=%d x=%.3f z=%.3f tx=%lld tick=%lld"),PS->GetPlayerId(),Pos.X,Pos.Z,Tx,Tick);
