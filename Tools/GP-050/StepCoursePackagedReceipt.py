@@ -60,6 +60,15 @@ def make(uat_log,exit_code,name="CP185"):
             M.need(source.is_file() and cooked.is_file(),"required asset not cooked: "+path)
             M.need(("AST_V1_18/"+path+"\t") in staged,"required asset not staged: "+path)
             manifest["runtimeAssets"][path]=dict(source=SP.sha(source),cooked=SP.sha(cooked))
+    if name=="CP209":
+        # CP208 graph was rolled back at source. Do not silently package
+        # its stale cooked graph even when iterative UAT returns success.
+        asset=COOK/"Windows/AST_V1_18/Content/Blueprints/SandboxCharacter_Mover_ABP.uasset"
+        export=asset.with_suffix(".uexp")
+        M.need(SP.sha(M.P/"Content/Blueprints/SandboxCharacter_Mover_ABP.uasset")=="587ddae6f9b8de7634f12c4090f4b023f1d82283968aa503552083c742813e92","restored graph source mismatch")
+        M.need(b"UpdateProxyGroundNormal" not in asset.read_bytes() and b"PWGv3ProxyAnimationFloor" not in asset.read_bytes(),"rejected CP208 graph still cooked")
+        M.need(SP.sha(export)!="24d0ad598a3c5247bd425072fdfd92dacf780b9eccf065613e7f3aeeb4354e93","rejected CP208 export still cooked")
+        manifest["restoredAnimCookedExport"]=SP.sha(export)
     log=evidence/("UAT-"+name+"-terminal.log")
     with log.open("xb") as f:f.write(raw)
     SP.write(evidence/("package-"+name+".json"),manifest)
