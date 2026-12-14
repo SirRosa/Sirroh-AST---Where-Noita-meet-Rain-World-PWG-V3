@@ -1,0 +1,33 @@
+{
+  "scope": "DIRECT_NATIVE_TEMPORAL",
+  "status": "INCOMPLETE",
+  "reason": "actual competing workload [{'pid': 28196, 'parent': 35352, 'evidence': {'ubt': False, 'uat': True, 'compiler': False, 'projectReference': True, 'compileVerb': False, 'parentBuild': False}, 'kind': 'UNREAL_AUTOMATION_TOOL', 'blocking': True}]",
+  "protectedUnchanged": true,
+  "role": {
+    "host": {
+      "logSHA256": "022a6c0fe2acd6ebc260c7e6b31d932f157e350d0ee51c618198ee3c5ae0fcd0",
+      "exit": 1,
+      "routes": [],
+      "writer": false,
+      "pixels": false,
+      "protocol": false,
+      "active": false,
+      "remoteFloorOnly": 0,
+      "temporalDraws": 0,
+      "fault": 0,
+      "netOverflow": 0,
+      "nativeFaults": 0,
+      "selectionSummary": []
+    }
+  },
+  "buildUnchanged": true,
+  "slotObservation": "CONFLICT",
+  "runtimeMode": "ORDINARY_RESOURCE_AWARE",
+  "minimumMemory": {
+    "physicalFree": 19471446016,
+    "commitFree": 36605038592
+  },
+  "unresolvedTransientCount": 0,
+  "directReceiptSHA256": "3f1a32e39a108156f3d03e8d3726048231338c18a8ffc65a081c346c294cecbb",
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
