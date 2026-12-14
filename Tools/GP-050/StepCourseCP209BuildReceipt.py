@@ -13,7 +13,7 @@ CHANGED=(S+"Public/PWGv3SandboxGameMode.h",S+"Private/PWGv3SandboxGameMode.cpp",
 NEW=(S+"Public/PWGv3CosmeticPhase.h",S+"Private/PWGv3CosmeticPhase.cpp",
      N+"Private/Locomotion/PWGStepPhaseAlignment.h",N+"Private/Locomotion/PWGStepPhaseSync.h",
      N+"Private/Locomotion/PWGStepPhaseSync.cpp",T+"StepPhaseAlignmentTests.cpp",
-     T+"StepCourseCP209BuildReceipt.py",T+"StepCoursePackagedPhasePair.py",N+"Sirroh_Reimagineg_v3.Build.cs")
+     T+"StepCourseCP209BuildReceipt.py",T+"StepCoursePackagedPhasePair.py",T+"StepCoursePhaseSyncEvidence.py",N+"Sirroh_Reimagineg_v3.Build.cs")
 ASSET="Content/Blueprints/SandboxCharacter_Mover_ABP.uasset"
 ORIGINAL="587ddae6f9b8de7634f12c4090f4b023f1d82283968aa503552083c742813e92"
 BASE_PAWN="750fdd9ecdab2bcebb4bea2d9cb6db774a4b2e49b9a161a5a7275cf83014c77c"
