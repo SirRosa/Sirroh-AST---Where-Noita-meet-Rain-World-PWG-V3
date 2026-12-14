@@ -16,7 +16,7 @@ import StepCourseMP as M
 from StepCourseConflictWitness import classify
 import StepCourseRuntimeCompetition as RC
 SP=M.SP
-CHECKPOINT="CP182"
+CHECKPOINT="CP183"
 ROLES=("host","client")
 BAD=("Fatal error:","Ensure condition failed:","GP050_STEP_AUTO_RESULT complete=0",
      "GP050_STEP_COURSE_NATIVE_WRITER_DENIED","GP020C_ACTIVATION_REFUSED",
@@ -125,6 +125,10 @@ def launch(r,side,ordinary=False):
         # CP177 preflight already validates the exact Win64 SDK receipt.
         if ordinary:
             args.extend(["-unattended","-asyncassetcompilationmaxconcurrency=1"])
+            # NeoStackAI is optional editor tooling (78 editor-only modules).
+            # Preserve every gameplay plugin; use the native explicit plugin list.
+            args=[a.replace("-DisablePlugins=LudusAI","-DisablePlugins=LudusAI,NeoStackAI") if a=="-DisablePlugins=LudusAI" else a for a in args]
+            need("-DisablePlugins=LudusAI,NeoStackAI" in args,"optional editor plugin scope mismatch")
             # Serialize asset preparation to limit overlapping transient
             # allocations in the host/AP startup, not asset quality or input.
             # Native AsyncCompilationHelpers.cpp parses this per-process flag.
