@@ -24,6 +24,17 @@ class Tests(unittest.TestCase):
         self.assertFalse(r["blocking"]);self.assertTrue(r["uncertain"])
         self.assertTrue(self.row(args+["-Mode=Build"])["blocking"])
         self.assertTrue(self.row(args+["-target=AST_V1_18Editor"])["blocking"])
+    def test_role_bound_turnkey_query(self):
+        folder="D:/PWG/Saved/ChatGPT/unit/roles/client/1"
+        argv=["dotnet","D:/UE/Engine/Binaries/DotNET/AutomationTool/AutomationTool.dll","-ScriptsForProject="+P,"Turnkey","-utf8output","-WaitForUATMutex","-command=VerifySdk","-ReportFilename="+folder+"/Intermediate/TurnkeyReport_1.log","-log="+folder+"/Intermediate/TurnkeyLog_1.log","-project="+P,"-Device=Win64@TEST","-nocompile","-nocompileuat"]
+        data=dict(row=dict(Name="dotnet.exe",ProcessId=42,ParentProcessId=7,ExecutablePath=E+"/Binaries/ThirdParty/DotNet/8/dotnet.exe",CommandLine="fixture"),ancestors=[])
+        with patch("StepCourseRuntimeCompetition.argv_windows",return_value=argv):
+            r=classify_row("dotnet.exe",42,data,{9:folder},P,E)
+            self.assertEqual(r["kind"],"ROLE_BOUND_TURNKEY_VERIFYSDK");self.assertFalse(r["blocking"]);self.assertTrue(r["uncertain"])
+            self.assertTrue(classify_row("dotnet.exe",42,data,{},P,E)["blocking"])
+        for bad in (["-UpdateIfNeeded"],["BuildCookRun"],["-log=D:/PWG/other.log"]):
+            with patch("StepCourseRuntimeCompetition.argv_windows",return_value=argv+bad):
+                self.assertTrue(classify_row("dotnet.exe",42,data,{9:folder},P,E)["blocking"])
     def test_separate_test_is_not_exclusive(self):
         r=self.row(["dotnet","run","--project","D:/K2C-Int/K8CI-A8/Tests/ClassLanReplicaA10/ClassLanReplicaA10.Tests.csproj","-c","Release","--no-restore"])
         self.assertFalse(r["blocking"]);self.assertTrue(r["uncertain"]);self.assertEqual(r["kind"],"SEPARATE_K8CI_TEST")
