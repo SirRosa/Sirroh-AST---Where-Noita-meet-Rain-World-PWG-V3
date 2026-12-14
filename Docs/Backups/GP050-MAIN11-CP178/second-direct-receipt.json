@@ -1,0 +1,28 @@
+{
+  "run": "20261214-GP050-MP-CP177-DIRECT-f6d65595d545",
+  "source": "23ebdaeda6f8904b95bbd146eae1d244e97dc559",
+  "build": "13cff16961c4e6940c9ed949689909c9a59839b99471b469580ead431c6cd320",
+  "side": 128,
+  "status": "INCOMPLETE",
+  "reason": "unexpected active or identified game/build [('dotnet.exe', '34900')]",
+  "protectedUnchanged": true,
+  "buildUnchanged": true,
+  "slotObservation": "CONFLICT",
+  "unresolvedTransients": [],
+  "role": {
+    "host": {
+      "pid": 43756,
+      "exit": 1,
+      "logSHA256": "e7de288a3879606562e40bbcd06f7bade2f8f7296f4d06f7378bbaec2fc936d5",
+      "logBytes": 436222
+    },
+    "client": {
+      "pid": 44132,
+      "exit": 1,
+      "logSHA256": "469d55ac7a731408d4e780091de7de71b0effa9b29996ac38fb65743f8b7466c",
+      "logBytes": 106650
+    }
+  },
+  "slotScans": 35,
+  "shutdown": "owned native processes after observations; not graceful exit evidence"
+}
