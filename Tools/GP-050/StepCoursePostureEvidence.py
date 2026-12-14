@@ -13,7 +13,7 @@ def observe(root):
     omitted={};logs,identity=read_bound(root,omitted=omitted);out={}
     for role,lines in logs.items():
         modes=collections.defaultdict(list);pelvis=collections.defaultdict(list)
-        previous=None;phase=0;unknown=0;components=collections.defaultdict(list);targets=[];target_stamp=None;shifts=collections.defaultdict(list);paired_height=collections.defaultdict(list)
+        previous=None;phase=0;unknown=0;components=collections.defaultdict(list);guards=[];guard_stamp=None;paired_gaps=collections.defaultdict(list);targets=[];target_stamp=None;shifts=collections.defaultdict(list);paired_height=collections.defaultdict(list)
         for line in lines:
             if "Command Line:" in line:continue
             eng=ENGINE.search(line)
@@ -35,6 +35,15 @@ def observe(root):
                     modes[(r["player"],r["role"])].append((f["MovementMode"],float(r["speed"]),float(r["base_lean"]),float(r["final_lean"])))
                 elif phase in PHASES and float(r["speed"])>=30:unknown+=1
             previous=None
+            if "GP050_STEP_FLOOR_GUARD " in line:
+                r=fields(line,"GP050_STEP_FLOOR_GUARD ")
+                if guard_stamp!=eng[1] or r.get("side")=="0":guards=[];guard_stamp=eng[1]
+                guards.append(r)
+            if "GP050_STEP_FINAL_DELTA " in line:
+                r=fields(line,"GP050_STEP_FINAL_DELTA ")
+                if phase in PHASES and guard_stamp==eng[1] and len(guards)==2 and {g.get("side") for g in guards}=={"0","1"} and "player" in r and "role" in r and all(g.get("render")==r.get("render") and g.get("native")==r.get("native") for g in guards):
+                    paired_gaps[(r["player"],r["role"])].append(tuple(float(g["ankle_gap"]) for g in guards))
+                guards=[]
             if "GP050_STEP_FLOOR_TARGET " in line:
                 r=fields(line,"GP050_STEP_FLOOR_TARGET ")
                 if target_stamp!=eng[1] or r.get("side")=="0":targets=[];target_stamp=eng[1]
@@ -45,9 +54,9 @@ def observe(root):
                     k=(r["player"],r["role"]);height=float(v[3])-float(v[6]);pelvis[k].append(height)
                     if target_stamp==eng[1] and len(targets)==2 and {t.get("side") for t in targets}=={"0","1"} and all(t.get("frame")==r.get("frame") for t in targets) and targets[0]["pelvis_shift"]==targets[1]["pelvis_shift"]:
                         shifts[k].append(float(targets[0]["pelvis_shift"]));paired_height[k].append(height)
-                targets=[]
-        out[role]=dict(pawns={"/".join(k):dict(modeSamples=len(modes[k]),modes=dict(collections.Counter(x[0] for x in modes[k])),baseLean=stats([x[2] for x in modes[k]]),finalLean=stats([x[3] for x in modes[k]]),pelvisRelativeZ=stats(pelvis[k]),matchedCandidateShift=stats(shifts[k]),matchedFinalHeight=stats(paired_height[k]),componentSamples=len(components[k]),components={name:stats([x[name] for x in components[k]]) for name in components[k][0]} if components[k] else {}) for k in sorted(set(modes)|set(pelvis)|set(components))},unknown=unknown)
+                targets=[];guards=[]
+        out[role]=dict(pawns={"/".join(k):dict(modeSamples=len(modes[k]),modes=dict(collections.Counter(x[0] for x in modes[k])),baseLean=stats([x[2] for x in modes[k]]),finalLean=stats([x[3] for x in modes[k]]),pelvisRelativeZ=stats(pelvis[k]),matchedCandidateShift=stats(shifts[k]),matchedFinalHeight=stats(paired_height[k]),pairedGuardSamples=len(paired_gaps[k]),guardAnkleGaps=stats([g for pair in paired_gaps[k] for g in pair]),bothBelow20=sum(max(pair)<-20 for pair in paired_gaps[k]),componentSamples=len(components[k]),components={name:stats([x[name] for x in components[k]]) for name in components[k][0]} if components[k] else {}) for k in sorted(set(modes)|set(pelvis)|set(components)|set(paired_gaps))},unknown=unknown)
     return dict(status="OBSERVATION_ONLY",run=identity[0],source=identity[1],side=identity[2],role=out,omitted=omitted,
-      limits=["Pelvis relative to actor, not authored pelvis or mesh offset.","Gait fields associated only to immediately preceding matching owner selection; sparse samples.","Local phase during moving route, not exact host phase for remote proxy."])
+      limits=["Pelvis relative to actor, not authored pelvis or mesh offset.","Gait fields associated only to immediately preceding matching owner selection; sparse samples.","Local phase during moving route, not exact host phase for remote proxy.","Guard samples are after continuity blending but before final per-leg floor projection; two sides matched to same exact final-delta identity."])
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("roles");print(json.dumps(observe(p.parse_args().roles),indent=2))
