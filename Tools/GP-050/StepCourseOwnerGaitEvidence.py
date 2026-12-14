@@ -21,10 +21,10 @@ def classify(r):
     if speed<30:return "idle"
     return "30-100" if speed<=100 else "100-300" if speed<300 else "300+"
 def observe(root):
-    root=Path(root)
+    root=Path(root);omitted={}
     if (root/"standalone/1/result.json").is_file():logs,identity,owners=stand_alone(root)
     else:
-        logs,identity=read_bound(root);owners=sprint_observe(root)["localPlayerIds"]
+        logs,identity=read_bound(root,omitted=omitted);owners=sprint_observe(root)["localPlayerIds"]
     hostframes=collections.defaultdict(list);present=collections.defaultdict(list);phase=0
     for line in logs.get("host",[]):
         if "Command Line:" in line:continue
@@ -68,7 +68,7 @@ def observe(root):
     out={}
     for k,q in sorted(groups.items()):
         out["/".join(k)]=dict(samples=len(q),gaits=dict(collections.Counter(r["gait"] for r in q)),medianLean=round(statistics.median(r["lean"] for r in q),3),witnesses=q)
-    return dict(status="OBSERVATION_ONLY" if out else "NO_WITNESS",run=identity[0],source=identity[1],side=identity[2],owners=owners,unknown=dict(unknown),groups=out,
+    return dict(status="OBSERVATION_ONLY" if out else "NO_WITNESS",run=identity[0],source=identity[1],side=identity[2],owners=owners,unknown=dict(unknown),omitted=omitted,groups=out,
         limitations=["Local course phase only for matching local pawn; proxy phase requires exact render publication and unique host native frame.",
             "Samples are sparse; not every render or transition. No proof of natural animation or protected acceptance.",
             "Missing speed agreement or unique authority frame is unobserved, not PASS."])

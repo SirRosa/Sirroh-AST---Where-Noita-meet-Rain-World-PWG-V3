@@ -15,6 +15,7 @@
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
+#include "MeshUVChannelInfo.h"
 #include "MeshDescriptionBuilder.h"
 #include "StaticMeshAttributes.h"
 #include "NiagaraComponent.h"
@@ -66,10 +67,20 @@ inline UStaticMesh* MakeRibbon(bool bRoot){
     auto* Mesh=NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient);
     if(!Mesh)return nullptr;
     Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr,TEXT("PWGShowcaseRibbon")));
+    // Runtime fast builds do not run the editor-only UV density rebuild.
+    // UV0 covers the authored 100 cm unit ribbon (U narrows toward the
+    // tip, V spans exactly 100 cm). Supply its conservative world/UV
+    // scale before render resources are initialized; no unused UV layers.
+    auto& UV=Mesh->GetStaticMaterials().Last().UVChannelData;
+    UV=FMeshUVChannelInfo(0.f);UV.LocalUVDensities[0]=100.f;
+    UV.bOverrideDensities=true;
     UStaticMesh::FBuildMeshDescriptionsParams Params;Params.bMarkPackageDirty=false;
     Params.bBuildSimpleCollision=false;Params.bFastBuild=true;Params.bAllowCpuAccess=false;
     TArray<const FMeshDescription*> Descriptions;Descriptions.Add(&Desc);
     if(!Mesh->BuildFromMeshDescriptions(Descriptions,Params))return nullptr;
+    if(!Mesh->GetStaticMaterials().Last().UVChannelData.IsInitialized())return nullptr;
+    UE_LOG(LogTemp,Display,TEXT("GP031_SHOWCASE_RIBBON_UV root=%d density=%.3f"),int32(bRoot),
+        Mesh->GetStaticMaterials().Last().UVChannelData.LocalUVDensities[0]);
     Mesh->SetPositiveBoundsExtension(FVector(95,45,45));
     Mesh->SetNegativeBoundsExtension(FVector(95,45,45));Mesh->CalculateExtendedBounds();
     return Mesh;

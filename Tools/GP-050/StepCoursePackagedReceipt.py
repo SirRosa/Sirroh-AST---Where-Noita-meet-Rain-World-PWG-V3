@@ -16,8 +16,13 @@ def make(uat_log,exit_code,name="CP185"):
     M.need(b"ExitCode=0 (Success)" in raw and b"BUILD SUCCESSFUL" in raw,"UAT terminal success missing")
     M.need(b"BuildCookRun" in raw and b"L_PWGv3_Sandbox" in raw and stage.name.encode() in raw,"wrong UAT scope")
     M.need(not PL.conflicts(),"active game/build")
-    current=M.preflight("CP185")
-    game=json.loads((B/"game-build-CP185.json").read_bytes())
+    checkpoint=PL.build_checkpoint(name)
+    current=M.preflight(checkpoint)
+    game=json.loads((M.BUILDS[checkpoint]/("game-build-"+checkpoint+".json")).read_bytes())
+    if name=="CP189":
+        M.need(game["exit"]==0 and SP.sha(evidence/"UBT-CP189-Game.log")==game["logSHA256"],"native Game build log mismatch")
+        M.need(game["nativeSourceCommit"]==current["commit"] and game["pins"]==current["pins"] and game["assets"]==current["assets"],"Game/Editor source pins differ")
+        M.need(b"-skipcook" in raw,"CP189 must reuse existing cooked assets")
     project,exe=PL.layout(stage)
     M.need(SP.sha(exe)==game["exeSHA256"]==SP.sha(EXE),"staged Game binary mismatch")
     M.need(SP.sha(TARGET)==game["targetReceiptSHA256"],"native target receipt changed")
@@ -33,7 +38,7 @@ def make(uat_log,exit_code,name="CP185"):
         uatLogSHA256=SP.sha(uat_log),mapSHA256=SP.sha(maps[0]),source=current["commit"],
         files={f.relative_to(stage).as_posix():SP.sha(f) for f in files},
         totalBytes=sum(f.stat().st_size for f in files))
-    if name in ("CP187","CP188"):
+    if name in ("CP187","CP188","CP189"):
         instance=COOK/"Windows/AST_V1_18"/PL.INSTANCE
         M.need(instance.is_file(),"required AST_GameInstance not cooked")
         M.need(instance.with_suffix(".uexp").is_file(),"required AST_GameInstance export missing")
@@ -42,7 +47,7 @@ def make(uat_log,exit_code,name="CP185"):
         manifest.update(configSHA256=SP.sha(M.P/"Config/DefaultGame.ini"),
                         instanceSourceSHA256=SP.sha(M.P/PL.INSTANCE),
                         instanceCookedSHA256=SP.sha(instance))
-    if name=="CP188":
+    if name in ("CP188","CP189"):
         from StepCoursePackagedAssetRequirements import requirements
         staged=(stage/"Windows/Manifest_UFSFiles_Win64.txt").read_text(encoding="utf-8-sig")
         manifest["runtimeAssets"]={}

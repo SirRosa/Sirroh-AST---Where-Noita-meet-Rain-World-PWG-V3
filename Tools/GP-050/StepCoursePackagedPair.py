@@ -11,14 +11,14 @@ from StepCourseDirectPair import BAD,native_lines,observed
 SP=M.SP
 
 def preflight(name="CP185"):
-    r=M.preflight("CP185")
+    r=M.preflight(PL.build_checkpoint(name))
     stage,evidence=PL.candidate(name)
     package=PL.receipt(stage,evidence)
     project=Path(package["project"]);exe=Path(package["exe"])
     M.need(shutil.disk_usage(project).free>20*1024**3,"stage disk reserve")
     return r,package,project,exe
 
-def launch(r,package,project,exe,side,name="CP185"):
+def launch(r,package,project,exe,side,name="CP185",motion_matching=False):
     stage,evidence=PL.candidate(name)
     M.need(not PL.conflicts(),"active game/build")
     M.need(RC.enough_memory(RC.memory(),True),"initial memory reserve")
@@ -29,8 +29,8 @@ def launch(r,package,project,exe,side,name="CP185"):
     roles={};reason=None;finished=False;start=time.monotonic();end=start+500
     next_scan=start;scans=0;unresolved=[];seen=set();low=None;minimum=RC.memory()
     watch=[*(stage/f for f in package["files"]),*(M.P/f for f in r["pins"]),*(M.P/f for f in r["assets"])]
-    if name in ("CP187","CP188"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
-    if name=="CP188":watch.extend(M.P/path for path in package["runtimeAssets"])
+    if name in ("CP187","CP188","CP189"):watch.extend((M.P/"Config/DefaultGame.ini",M.P/PL.INSTANCE))
+    if name in ("CP188","CP189"):watch.extend(M.P/path for path in package["runtimeAssets"])
     baseline=RC.stamp(watch)
     def guard(force=False,launching=False):
         nonlocal next_scan,scans,low,minimum
@@ -63,12 +63,16 @@ def launch(r,package,project,exe,side,name="CP185"):
         args=[a.replace("-PWGv3Build="+r["dllSHA256"],"-PWGv3Build="+package["exeSHA256"]) for a in args]
         args=PL.transform(args,project,exe,directory)
         args.append("-unattended")
+        # Never force debug view modes in a package without the matching cooked shaders.
+        if motion_matching:
+            M.need("-PWGv3GP050StepCourseMotionMatching" not in args,"unexpected branch trial flag")
+            args.append("-PWGv3GP050StepCourseMotionMatching")
         M.need("-PWGv3GP050StepCourseAuto" in args and "-PWGv3J3TerrainMP" in args and "-PWGv3GP050StepCourseMutation" not in args,"wrong gameplay scope")
         SP.write(directory/"launch.json",args)
         with (directory/"stdout.log").open("xb") as f:
             p=subprocess.Popen(args,cwd=project,stdout=f,stderr=subprocess.STDOUT)
         roles[role]=dict(proc=p,root=directory)
-        SP.write(directory/"attempt.json",dict(pid=p.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=100,net_rate=100000,source_foot_off=False))
+        SP.write(directory/"attempt.json",dict(pid=p.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=100,net_rate=100000,source_foot_off=False,motion_matching=motion_matching))
         print("PACKAGED_GAME",role,p.pid,str(directory),flush=True)
     try:
         start_role("host")
@@ -97,9 +101,9 @@ def launch(r,package,project,exe,side,name="CP185"):
             f=q["root"]/"UE.log";b=f.read_bytes() if f.is_file() else b""
             raw[role]=dict(pid=q["proc"].pid,exit=q["proc"].returncode,logSHA256=hashlib.sha256(b).hexdigest(),logBytes=len(b))
         protected=SP.protected()==SP.PROTECTED
-        try:unchanged=PL.receipt(stage,evidence)==package and M.preflight("CP185")==r
+        try:unchanged=PL.receipt(stage,evidence)==package and M.preflight(PL.build_checkpoint(name))==r
         except Exception as exc:unchanged=False;reason=reason or str(exc)
-        receipt=dict(run=run,source=r["commit"],build=package["exeSHA256"],side=side,
+        receipt=dict(run=run,source=r["commit"],build=package["exeSHA256"],side=side,motionMatching=motion_matching,
             status="NATIVE_ROUTE_MARKERS_OBSERVED" if finished and not reason and protected and unchanged else "INCOMPLETE",
             reason=reason,protectedUnchanged=protected,buildUnchanged=unchanged,
             slotObservation="DOTNET_UNCERTAINTY" if unresolved else ("INCOMPLETE" if reason else "NO_OBSERVED_CONFLICT"),
@@ -110,6 +114,6 @@ def launch(r,package,project,exe,side,name="CP185"):
     return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=PL.CANDIDATES,default="CP185");a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);p.add_argument("--candidate",choices=PL.CANDIDATES,default="CP185");p.add_argument("--motion-matching",action="store_true");a=p.parse_args()
     r,pkg,project,exe=preflight(a.candidate);print("PACKAGED PREFLIGHT PASS",project,PL.conflicts(),flush=True)
-    if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side,a.candidate))
+    if a.auto:raise SystemExit(launch(r,pkg,project,exe,a.side,a.candidate,a.motion_matching))

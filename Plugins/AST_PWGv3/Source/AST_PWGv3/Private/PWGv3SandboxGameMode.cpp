@@ -14,6 +14,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Animation/AnimInstance.h"
 #include "InputAction.h"
 #include "InputModifiers.h"
@@ -1497,10 +1498,27 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(!Camera||!C||!Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))){Fail(TEXT("closeup_camera_missing"));return;}
         const FVector Old=Camera->GetActorLocation();
         const bool bFirst=C->OrthoWidth>601.f;
-        // Diagnostic scene is unlit terrain, but character materials
-        // need the supported unlit view to be visible. Only after Tx1 gate.
+        // The cooked game cannot use editor-only unlit debug shaders.
+        // Illuminate the actual character in the normal Lit viewport,
+        // with a local transient fill light after the Tx1 pixel gate.
         if(MP&&bFirst&&GEngine&&GEngine->GameViewport)
+        {
             GEngine->GameViewport->SetViewMode(VMI_Unlit);
+            if(GEngine->GameViewport->EngineShowFlags.Lighting)
+            {
+                auto* Fill=NewObject<UDirectionalLightComponent>(Camera,NAME_None,RF_Transient);
+                if(!Fill){Fail(TEXT("closeup_light_create"));return;}
+                Camera->AddInstanceComponent(Fill);Fill->SetIsReplicated(false);
+                Fill->SetupAttachment(Camera->GetRootComponent());
+                Fill->SetMobility(EComponentMobility::Movable);
+                Fill->SetCastShadows(false);Fill->SetIntensity(3.f);
+                Fill->SetLightColor(FLinearColor::White);
+                Fill->RegisterComponent();
+                Fill->SetWorldRotation(FRotator(-25,-90,0));
+                if(!Fill->IsRegistered()){Fail(TEXT("closeup_light_register"));return;}
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_CLOSEUP_LIT_FILL intensity=3 lighting=1"));
+            }
+        }
         APawn* Watched=P;
         if(bMPClient&&(bTemporal?
            ((StepTemporalPeerRoute==3||StepTemporalPeerRoute==7)&&StepTemporalRemoteCount<8):

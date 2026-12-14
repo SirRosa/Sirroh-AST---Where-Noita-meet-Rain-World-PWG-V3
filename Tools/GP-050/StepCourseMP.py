@@ -9,6 +9,7 @@ import StepCourseManual as SP
 from StepCourseMPMonitor import Monitor
 P=SP.P; E=SP.E; ROOT=SP.ROOT; DLL=SP.DLL; GAME=SP.GAME
 BUILDS={"CP128":P/"Docs/Backups/GP050-MAIN9-CP128","CP133":P/"Docs/Backups/GP050-MAIN9-CP132","CP135":P/"Docs/Backups/GP050-MAIN9-CP135","CP136":P/"Docs/Backups/GP050-MAIN9-CP136","CP137":P/"Docs/Backups/GP050-MAIN9-CP137","CP138":P/"Docs/Backups/GP050-MAIN9-CP138","CP139":P/"Docs/Backups/GP050-MAIN9-CP139","CP140":P/"Docs/Backups/GP050-MAIN9-CP140","CP141":P/"Docs/Backups/GP050-MAIN9-CP141","CP143":P/"Docs/Backups/GP050-MAIN9-CP143","CP144":P/"Docs/Backups/GP050-MAIN9-CP144","CP145":P/"Docs/Backups/GP050-MAIN9-CP145","CP146":P/"Docs/Backups/GP050-MAIN9-CP146","CP148":P/"Docs/Backups/GP050-MAIN10-CP148","CP149":P/"Docs/Backups/GP050-MAIN10-CP149","CP151":P/"Docs/Backups/GP050-MAIN10-CP151","CP152":P/"Docs/Backups/GP050-MAIN10-CP152","CP153":P/"Docs/Backups/GP050-MAIN10-CP153","CP154-NET":P/"Docs/Backups/GP050-MAIN10-CP154-NET","CP155-NET":P/"Docs/Backups/GP050-MAIN10-CP155-NET","CP156":P/"Docs/Backups/GP050-MAIN10-CP156","CP157":P/"Docs/Backups/GP050-MAIN10-CP157","CP158":P/"Docs/Backups/GP050-MAIN10-CP158","CP159":P/"Docs/Backups/GP050-MAIN10-CP159","CP160":P/"Docs/Backups/GP050-MAIN10-CP160","CP161":P/"Docs/Backups/GP050-MAIN10-CP161","CP162":P/"Docs/Backups/GP050-MAIN10-CP162","CP163":P/"Docs/Backups/GP050-MAIN10-CP163","CP167":P/"Docs/Backups/GP050-MAIN10-CP167","CP168":P/"Docs/Backups/GP050-MAIN10-CP168","CP169":P/"Docs/Backups/GP050-MAIN10-CP169","CP170":P/"Docs/Backups/GP050-MAIN11-CP170","CP171":P/"Docs/Backups/GP050-MAIN11-CP171","CP172":P/"Docs/Backups/GP050-MAIN11-CP172","CP173":P/"Docs/Backups/GP050-MAIN11-CP173","CP174":P/"Docs/Backups/GP050-MAIN11-CP174","CP175":P/"Docs/Backups/GP050-MAIN11-CP175","CP177":P/"Docs/Backups/GP050-MAIN11-CP177","CP182":P/"Docs/Backups/GP050-MAIN11-CP182","CP183":P/"Docs/Backups/GP050-MAIN11-CP183","CP184":P/"Docs/Backups/GP050-MAIN11-CP184","CP185":P/"Docs/Backups/GP050-MAIN11-CP185"}
+BUILDS["CP189"]=P/"Docs/Backups/GP050-MAIN12-CP189"
 PORT=17786
 def need(ok,msg):
     if not ok: raise RuntimeError(msg)
@@ -22,6 +23,8 @@ def preflight(checkpoint):
     need(len(r["pins"])>=34 and all(SP.blob(P/f)==v for f,v in r["pins"].items()),"source mismatch")
     if checkpoint in ("CP151","CP152","CP153","CP154-NET","CP155-NET","CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177","CP182","CP183","CP184","CP185"):
         need(len(r.get("assets",{}))==(6 if checkpoint in ("CP156","CP157","CP158","CP159","CP160","CP161","CP162","CP163","CP167","CP168","CP169","CP170","CP171","CP172","CP173","CP174","CP175","CP177","CP182","CP183","CP184","CP185") else 5) and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP151 asset mismatch")
+    if checkpoint=="CP189":
+        need(len(r.get("assets",{}))==6 and all(SP.sha(P/f)==v for f,v in r["assets"].items()),"CP189 asset mismatch")
     if r.get("nativeMultiprocessPair"):
         sdk=back/"AutoSDKInfo.txt";SP.safe(sdk)
         need(r.get("sdkExit")==0 and SP.sha(sdk)==r.get("sdkSHA256") and "##PlatformValidate: Win64 VALID " in sdk.read_text(errors="replace") and "Result: Succeeded" in sdk.read_text(errors="replace"),"native Win64 SDK receipt mismatch")
