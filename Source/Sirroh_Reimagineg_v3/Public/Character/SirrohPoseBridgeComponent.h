@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Locomotion/PWGStepPostProcessWitness.h"
 #include "SirrohPoseBridgeComponent.generated.h"
 
 
@@ -104,6 +105,9 @@ private:
     bool bReportedInvalidCombatPose = false;
     bool bReportedInvalidVisualPose = false;
     bool bHasComposedNPCPose = false;
+    // Development-only native diagnostic ownership; never a locomotion input.
+    bool bStepOwnsPostDisable=false;
+    PWGStepPose::FPostProcessReadback StepPostProcessReadback;
     // Local presentation binding; never used as gameplay support.
     uint64 StepEpoch=0,StepGeometry=0,StepSourceKey=0,StepTargetKey=0,StepFrame=0;
     FVector2D StepSourceXZ=FVector2D::ZeroVector,StepTargetXZ=FVector2D::ZeroVector;

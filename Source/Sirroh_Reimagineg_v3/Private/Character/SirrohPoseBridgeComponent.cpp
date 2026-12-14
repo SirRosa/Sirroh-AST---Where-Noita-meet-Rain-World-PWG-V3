@@ -12,6 +12,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimTypes.h"
 
 
 
@@ -136,6 +137,11 @@ void USirrohPoseBridgeComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
     // also keeps hot-reload / component re-registration predictable while PIE is shutting down.
     if (SourceMesh)
     {
+#if UE_BUILD_DEVELOPMENT
+        if(bStepOwnsPostDisable)SourceMesh->SetDisablePostProcessBlueprint(false);
+        bStepOwnsPostDisable=false;
+        StepPostProcessReadback.Reset();
+#endif
         SourceMesh->SetHiddenInGame(false, false);
         SourceMesh->SetVisibility(true, false);
     }
@@ -927,18 +933,47 @@ void USirrohPoseBridgeComponent::SyncVisualPose(float DeltaTime)
     if(bCourse)
     {
         const auto* Pawn=Cast<APawn>(GetOwner());
-        const auto* Post=SourceMesh->GetPostProcessInstance();
-        if(Pawn&&Pawn->GetNetMode()!=NM_Standalone&&Post)
+        const bool bTrial=FParse::Param(Cmd,TEXT("PWGv3GP050SourcePostProcessOff"));
+        const bool bWantOff=Pawn&&Pawn->GetNetMode()!=NM_Standalone&&
+            Pawn->GetLocalRole()==ROLE_SimulatedProxy&&bTrial&&SourceMesh->GetPostProcessInstance();
+        // Own only an actual flag change. Restore it on role loss/end play;
+        // never treat a pre-disabled default as the experimental intervention.
+        if(bStepOwnsPostDisable&&!bWantOff)
         {
-            const bool bTrial=FParse::Param(Cmd,TEXT("PWGv3GP050SourcePostProcessOff"));
-            if(bTrial&&Pawn->GetLocalRole()==ROLE_SimulatedProxy&&!SourceMesh->GetDisablePostProcessBlueprint())
-                SourceMesh->SetDisablePostProcessBlueprint(true);
+            SourceMesh->SetDisablePostProcessBlueprint(false);
+            bStepOwnsPostDisable=false;
+            StepPostProcessReadback.Reset();
         }
-        if(Pawn&&GFrameCounter%10==0)
-            UE_LOG(LogTemp,Display,TEXT("GP050_SOURCE_POST_PROCESS render=%llu player=%d role=%d trial=%d present=%d disabled=%d class=%s"),
-                GFrameCounter,StepVisualPlayer(Pawn),int32(Pawn->GetLocalRole()),
-                int32(FParse::Param(Cmd,TEXT("PWGv3GP050SourcePostProcessOff"))),int32(Post!=nullptr),
-                int32(SourceMesh->GetDisablePostProcessBlueprint()),*GetNameSafe(Post?Post->GetClass():nullptr));
+        if(bWantOff&&!SourceMesh->GetDisablePostProcessBlueprint())
+        {
+            SourceMesh->SetDisablePostProcessBlueprint(true);
+            bStepOwnsPostDisable=true;
+            StepPostProcessReadback.Reset();
+        }
+        const auto* Anim=SourceMesh->GetAnimInstance();
+        const auto* Post=SourceMesh->GetPostProcessInstance();
+        if(Pawn&&Pawn->GetNetMode()!=NM_Standalone)
+        {
+            PWGStepPose::FPostProcessSample W;
+            W.Frame=GFrameCounter;
+            W.BoneFrame=SourceMesh->GetCurrentBoneTransformFrame();
+            W.BoneRevision=SourceMesh->GetBoneTransformRevisionNumber();
+            W.Anim=reinterpret_cast<std::uintptr_t>(Anim);
+            W.Post=reinterpret_cast<std::uintptr_t>(Post);
+            W.AnimUpdate=Anim?Anim->GetUpdateCounter().Get():-1;
+            W.PostUpdate=Post?Post->GetUpdateCounter().Get():-1;
+            W.Role=int32(Pawn->GetLocalRole());W.Trial=bTrial;
+            W.Disabled=SourceMesh->GetDisablePostProcessBlueprint();
+            W.Eligible=SourceMesh->ShouldEvaluatePostProcessInstance();
+            W.OwnsDisable=bStepOwnsPostDisable;
+            const bool bFresh=StepPostProcessReadback.Observe(W);
+            if(GFrameCounter%10==0)
+                UE_LOG(LogTemp,Display,TEXT("GP050_SOURCE_POST_PROCESS render=%llu player=%d role=%d trial=%d present=%d disabled=%d class=%s fresh=%d bone_frame=%u bone_rev=%u anim_update=%d post_update=%d eligible=%d owns_disable=%d"),
+                    GFrameCounter,StepVisualPlayer(Pawn),W.Role,int32(W.Trial),int32(Post!=nullptr),
+                    int32(W.Disabled),*GetNameSafe(Post?Post->GetClass():nullptr),int32(bFresh),
+                    W.BoneFrame,W.BoneRevision,int32(W.AnimUpdate),int32(W.PostUpdate),int32(W.Eligible),int32(W.OwnsDisable));
+        }
+        else StepPostProcessReadback.Reset();
     }
 #endif
     VisualMesh->CopyPoseFromSkeletalComponent(SourceMesh);
