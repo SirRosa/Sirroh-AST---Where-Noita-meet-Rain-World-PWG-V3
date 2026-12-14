@@ -1,0 +1,16 @@
+# CP147 MAIN10 — actual CP146, 14 Dec 2026
+DEC-050-017 a5922ff6e21a70b3ac6293c27eeda0f25056a8d5; source/build d732ea2591356f644a2fe6ba1e3dc30b6c480ec2. All three native course runs used CP146 verified build, 54 source pins, original save digests unchanged; no mutation rerun, no Mover/GASP changes.
+| Test | Run | Runner exit | Routes | Temporal | Sampled foot/ball >5cm |
+|---|---|---:|---:|---:|---:|
+| MP128 | 20261214-GP050-MP-CP146-664408959f5a | 0 | 8/8 | 80, 9/10 complete | 0/9488 |
+| MP256 | 20261214-GP050-MP-CP146-715ee46fdde8 | 0 | 8/8 | 80, 10/10 complete | 0/9600 |
+| SP | 20261214-GP050-SP-CP146-44dae3cc4b39 | 0 | 4/4 | non-temporal | 5692 native-contact rows, no full visual verdict |
+Root: D:/PWG/Saved/ChatGPT/PWGv3/GP-010/<run>/GP-010-B/roles. MP role host/client/1, SP standalone/1. All writer/pixels/interactive route receipts. MP runner owned termination exit1 after paired receipt, not graceful shutdown; client protocol summary false, do not claim independent protocol acceptance. MP128 host/client SHA256 66102891a18211ba4dce11b0114f2be3f30c9afcf922adef684081b20b6475d8 / 0285391244c8f0e270eb28eaf2bdbbceac439222ed0bae7c451d08ce9f96f7c0; MP256 ac55a78416e7848b8e6ca74f844d38848a6267162f0d58bb097275057c7bec2d / 582b45be37b0b724eebed8d338578435db595301b26645e841c6f86a840de594; SP fa820a21f8c7e64aec328c437433b18369fbabcbbb81d63de643c3471cdc71c1.
+Clearance: MP128 2 complete frames, 1 positive lift, 8 floor hits, 0 failed solves; MP256 3, 2, 12, 0. Both 14/16 remote draws independently correlated (sprint 8/8, walk 6/8); other two unknown, not PASS. Actual image sheets inspected on both profiles; sprint still disproportionately animated under native cap, discontinuous proxy position observed (same native frame). 128 max sampled proxy stationary .151s, 256 .180s; CP145 .282s, not controlled causal comparison. Host route peaks ~240 cm/s both gait intents due native plan cap; AP sprint not uniformly faster; SP peaks 242/348 walk vs 416/393 sprint. Do not remove physics cap simply to force sprint separation.
+Actual MP128 owner 257/3 native 1697: lock 1682, candidate error 37.1569cm and reach=1; final ankle gap 41.1404cm, toe gap 32.3234cm, after projection 34.3427cm. Another elevated ankle can be genuine toe contact (e.g. owner 256/3 frame613 toe gap 0). New read-only PlantResidualEvidence distinguishes these. CP148 candidate releases a geometrically impossible visual anchor before IK, recomputes authored floor goal; it does not change physics or claim natural contact. Full runtime of CP148 still NOT_RUN at this report.
+CP143/145 retained; I2 and natural SP/MP still OPEN. Protected J2/J3/J4 and independent R4 prerequisites explicitly escalated to Clementine issue #5 comment 7683687379. R3 CP97 actual restart scoped, full CP37 NOT_ACCEPTED. No external acceptance fabricated. No K2CI interference, no Lygn.
+
+## CP148 build receipt
+- UBT exit 0, 4/4, 22.35s; log SHA256 c10a456d6e499d1f35d4efdb915472713f0a3de7978a323062ae4b9adce1730a.
+- CPP blob 6b1d991335a51ec6396999e1e59bb579f4c5d731; game DLL SHA256 3f6c7ef78f6a200183c8a0c79b5fe1fa0d729246899bb4f240d8cf55f04d9861; plugin 148b84f3efbe0cc26a5001c7ebd5e8763dcdd2051773adeb3d647ade8aae8fd7.
+- Protected unchanged; K2CI PID29648 active. CP148 actual NOT_RUN.
