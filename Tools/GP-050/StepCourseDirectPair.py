@@ -113,6 +113,10 @@ def launch(r,side,ordinary=False):
         # Reuse only the verified pure argument builder. No execution
         # or result logic from the former StepCourseMP runner.
         args=M.argv(role,directory,run,nonce,r,side,False,False,True,True)
+        # Native unattended mode is intended for autonomous, non-UI tests.
+        # TurnkeySupportModule.cpp:3511 skips redundant SDK enumeration;
+        # CP177 preflight already validates the exact Win64 SDK receipt.
+        if ordinary:args.append("-unattended")
         need("-game" in args and "-PWGv3GP050StepCourseAuto" in args
              and "-PWGv3GP050StepCourseMotionMatching" not in args
              and "-PWGv3GP050StepCourseMutation" not in args
