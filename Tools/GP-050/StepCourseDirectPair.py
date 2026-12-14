@@ -1,0 +1,125 @@
+"""One direct native -game pair on the already compiled CP177 build.
+
+No StepCourseMP.start, no build, no desktop input, no protected commands,
+no persistence. Existing native in-game input driver only. This launcher
+collects raw terminal receipts; a separate reader decides observations.
+Unknown or competing game/build processes remain fail-closed. The only
+non-game process distinguished from a competitor is the existing exact
+owned read-only SDK status query, with full ancestry/argv proof.
+"""
+import argparse, datetime as dt, json, os, re, socket, subprocess, time, uuid
+from pathlib import Path
+import StepCourseMP as M
+from StepCourseConflictWitness import classify
+SP=M.SP
+CHECKPOINT="CP177"
+ROLES=("host","client")
+BAD=("Fatal error:","Ensure condition failed:","GP050_STEP_AUTO_RESULT complete=0",
+     "GP050_STEP_COURSE_NATIVE_WRITER_DENIED","GP020C_ACTIVATION_REFUSED",
+     "J1_DENY","GP020D32_DENY","GP020_DENY","J3H_NP_SERIALIZE_REFUSED")
+def need(ok,msg):
+    if not ok: raise RuntimeError(msg)
+def native_lines(path):
+    if not path.is_file():return []
+    raw=path.read_bytes()
+    if not raw.endswith((b"\n",b"\r")):raw=raw[:raw.rfind(b"\n")+1]
+    return [l for l in raw.decode("utf-8-sig",errors="replace").splitlines() if "Command Line:" not in l]
+def observed(lines,marker):
+    return any(marker in l for l in lines)
+def preflight():
+    r=M.preflight(CHECKPOINT)
+    # This is native secondary-instance mode already verified in CP177,
+    # not a new engine setting or a source rebuild.
+    need(r.get("nativeMultiprocessPair"),"native pair SDK startup mode missing")
+    return r
+def launch(r,side):
+    need(not SP.conflicts(),"active game/build")
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:probe.bind(("127.0.0.1",M.PORT))
+    run=dt.datetime.now().strftime("%Y%m%d")+"-GP050-MP-CP177-DIRECT-"+uuid.uuid4().hex[:12]
+    root=M.ROOT/run/"GP-010-B/roles";SP.safe(root);root.mkdir(parents=True,exist_ok=False)
+    SP.write(root/"sdk-preflight.json",dict(sha256=r["sdkSHA256"],exit=r["sdkExit"],platform="Win64"))
+    roles={};reason=None;finished=False;start=time.monotonic();end=start+500
+    next_scan=start;scans=0
+    def guard(force=False):
+        nonlocal next_scan,scans
+        now=time.monotonic()
+        need(now<end,"native pair deadline")
+        if force or now>=next_scan:
+            next_scan=now+1.5;scans+=1
+            owned={q["proc"].pid:q["root"] for q in roles.values()}
+            candidates=[(n,p) for n,p in SP.conflicts() if int(p) not in owned]
+            if candidates:
+                # Read-only exact classification already provided by CP161.
+                # If a process has exited or identity/argv cannot be proven,
+                # it is rejected; no generic dotnet or PID exemption.
+                rejected,receipts=classify(candidates,owned,SP.PROJECT,SP.E)
+                with (root/"slot-observations.jsonl").open("a",encoding="utf-8") as f:
+                    f.write(json.dumps(dict(observed=candidates,rejected=rejected,provenance=receipts))+"\n")
+                if rejected:SP.write(root/"conflict.json",dict(conflicts=rejected,provenance=receipts))
+                need(not rejected,"unexpected game/build "+repr(rejected))
+        need(all(q["proc"].poll() is None for q in roles.values()),"native game exited")
+    def start_role(role):
+        guard(True)
+        directory=root/role/"1";SP.safe(directory)
+        (directory/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
+        (directory/"bridge").mkdir();nonce=uuid.uuid4().hex
+        # Reuse only the verified pure argument builder. No execution
+        # or result logic from the former StepCourseMP runner.
+        args=M.argv(role,directory,run,nonce,r,side,False,False,True,True)
+        need("-game" in args and "-PWGv3GP050StepCourseAuto" in args
+             and "-PWGv3GP050StepCourseMotionMatching" not in args
+             and "-PWGv3GP050StepCourseMutation" not in args
+             and "-PWGv3GP050ManualR3" not in args,"unexpected gameplay scope")
+        SP.write(directory/"launch.json",args)
+        with (directory/"stdout.log").open("xb") as f:
+            p=subprocess.Popen(args,cwd=M.P,stdout=f,stderr=subprocess.STDOUT)
+        roles[role]=dict(proc=p,root=directory)
+        SP.write(directory/"attempt.json",dict(pid=p.pid,run=run,nonce=nonce,commit=r["commit"],side=side,interpolation_ms=100,net_rate=100000,source_foot_off=False))
+        print("DIRECT_GAME",role,p.pid,str(directory),flush=True)
+    try:
+        start_role("host")
+        while True:
+            guard()
+            lines=native_lines(roles["host"]["root"]/"UE.log")
+            need(not any(any(x in l for x in BAD) for l in lines),"host native fault")
+            if observed(lines,"D2_INITIALIZED enabled=0"):break
+            time.sleep(.5)
+        start_role("client")
+        active=False;phases={}
+        while True:
+            guard()
+            ls={k:native_lines(q["root"]/"UE.log") for k,q in roles.items()}
+            for role,lines in ls.items():
+                need(not any(any(x in l for x in BAD) for l in lines),role+" native fault")
+                rows=[m.group(1) for l in lines if (m:=re.search(r"GP050_STEP_AUTO_PHASE phase=(\d+)",l))]
+                if rows and phases.get(role)!=rows[-1]:
+                    phases[role]=rows[-1];print("NATIVE_PHASE",role,rows[-1],flush=True)
+            if not active and all(observed(l,"GP050_STEP_AUTO_PHASE phase=2") for l in ls.values()):
+                active=True;print("BOTH_INTERACTIVE",flush=True)
+            if all(observed(l,"GP050_STEP_AUTO_RESULT complete=1 phase=10") for l in ls.values()):
+                finished=True;break
+            time.sleep(.5)
+    except Exception as exc:
+        reason=str(exc);print("DIRECT_STOP",reason,flush=True)
+    finally:
+        # Only exact children created by this invocation, no arbitrary PID kill.
+        for q in reversed(list(roles.values())):
+            p=q["proc"]
+            if p.poll() is None:p.terminate()
+            p.wait(timeout=30)
+        raw={}
+        for role,q in roles.items():
+            f=q["root"]/"UE.log";b=f.read_bytes() if f.is_file() else b""
+            raw[role]=dict(pid=q["proc"].pid,exit=q["proc"].returncode,
+                logSHA256=__import__("hashlib").sha256(b).hexdigest(),logBytes=len(b))
+        protected=SP.protected()==SP.PROTECTED
+        receipt=dict(run=run,source=r["commit"],build=r["dllSHA256"],side=side,
+            status="NATIVE_ROUTE_MARKERS_OBSERVED" if finished and not reason and protected else "INCOMPLETE",
+            reason=reason,protectedUnchanged=protected,role=raw,slotScans=scans,
+            shutdown="owned native processes after observations; not graceful exit evidence")
+        SP.write(root/"direct-receipt.json",receipt);print(json.dumps(receipt),flush=True)
+    return 0 if receipt["status"]=="NATIVE_ROUTE_MARKERS_OBSERVED" else 1
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--auto",action="store_true");p.add_argument("--side",type=int,choices=(128,256),default=128);a=p.parse_args()
+    r=preflight();print("DIRECT CP177 exact build, conflicts",SP.conflicts(),flush=True)
+    if a.auto:raise SystemExit(launch(r,a.side))
