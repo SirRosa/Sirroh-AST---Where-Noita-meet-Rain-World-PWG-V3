@@ -20,7 +20,8 @@ def make(uat_log,exit_code,name="CP185"):
     current=M.preflight(checkpoint)
     game=json.loads((M.BUILDS[checkpoint]/("game-build-"+checkpoint+".json")).read_bytes())
     if name in ("CP189","CP190","CP192","CP193","CP195","CP196","CP197","CP198","CP199","CP203","CP208","CP209"):
-        M.need(game["exit"]==0 and SP.sha(evidence/("UBT-"+name+"-Game.log"))==game["logSHA256"],"native Game build log mismatch")
+        gameLog="UBT-CP210-Game.log" if name=="CP209" else "UBT-"+name+"-Game.log"
+        M.need(game["exit"]==0 and SP.sha(evidence/gameLog)==game["logSHA256"],"native Game build log mismatch")
         M.need(game["nativeSourceCommit"]==current["commit"] and game["pins"]==current["pins"] and game["assets"]==current["assets"],"Game/Editor source pins differ")
         if name in ("CP208","CP209"):
             M.need(b"-cook" in raw and b"-iterate" in raw,"CP208 must recook changed AnimBP")
