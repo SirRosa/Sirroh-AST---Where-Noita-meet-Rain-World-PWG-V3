@@ -1522,8 +1522,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP050_STEP_TEMPORAL_PEER_MISSING phase=%d"),StepAutoPhase);
         }
         Phase(StepAutoPhase+1);
-        const bool bLeft=Left();
-        StepAutoMoveKey=bLeft?EKeys::A:EKeys::D;
+        const bool bStartLeft=Left();
+        StepAutoMoveKey=bStartLeft?EKeys::A:EKeys::D;
         bStepAutoSprintDown=StepAutoPhase>=7;
         if(bStepAutoSprintDown&&!StartMapped(StepAutoSprintKey,TEXT("IA_Sprint"))){Fail(TEXT("sprint_action_injection_failed"));return;}
         if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("move_action_injection_failed"));return;}
