@@ -1256,6 +1256,33 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     APawn* P=GetPawn();
     auto* W=APWGv3DynamicPlayground::Find(GetWorld());
     const double Now=FPlatformTime::Seconds();
+    const bool bMutationVisual=bMutationOnly&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050MutationVisualEvidence"));
+    // Read-only on actual player pawns, including the closed terrain gate.
+    if(bMutationVisual&&StepAutoPhase>=2&&GS&&GFrameCounter%10==0)
+    {
+        for(const auto& State:GS->PlayerArray)
+        {
+            const auto* Subject=State?State->GetPawn():nullptr;
+            if(!Subject)continue;
+            const USkinnedMeshComponent* Body=nullptr;
+            const USkeletalMeshComponent* Pack=nullptr;
+            for(auto* Component:Subject->GetComponents())
+            {
+                if(!Component)continue;
+                if(Component->GetFName()==TEXT("Sirroh3DVisualMesh"))Body=Cast<USkinnedMeshComponent>(Component);
+                if(Component->ComponentHasTag(TEXT("InventorySystem")))
+                {
+                    const auto* Property=FindFProperty<FObjectPropertyBase>(Component->GetClass(),TEXT("Backpack"));
+                    if(Property)Pack=Cast<USkeletalMeshComponent>(Property->GetObjectPropertyValue_InContainer(Component));
+                }
+            }
+            if(Body&&Pack)
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_MUTATION_PRESENTATION phase=%d render=%llu player=%d role=%d body=%d pack=%d attached=%d actor_hidden=%d skeletal=%d x=%.3f z=%.3f vx=%.3f"),
+                    StepAutoPhase,GFrameCounter,State->GetPlayerId(),int32(Subject->GetLocalRole()),int32(Body->IsVisible()),int32(Pack->IsVisible()),
+                    int32(Pack->GetAttachParent()==Body),int32(Subject->IsHidden()),int32(GEngine&&GEngine->GameViewport&&GEngine->GameViewport->EngineShowFlags.SkeletalMeshes),
+                    Subject->GetActorLocation().X,Subject->GetActorLocation().Z,Subject->GetVelocity().X);
+        }
+    }
     auto Fail=[&](const TCHAR* Why){
         StepCourseAutoRelease();
         UE_LOG(LogPWGv3Sandbox,Error,TEXT("GP050_STEP_AUTO_RESULT complete=0 phase=%d reason=%s"),StepAutoPhase,Why);
@@ -1400,6 +1427,33 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         return;
     }
     if(bMutationOnly&&StepAutoPhase==2&&W->J1Interactive()){
+        // CP229 visual witness only: packaged diagnostic terrain is unlit,
+        // but the authored skeletal materials need a real local light.
+        // Keep the canonical projection and pixel gate intact for Tx2.
+        if(bMutationVisual)
+        {
+            auto* Cam=Cast<ACameraActor>(GetViewTarget());
+            if(!Cam||!Cam->ActorHasTag(TEXT("PWGv3FixtureCamera"))||!GEngine||!GEngine->GameViewport){Fail(TEXT("mutation_visual_camera"));return;}
+            UDirectionalLightComponent* Fill=nullptr;
+            for(auto* Component:Cam->GetComponents())
+                if(Component&&Component->ComponentHasTag(TEXT("CP229MutationVisualFill")))
+                    Fill=Cast<UDirectionalLightComponent>(Component);
+            if(!Fill)
+            {
+                Fill=NewObject<UDirectionalLightComponent>(Cam,NAME_None,RF_Transient);
+                if(!Fill){Fail(TEXT("mutation_visual_light"));return;}
+                Fill->ComponentTags.Add(TEXT("CP229MutationVisualFill"));
+                Cam->AddInstanceComponent(Fill);Fill->SetIsReplicated(false);
+                Fill->SetupAttachment(Cam->GetRootComponent());
+                Fill->SetMobility(EComponentMobility::Movable);Fill->SetCastShadows(false);
+                Fill->SetIntensity(3.f);Fill->SetLightColor(FLinearColor::White);
+                Fill->RegisterComponent();Fill->SetWorldRotation(FRotator(-25,-90,0));
+                if(!Fill->IsRegistered()){Fail(TEXT("mutation_visual_register"));return;}
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_MUTATION_VISUAL_FILL render=%llu"),GFrameCounter);
+            }
+            if(Now-StepAutoSince>.65&&!bStepAutoCaptureA){bStepAutoCaptureA=Capture(TEXT("pre-mutation-ready"));return;}
+            if(!bStepAutoCaptureA||FScreenshotRequest::IsScreenshotRequested())return;
+        }
         if(Now-StepAutoSince<1.||Speed>2.5)return;
         // Already verified route evidence belongs to the previous trial.
         // This distinct trial starts on the canonical spawn floor and tests
@@ -1434,6 +1488,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
                FMath::Abs(P->GetActorLocation().Z-Capsule->GetScaledCapsuleHalfHeight()-30.)>1.8){
                 Fail(TEXT("mutation_seam_position"));return;
             }
+            if(bMutationVisual&&!bStepAutoCaptureA){bStepAutoCaptureA=Capture(TEXT("before-tool"));return;}
+            if(bMutationVisual&&FScreenshotRequest::IsScreenshotRequested())return;
             Phase(14);
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_MP_MUTATION_INPUT tx=%lld tick=%lld player=%d x=%.3f z=%.3f"),
                 Tx,Tick,PS->GetPlayerId(),X,P->GetActorLocation().Z);
@@ -1457,6 +1513,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         if(!Stamp||Tx!=2||!W->J1Interactive()){Fail(TEXT("mutation_postrelease_gate"));return;}
         if(StepAutoPhase==15){
+            if(bMutationVisual&&Now-StepAutoSince>.15&&!bStepAutoCaptureA)
+                bStepAutoCaptureA=Capture(TEXT("post-mutation-moving"));
             if(StepAutoStartX-X>=(bMPClient?30.:100.)){
                 StepCourseAutoRelease();Phase(16);
             }else if(Now-StepAutoSince>20.)Fail(TEXT("mutation_motion_timeout"));
