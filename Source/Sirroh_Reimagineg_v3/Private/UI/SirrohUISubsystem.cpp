@@ -939,7 +939,7 @@ void USirrohUISubsystem::CreateCharacterPreview(UWorld* MenuWorld)
     PreviewCharacter->SetActorLocation(FVector(0,0,-100000));
     PreviewCharacter->SetActorEnableCollision(false);
     PreviewIdentityComponent = USirrohCharacterIdentityComponent::FindOrCreate(PreviewCharacter);
-    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podglï¿½d");
+    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podgl¹d");
     if (!PreviewIdentityComponent->ApplyProfile(Draft))
         UE_LOG(LogSirrohUI, Error, TEXT("Creator preview: appearance application failed."));
 
