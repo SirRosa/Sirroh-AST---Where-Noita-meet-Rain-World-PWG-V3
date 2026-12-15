@@ -1,4 +1,5 @@
 #include "UI/SirrohUISubsystem.h"
+#include "PWG/SirrohNoSave.h"
 
 
 
@@ -938,7 +939,7 @@ void USirrohUISubsystem::CreateCharacterPreview(UWorld* MenuWorld)
     PreviewCharacter->SetActorLocation(FVector(0,0,-100000));
     PreviewCharacter->SetActorEnableCollision(false);
     PreviewIdentityComponent = USirrohCharacterIdentityComponent::FindOrCreate(PreviewCharacter);
-    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podgl¹d");
+    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podglï¿½d");
     if (!PreviewIdentityComponent->ApplyProfile(Draft))
         UE_LOG(LogSirrohUI, Error, TEXT("Creator preview: appearance application failed."));
 
@@ -1040,6 +1041,7 @@ void USirrohUISubsystem::SetCreatorView(bool bFace)
 bool USirrohUISubsystem::CreateCharacter(const FSirrohCharacterProfile& Profile)
 {
     if (!Profile.IsValid()) return false; // Saving data must not depend on the preview renderer.
+    if (!SirrohNoSave::PermitWrite(TEXT("Profile.CreateCharacter"))) return false;
     auto* Save = Cast<USirrohCharacterSaveGame>(UGameplayStatics::CreateSaveGameObject(USirrohCharacterSaveGame::StaticClass()));
     if (!Save) return false;
     Save->Profile = Profile;
