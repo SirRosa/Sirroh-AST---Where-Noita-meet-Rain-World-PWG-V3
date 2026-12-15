@@ -3,6 +3,47 @@
 #include <set>
 
 namespace pwg::field::a2::f5 {
+// The normal path walk is unchanged. For explicit Windows GUID-addressed
+// test storage, the actual filesystem root is Volume{...}\\, not the
+// synthetic Win32 device prefix \\\\?\\. Walk all real ancestors including
+// that volume root with the same trusted policy and symlink-status checks.
+inline std::optional<std::vector<fs::path>> GuidVolumePhysicalChain(const fs::path& path,const fs::path& volumeRoot){
+#if defined(_WIN32)
+    const auto name=volumeRoot.wstring();
+    if(!path.is_absolute()||path.lexically_normal()!=path||
+       name.size()!=48||name.compare(0,11,L"\\\\?\\Volume{")!=0||name.back()!=L'}')return {};
+    bool nonzero=false;
+    for(size_t i=11;i<47;++i){
+        const auto c=name[i];
+        if(i==19||i==24||i==29||i==34){if(c!=L'-')return {};}
+        else{
+            if(!((c>=L'0'&&c<=L'9')||(c>=L'a'&&c<=L'f')||(c>=L'A'&&c<=L'F')))return {};
+            nonzero|=c!=L'0';
+        }
+    }
+    if(!nonzero)return {};
+    std::vector<fs::path> chain;
+    for(auto p=path;!p.empty();){
+        if(p==volumeRoot){chain.emplace_back(name+L"\\");return chain;}
+        chain.push_back(p);
+        auto parent=p.parent_path();if(parent==p)break;p=parent;
+    }
+#else
+    (void)path;(void)volumeRoot;
+#endif
+    return {};
+}
+inline bool SafeGuidVolumePhysical(const fs::path& path,const P::PhysicalPolicy& policy,const fs::path& volumeRoot){
+    auto chain=GuidVolumePhysicalChain(path,volumeRoot);
+    if(!policy||!chain)return false;
+    for(const auto& physical:*chain){
+        if(!policy(physical))return false;
+        std::error_code ec;auto status=fs::symlink_status(physical,ec);
+        if(fs::is_symlink(status)||(ec&&ec!=std::errc::no_such_file_or_directory))return false;
+        if(physical==chain->back()&&(ec||!fs::is_directory(status)))return false;
+    }
+    return true;
+}
 // File-backed implementation for an independently provisioned supervisor
 // namespace. The authority must protect this directory and its generation
 // history against WAL writers, clients and rollback; ordinary file hashes
@@ -16,11 +57,14 @@ class DurableRotationTrustSupervisor final : public IRotationTrustSupervisor {
     const fs::path dir_;
     const P::PhysicalPolicy policy_;
     const W::Identity identity_;
+    const fs::path guidVolumeRoot_;
     ExclusiveWriter lock_;
     bool locked_=false,failed_=false;
     std::future<Reply> work_;
     struct State {Snapshot snapshot;Digest marker;};
-    bool safe(const fs::path& p)const{return P::SafePhysical(p,policy_);}
+    bool safe(const fs::path& p)const{
+        return guidVolumeRoot_.empty()?P::SafePhysical(p,policy_):SafeGuidVolumePhysical(p,policy_,guidVolumeRoot_);
+    }
     fs::path file(uint64_t n,const char* suffix)const{return dir_/(std::to_string(n)+suffix);}
     static Bytes marker(const W::Identity& id,uint64_t n,const Digest& previous,std::span<const uint8_t> canonical){
         W::Writer w;w.u(Magic,4);w.u(1,2);w.u(0,2);w.u(n,8);
@@ -111,8 +155,10 @@ class DurableRotationTrustSupervisor final : public IRotationTrustSupervisor {
         }catch(...){return {Result::ConflictOrUnknown,{}};}
     }
 public:
-    DurableRotationTrustSupervisor(fs::path provisioned,P::PhysicalPolicy trustedPolicy,W::Identity identity):
-        dir_(std::move(provisioned)),policy_(std::move(trustedPolicy)),identity_(std::move(identity)){}
+    DurableRotationTrustSupervisor(fs::path provisioned,P::PhysicalPolicy trustedPolicy,W::Identity identity,
+                                   fs::path guidVolumeRoot={}):
+        dir_(std::move(provisioned)),policy_(std::move(trustedPolicy)),identity_(std::move(identity)),
+        guidVolumeRoot_(std::move(guidVolumeRoot)){}
     ~DurableRotationTrustSupervisor()override{if(work_.valid())work_.wait();}
     DurableRotationTrustSupervisor(const DurableRotationTrustSupervisor&)=delete;
     // Explicit supervisor-side provisioning ONLY; never invoked by game

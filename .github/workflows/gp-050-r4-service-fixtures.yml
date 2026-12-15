@@ -4,6 +4,7 @@ on:
     branches: ['work/gp-050-r4-service']
     paths:
       - 'Tools/GP-050/R4ServiceOperatorPlan*.ps1'
+      - 'Tools/GP-050/R4TestVolumePlan.ps1'
       - '.github/workflows/gp-050-r4-service-fixtures.yml'
 permissions:
   contents: read
@@ -17,6 +18,7 @@ jobs:
           sparse-checkout: |
             Tools/GP-050/R4ServiceOperatorPlan.ps1
             Tools/GP-050/R4ServiceOperatorPlanTests.ps1
+            Tools/GP-050/R4TestVolumePlan.ps1
           sparse-checkout-cone-mode: false
       - name: Read-only inert fixtures (no SCM or ACL mutations)
         shell: pwsh
