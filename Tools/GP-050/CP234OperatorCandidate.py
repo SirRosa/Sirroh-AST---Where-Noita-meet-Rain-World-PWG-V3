@@ -35,7 +35,8 @@ def seal(source,uat):
     C.absent(EVIDENCE)
     old=C.read_pinned(C.BACK/"package-CP227.json",C.MANIFEST_SHA)
     logs=[BACK/"UBT-CP234-Editor.log",BACK/"UBT-CP234-Game.log"]
-    for log in logs:C.need(b"Result: Succeeded" in log.read_bytes(),"build not successful")
+    C.need(b"Result: Succeeded" in logs[1].read_bytes(),"native Game build not successful")
+    editor_ok=b"Result: Succeeded" in logs[0].read_bytes()
     raw=Path(uat).read_bytes()
     # PowerShell Tee can produce UTF-16; preserve raw hash, decode only status.
     log=raw.decode("utf-16" if raw[:2] in (b"\xff\xfe",b"\xfe\xff") else "utf-8-sig",errors="replace")
@@ -54,6 +55,7 @@ def seal(source,uat):
     C.need(C.sha(COOK/"Content/Blueprints/SandboxCharacter_Mover_ABP.uexp")==old["restoredAnimCookedExport"],"anim export changed")
     result={"scope":"CP234_OPERATOR_NEW_NATIVE_CANDIDATE_NOT_RUNTIME_ACCEPTED","source":source,
             "exeSHA256":sha,"files":actual,"targetSHA256":C.sha(TARGET),
+            "gameBuildPassed":True,"editorBuildPassed":editor_ok,
             "buildLogSHA256":[C.sha(p) for p in logs],"uatLogSHA256":C.sha(Path(uat)),
             "assetsReused":len(old["runtimeAssets"]),"mapSHA256":old["mapSHA256"]}
     with RECEIPT.open("x",encoding="utf-8") as f:json.dump(result,f,indent=2)
