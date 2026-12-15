@@ -1,0 +1,23 @@
+name: GP-050 R4 isolated operator-plan fixtures
+on:
+  push:
+    branches: ['work/gp-050-r4-service']
+    paths:
+      - 'Tools/GP-050/R4ServiceOperatorPlan*.ps1'
+      - '.github/workflows/gp-050-r4-service-fixtures.yml'
+permissions:
+  contents: read
+jobs:
+  inert-plan:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Tools/GP-050/R4ServiceOperatorPlan.ps1
+            Tools/GP-050/R4ServiceOperatorPlanTests.ps1
+          sparse-checkout-cone-mode: false
+      - name: Read-only inert fixtures (no SCM or ACL mutations)
+        shell: pwsh
+        run: ./Tools/GP-050/R4ServiceOperatorPlanTests.ps1

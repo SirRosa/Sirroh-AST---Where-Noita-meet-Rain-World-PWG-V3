@@ -49,13 +49,26 @@ inline bool clientTrusted(HANDLE pipe,PSID expected){
     Handle token(t);auto b=tokenUser(token);
     return !b.empty()&&::EqualSid(reinterpret_cast<TOKEN_USER*>(b.data())->User.Sid,expected);
 }
-inline bool complete(HANDLE pipe,OVERLAPPED& o,DWORD timeout,DWORD& transferred){
-    if(::WaitForSingleObject(o.hEvent,timeout)==WAIT_OBJECT_0)
-        return ::GetOverlappedResult(pipe,&o,&transferred,0)!=0;
+inline bool complete(HANDLE pipe,OVERLAPPED& o,DWORD timeout,DWORD& transferred,DWORD* failure=nullptr){
+    const DWORD waited=::WaitForSingleObject(o.hEvent,timeout);
+    if(waited==WAIT_OBJECT_0){
+        const bool ok=::GetOverlappedResult(pipe,&o,&transferred,0)!=0;
+        if(failure)*failure=ok?ERROR_SUCCESS : ::GetLastError();
+        return ok;
+    }
+    const DWORD error=waited==WAIT_TIMEOUT?ERROR_TIMEOUT:
+        (waited==WAIT_FAILED?::GetLastError():ERROR_GEN_FAILURE);
     ::CancelIoEx(pipe,&o);
     // Drain cancellation before releasing the OVERLAPPED and buffer.
     (void)::GetOverlappedResult(pipe,&o,&transferred,1);
+    if(failure)*failure=error;
     return false;
+}
+// Only connection-level faults are fatal to the service. Timeouts and
+// abandoned connections are routine; rejected requests must not stop it.
+inline bool authorityConnectRetryable(DWORD error) noexcept {
+    return error==ERROR_TIMEOUT||error==ERROR_NO_DATA||
+        error==ERROR_BROKEN_PIPE||error==ERROR_PIPE_NOT_CONNECTED;
 }
 inline bool send(HANDLE pipe,const Bytes& bytes,DWORD timeout){
     if(bytes.empty()||bytes.size()>supervisorwire::Limit)return false;
@@ -156,13 +169,25 @@ public:
             1,DWORD(supervisorwire::Limit),DWORD(supervisorwire::Limit),4000,&sa);
         return pipe_.valid();
     }
-    bool serveOne(const W::Identity& configured,IRotationTrustSupervisor& store,DWORD waitMs=1000){
-        if(!pipe_.valid()||authorized_.empty()||!configured.valid()||!configured.generalizedMaterials)return false;
-        Handle event(::CreateEventW(nullptr,1,0,nullptr));if(!event.valid())return false;
+    bool serveOne(const W::Identity& configured,IRotationTrustSupervisor& store,DWORD waitMs=1000,bool* endpointFault=nullptr){
+        if(endpointFault)*endpointFault=false;
+        const auto failed=[&](DWORD error){
+            if(endpointFault){
+                *endpointFault=!authorityConnectRetryable(error);
+                if(!*endpointFault&&error!=ERROR_TIMEOUT)(void)::DisconnectNamedPipe(pipe_);
+            }
+            return false;
+        };
+        if(!pipe_.valid()||authorized_.empty()||!configured.valid()||!configured.generalizedMaterials)return failed(ERROR_INVALID_HANDLE);
+        Handle event(::CreateEventW(nullptr,1,0,nullptr));if(!event.valid())return failed(::GetLastError());
         OVERLAPPED o{};o.hEvent=event;DWORD n=0;
         if(!::ConnectNamedPipe(pipe_,&o)){
             const auto err=::GetLastError();
-            if(err!=ERROR_PIPE_CONNECTED&&(err!=ERROR_IO_PENDING||!complete(pipe_,o,waitMs,n)))return false;
+            if(err!=ERROR_PIPE_CONNECTED){
+                if(err!=ERROR_IO_PENDING)return failed(err);
+                DWORD completionError=ERROR_SUCCESS;
+                if(!complete(pipe_,o,waitMs,n,&completionError))return failed(completionError);
+            }
         }
         struct Disconnect{HANDLE h;~Disconnect(){::DisconnectNamedPipe(h);}} end{pipe_};
         auto raw=receive(pipe_,4000);if(!raw||!clientTrusted(pipe_,authorized_.data()))return false;

@@ -9,6 +9,8 @@
 #include <sddl.h>
 #include <iostream>
 #include <charconv>
+#include <cwchar>
+#include "R4ServiceLifecycle.h"
 namespace F=pwg::field;namespace Q=F::a2::f5;namespace W=Q::W;
 namespace S=Q::supervisorwin;
 static const Q::fs::path Root=L"C:/ProgramData/PWG-R4";
@@ -73,11 +75,29 @@ static std::optional<uint64_t> number(const wchar_t* p){
  uint64_t n=0;auto r=std::from_chars(s.data(),s.data()+s.size(),n);
  return r.ec==std::errc{}&&r.ptr==s.data()+s.size()?std::optional<uint64_t>(n):std::nullopt;
 }
-int wmain(int argc,wchar_t** argv){
- if(argc!=7){std::cerr<<"R4 authority: mode world seed epoch side authorized-host-SID (preprovisioned namespace only)\n";return 2;}
- const std::wstring mode=argv[1];
- if(mode!=L"serve"&&mode!=L"provision-fresh"&&mode!=L"preflight")return 2;
- if(!S::systemProcess(::GetCurrentProcess())){std::cerr<<"R4_AUTHORITY_DENIED service principal\n";return 3;}
+// The SCM service name and all authority configuration are fixed at process
+// launch. SCM StartService arguments never override the configured identity.
+static wchar_t ServiceName[]=L"PWG-R4-Test";
+static void serviceEvent(const std::string& message,WORD type) noexcept {
+ try {
+   const std::wstring wide(message.begin(),message.end());
+   HANDLE event=::RegisterEventSourceW(nullptr,ServiceName);
+   if(!event)return;
+   LPCWSTR strings[]={wide.c_str()};
+   // No event-source registration, registry changes, or extra files.
+   (void)::ReportEventW(event,type,0,1,nullptr,1,0,strings,nullptr);
+   ::DeregisterEventSource(event);
+ }catch(...){}
+}
+static void marker(const std::string& message,r4service::Control* service,WORD type=EVENTLOG_INFORMATION_TYPE){
+ if(type==EVENTLOG_ERROR_TYPE)std::cerr<<message<<std::endl;
+ else std::cout<<message<<std::endl;
+ if(service)serviceEvent(message,type);
+}
+static int runAuthority(const std::wstring& mode,wchar_t** argv,r4service::Control* control){
+ if(!S::systemProcess(::GetCurrentProcess())){marker("R4_AUTHORITY_DENIED service principal",control,EVENTLOG_ERROR_TYPE);return 3;}
+ // Service entry additionally requires the genuine noninteractive session.
+ if(control){DWORD session=0;if(!::ProcessIdToSessionId(::GetCurrentProcessId(),&session)||session!=0)return 3;}
  auto world=number(argv[2]),seed=number(argv[3]),epoch=number(argv[4]),side=number(argv[5]);
  if(!world||!*world||!seed||!epoch||!*epoch||!side||(*side!=128&&*side!=256))return 2;
  PSID raw=nullptr;if(!::ConvertStringSidToSidW(argv[6],&raw))return 2;
@@ -89,19 +109,107 @@ int wmain(int argc,wchar_t** argv){
  auto active=F::a2::scaledfixture::SelectFixture(id.config,uint16_t(*side));
  if(!active)return 2;id.active=*active;id.generalizedMaterials=true;
  if(!id.valid()||!Q::P::SafePhysical(Store,physical)||!Q::fs::is_directory(Store)){
-   std::cerr<<"R4_AUTHORITY_DENIED protected namespace\n";return 4;
+   marker("R4_AUTHORITY_DENIED protected namespace",control,EVENTLOG_ERROR_TYPE);return 4;
  }
- if(mode==L"preflight"){std::cout<<"R4_AUTHORITY_PREFLIGHT_READY\n";return 0;}
+ if(control&&control->stopping())return 0;
+ if(mode==L"preflight"){
+   marker("R4_AUTHORITY_PREFLIGHT_READY",control);
+   if(control)control->markReady();
+   return 0;
+ }
  Q::DurableRotationTrustSupervisor store(Store,physical,id);
  if(mode==L"provision-fresh"){
    if(!store.ProvisionFresh())return 5;
-   std::cout<<"R4_AUTHORITY_GENESIS_VERIFIED\n";return 0;
+   marker("R4_AUTHORITY_GENESIS_VERIFIED",control);
+   if(control)control->markReady();
+   return 0;
  }
  auto snapshot=store.Load(id);
- if(!snapshot||!Q::DecodeSupervisorSnapshot(*snapshot,id)){std::cerr<<"R4_AUTHORITY_DENIED unprovisioned or invalid state\n";return 5;}
+ if(!snapshot||!Q::DecodeSupervisorSnapshot(*snapshot,id)){marker("R4_AUTHORITY_DENIED unprovisioned or invalid state",control,EVENTLOG_ERROR_TYPE);return 5;}
+ if(control&&control->stopping())return 0;
  S::LocalAuthorityEndpoint endpoint;
- if(!endpoint.open(raw)){std::cerr<<"R4_AUTHORITY_DENIED endpoint\n";return 6;}
- std::cout<<"R4_AUTHORITY_READY generation="<<snapshot->generation<<std::endl;
- // External operator manages lifetime; native game never launches this.
- for(;;)(void)endpoint.serveOne(id,store);
+ if(!endpoint.open(raw)){marker("R4_AUTHORITY_DENIED endpoint",control,EVENTLOG_ERROR_TYPE);return 6;}
+ marker("R4_AUTHORITY_READY generation="+std::to_string(snapshot->generation),control);
+ if(control)control->markReady();
+ // Stop admits no new iterations after observing the request. An in-flight
+ // bounded pipe exchange and any outstanding durable CAS drain naturally.
+ // Store destruction waits for pending CAS work; never terminate its thread.
+ while(!control||!control->stopping()){
+   bool endpointFault=false;
+   (void)endpoint.serveOne(id,store,1000,control?&endpointFault:nullptr);
+   if(endpointFault){marker("R4_AUTHORITY_DENIED endpoint fault",control,EVENTLOG_ERROR_TYPE);return 6;}
+ }
+ return 0;
+}
+
+static wchar_t** ServiceArgs=nullptr;
+static std::wstring ServiceMode;
+static std::atomic<int> ServiceExit{r4service::WorkerFailure};
+struct ServiceContext {
+ r4service::Control control;
+ SERVICE_STATUS_HANDLE handle=nullptr;
+ bool publish(r4service::Status s) const noexcept {
+   SERVICE_STATUS st{};
+   st.dwServiceType=SERVICE_WIN32_OWN_PROCESS;
+   switch(s.phase){
+     case r4service::Phase::StartPending:st.dwCurrentState=SERVICE_START_PENDING;break;
+     case r4service::Phase::Running:
+       st.dwCurrentState=SERVICE_RUNNING;st.dwControlsAccepted=SERVICE_ACCEPT_STOP|SERVICE_ACCEPT_SHUTDOWN;break;
+     case r4service::Phase::StopPending:st.dwCurrentState=SERVICE_STOP_PENDING;break;
+     case r4service::Phase::Stopped:st.dwCurrentState=SERVICE_STOPPED;break;
+   }
+   st.dwCheckPoint=s.checkpoint;
+   st.dwWaitHint=s.checkpoint?10000:0;
+   st.dwWin32ExitCode=s.result?ERROR_SERVICE_SPECIFIC_ERROR:ERROR_SUCCESS;
+   st.dwServiceSpecificExitCode=DWORD(s.result);
+   return ::SetServiceStatus(handle,&st)!=FALSE;
+ }
+};
+static DWORD WINAPI serviceControl(DWORD code,DWORD,LPVOID,LPVOID context){
+ auto& c=static_cast<ServiceContext*>(context)->control;
+ switch(code){
+   case SERVICE_CONTROL_STOP:case SERVICE_CONTROL_SHUTDOWN:c.requestStop();return NO_ERROR;
+   case SERVICE_CONTROL_INTERROGATE:return NO_ERROR; // SCM retains the last published status.
+   default:return ERROR_CALL_NOT_IMPLEMENTED;
+ }
+}
+static void WINAPI serviceMain(DWORD argc,LPWSTR* argv){
+ ServiceContext ctx;
+ ctx.handle=::RegisterServiceCtrlHandlerExW(ServiceName,serviceControl,&ctx);
+ if(!ctx.handle){ServiceExit=r4service::StatusFailure;return;}
+ const bool exactStart=argc==1&&argv&&argv[0]&&_wcsicmp(argv[0],ServiceName)==0;
+ const int result=r4service::run(ctx.control,[&](r4service::Control& c){
+   if(!exactStart)return 2;
+   return runAuthority(ServiceMode,ServiceArgs,&c);
+ },[&](r4service::Status s){
+   if(s.phase==r4service::Phase::Stopped){
+     if(s.result)serviceEvent("R4_SERVICE_FAILED code="+std::to_string(s.result),EVENTLOG_ERROR_TYPE);
+     else serviceEvent("R4_SERVICE_STOPPED code=0",EVENTLOG_INFORMATION_TYPE);
+     ServiceExit=s.result;
+   }
+   return ctx.publish(s);
+ });
+ ServiceExit=result;
+}
+int wmain(int argc,wchar_t** argv){
+ if(argc!=7){
+   std::cerr<<"R4 authority: mode world seed epoch side authorized-host-SID (preprovisioned namespace only)\n";
+   return 2;
+ }
+ const std::wstring mode=argv[1];
+ if(mode==L"serve"||mode==L"provision-fresh"||mode==L"preflight")
+   return runAuthority(mode,argv,nullptr);
+ if(mode!=L"service-serve"&&mode!=L"service-provision-fresh"&&mode!=L"service-preflight")return 2;
+ // Do not invoke SCM or touch the namespace from a developer process.
+ DWORD session=0;
+ if(!S::systemProcess(::GetCurrentProcess())||!::ProcessIdToSessionId(::GetCurrentProcessId(),&session)||session!=0){
+   std::cerr<<"R4_AUTHORITY_DENIED service principal\n";return 3;
+ }
+ ServiceArgs=argv;ServiceMode=mode.substr(8);
+ SERVICE_TABLE_ENTRYW table[]={{ServiceName,serviceMain},{nullptr,nullptr}};
+ if(!::StartServiceCtrlDispatcherW(table)){
+   std::cerr<<"R4_SERVICE_DISPATCH_FAILED "<<::GetLastError()<<std::endl;
+   return r4service::StatusFailure;
+ }
+ return ServiceExit.load();
 }
