@@ -61,14 +61,15 @@ def seal(source,uat):
     with RECEIPT.open("x",encoding="utf-8") as f:json.dump(result,f,indent=2)
     print("CANDIDATE_SEALED",len(actual),sha,C.sha(RECEIPT))
 
-def prepare(run,port,pin):
+def prepare(run,port,pin,verify_only=False):
     C.need(re.fullmatch(r"CP234-OPV2-[A-Za-z0-9_-]{1,48}",run)!=None,"fresh operator run required")
     C.need(1024<=port<=65535,"port invalid")
     receipt=C.read_pinned(RECEIPT,pin)
     C.need(receipt["scope"]=="CP234_OPERATOR_NEW_NATIVE_CANDIDATE_NOT_RUNTIME_ACCEPTED" and files()==receipt["files"] and C.sha(EXE)==receipt["exeSHA256"],"candidate altered")
     base=EVIDENCE/run
     journal=C.TESTER/run/"F5-Isolated/TerrainJournal"
-    C.absent(base);C.absent(C.TESTER/run)
+    if not verify_only:
+        C.absent(base);C.absent(C.TESTER/run)
     C.need(C.TESTER.is_dir(),"tester root missing")
     roles={}
     leaves=[journal]
@@ -90,8 +91,23 @@ def prepare(run,port,pin):
         travel=C.MAP+"?listen" if role=="host" else "127.0.0.1:"+str(port)+"?PWGv3GrantId="+C.GRANT+"?PWGv3M1Profile="+C.PROFILE
         roles[role]={"executable":str(EXE),"workingDirectory":str(PROJECT),"argvTemplate":[travel,*args],"nonceUnresolved":nonce}
     for path in leaves:C.safe(path)
-    for path in leaves:path.mkdir(parents=True,exist_ok=False)
-    C.need(all(C.safe(p).is_dir() and not list(p.iterdir()) for p in leaves),"prepared leaves not empty")
+    if not verify_only:
+        for path in leaves:path.mkdir(parents=True,exist_ok=False)
+    roots=[base,C.TESTER/run]
+    expected=set(leaves)
+    for root in roots:
+        for leaf in leaves:
+            if root in leaf.parents:
+                expected.update(p for p in leaf.parents if root in p.parents or p==root)
+    actual=set()
+    for root in roots:
+        pending=[root]
+        while pending:
+            path=C.safe(pending.pop())
+            C.need(path in expected and path.is_dir(),"unexpected path in fresh run")
+            actual.add(path)
+            pending.extend(path.iterdir())
+    C.need(actual==expected and all(not list(p.iterdir()) for p in leaves),"prepared namespace mismatch")
     print(json.dumps({"status":"PREPARED_NOT_AUTHORIZED","launchAllowed":False,
                       "run":run,"endpoint":"127.0.0.1:"+str(port),"source":receipt["source"],
                       "exeSHA256":receipt["exeSHA256"],"roles":roles,"emptyLeaves":len(leaves),
@@ -101,10 +117,11 @@ def prepare(run,port,pin):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False);sp=p.add_subparsers(dest="mode",required=True)
     s=sp.add_parser("seal");s.add_argument("--source",required=True);s.add_argument("--uat-log",required=True)
-    q=sp.add_parser("prepare");q.add_argument("--run",required=True);q.add_argument("--port",type=int,required=True);q.add_argument("--receipt-sha",required=True)
+    for mode in ("prepare","verify-prepared"):
+        q=sp.add_parser(mode);q.add_argument("--run",required=True);q.add_argument("--port",type=int,required=True);q.add_argument("--receipt-sha",required=True)
     a=p.parse_args()
     try:
         if a.mode=="seal":seal(a.source,a.uat_log)
-        else:prepare(a.run,a.port,a.receipt_sha)
+        else:prepare(a.run,a.port,a.receipt_sha,verify_only=a.mode=="verify-prepared")
     except (ValueError,OSError,KeyError) as e:
         print("PREPARATION_DENIED: "+str(e),file=sys.stderr);sys.exit(2)
