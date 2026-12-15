@@ -19,3 +19,17 @@ Shared production/inert transaction and atomic Windows store relocated to plugin
 - CP227 EXE a22e055dfdefc192fa53fab42d1bddc3b0f90671b5bce921675df2d3b4eb773c unchanged; PID20176 actual save inventory 2/2 unchanged. No real grants, live registry reads, protected host or trial, ACL or Lygn. J2–J4 NOT_RUN. 
 
 - Corrected UAT PID51528 exit0, proper separate stage CP234-OperatorStage, seal PID36532 exit0 51/51; receipt SHA256 3a9f2a8615be2674c69ab2c5706611a335483f22c52f4cbf67885be7e6ef8ffc. Candidate packaged, actual operator and host NOT_RUN. Editor rebuild still pending; no fresh role directories or operator action invoked by this turn.
+
+## Final Editor and prepared operator handoff (09:51 CET)
+
+- Final Editor PID36516 exit0, 9/9, UBT 74.77s. Plugin DLL SHA256 885a255c3004259c9e3c019bbeea40be6ad3eea7304df3ec071db11d4ef74ef0 (without space); log UBT-CP234-Editor-final.log SHA256 076bcbbcdbc777b6a92ef2be6f7ca20b6fb195cb789a506aae9754f1125d1052. SDK compilation conflict resolved; existing numeric and Windows include warnings remain. Game and sealed package unchanged. Original package receipt retains the historical Editor state at sealing, not rewritten.
+- Preparation PID15928 exit0, CP234-OPV2-001, six empty leaves including fresh host GP050. Read-only verify-prepared PID44404 exit0 checks the exact new namespace and sealed package, status PREPARED_NOT_AUTHORIZED, launchAllowed=false, host operator flag only. Combined subprocess test wrapper was denied by device policy; no negative-test result claimed. No existing registry or save touched. Save inventory PID15088 2/2 unchanged.
+- PID40640 exit0 at 09:51 CET: shared slot clear, zero TCP/UDP local endpoints on 17830 (observation only, no reservation).
+
+The run is **prepared, not started**. Do not execute prepare again for CP234-OPV2-001. Obtain the same inert host configuration with:
+
+```powershell
+python -B D:/PWG/Tools/GP-050/CP234OperatorCandidate.py verify-prepared --run CP234-OPV2-001 --port 17830 --receipt-sha 3a9f2a8615be2674c69ab2c5706611a335483f22c52f4cbf67885be7e6ef8ffc
+```
+
+Only the actual authorized local human operator, in the intended Windows account, should start the host using the returned host-only template (fresh evidence nonce, no grant or client, recheck free slot and port before launch). Require actual native gate/world/scope readiness before any operator command. Only that human can complete the Windows Hello prompt. No remotely asserted authentication, no approval by chat or automated click. Actual positive OS verification, local UI receipt and J2–J4 remain NOT_RUN. The new candidate is build-ready for the operator; it is not a runtime acceptance. 
