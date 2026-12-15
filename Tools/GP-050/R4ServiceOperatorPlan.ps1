@@ -3,7 +3,7 @@ param(
     [ValidateSet('Plan','CaptureStopped','VerifyRollback')][string]$Action='Plan',
     [string]$Binary,[string]$Sha256,[string]$World,[string]$Seed,
     [string]$Epoch,[string]$Side,[string]$HostSid,[string]$PlanFile,[string]$OwnershipFile,
-    [string]$VolumeDrive,[string]$VolumeGuid,[string]$VolumeSerial
+    [string]$VolumeDrive,[string]$VolumeGuid,[string]$VolumeSerial,[switch]$PartitionMode
 )
 # Read-only; no service, registry, permission, trust or filesystem mutations.
 Set-StrictMode -Version Latest
@@ -20,7 +20,7 @@ function Convert-R4UInt([string]$Value,[bool]$Nonzero){
     Require-R4 (!$Nonzero -or $n -ne 0) 'zero identity'
     return $n.ToString([Globalization.CultureInfo]::InvariantCulture)
 }
-function New-R4Config([string]$World,[string]$Seed,[string]$Epoch,[string]$Side,[string]$HostSid,[string]$Sha256,[string]$VolumeDrive,[string]$VolumeGuid,[string]$VolumeSerial){
+function New-R4Config([string]$World,[string]$Seed,[string]$Epoch,[string]$Side,[string]$HostSid,[string]$Sha256,[string]$VolumeDrive,[string]$VolumeGuid,[string]$VolumeSerial,[bool]$PartitionMode=$false){
     $w=Convert-R4UInt $World $true;$s=Convert-R4UInt $Seed $false;$e=Convert-R4UInt $Epoch $true
     $z=Convert-R4UInt $Side $true
     Require-R4 ($z -in @('128','256')) 'invalid side'
@@ -29,7 +29,7 @@ function New-R4Config([string]$World,[string]$Seed,[string]$Epoch,[string]$Side,
     Require-R4 ($sid.Value -notin @('S-1-5-18','S-1-5-32-544')) 'trusted principal cannot be host'
     Require-R4 ($Sha256 -cmatch '^[0-9a-fA-F]{64}$') 'invalid SHA256'
     $cfg=[pscustomobject][ordered]@{world=$w;seed=$s;epoch=$e;side=$z;hostSid=$sid.Value;sha256=$Sha256.ToLowerInvariant()}
-    $v=New-R4VolumeConfig $VolumeDrive $VolumeGuid $VolumeSerial
+    $v=New-R4VolumeConfig $VolumeDrive $VolumeGuid $VolumeSerial $PartitionMode
     if($v){$cfg | Add-Member -NotePropertyName volume -NotePropertyValue $v}
     return $cfg
 }
@@ -37,7 +37,7 @@ function Get-R4Images($Config){
     Set-R4Paths $Config
     $tail="$($Config.world) $($Config.seed) $($Config.epoch) $($Config.side) $($Config.hostSid)"
     $v=Get-R4VolumeConfig $Config
-    if($v){$tail+=" --test-volume $($v.drive) $($v.guid) $($v.serial)"}
+    if($v){$tail+=" $(Get-R4VolumeFlag $v) $($v.drive) $($v.guid) $($v.serial)"}
     [pscustomobject][ordered]@{
         preflight=('"'+$script:R4Exe+'" service-preflight '+$tail)
         provision=('"'+$script:R4Exe+'" service-provision-fresh '+$tail)
@@ -63,7 +63,7 @@ function New-R4Plan($Config,$Facts){
     if($v){
         $plan | Add-Member -NotePropertyName volumeBinding -NotePropertyValue $Facts.volumeBinding
         $plan | Add-Member -NotePropertyName configFile -NotePropertyValue ($script:R4Root+'\R4VolumeConfig.txt')
-        $plan | Add-Member -NotePropertyName configText -NotePropertyValue (Get-R4VolumeConfigText $Config)
+        $plan | Add-Member -NotePropertyName configText -NotePropertyValue (Get-R4VolumeConfigText $Config $Facts.volumeBinding)
         $plan.plannedArtifacts=@($script:R4Root,$script:R4Store,$script:R4Exe,$plan.configFile,$script:R4Name)
     }
     return $plan
@@ -135,9 +135,9 @@ function Assert-R4Plan($Plan){
     Require-R4 ($Plan.account -ceq 'LocalSystem' -and $Plan.startMode -ceq 'Manual' -and $Plan.serviceType -ceq 'Own Process') 'wrong service configuration'
     $c=$Plan.config
     if($v){
-        $validated=New-R4Config $c.world $c.seed $c.epoch $c.side $c.hostSid $c.sha256 $v.drive $v.guid $v.serial
+        $validated=New-R4Config $c.world $c.seed $c.epoch $c.side $c.hostSid $c.sha256 $v.drive $v.guid $v.serial (Test-R4PartitionMode $v)
         Assert-R4VolumeModel $v $Plan.volumeBinding
-        Require-R4 ($Plan.configFile -ceq ($script:R4Root+'\R4VolumeConfig.txt') -and $Plan.configText -ceq (Get-R4VolumeConfigText $validated)) 'changed protected config'
+        Require-R4 ($Plan.configFile -ceq ($script:R4Root+'\R4VolumeConfig.txt') -and $Plan.configText -ceq (Get-R4VolumeConfigText $validated $Plan.volumeBinding)) 'changed protected config'
         Require-R4 ((@($Plan.plannedArtifacts) -join '|') -ceq (@($script:R4Root,$script:R4Store,$script:R4Exe,$Plan.configFile,$script:R4Name) -join '|')) 'changed artifact plan'
     }else{
         Require-R4 (!$Plan.PSObject.Properties['volumeBinding'] -and !$Plan.PSObject.Properties['configFile'] -and !$Plan.PSObject.Properties['configText']) 'unexpected volume binding'
@@ -211,11 +211,11 @@ function Assert-R4Ownership($Expected,$Observed){
 }
 if($MyInvocation.InvocationName -ne '.'){
     if($Action -eq 'Plan'){
-        $config=New-R4Config $World $Seed $Epoch $Side $HostSid $Sha256 $VolumeDrive $VolumeGuid $VolumeSerial
+        $config=New-R4Config $World $Seed $Epoch $Side $HostSid $Sha256 $VolumeDrive $VolumeGuid $VolumeSerial ([bool]$PartitionMode)
         $plan=New-R4Plan $config (Get-R4PlanFacts $Binary $config)
         $plan | ConvertTo-Json -Depth 12
     }else{
-        Require-R4 (!$VolumeDrive -and !$VolumeGuid -and !$VolumeSerial) 'volume override forbidden for rollback'
+        Require-R4 (!$VolumeDrive -and !$VolumeGuid -and !$VolumeSerial -and !$PartitionMode) 'volume override forbidden for rollback'
         Require-R4 ([bool]$PlanFile) 'plan file required'
         $plan=Get-Content -LiteralPath $PlanFile -Raw | ConvertFrom-Json
         $observed=Get-R4OwnedInventory $plan

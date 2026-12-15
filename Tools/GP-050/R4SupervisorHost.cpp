@@ -128,6 +128,32 @@ static bool protectedServiceConfig(const r4volume::Selection& selected,wchar_t**
  }
  return true;
 }
+// Partition mode shares a disk with other volumes. Reject an untrusted
+// raw-device writer; do not infer raw access protection from NTFS ACLs.
+static bool protectedRawDevice(const std::wstring& name){
+ r4volume::Handle h(::CreateFileW(name.c_str(),READ_CONTROL,FILE_SHARE_READ|FILE_SHARE_WRITE,
+   nullptr,OPEN_EXISTING,0,nullptr));
+ if(!h.valid())return false;
+ PSECURITY_DESCRIPTOR raw=nullptr;
+ const DWORD err=::GetSecurityInfo(h.value,SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION|DACL_SECURITY_INFORMATION,
+                                   nullptr,nullptr,nullptr,nullptr,&raw);
+ struct Release{PSECURITY_DESCRIPTOR p;~Release(){if(p)::LocalFree(p);}} release{raw};
+ return err==ERROR_SUCCESS&&protectedConfigAcl(raw,FILE_WRITE_DATA|FILE_APPEND_DATA|FILE_WRITE_EA|FILE_WRITE_ATTRIBUTES|FILE_DELETE_CHILD);
+}
+static std::optional<r4volume::Facts> observeTestVolume(const r4volume::Selection& selected){
+ const auto root=selected.volumeRoot();
+ auto f=r4volume::observe(selected,protectedAcl(root,true,true),r4volume::exactPath(selected,root));
+ if(f&&selected.sharedPartition){
+   const auto disk=L"\\\\.\\PhysicalDrive"+std::to_wstring(f->disk);
+   f->rawProtected=protectedRawDevice(disk)&&protectedRawDevice(selected.guid.substr(0,selected.guid.size()-1));
+   for(const auto drive:{L"C:\\",L"D:\\"}){
+     auto guid=r4volume::mappedGuid(drive);
+     auto extent=guid?r4volume::volumeExtent(*guid):std::nullopt;
+     if(!extent||(extent->disk==f->disk&&!protectedRawDevice(guid->substr(0,guid->size()-1))))f->rawProtected=false;
+   }
+ }
+ return f;
+}
 // The selected volume has a strictly protected root, unlike the default
 // ancestor policy. The same ACL check is used for every descendant.
 class TestBoundary {
@@ -142,7 +168,7 @@ public:
  bool live(){
    if(denied_.load())return false;
    const auto root=selected_.volumeRoot();
-   auto now=r4volume::observe(selected_,protectedAcl(root,true,true),r4volume::exactPath(selected_,root));
+   auto now=observeTestVolume(selected_);
    const Q::fs::path guidRoot(selected_.guid);
    if(!now||!r4volume::accepts(selected_,*now)||!r4volume::unchanged(initial_,*now)||
       !r4volume::exactPath(selected_,guidRoot)||!protectedAcl(guidRoot,true,true))return fail();
@@ -220,22 +246,24 @@ static int runAuthority(const std::wstring& mode,int argc,wchar_t** argv,r4servi
  Q::P::PhysicalPolicy policy=physical;
  std::unique_ptr<TestBoundary> boundary;
  if(argc==11){
-   if(!control||std::wstring_view(argv[7])!=L"--test-volume")return 2;
-   auto selected=r4volume::select(argv[8],argv[9],argv[10]);
+   const std::wstring_view flag(argv[7]);
+   if(!control||(flag!=L"--test-volume"&&flag!=L"--test-partition"))return 2;
+   auto selected=r4volume::select(argv[8],argv[9],argv[10],flag==L"--test-partition");
    if(!selected)return 2;
    const auto volumeRoot=selected->volumeRoot();
-   auto initial=r4volume::observe(*selected,protectedAcl(volumeRoot,true,true),r4volume::exactPath(*selected,volumeRoot));
+   auto initial=observeTestVolume(*selected);
    if(!initial||!r4volume::accepts(*selected,*initial)){
      marker("R4_AUTHORITY_DENIED dedicated volume",control,EVENTLOG_ERROR_TYPE);return 4;
    }
    // Immutable sidecar on the same protected volume duplicates the exact
    // identity/configuration in ImagePath; mode alone may change while stopped.
-   std::string config="R4-SVC1-test-volume-v1\n";
+   std::string config=selected->sharedPartition?"R4-SVC1-test-partition-v2\n":"R4-SVC1-test-volume-v1\n";
    for(int i=2;i<11;++i){
      if(i!=2)config+=' ';
      for(const wchar_t* c=argv[i];*c;++c){if(*c<32||*c>126)return 2;config+=char(*c);}
    }
    config+='\n';
+   if(selected->sharedPartition)config+=r4volume::partitionBinding(*initial);
    boundary=std::make_unique<TestBoundary>(*selected,*initial,std::move(config));
    policy=[&](const Q::fs::path& path){return boundary->physical(path);};
    auto module=r4volume::modulePath();
@@ -349,7 +377,10 @@ int wmain(int argc,wchar_t** argv){
  if(!S::systemProcess(::GetCurrentProcess())||!::ProcessIdToSessionId(::GetCurrentProcessId(),&session)||session!=0){
    std::cerr<<"R4_AUTHORITY_DENIED service principal\n";return 3;
  }
- if(argc==11&&(std::wstring_view(argv[7])!=L"--test-volume"||!r4volume::select(argv[8],argv[9],argv[10])))return 2;
+ if(argc==11){
+   const std::wstring_view flag(argv[7]);
+   if((flag!=L"--test-volume"&&flag!=L"--test-partition")||!r4volume::select(argv[8],argv[9],argv[10],flag==L"--test-partition"))return 2;
+ }
  ServiceArgs=argv;ServiceArgc=argc;ServiceMode=mode.substr(8);
  SERVICE_TABLE_ENTRYW table[]={{ServiceName,serviceMain},{nullptr,nullptr}};
  if(!::StartServiceCtrlDispatcherW(table)){

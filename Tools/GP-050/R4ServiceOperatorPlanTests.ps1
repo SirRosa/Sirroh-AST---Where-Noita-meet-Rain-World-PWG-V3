@@ -106,4 +106,70 @@ Deny {$p=New-R4Plan $vcfg (VolumeFacts);$p.configText+='bad';Assert-R4Plan $p} '
 Deny {$p=New-R4Plan $vcfg (VolumeFacts);$p.configFile='S:\bad.txt';Assert-R4Plan $p} 'changed protected config'
 Deny {$p=New-R4Plan $vcfg (VolumeFacts);$p.plannedArtifacts+='bad';Assert-R4Plan $p} 'changed artifact plan'
 Pass {Initialize-R4VolumeNative;Require-R4 ([bool]('R4VolumeReadOnlyNative' -as [type])) 'native probe compile'}
+$pcfg=New-R4Config '1' '0' '1' '128' $sid $hash 'R:' $guid '12345' $true
+function PartitionFacts {
+    $f=VolumeFacts
+    $v=$f.volumeBinding
+    $v.disk=0
+    $fields=[ordered]@{
+        partition=[pscustomobject][ordered]@{disk=0;offset=630194176;length=536870912}
+        c=[pscustomobject][ordered]@{disk=0;offset=1048576;length=209715200}
+        d=[pscustomobject][ordered]@{disk=0;offset=210763776;length=419430400}
+        diskGuid='12345678-1234-5678-abcd-010203040506';partitionGuid='87654321-4321-8765-abcd-060504030201'
+        gptBasic=$true;layoutDisjoint=$true;rawProtected=$true;rawSecurity=@('inert');capacity=524288000
+    }
+    foreach($key in $fields.Keys){$v | Add-Member -NotePropertyName $key -NotePropertyValue $fields[$key]}
+    return $f
+}
+Pass {
+    $p=New-R4Plan $pcfg (PartitionFacts);Assert-R4Plan $p
+    Require-R4 ($p.config.volume.mode -ceq 'partition' -and $p.images.serve.EndsWith(" --test-partition R: $guid 12345")) 'partition launch'
+    Require-R4 ($p.configText -ceq ("R4-SVC1-test-partition-v2"+[char]10+"1 0 1 128 $sid --test-partition R: $guid 12345"+[char]10+"12345678-1234-5678-abcd-010203040506 87654321-4321-8765-abcd-060504030201 630194176 536870912"+[char]10)) 'partition sidecar'
+}
+Pass {
+    $p=New-R4Plan $vcfg (VolumeFacts);Assert-R4Plan $p
+    Require-R4 ($p.configText.StartsWith("R4-SVC1-test-volume-v1") -and $p.images.serve -match ' --test-volume ') 'separate disk mode changed'
+}
+Deny {New-R4VolumeConfig '' '' '' $true} 'partition selection required'
+Deny {$f=PartitionFacts;$f.volumeBinding.partition=$f.volumeBinding.d;New-R4Plan $pcfg $f} 'partition overlap'
+Deny {$f=PartitionFacts;$f.volumeBinding.partition=$f.volumeBinding.c;New-R4Plan $pcfg $f} 'partition overlap'
+Deny {$f=PartitionFacts;$f.volumeBinding.partition.offset--;New-R4Plan $pcfg $f} 'partition overlap'
+Deny {$f=PartitionFacts;$f.volumeBinding.c.offset=$f.volumeBinding.d.offset;New-R4Plan $pcfg $f} 'partition overlap'
+Deny {$f=PartitionFacts;$f.volumeBinding.partition.length=0;New-R4Plan $pcfg $f} 'partition overlap'
+Deny {$f=PartitionFacts;$f.volumeBinding.partition.offset=[long]::MaxValue;New-R4Plan $pcfg $f} 'partition overlap'
+Deny {$f=PartitionFacts;$f.volumeBinding.partition.disk=9;$f.volumeBinding.disk=9;New-R4Plan $pcfg $f} 'wrong physical device'
+Deny {$f=PartitionFacts;$f.volumeBinding.gptBasic=$false;New-R4Plan $pcfg $f} 'unverified native partition'
+Deny {$f=PartitionFacts;$f.volumeBinding.layoutDisjoint=$false;New-R4Plan $pcfg $f} 'unverified native partition'
+Deny {$f=PartitionFacts;$f.volumeBinding.rawProtected=$false;New-R4Plan $pcfg $f} 'unverified native partition'
+Deny {$f=PartitionFacts;$f.volumeBinding.partitionGuid=[guid]::Empty.ToString('D');New-R4Plan $pcfg $f} 'partition identity unavailable'
+Deny {$f=PartitionFacts;$f.volumeBinding.diskGuid='unknown';New-R4Plan $pcfg $f} 'partition identity unavailable'
+Deny {$f=PartitionFacts;$f.volumeBinding.capacity=268435455;New-R4Plan $pcfg $f} 'insufficient filesystem capacity'
+Deny {$f=PartitionFacts;$f.volumeBinding.capacity=536870913;New-R4Plan $pcfg $f} 'insufficient filesystem capacity'
+Deny {$f=PartitionFacts;$f.volumeBinding.rootAcl=$false;New-R4Plan $pcfg $f} 'unsafe volume root'
+Deny {$f=PartitionFacts;$f.volumeBinding.noReparse=$false;New-R4Plan $pcfg $f} 'unsafe volume root'
+Deny {$f=PartitionFacts;$f.volumeBinding.bus='File Backed Virtual';New-R4Plan $pcfg $f} 'untrusted backing storage'
+Deny {$p=New-R4Plan $pcfg (PartitionFacts);$p.volumeBinding.partitionGuid='11111111-2222-3333-4444-555555555555';Assert-R4Plan $p} 'changed protected config'
+Deny {$p=New-R4Plan $pcfg (PartitionFacts);$p.volumeBinding.partition.offset+=1048576;Assert-R4Plan $p} 'changed protected config'
+Deny {$p=New-R4Plan $pcfg (PartitionFacts);$p.images.serve=$p.images.serve.Replace('--test-partition','--test-volume');Assert-R4Plan $p} 'changed command line'
+Deny {$p=New-R4Plan $pcfg (PartitionFacts);$v=(PartitionFacts).volumeBinding;$v.d.length-=1048576;Assert-R4SameVolume $p.volumeBinding $v} 'volume binding changed'
+Pass {
+    $p=New-R4Plan $pcfg (PartitionFacts);$r=$p | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    Assert-R4Plan $r;Assert-R4SameVolume $p.volumeBinding $r.volumeBinding
+}
+Pass {
+    $acl=[Security.AccessControl.RawSecurityDescriptor]::new('O:BAG:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;BU)')
+    $null=Assert-R4RawStorageAcl $acl
+}
+Deny {
+    $acl=[Security.AccessControl.RawSecurityDescriptor]::new('O:BAG:BAD:P(A;;GA;;;SY)(A;;GW;;;BU)')
+    Assert-R4RawStorageAcl $acl
+} 'untrusted raw storage writer'
+Deny {
+    $acl=[Security.AccessControl.RawSecurityDescriptor]::new('O:BUG:BAD:P(A;;GA;;;SY)')
+    Assert-R4RawStorageAcl $acl
+} 'unsafe raw storage owner'
+Deny {
+    $acl=[Security.AccessControl.RawSecurityDescriptor]::new('O:BAG:BAD:P(A;;0x2;;;BU)')
+    Assert-R4RawStorageAcl $acl
+} 'untrusted raw storage writer'
 "R4_OPERATOR_PLAN_PASS checks=$checks inert_fixtures=1 mutations=0 actual_SCM=NOT_RUN"
