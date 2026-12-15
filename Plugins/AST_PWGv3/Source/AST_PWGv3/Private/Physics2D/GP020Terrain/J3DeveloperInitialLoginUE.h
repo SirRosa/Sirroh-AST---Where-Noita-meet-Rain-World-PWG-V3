@@ -130,6 +130,46 @@ public:
         UE_LOG(LogTemp,Display,TEXT("GP050_DEV_SCOPE session=%s domain=%llu profile=%s"),*GS->SessionId,(unsigned long long)S->domainEpoch,*Profile);
         return Out;
     }
+    // Native owner fact, not operator permission. No URL, log, IPC, or
+    // external caller identity is accepted as evidence of lifecycle.
+    struct FOperatorOwnerObservation {
+        Dev::Scope scope;
+        Dev::Lifecycle lifecycle;
+    };
+    std::optional<FOperatorOwnerObservation> ObserveOperatorOwner(
+            const J3DevNative::PeerPrincipal& Principal,Dev::Kind Kind)const{
+        if(!Context()||!HostMatches()||!Grants||Pending||LivePin||bLiveRetiring||
+           Principal.issuer!=Dev::DeveloperIssuer||Principal.subject<=DeveloperHostSubject||
+           Scope.profile[16]!=9)return {};
+        const auto* Owner=GM.Get();
+        if(!Owner||!IsDeveloperAdmissionEnabled(*Owner)||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050J2Host"))||
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3DeveloperAllowLAN")))return {};
+        const auto ActualScope=InitialDeveloperScope(*Owner);
+        if(!ActualScope||*ActualScope!=Scope)return {};
+        const auto* GS=Owner->GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        if(!GS||GS->PlayerArray.Num()!=1)return {};
+        const auto* P=APWGv3DynamicPlayground::Find(Owner->GetWorld());
+        // Before initial publication there is no J2 runtime owner yet.
+        // After publication only the existing exact product slot can qualify.
+        const bool Initial=!bEverPublished&&!bAdopted&&(!P||!P->IsActive());
+        if(!Initial&&(!P||!P->J2OperatorOwnerReady(*this)))return {};
+        if(Initial&&Kind!=Dev::Kind::JoinNew)return {};
+        const auto Life=Native.developerLifecycle<Dev::Lifecycle>(Principal,true);
+        if(!Life.slotAvailable)return {};
+        if(Kind==Dev::Kind::JoinNew){
+            if(Life.state!=Dev::Life::NeverAdmitted||Life.lastPawnGeneration)return {};
+        }else if(Kind==Dev::Kind::ReconnectExisting){
+            if(Life.state!=Dev::Life::Retired||!Life.lastPawnGeneration)return {};
+        }else return {};
+        return FOperatorOwnerObservation{Scope,Life};
+    }
+    bool OperatorLedgerCompatible(const J3DevNative::PeerPrincipal& Principal,Dev::Kind Kind,
+            std::optional<std::string_view> Baseline,std::string_view Proposed)const{
+        return ObserveOperatorOwner(Principal,Kind).has_value()&&
+            Grants->OperatorDocumentCompatible(Scope,Baseline)&&
+            Grants->OperatorDocumentCompatible(Scope,Proposed);
+    }
     bool Preflight(const FString& Options)const{
         if(!Context()||!HostMatches()||Pending||bAdopted||bEverPublished)return false;
         auto Selection=ParseDeveloperOptions(Options);return Selection&&Selection->profile==Scope.profile;

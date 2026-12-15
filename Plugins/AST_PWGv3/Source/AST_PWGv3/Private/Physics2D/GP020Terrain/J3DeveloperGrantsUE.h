@@ -89,6 +89,11 @@ public:
         if(!N)return {};
         return MakeShareable(new FDeveloperGrantRegistry(GM,S,*N));
     }
+    // Internal operator preflight only. No import or write; the accepted
+    // native ledger stays authoritative even if the on-disk file rolls back.
+    bool OperatorDocumentCompatible(const Scope& S,std::optional<std::string_view> Bytes)const{
+        return Context(S)&&Grants.operatorDocumentCompatible(Bytes,Now());
+    }
     // Only the already isolated host Saved dir is a source. The operator
     // can atomically replace the file; all earlier rows remain immutable.
     bool LoadLocalGrants(const Scope& S){

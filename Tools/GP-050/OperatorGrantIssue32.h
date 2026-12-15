@@ -19,6 +19,7 @@ struct Observation {
     // obtained from the authenticated native adapter, never from CLI data.
     uint64_t hostInstance=0, operatorConfirmation=0, ownerRevision=0;
 };
+using Bytes=std::optional<std::string>; // nullopt = verified absent file
 struct Authority {
     virtual ~Authority()=default;
     // None unless actual local operator identity and explicit per-action
@@ -26,6 +27,9 @@ struct Authority {
     // The subject is selected by that owner, not inferred from a client.
     virtual std::optional<Observation> observe()=0;
     virtual std::optional<G::Exact> freshSelector()=0;
+    // Must inspect the actual live accepted native ledger, without loading
+    // or altering it. No default fallback to a temporary empty validator.
+    virtual bool validateLedger(const Bytes& baseline,std::string_view proposed)=0;
 };
 enum class Status { Published, AuthorityUnavailable, InvalidState, InvalidLedger,
                     Stale, Conflict, StorageFailure };
@@ -34,7 +38,6 @@ struct Result {
     // Not for logging; only return to authorized local operator adapter.
     std::optional<G::Spec> localOnly;
 };
-using Bytes=std::optional<std::string>; // nullopt = verified absent file
 struct Store {
     virtual ~Store()=default;
     // Held under one exclusive cooperating-writer lock for entire transaction.
@@ -138,7 +141,8 @@ inline Result issue(Authority& authority,Store& store,G::Kind kind){
     if(!spec.valid())return {Status::InvalidState,{}};
     doc.grants[doc.count++]=spec;
     const auto bytes=serialize(doc);
-    if(!validator.load(bytes,current->now))return {Status::InvalidLedger,{}};
+    if(!validator.load(bytes,current->now)||!authority.validateLedger(old,bytes))
+        return {Status::InvalidLedger,{}};
     // Revalidate the authenticated operator, actual owner and lifecycle just
     // before publication. The live adapter must serialize this with its
     // native owner; external files/logs cannot supply this guarantee.
@@ -146,7 +150,8 @@ inline Result issue(Authority& authority,Store& store,G::Kind kind){
     if(!final||!same(*first,*final,kind)||!same(*current,*final,kind))return {Status::Stale,{}};
     const auto status=store.replaceExact(old,bytes,[&]{
         auto latest=authority.observe();
-        return latest&&same(*first,*latest,kind)&&same(*final,*latest,kind);
+        return latest&&same(*first,*latest,kind)&&same(*final,*latest,kind)&&
+            authority.validateLedger(old,bytes);
     });
     return status==Status::Published?Result{status,spec}:Result{status,{}};
 }

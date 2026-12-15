@@ -174,9 +174,28 @@ template<class Handle> class GrantRegistry final {
     Clock::time_point steadyHigh_{};
     bool haveTime_=false,closed_=false;
     bool open()const noexcept{return enabled_&&!closed_&&scope_.valid()&&hostSubject_;}
+    bool timeAllowed(Time now)const noexcept{
+        return open()&&now.utc&&(!haveTime_||(now.utc>=utcHigh_&&now.steady>=steadyHigh_));
+    }
     bool time(Time now)noexcept{
-        if(!open()||!now.utc||(haveTime_&&(now.utc<utcHigh_||now.steady<steadyHigh_)))return false;
+        if(!timeAllowed(now))return false;
         haveTime_=true;utcHigh_=now.utc;steadyHigh_=now.steady;return true;
+    }
+    // Shared native append-only checks; read-only operator preflight must
+    // use the actual accepted server prefix, not a second empty ledger.
+    bool documentAllowed(const Document& doc,Time now)const noexcept{
+        if(doc.scope!=scope_||doc.count<count_)return false;
+        for(size_t i=0;i<doc.count;++i){
+            const auto& g=doc.grants[i];
+            if(g.subject==hostSubject_)return false;
+            if(i<count_){
+                auto old=rows_[i].spec;
+                if(old.revoked&&!g.revoked)return false;
+                old.revoked=g.revoked;
+                if(old!=g)return false;
+            }else if(g.expiresUtc>now.utc&&g.expiresUtc-now.utc>MaxGrantLifetimeSeconds)return false;
+        }
+        return true;
     }
     static bool live(const Row& r,Time now)noexcept {
         return !r.spec.revoked&&now.utc<r.spec.expiresUtc&&now.steady<r.deadline;
@@ -197,23 +216,22 @@ public:
     std::optional<PeerPrincipal> hostPrincipal()const noexcept{
         return open()?std::optional<PeerPrincipal>(PeerPrincipal{DeveloperIssuer,hostSubject_}):std::nullopt;
     }
+    // Read-only preflight of an operator's baseline or proposed document.
+    // Absent registry is acceptable ONLY before any row was ever accepted.
+    // Does not advance clocks, load rows, bind, issue or authenticate.
+    bool operatorDocumentCompatible(std::optional<std::string_view> bytes,Time now)const noexcept{
+        if(!timeAllowed(now))return false;
+        if(!bytes)return count_==0;
+        const auto doc=Parser(*bytes).parse();
+        return doc&&documentAllowed(*doc,now);
+    }
     // Atomic append-only import. Operator may flip revoked false->true,
     // never remove/change an existing record, reuse its ID, or reopen it.
     // Time is observed independently of the local file.
     bool load(std::string_view bytes,Time now)noexcept {
         if(!time(now))return false;
         const auto doc=Parser(bytes).parse();
-        if(!doc||doc->scope!=scope_||doc->count<count_)return false;
-        for(size_t i=0;i<doc->count;++i){
-            const auto& g=doc->grants[i];
-            if(g.subject==hostSubject_)return false;
-            if(i<count_){
-                auto old=rows_[i].spec;
-                if(old.revoked&&!g.revoked)return false;
-                old.revoked=g.revoked;
-                if(old!=g)return false;
-            }else if(g.expiresUtc>now.utc&&g.expiresUtc-now.utc>MaxGrantLifetimeSeconds)return false;
-        }
+        if(!doc||!documentAllowed(*doc,now))return false;
         for(size_t i=0;i<doc->count;++i){
             const auto& g=doc->grants[i];
             auto& r=rows_[i];

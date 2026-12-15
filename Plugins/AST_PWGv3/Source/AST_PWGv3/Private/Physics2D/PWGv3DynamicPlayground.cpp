@@ -875,6 +875,15 @@ static bool J2NativeAdmissionReady(){
         FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)&&Role==TEXT("host");
 }
 #endif
+bool APWGv3DynamicPlayground::J2OperatorOwnerReady(const PWGv3J3UE::FDeveloperInitialLoginUE& Login)const{
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return J2NativeAdmissionReady()&&IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&!J3ResetBlocked()&&
+        Physics->DeveloperLogin.Get()==&Login&&Physics->J2ReservationAvailable(*GS);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::J2LivePreflight(const PWGv3J3UE::FDeveloperInitialLoginUE& Login,const FString& Options)const{
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;

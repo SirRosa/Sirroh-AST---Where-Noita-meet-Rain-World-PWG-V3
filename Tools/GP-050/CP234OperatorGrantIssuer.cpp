@@ -31,12 +31,13 @@ static G::Time fixtureTime(){
 // inputs. Lifecycle comes from the actual native registry in this fixture.
 struct FixtureAuthority final:O::Authority{
     J::NativePeerRegistry<H>& native;
+    G::GrantRegistry<H>& accepted;
     G::Scope scope=fixtureScope();
     G::Time now=fixtureTime();
     uint64_t subject=2,revision=1,instance=1,confirmation=1,serial=0;
     bool operatorAuthenticated=false,confirmed=false,hostLive=false,slot=true;
     unsigned reads=0,denyAt=0,changeAt=0,changeMode=0;
-    explicit FixtureAuthority(J::NativePeerRegistry<H>& n):native(n){}
+    FixtureAuthority(J::NativePeerRegistry<H>& n,G::GrantRegistry<H>& g):native(n),accepted(g){}
     void enable(){operatorAuthenticated=confirmed=hostLive=true;reads=0;}
     std::optional<O::Observation> observe() override{
         ++reads;
@@ -52,6 +53,11 @@ struct FixtureAuthority final:O::Authority{
     }
     std::optional<G::Exact> freshSelector() override{
         return G::Exact("inert-selector-"+std::to_string(++serial));
+    }
+    bool validateLedger(const O::Bytes& baseline,std::string_view proposed) override{
+        const auto view=baseline?std::optional<std::string_view>(*baseline):std::nullopt;
+        return accepted.operatorDocumentCompatible(view,now)&&
+            accepted.operatorDocumentCompatible(proposed,now);
     }
 };
 struct MemoryStore final:O::Store{
@@ -71,8 +77,8 @@ struct MemoryStore final:O::Store{
 };
 static void deniedAndStale(){
     J::NativePeerRegistry<H> native(1,64,J::DeveloperNativePolicy{});
-    FixtureAuthority a(native);MemoryStore s;
-    G::GrantRegistry<H> registry(a.scope,1,true);
+    G::GrantRegistry<H> registry(fixtureScope(),1,true);
+    FixtureAuthority a(native,registry);MemoryStore s;
     const auto host=native.reserveDeveloperHost(registry,{1});
     CHECK(host&&native.attach(*host,{{1},{2},{3},{4}}));
     CHECK(O::issue(a,s,G::Kind::JoinNew).status==O::Status::AuthorityUnavailable);
@@ -136,8 +142,8 @@ static void actualAtomicFixture(){
     const auto target=root/L"inert-registry.json";
     O::WindowsStore store(target);
     J::NativePeerRegistry<H> native(1,64,J::DeveloperNativePolicy{});
-    FixtureAuthority a(native);a.enable();
-    G::GrantRegistry<H> registry(a.scope,1,true);
+    G::GrantRegistry<H> registry(fixtureScope(),1,true);
+    FixtureAuthority a(native,registry);a.enable();
     const auto host=native.reserveDeveloperHost(registry,{1});
     CHECK(host&&native.attach(*host,{{1},{2},{3},{4}}));
     O::WindowsStore competing(target);
@@ -189,9 +195,32 @@ static void actualAtomicFixture(){
     const auto third=read(store);CHECK(third&&registry.load(*third,a.now));
     const auto thirdDoc=G::Parser(*third).parse();CHECK(thirdDoc&&thirdDoc->count==3);
     CHECK(thirdDoc->grants[0]==old&&thirdDoc->grants[1]==*reconnect.localOnly);
+    // New delta: actual live ledger is stronger than a freshly parsed file.
+    // Neither absent nor truncated/revived disk state is an issuance baseline.
+    CHECK(!registry.operatorDocumentCompatible(std::nullopt,a.now));
+    CHECK(!registry.operatorDocumentCompatible(*original,a.now));
+    CHECK(!registry.operatorDocumentCompatible(*second,a.now));
+    CHECK(registry.operatorDocumentCompatible(*third,a.now));
+    const auto lastPublishedSerial=a.serial;
+    a.subject=4;
+    MemoryStore rollback;
+    CHECK(O::issue(a,rollback,G::Kind::JoinNew).status==O::Status::InvalidLedger);
+    CHECK(!rollback.data&&rollback.writes==0);
+    rollback.data=*second;
+    CHECK(O::issue(a,rollback,G::Kind::JoinNew).status==O::Status::InvalidLedger);
+    CHECK(rollback.data==second&&rollback.writes==0);
+    auto altered=*thirdDoc;altered.grants[0].revoked=false;
+    rollback.data=O::serialize(altered);
+    CHECK(O::issue(a,rollback,G::Kind::JoinNew).status==O::Status::InvalidLedger);
+    CHECK(rollback.writes==0);
+    const auto future=G::Time{a.now.utc+30,a.now.steady+std::chrono::seconds(30)};
+    CHECK(registry.operatorDocumentCompatible(*third,future));
+    CHECK(registry.size()==3&&registry.load(*third,a.now)); // observation is not clock mutation
+    const auto past=G::Time{a.now.utc-1,a.now.steady-std::chrono::seconds(1)};
+    CHECK(!registry.operatorDocumentCompatible(*third,past));
     auto forbidden=*thirdDoc;forbidden.grants[0].revoked=false;
     CHECK(!registry.load(O::serialize(forbidden),a.now));
-    a.subject=4;--a.serial;
+    a.subject=4;a.serial=lastPublishedSerial-1;
     CHECK(O::issue(a,store,G::Kind::JoinNew).status==O::Status::InvalidLedger);
     CHECK(read(store)==third);
     CHECK(store.acquire());
