@@ -7,7 +7,7 @@ public class AST_PWGv3 : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
-        if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new[] { "bcrypt.lib", "advapi32.lib" });
+        if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new[] { "bcrypt.lib", "advapi32.lib", "runtimeobject.lib", "wtsapi32.lib", "user32.lib" });
         // Optional locally built, pinned MIT dependency. Never auto-download or
         // change shared engine/project config during UBT. K-only builds remain valid.
         // The GP040 branch requires the pinned 3.2.0 native implementation (CP70 compile guard).

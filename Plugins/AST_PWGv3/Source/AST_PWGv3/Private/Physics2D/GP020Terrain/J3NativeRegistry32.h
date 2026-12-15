@@ -129,6 +129,26 @@ public:
         out.state=last?Life::Retired:Life::NeverAdmitted;out.slotAvailable=ownerFree;
         return out;
     }
+    // Internal operator choice from the actual native history. Never use a
+    // client-supplied principal, and never reuse a previously allocated subject.
+    std::optional<PeerPrincipal> operatorPrincipal(bool reconnect)const noexcept{
+        if(!developer_||rows_.empty()||!rows_.front().open||rows_.size()>=limit_||
+           high_>(std::numeric_limits<uint64_t>::max)()-4||
+           rows_.front().source!=NativeConnectionSource::DeveloperLocalHost)return {};
+        const auto issuer=rows_.front().id.principal.issuer;
+        uint64_t subject=rows_.front().id.principal.subject;
+        const Row* latest=nullptr;
+        for(const auto& r:rows_){
+            if(r.source!=NativeConnectionSource::DeveloperGrant)continue;
+            if(r.open||(r.published&&!r.retired)||r.id.principal.issuer!=issuer)return {};
+            if(r.id.principal.subject>subject)subject=r.id.principal.subject;
+            if(r.published&&r.retired)latest=&r;
+        }
+        if(reconnect)return latest?std::optional<PeerPrincipal>(latest->id.principal):std::nullopt;
+        if(subject==(std::numeric_limits<uint64_t>::max)())return {};
+        return PeerPrincipal{issuer,subject+1};
+    }
+    uint64_t operatorRevision()const noexcept{return developer_?high_:0;}
     template<class GrantTicket> bool developerTicketLifecycle(const GrantTicket& t)const noexcept{
         // Kind values are from the independently parsed trusted grant.
         // Dependent type avoids requiring the full developer header here.

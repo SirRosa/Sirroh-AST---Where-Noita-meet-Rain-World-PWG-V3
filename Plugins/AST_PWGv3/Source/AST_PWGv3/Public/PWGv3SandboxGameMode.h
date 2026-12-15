@@ -328,7 +328,7 @@ private:
     bool bPanelOldCursor = false;
 };
 
-namespace PWGv3J3UE { class FDeveloperInitialLoginUE; }
+namespace PWGv3J3UE { class FDeveloperInitialLoginUE; class FOperatorSession; }
 UCLASS()
 class AST_PWGV3_API APWGv3SandboxGameMode : public AGameModeBase
 {
@@ -350,6 +350,8 @@ public:
     static bool IsIsolatedSandbox(const UWorld* World, FString& Reason);
     bool IsGateOpen() const { return bGateOpen; }
     TSharedPtr<PWGv3J3UE::FDeveloperInitialLoginUE> GetDeveloperInitialLogin() const {return DeveloperInitialLogin;}
+    // Requests the local OS confirmation only; never issues without it.
+    void RequestLocalOperatorGrant(bool reconnect);
     // Server C++ only. Called by the approved authentication provider AFTER
     // independent exact-channel verification; never a reflected/client RPC.
     // This receives proof, it cannot authenticate or grant Login itself.
@@ -364,4 +366,5 @@ private:
     bool bGateOpen = false;
     TSharedPtr<FPWGv3D2Runtime> PersistenceRuntime;
     TSharedPtr<PWGv3J3UE::FDeveloperInitialLoginUE> DeveloperInitialLogin;
+    TSharedPtr<PWGv3J3UE::FOperatorSession> OperatorSession;
 };

@@ -135,6 +135,8 @@ public:
     struct FOperatorOwnerObservation {
         Dev::Scope scope;
         Dev::Lifecycle lifecycle;
+        uint64_t nativeRevision=0,fieldRevision=0;
+        bool initial=false;
     };
     std::optional<FOperatorOwnerObservation> ObserveOperatorOwner(
             const J3DevNative::PeerPrincipal& Principal,Dev::Kind Kind)const{
@@ -162,7 +164,14 @@ public:
         }else if(Kind==Dev::Kind::ReconnectExisting){
             if(Life.state!=Dev::Life::Retired||!Life.lastPawnGeneration)return {};
         }else return {};
-        return FOperatorOwnerObservation{Scope,Life};
+        const auto field=Initial?0:P->J2OperatorFieldRevision(*this);
+        if(!Initial&&!field)return {};
+        return FOperatorOwnerObservation{Scope,Life,Native.operatorRevision(),field,Initial};
+    }
+    std::optional<FOperatorOwnerObservation> SelectOperatorOwner(Dev::Kind Kind)const{
+        if(Kind!=Dev::Kind::JoinNew&&Kind!=Dev::Kind::ReconnectExisting)return {};
+        const auto principal=Native.operatorPrincipal(Kind==Dev::Kind::ReconnectExisting);
+        return principal?ObserveOperatorOwner(*principal,Kind):std::nullopt;
     }
     bool OperatorLedgerCompatible(const J3DevNative::PeerPrincipal& Principal,Dev::Kind Kind,
             std::optional<std::string_view> Baseline,std::string_view Proposed)const{

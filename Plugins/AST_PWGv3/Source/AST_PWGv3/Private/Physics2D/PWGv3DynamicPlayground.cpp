@@ -884,6 +884,15 @@ bool APWGv3DynamicPlayground::J2OperatorOwnerReady(const PWGv3J3UE::FDeveloperIn
     return false;
 #endif
 }
+uint64 APWGv3DynamicPlayground::J2OperatorFieldRevision(const PWGv3J3UE::FDeveloperInitialLoginUE& Login)const{
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!J2OperatorOwnerReady(Login))return 0;
+    const auto B=Physics->Joint->bundle();
+    return B&&B->bound?B->bound->id.content.nextTx:0;
+#else
+    return 0;
+#endif
+}
 bool APWGv3DynamicPlayground::J2LivePreflight(const PWGv3J3UE::FDeveloperInitialLoginUE& Login,const FString& Options)const{
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;

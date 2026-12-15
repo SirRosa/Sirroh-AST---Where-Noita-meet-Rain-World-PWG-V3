@@ -3,6 +3,7 @@
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h"
+#include "Physics2D/GP020Terrain/Operator/OperatorAuthorityUE.h"
 #include "HAL/IConsoleManager.h"
 #include "Persistence/PWGv3D2Runtime.h"
 #include "Persistence/PWGv3WriterCommitEvidence.h"
@@ -2925,6 +2926,30 @@ void APWGv3SandboxGameMode::StartPlay()
     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_WORLD_READY legacy_actor_count=0 persistence=awaiting_D2"));
 }
 
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+// These commands carry no identity, scope, selector, or approval argument.
+// They can only request a native Windows consent prompt on the local host.
+static void RequestLocalOperator(UWorld* W,bool reconnect){
+    if(IsInGameThread()&&W){
+        if(auto* GM=W->GetAuthGameMode<APWGv3SandboxGameMode>())GM->RequestLocalOperatorGrant(reconnect);
+    }
+}
+static FAutoConsoleCommandWithWorld GP050OperatorJoinNew(
+    TEXT("PWG.Operator.JoinNew"),TEXT("Request local Windows confirmation for a new Developer player."),
+    FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* W){RequestLocalOperator(W,false);}));
+static FAutoConsoleCommandWithWorld GP050OperatorReconnect(
+    TEXT("PWG.Operator.ReconnectLatest"),TEXT("Request local Windows confirmation for the latest genuinely retired Developer player."),
+    FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* W){RequestLocalOperator(W,true);}));
+#endif
+void APWGv3SandboxGameMode::RequestLocalOperatorGrant(bool reconnect){
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    if(!IsInGameThread()||!DeveloperInitialLogin||!bGateOpen||
+       GetNetMode()!=NM_ListenServer||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050LocalOperator")))return;
+    if(!OperatorSession)OperatorSession=MakeShared<PWGv3J3UE::FOperatorSession>(*this);
+    OperatorSession->Begin(reconnect);
+#endif
+}
 void APWGv3SandboxGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -2933,6 +2958,7 @@ void APWGv3SandboxGameMode::Tick(float DeltaSeconds)
     if(bGateOpen&&GP050DeveloperRequested()){
         if(!DeveloperInitialLogin)DeveloperInitialLogin=PWGv3J3UE::FDeveloperInitialLoginUE::Open(*this);
         if(DeveloperInitialLogin)DeveloperInitialLogin->Poll();
+        if(OperatorSession)OperatorSession->Poll();
     }
 #endif
 }
@@ -2942,6 +2968,7 @@ void APWGv3SandboxGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
     if (GetWorld()) for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
         if(auto* PC=Cast<APWGv3SandboxController>(It->Get())) PC->CloseSandboxPanel();
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    OperatorSession.Reset(); // cancel any outstanding OS prompt before owner teardown
     if(DeveloperInitialLogin){DeveloperInitialLogin->Close();DeveloperInitialLogin.Reset();}
 #endif
     if (PersistenceRuntime) { PersistenceRuntime->Shutdown(); PersistenceRuntime.Reset(); }

@@ -126,6 +126,7 @@ public:
     // Native owner callbacks; no RPC or separate membership reservation.
     // C++ owner observation only; not an RPC or operator authorization.
     bool J2OperatorOwnerReady(const PWGv3J3UE::FDeveloperInitialLoginUE& Login)const;
+    uint64 J2OperatorFieldRevision(const PWGv3J3UE::FDeveloperInitialLoginUE& Login)const;
     bool J2LivePreflight(const PWGv3J3UE::FDeveloperInitialLoginUE& Login,const FString& Options)const;
     bool J2LiveReserve(PWGv3J3UE::FDeveloperInitialLoginUE& Login,UNetConnection& Conn,const FString& Options);
     bool J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC,const APawn& PawnClassDefault,const FTransform& Proposed,FTransform& Out);
