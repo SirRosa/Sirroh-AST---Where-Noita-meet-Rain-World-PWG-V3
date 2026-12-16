@@ -259,7 +259,8 @@ public:
         // Disable scene post-processing only on this actual game viewport:
         // the A3 unlit texture remains the sole terrain color source.
         auto* C=Camera->GetCameraComponent();
-        Camera->SetActorLocationAndRotation(FVector(0,2000,440),FRotator(0,-90,0));
+        const bool bFreshSlice=StepCourse&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"));
+        Camera->SetActorLocationAndRotation(FVector(0,2000,bFreshSlice?0.:440.),FRotator(0,-90,0));
         C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(2680);
         C->SetAspectRatio(16.f/9.f);C->bConstrainAspectRatio=false;
         C->PostProcessBlendWeight=0.f;
