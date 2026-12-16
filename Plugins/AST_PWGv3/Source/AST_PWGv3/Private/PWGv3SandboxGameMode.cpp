@@ -2115,6 +2115,7 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
     // Host-only comparison separates the terrain query from AP input delivery.
     static const bool HostProbe=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbHost"));
     static const bool CatchOnly=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CatchOnly"));
+    static const bool EarlyBrake=CatchOnly&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CatchEarly"));
     if(!Requested||HasAuthority()!=HostProbe||!IsLocalController()||
        GetNetMode()!=(HostProbe?NM_ListenServer:NM_Client)||GP060ClimbPhase==3)return;
     auto Key=[&](FKey K,bool Down){InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
@@ -2156,8 +2157,9 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
     }
     // Catch-only verification brakes sooner and never jumps off the
     // sloped wall into the ungenerated side of the loaded cave.
-    if(GP060ClimbPhase==1&&(CatchOnly?(P.X>=610.||(P.X>555.&&P.Z< -35.)):
-        (P.X>=655.||(P.X>590.&&P.Z< -130.)))){
+    const bool CatchTurn=EarlyBrake?(P.X>=512.||(P.X>480.&&P.Z< -16.)):
+        (P.X>=610.||(P.X>555.&&P.Z< -35.));
+    if(GP060ClimbPhase==1&&(CatchOnly?CatchTurn:(P.X>=655.||(P.X>590.&&P.Z< -130.)))){
         GP060ClimbPhase=2;GP060ClimbJumpAt=Now+.25;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE reverse x=%.3f z=%.3f"),P.X,P.Z);
     }
