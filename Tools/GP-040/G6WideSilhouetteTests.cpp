@@ -1,4 +1,7 @@
 #include "WorldField/Plan/G3BoundedCandidate.h"
+#include "WorldField/Plan/G6FreshWitness.h"
+#include "WorldField/Plan/G6CandidateSpawn.h"
+#include "Traversal/FieldTraversalView.h"
 #include <cstdio>
 #include <fstream>
 
@@ -46,4 +49,33 @@ int main(int argc,char** argv){
         }
     }
     if(rock!=cells||!gallery||!seen[upper])return 4;
+    const auto raw=F::FieldStore::create(f,registry,candidate->cells,active->fieldLimits());
+    if(!raw)return 5;
+    const auto prepared=raw->prepare(raw->read(),1,1,{},active->owners());
+    if(prepared.error!=F::PublishError::None)return 6;
+    const auto root=prepared.prepared.preview();
+    const auto controls=G::freshFixtureAnchors(root);
+    if(!controls)return 7;
+    namespace T=pwg::traversal;
+    const T::View view{{601,1,256,2},1,1,1,true};
+    const F::a1::Origin origin{{0,0},1,4};
+    std::vector<T::FieldOwnerBinding> bindings;
+    for(const auto key:active->owners()){
+        const auto shape=root->derived(key);
+        if(!shape)return 8;
+        bindings.push_back({key,bindings.size()+1,shape->owner.revision,1,0});
+    }
+    const auto geom=T::FieldTraversalView::build(root,view,origin,1,std::move(bindings),
+        {{-2250.,0.},{2250.,1000.}},
+        [&](const auto& r,const auto& o,const auto& v){
+            return r==root&&o.chunk==origin.chunk&&o.revision==origin.revision&&v.receipt==view.receipt&&v.tick==view.tick?
+              T::Availability::Valid:T::Availability::Invalid;
+        },[](const F::Material&){return uint64_t(0);},64,16384,1048576);
+    if(!geom)return 9;
+    const T::CapsuleProfile body{1,30.,86.,0.};
+    const T::Vec2 start{-400.,126.};
+    const auto spawn=G::findStandingSpawn(view,body,*geom,start,140.);
+    if(!spawn||std::abs(spawn->capsuleCenter.x-start.x)>1.||spawn->capsuleCenter.z>start.z||
+        T::sweepCapsulePath(view,body,{{start,0.},{spawn->capsuleCenter,0.}},*geom).evidence.status!=T::Availability::Valid)return 10;
+    std::printf("15 real candidate controls; floor=%.2f spawn=(%.2f,%.2f)\n",spawn->floor.a.z,spawn->capsuleCenter.x,spawn->capsuleCenter.z);
 }
