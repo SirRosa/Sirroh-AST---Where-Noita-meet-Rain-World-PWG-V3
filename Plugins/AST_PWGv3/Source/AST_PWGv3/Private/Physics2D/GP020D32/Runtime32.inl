@@ -24,6 +24,9 @@
 #include "WorldField/Vault5FixtureA.h"
 #include "WorldField/GP050/StepCourse.h"
 #include "WorldField/Plan/G6GeneratedCourse.h"
+#include "WorldField/Plan/G3BoundedCandidate.h"
+#include "WorldField/Plan/G6FreshWitness.h"
+#include "WorldField/Plan/G6CandidateSpawn.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -1450,9 +1453,12 @@ struct FPWGv3DynamicWorld {
            !(bStepMP?bJ3&&*Scaled&&Owner.GetNetMode()==NM_ListenServer:
                      bStepSP&&!bJ3&&!*Scaled&&Owner.GetNetMode()==NM_Standalone)))return false;
         const bool bGP060Preview=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedCourse"));
-        if(bGP060Preview){
+        const bool bGP060Fresh=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"));
+        if(bGP060Preview||bGP060Fresh){
 #if UE_BUILD_DEVELOPMENT
-            if(!bStepCourse||!bStepSP||bStepMP||bJ3||
+            if((bGP060Preview&&bGP060Fresh)||
+               (bGP060Fresh&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style")))||
+               !bStepCourse||!bStepSP||bStepMP||bJ3||
                !FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))||
                FParse::Param(FCommandLine::Get(),TEXT("PWGv3Persistence"))||
                FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5")))return false;
@@ -1463,7 +1469,8 @@ struct FPWGv3DynamicWorld {
         if(!FJ2ViewportProbe::PrepareScene(Owner,bStepCourse&&!bStepMP))return false;
         Epoch=uint64_t(GS.ReadyEpoch)+1;
         F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
-        auto Selected=PWGv3J3UE::SelectFixture(C,*Scaled);if(!Selected)return false;
+        auto Selected=PWGv3J3UE::SelectFixture(C,bGP060Fresh?uint16_t(128):*Scaled);if(!Selected)return false;
+        if(bGP060Fresh)C.generatorHash=pwg::gp060::FreshFixtureGeneratorHash;
         J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
         Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
@@ -1737,7 +1744,18 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
-            if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
+            if(bGP060Fresh){
+                namespace G=pwg::gp060;
+                const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},
+                    {2,21,22,400,{42}},1,200,40,40);
+                const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900},7,42,Epoch,1,240,1024};
+                auto terrain=biome?G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active):std::nullopt;
+                if(!terrain)return false;
+                UE_LOG(LogGP020C,Display,TEXT("GP060_FRESH_TERRAIN_READY seed=%llu side=%u chunks=%llu runs=%llu chamber_q=%u no_save=1"),
+                    (unsigned long long)C.seed,unsigned(C.side),(unsigned long long)terrain->cells.size(),
+                    (unsigned long long)terrain->contourRuns,unsigned(terrain->chamberRadiusQ));
+                Chunks=std::move(terrain->cells);
+            }else if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
             if(bGP060Preview){
                 if(!pwg::gp060::addGeneratedCourse(C,*Registry,Epoch,J1Active,Chunks,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)))return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_GENERATED_COURSE_READY seed=%llu side=%u fixture=1 no_save=1"),
@@ -5303,6 +5321,35 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 const double Top=double(J1FloorBottom+J1FloorThickness)*10./J1Scale;
                 if(double(J1RemovalHalf)*10./J1Scale<=V.HX+1.||Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
+                if(const auto Content=Joint->initialContent();Content&&Content->unboundPreview&&
+                   Content->unboundPreview->config().generatorHash==pwg::gp060::FreshFixtureGeneratorHash){
+                    namespace F=pwg::field;namespace T=pwg::traversal;
+                    const auto& Root=Content->unboundPreview;const auto& O=Content->id.origin;
+                    const F::a1::Origin LocalOrigin{{O.chunk.x,O.chunk.z},O.revision,O.radius};
+                    const T::View View{{Root->config().world,Epoch,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch)},
+                        Root->tick(),1,Content->id.job,true};
+                    std::vector<T::FieldOwnerBinding> Bindings;
+                    for(const auto Key:J1Active.owners()){
+                        const auto Shape=Root->derived(Key);
+                        if(!Shape)return false;
+                        Bindings.push_back({Key,Bindings.size()+1,Shape->owner.revision,Content->id.job,0});
+                    }
+                    const T::Vec2 Start{Admission.position.x,Admission.position.z};
+                    const auto Attest=[&](const auto& R,const auto& Origin,const auto& Seen){
+                        return R==Root&&Origin.chunk==LocalOrigin.chunk&&Origin.revision==LocalOrigin.revision&&
+                            Seen.receipt==View.receipt&&Seen.tick==View.tick?T::Availability::Valid:T::Availability::Invalid;
+                    };
+                    const auto Geometry=T::FieldTraversalView::build(Root,View,LocalOrigin,Epoch,std::move(Bindings),
+                        {{Start.x-160.,Start.z-240.},{Start.x+160.,Start.z+160.}},Attest,
+                        [](const F::Material&){return uint64_t(0);},64,16384,1048576);
+                    const T::CapsuleProfile Body{1,V.HX,V.HZ,0.};
+                    const auto Spawn=Geometry?pwg::gp060::findStandingSpawn(View,Body,*Geometry,Start,140.):std::nullopt;
+                    if(!Spawn||std::abs(Spawn->capsuleCenter.x-Start.x)>1.||Spawn->capsuleCenter.z>Start.z||
+                       T::sweepCapsulePath(View,Body,{{Start,0.},{Spawn->capsuleCenter,0.}},*Geometry).evidence.status!=T::Availability::Valid)
+                        return false;
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_STANDING_SUPPORT floor=%.3f spawn_x=%.3f headroom_verified=1"),
+                        Spawn->floor.a.z,Start.x);
+                }
                 UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
             }else ++NextId;
             if(bF5ColdResume||R3Spec||R4RestoreHead){
