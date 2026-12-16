@@ -347,7 +347,10 @@ bool FPWGv3D2Runtime::Prepare(const FRequest& R,const FSnapshot* Restore)
             if(Found==Restore->Players.end())return false;
             Target=FVector(Found->Xmm/10.0,0,Found->Zmm/10.0);V.TargetMarker=Found->Marker;
         }
-        V.Target.SetLocation(Target);TransactionPeers.Add(V);
+        V.Target.SetLocation(Target);
+        // Initial placement and the native fixture reset must agree on each role.
+        if(!Restore&&!Owner.ResolveIntegratedTerrainSpawn(PC,V.Target))return false;
+        TransactionPeers.Add(V);
     }
     if(TransactionPeers.Num()<1||TransactionPeers.Num()>2)return false;
     if(TransactionPeers.Num()==2 && FVector::Dist(TransactionPeers[0].Target.GetLocation(),TransactionPeers[1].Target.GetLocation())<140.0)return false;

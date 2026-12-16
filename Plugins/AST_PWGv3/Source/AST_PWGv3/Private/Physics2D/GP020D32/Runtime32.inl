@@ -2286,6 +2286,27 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         for(int32 I=0;I<2;++I){const auto& V=Pawns[I];R[size_t(I)]={uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),V.Key,V.HX,V.HZ,80};}
         return R;
     }
+    bool StandaloneJointStanceReady32()const{
+        return Joint&&!bJ3&&!bAttached&&!F5&&!bNativeRequested&&
+            FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
+            Joint->standaloneStanceReady();
+    }
+    bool StandaloneJointStandFits32(const FPawn32& V,float half,const FVector& expected)const{
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+        const auto B=Joint?Joint->bundle():nullptr;
+        if(!B||!B->bound||!Clock||!V.bLocal)return false;
+        const auto Tick=Clock->tick();
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const T::CapsuleProfile Old{1,V.HX,V.HZ,0.},New{1,V.HX,half,0.};
+        // Check the whole larger shape on the same live collision lease.
+        // Leave the native feet contact tolerance, not a head clearance gap.
+        const T::Vec2 At{expected.X,expected.Z+.2};
+        const T::FeatureCoverage Area{{At.x-New.radiusCm-1.,At.z-New.halfHeightCm},
+                                     {At.x+New.radiusCm+1.,At.z+New.halfHeightCm+1.}};
+        const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Old,Area,
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+        return Field.field&&T::sweepCapsulePath(Field.field->view(),New,{{At,0.}},Field.field->geometry()).evidence.status==T::Availability::Valid;
+    }
     void CaptureCatchCatalogue(FPawn32& V){
         if(!APWGv3DynamicPlayground::TraversalNPRequested()||V.CatchCaptureAttempted||!J3NativeMatches(V))return;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
@@ -7473,7 +7494,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             StanceOffset=NativeHalf-Slot->HZ;
             const FVector Expected=Slot->CommittedPosition+FVector(0,0,StanceOffset);
             const FVector Actual=C->GetComponentLocation();
-            if(Joint||bNativeRequested||Clock->structuralOccupied()||!PendingRetire.empty()||
+            if((Joint&&!StandaloneJointStanceReady32())||bNativeRequested||Clock->structuralOccupied()||!PendingRetire.empty()||
                !IsNativeStancePair(Slot->HX,Slot->HZ,NativeHalf)||C->IsSimulatingPhysics()||
                !Solver->bindingValid(Slot->Key)||Slot->CommittedFrame+1!=int32(Session->tick())||
                Slot->LastNativeFrame+1!=F||Slot->Controller.Get()!=Pn->GetController()||
@@ -7483,6 +7504,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     Slot->HZ,NativeHalf,Slot->CommittedFrame,(unsigned long long)Session->tick(),*Expected.ToString(),
                     *C->GetComponentLocation().ToString(),*S->GetLocation_WorldSpace().ToString());
                 return Reject(TEXT("owner_identity_or_shape"));
+            }
+            if(Joint&&StanceOffset>0&&!StandaloneJointStandFits32(*Slot,NativeHalf,Expected)){
+                UE_LOG(LogGP020C,Warning,TEXT("GP060_STANCE_CLEARANCE_DENY pawn=%s"),*GetNameSafe(Pn));
+                return Reject(TEXT("terrain_stance_clearance"));
             }
             if(!Actual.Equals(Expected,.2)){
                 // Native FStanceModifier resizes first, then queues FTeleportEffect.
@@ -8497,7 +8522,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(bJ3&&!J3NativeMatches(V))return false;
             const auto Mode=M->GetMovementModeName();
             if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false; // explicit ownership gate; no dual solver
-            if(!Joint&&!bNativeRequested&&!Clock->structuralOccupied()&&PendingRetire.empty()){
+            if((!Joint||StandaloneJointStanceReady32())&&!bNativeRequested&&!Clock->structuralOccupied()&&PendingRetire.empty()){
                 const auto* C=Cast<UCapsuleComponent>(M->GetUpdatedComponent());
                 if(!C||!FMath::IsNearlyEqual(V.HX,C->GetScaledCapsuleRadius(),.01f))return false;
                 const float NewHalf=C->GetScaledCapsuleHalfHeight();
@@ -8660,7 +8685,8 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     };
                 }
             }
-            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject,Policy,NativePolicy);
+            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject,Policy,NativePolicy,
+                StanceChanges.empty()?nullptr:&StanceChanges);
             // Exact pre-CAS owner evidence. This witness has no authority
             // and cannot generate/release an action or mutate terrain.
             if(Step.committed&&F5&&F5->ProductMode()){
@@ -8734,6 +8760,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(Step.committed||Step.code!=pwg::j1::Code::Invalid)return false;
             }
             if(!Step.stepped||!Joint->healthy())return false;
+            for(const auto& Change:StanceChanges){
+                auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key==Change.key;});
+                if(!V)return false;
+                UE_LOG(LogGP020C,Display,TEXT("GP060_JOINT_STANCE_APPLIED pawn=%s old=%.3f new=%.3f frame=%llu revision=%llu"),
+                    *GetNameSafe(V->Pawn.Get()),V->HZ,Change.value,(unsigned long long)Session->tick(),(unsigned long long)Session->rev());
+                V->HZ=Change.value;
+            }
             auto Active=Joint->bundle();
             if(F5){
                 const auto* Keys=Joint->nativeCommittedKeys();if(!Keys||Keys->empty()||bAttached)return false;

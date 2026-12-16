@@ -821,7 +821,17 @@ public:
     // is mandatory before the first playable step. No retry of a native tick.
     JointStep step(int64_t native,const j::ContentLease& candidate,j::RenderToken* render,std::vector<Event>& events,
                    std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,bool neutralWhenHidden=false,const AnchorLoss* loss=nullptr,
-                   const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={}){
+                   const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={},
+                   const std::vector<Command>* stance=nullptr){
+        // Reuse the ordinary native stance command in an already admitted
+        // standalone joint frame. Do not mix it with a new terrain commit,
+        // peer ownership, a rig/attachment, or a retained grip cutover.
+        if(stance&&(!activeForGameplay()||candidate||render||loss||inject||
+           stance->size()!=1||!clock.jointRuntimeClaimed_||clock.peerOwnerClaimed_||
+           clock.nativeOwnerClaimed||clock.structuralOccupied()||clock.admissionPending()||
+           !clock.departures.empty()||session.members().size()!=1||
+           stance->front().type!=Command::ResizePawnCapsule||
+           !clock.member(stance->front().key)||!w.validStance(stance->front())))return {j::Code::Invalid};
         if((active_&&active_->checkpoint)||(checkpointPairPending_&&(candidate||render))||
            !ready()||native!=clock.nextNative()||(clock.attachedOccupied()&&(candidate||render)&&
            !(clock.attachedPending()&&!active_&&w.frame==0&&candidate&&render&&!candidate->id.request.id)&&
@@ -865,7 +875,9 @@ public:
                     return !retainedGripInput(in)&&!retainedNativeGripInput(in);
                 });
             }
-            if(!clock.advance(native,events,samples,probes)){poison();return {j::Code::Poisoned,false,changed,false};}
+            const bool advanced=stance?clock.advanceFrame(native,events,samples,probes,nullptr,stance):
+                clock.advance(native,events,samples,probes);
+            if(!advanced){poison();return {j::Code::Poisoned,false,changed,false};}
             return {code,true,changed,bool(activeForGameplay()),std::move(carried),std::move(carriedNative)};
         }catch(...){poison();return {j::Code::Poisoned,false,changed,false};}
     }

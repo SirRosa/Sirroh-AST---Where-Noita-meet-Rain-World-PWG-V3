@@ -495,9 +495,16 @@ public:
         }catch(...){fail();return {j::Code::Poisoned,{}};}
     }
     bool detached()const noexcept{return detached_;}
+    bool standaloneStanceReady()const noexcept{
+        return healthy()&&interactive()&&clock_&&clock_->session.members().size()==1&&
+            !request_&&!attachedProfile_&&!pendingAttached_&&!durability_&&!checkpoint_&&!compactedReceipt_&&
+            !clock_->structuralOccupied()&&!clock_->admissionPending()&&clock_->departures.empty();
+    }
     JointStep step(int64_t native,std::vector<Event>& events,
                    std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,
-                   const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={}){
+                   const StaticGripProfile& policy={},const NativeGripPolicy& nativePolicy={},
+                   const std::vector<Command>* stance=nullptr){
+        if(stance&&!standaloneStanceReady())return {j::Code::NotReady};
         if(checkpoint_||compactedReceipt_)return {j::Code::NotReady};
         if(!healthy()||!boundary_)return {j::Code::Poisoned};
         if(attachedProfile_&&(!clock_->session.attachedOccupied()||
@@ -539,7 +546,7 @@ public:
         if(anchorLossPending_&&candidate&&attachedProfile_&&!detached_)
             loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
                 attachedProfile_->surface,attachedProfile_->group};
-        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr,policy,nativePolicy);
+        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr,policy,nativePolicy,stance);
         if((replay||boundary_->hasReservation())&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
         if(result.committed){
             replayExpected_.reset();

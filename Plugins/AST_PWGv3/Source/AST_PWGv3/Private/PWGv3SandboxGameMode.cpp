@@ -3050,16 +3050,14 @@ AActor* APWGv3SandboxGameMode::ChoosePlayerStart_Implementation(AController* Pla
     }
     return nullptr;
 }
-APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& Transform)
+bool APWGv3SandboxGameMode::ResolveIntegratedTerrainSpawn(AController* Controller,FTransform& SpawnTransform) const
 {
-    if (!bGateOpen || FMath::Abs(Transform.GetLocation().Y) > 0.01 || !DefaultPawnClass) return nullptr;
-    FTransform SpawnTransform=Transform;
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto IntegratedSeed=PWGv3J3UE::LocalIntegratedTerrainSeed();
-    if(!IntegratedSeed)return nullptr;
+    if(!IntegratedSeed)return false;
     if(*IntegratedSeed){
         namespace F=pwg::field;namespace G=pwg::gp060;
-        const auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
+        const auto* PC=Cast<APWGv3SandboxController>(Controller);
         // The Blueprint installs its SCS capsule on the spawned actor,
         // not on the class default. Use the existing AST admission profile;
         // the authority verifies the actual spawned capsule before activation.
@@ -3069,7 +3067,7 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
            DefaultPawnClass->GetPathName()!=TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C")||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0){
             UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_INTEGRATED_SPAWN_DENY reason=scope_or_profile"));
-            return nullptr;
+            return false;
         }
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const uint64_t Epoch=GS&&GS->ReadyEpoch>=0?uint64_t(GS->ReadyEpoch)+1:1;
@@ -3081,7 +3079,7 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
         const auto Starts=Source?G::guidedPairSpawns(*Source,Registry,Epoch,Body):std::nullopt;
         if(!Starts){
             UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_INTEGRATED_SPAWN_DENY source=%d"),int32(bool(Source)));
-            return nullptr;
+            return false;
         }
         const auto At=(*Starts)[PC->IsLocalController()?0:1];
         SpawnTransform.SetLocation(FVector(At.x,0.,At.z));
@@ -3089,6 +3087,13 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
             PC->IsLocalController()?TEXT("host"):TEXT("client"),At.x,At.z);
     }
 #endif
+    return true;
+}
+APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& Transform)
+{
+    if (!bGateOpen || FMath::Abs(Transform.GetLocation().Y) > 0.01 || !DefaultPawnClass) return nullptr;
+    FTransform SpawnTransform=Transform;
+    if(!ResolveIntegratedTerrainSpawn(NewPlayer,SpawnTransform))return nullptr;
     if(GP050DeveloperRequested()){
         const auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
         if(!PC||!PC->IsLocalController()){
