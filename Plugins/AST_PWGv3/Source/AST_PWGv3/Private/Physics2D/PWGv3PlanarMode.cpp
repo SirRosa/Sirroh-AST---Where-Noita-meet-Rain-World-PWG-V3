@@ -245,6 +245,12 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
             // gate; authority separately checks the active physical grip.
             if((V.ApproachState!=4&&V.ApproachState!=7)||V.ParkourState!=3)return R::Suppressed;
             if(D->bAstGroundCheck||D->AstReachConfirm)return R::Consumed;
+            // A single real press may be seen by both the original BPC and
+            // more than one prediction substep in this engine frame.
+            if(PWGv3ManualR3::IntegratedTerrainRequested()){
+                if(D->AstLastIntegratedHangFrame==GFrameCounter)return R::Consumed;
+                D->AstLastIntegratedHangFrame=GFrameCounter;
+            }
             if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))&&V.ReachSequence&&
                D->AstHopHeld==V.ReachDirection&&D->AstLastBackHopSampleFrame<=GFrameCounter&&
                GFrameCounter-D->AstLastBackHopSampleFrame<=1&&pwg::traversal::OriginalAstReachReady(Pawn,V.ReachDegree)){
