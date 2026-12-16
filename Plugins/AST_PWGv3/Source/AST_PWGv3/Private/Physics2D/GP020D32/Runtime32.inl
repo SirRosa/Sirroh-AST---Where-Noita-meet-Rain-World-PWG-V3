@@ -8695,7 +8695,13 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         for(auto& Pn:Pawns){
             if(bAttached&&AttachedFixture){const auto& G=AttachedFixture->unbound.group;PairSamples.push_back({Pn.Key,G.bodies[1]});PairSamples.push_back({Pn.Key,G.bodies[2]});}
             for(auto& O:Objects)if(O.Key!=Rod)PairSamples.push_back({Pn.Key,O.Key});
-            for(auto T:Terrain)PairSamples.push_back({Pn.Key,T});
+            // The broad contact diagnostics are not input to the solver.
+            // In the complete local basin, keep the actual support witness
+            // rather than probing every static contour on each microstep.
+            if(J1Active.isGuidedBasinLocal()){
+                const auto Ground=Solver->ground(Pn.Key);
+                if(Ground.support.id)PairSamples.push_back({Pn.Key,Ground.support});
+            }else for(auto T:Terrain)PairSamples.push_back({Pn.Key,T});
         }
         for(int32 I=0;I<Pawns.Num();++I)for(int32 J=I+1;J<Pawns.Num();++J)PairSamples.push_back({Pawns[I].Key,Pawns[J].Key});
         for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
