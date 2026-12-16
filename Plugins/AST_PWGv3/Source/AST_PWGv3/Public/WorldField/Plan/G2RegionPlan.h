@@ -30,6 +30,7 @@ struct RegionConfig {
     std::optional<CaveSurfaceBoundary> surfaceBoundary={};
     bool generateNetwork=false; // opt-in seeded graph, not the migration fixtures
     RockStructure structure=RockStructure::Neutral;
+    uint8_t entryChoice=0;
 };
 struct PlannedChamber { uint32_t node;uint16_t horizontalQ,verticalQ;int8_t lean; };
 struct RegionPlan {
@@ -52,6 +53,7 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         if(!field::add(c.surfaceBoundary->firstSkyRegionZ,-1,sockets.topUndergroundRow))return {};
         sockets.protectSurfaceRoof=true;
         sockets.topRoofQ=440;
+        sockets.surfaceChoice=c.entryChoice;
     }
     const auto ports=regionPortals(f,sockets,key);
     if(!ports||!c.standardCapability||!c.dropCapability||!c.returnCapability||

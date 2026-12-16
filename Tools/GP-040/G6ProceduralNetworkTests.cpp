@@ -1,6 +1,6 @@
 #include "WorldField/Plan/G3BoundedCandidate.h"
 #include "Traversal/FieldTraversalView.h"
-#include "WorldField/Plan/G6CandidateSpawn.h"
+#include "WorldField/Plan/G6EntranceSelection.h"
 #include <cstdio>
 #include <set>
 #include <string_view>
@@ -33,7 +33,7 @@ int main(int argc,char** argv){
     if(!registry)return 1;
     namespace T=pwg::traversal;
     std::set<uint64_t> graphs,fields;
-    size_t arrivals=0,rejectedArrivals=0;
+    size_t arrivals=0,rejectedArrivals=0,common=0,corrected=0;
     std::set<size_t> roomCounts,edgeCounts;
     std::vector<uint64_t> seeds{847,252,1415,9342,11,722,3367,8030};
     uint64_t state=0x41554449543630ULL;
@@ -57,6 +57,26 @@ int main(int argc,char** argv){
             const G::GeometryFixtureInput input{network,7,42,1,1,180,615,false,false};
             const auto active=F::a2::ActiveSet::create(cfg,{{-1,-1},{-1,0},{0,-1},{0,0}},512);
             if(!active)return 2;
+            if(side==128){
+                const T::CapsuleProfile body{1,30.,86.,0.};
+                const auto pick=G::chooseGeneratedEntrance(cfg,registry,*biome,input,body,active->owners(),512);
+                if(pick){
+                    ++common;if(pick->variant)++corrected;
+                    const auto again=G::chooseGeneratedEntrance(cfg,registry,*biome,input,body,active->owners(),512);
+                    if(!again||again->variant!=pick->variant||
+                        again->coarse.capsuleCenter.x!=pick->coarse.capsuleCenter.x||
+                        again->fine.capsuleCenter.z!=pick->fine.capsuleCenter.z)return 22;
+                    auto alt=input.regions;
+                    alt.entryChoice=pick->variant;
+                    const auto k=G::RegionKey{entrance,-1};
+                    const auto original=G::planBiomeRegion(cfg,*biome,input.regions,k);
+                    const auto revised=G::planBiomeRegion(cfg,*biome,alt,k);
+                    if(!original||!revised)return 23;
+                    for(size_t i=0;i<original->portals.size();++i)
+                        if(original->portals[i].edge.axis==0&&original->portals[i]!=revised->portals[i])return 24;
+                }
+                std::printf("entrance seed=%llu variant=%d\n",(unsigned long long)seed,pick?int(pick->variant):-1);
+            }
             const auto west=G::planBiomeRegion(cfg,*biome,network,{-1,-1});
             const auto east=G::planBiomeRegion(cfg,*biome,network,{0,-1});
             const auto repeat=G::planBiomeRegion(cfg,*biome,network,{0,-1});
@@ -183,4 +203,7 @@ int main(int argc,char** argv){
     std::printf("GP-060: distinct plans=%zu distinct matter fields=%zu room counts=%zu route counts=%zu\n",
         graphs.size(),fields.size(),roomCounts.size(),edgeCounts.size());
     std::printf("Descent geometry: %zu natural supported arrivals, %zu need a valid entrance landing.\n",arrivals,rejectedArrivals);
+    std::printf("Shared viable entrance: %zu/%zu seeds; %zu recovered by alternate mouths.\n",
+        common,seeds.size(),corrected);
+    if(!corrected)return 25;
 }

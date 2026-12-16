@@ -42,6 +42,7 @@ struct PortalConfig {
     bool protectSurfaceRoof=false;
     int64_t topUndergroundRow=0;
     uint16_t topRoofQ=0;
+    uint8_t surfaceChoice=0;
 };
 inline std::optional<EdgeKey> canonicalEdge(RegionKey a,RegionKey b) {
     if(b<a) std::swap(a,b);
@@ -64,6 +65,8 @@ inline std::optional<Portal> planPortal(const field::Config& f,const PortalConfi
     for(uint64_t word:std::array<uint64_t,10>{0x4732504f5254414cULL,f.seed,c.version,
         c.regionChunks,c.widthQ,c.clearanceQ,c.surround,uint64_t(edge.lo.x),
         uint64_t(edge.lo.z),edge.axis}) field::hashWord(h,word);
+    if(c.protectSurfaceRoof&&c.surfaceChoice&&edge.axis==1&&edge.lo.z==c.topUndergroundRow)
+        field::hashWord(h,0x5355524641434500ULL+c.surfaceChoice);
     h^=h>>30; h*=0xbf58476d1ce4e5b9ULL; h^=h>>27;
     h*=0x94d049bb133111ebULL; h^=h>>31;
     const auto offset=uint16_t(guard+h%(span-2*guard-roof));

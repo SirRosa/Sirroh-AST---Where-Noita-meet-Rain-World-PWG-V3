@@ -26,7 +26,7 @@
 #include "WorldField/Plan/G6GeneratedCourse.h"
 #include "WorldField/Plan/G3BoundedCandidate.h"
 #include "WorldField/Plan/G6FreshWitness.h"
-#include "WorldField/Plan/G6CandidateSpawn.h"
+#include "WorldField/Plan/G6EntranceSelection.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -1457,7 +1457,8 @@ struct FPWGv3DynamicWorld {
         const bool bGP060Wide=bGP060Fresh&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"));
         const bool bGP060Joined=bGP060Wide&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060JoinedWindow"));
         const bool bGP060Rules=bGP060Fresh&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
-        if(bGP060Rules&&bGP060Wide)return false;
+        const bool bGP060SafeEntrance=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ValidateEntrance"));
+        if((bGP060Rules&&bGP060Wide)||(bGP060SafeEntrance&&!bGP060Rules))return false;
         if(bGP060Preview||bGP060Fresh){
 #if UE_BUILD_DEVELOPMENT
             if((bGP060Preview&&bGP060Fresh)||
@@ -1784,7 +1785,19 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     G::CaveSurfaceBoundary{0,int64_t(C.seed%2)-1},true},7,42,Epoch,1,180,615,false,false};
                 const G::GeometryFixtureInput prototype{{{1,2,200,300,42},11,12,13,900,
                     G::CaveSurfaceBoundary{0,0}},7,42,Epoch,1,96,0,!bGP060Wide,bGP060Wide};
-                const auto& input=bGP060Rules?rules:prototype;
+                auto input=bGP060Rules?rules:prototype;
+                if(bGP060SafeEntrance){
+                    const pwg::traversal::CapsuleProfile standingProfile{1,30.,86.,0.};
+                    const auto entry=biome?G::chooseGeneratedEntrance(C,Registry,*biome,input,standingProfile,J1Active.owners(),J1Active.maxRuns()):std::nullopt;
+                    if(!entry){
+                        UE_LOG(LogGP020C,Warning,TEXT("GP060_ENTRANCE_REJECTED seed=%llu checked_profiles=2"),(unsigned long long)C.seed);
+                        return false;
+                    }
+                    input.regions.entryChoice=entry->variant;
+                    const auto arrival=RulesSide==128?entry->coarse:entry->fine;
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_ENTRANCE_SELECTED seed=%llu variant=%u profile=%u arrival_x_local=%.2f arrival_z=%.2f"),
+                        (unsigned long long)C.seed,unsigned(entry->variant),unsigned(C.side),arrival.capsuleCenter.x,arrival.capsuleCenter.z);
+                }
                 auto terrain=biome?G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active):std::nullopt;
                 if(!terrain)return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_FRESH_TERRAIN_READY seed=%llu side=%u chunks=%llu runs=%llu chamber_q=%u no_save=1"),
