@@ -29,10 +29,12 @@ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock: sock.bind(("127.0.
 name=f"GP060-PairedFoundation-{a.seed}-{uuid.uuid4().hex[:8]}"
 root=p/"Saved/ChatGPT/PWGv3/GP-010"/name/"GP-010-B"/"roles"
 procs={}; paths={}; offsets={}; found={"host":set(),"client":set()}
+ready=False
+catalogues={"host":{},"client":{}}
 markers=("D2_INITIALIZED enabled=0","PWGv3_C_INPUT_READY","D2_WRITER_OBSERVATION accepted=1",
          "GP060_INTEGRATED_NATIVE_WRITER","GP060_GUIDED_WORLD","GP060_INTEGRATED_SOURCE role=client","GP060_STANDING_SUPPORT",
          "J2_VIEWPORT_OBSERVED result=1","J1_DENY","GP020_DENY","J3_READINESS_GATE",
-         "GP040_NATIVE_MODEL","GP040_NATIVE_CATCH_CATALOG","J3_ACTIVATE")
+         "J3_ACTIVATE")
 def tick(role):
     log=paths[role]/"UE.log"
     if not log.is_file():return
@@ -44,6 +46,16 @@ def tick(role):
             offsets[role]=fd.tell()
             line=l.decode("utf-8",errors="replace").strip()
             if "Command Line:" in line or "commandline=" in line:continue
+            c=re.search(r"GP040_CATCH_CATALOGUE .*?player=(\d+).*?count=(\d+)",line)
+            if c:
+                who,count=map(int,c.groups())
+                if (who,count)!=(who,catalogues[role].get(who)):
+                    catalogues[role][who]=count
+                    print(role,line,flush=True)
+            if ("J3_AUTHORITY_RECEIPT" in line or "J3_CLIENT_RECEIPT" in line) and "interactive=1" in line:
+                if "paired_tick" not in found[role]:
+                    found[role].add("paired_tick")
+                    print(role,line,flush=True)
             for m in markers:
                 if m in line and m not in found[role]:
                     found[role].add(m)
@@ -84,12 +96,12 @@ try:
     wait_role("host","GP060_INTEGRATED_NATIVE_WRITER",end)
     wait_role("client","GP060_INTEGRATED_NATIVE_WRITER",end)
     print("GP060_PAIR_INPUT_READY host=",procs["host"].pid,"client=",procs["client"].pid,flush=True)
-    ready=False
     while time.monotonic()<end and all(c.poll() is None for c in procs.values()):
         tick("host");tick("client")
         if not ready and "GP060_INTEGRATED_SOURCE role=client" in found["client"] and all("J2_VIEWPORT_OBSERVED result=1" in f for f in found.values()):
             ready=True
             print("GP060_PAIR_READY both_views=1",flush=True)
+        if any(f.intersection({"J1_DENY","GP020_DENY"}) for f in found.values()):break;
         time.sleep(.5)
 finally:
     for role,child in procs.items():
@@ -98,6 +110,7 @@ finally:
             subprocess.run(["taskkill.exe","/PID",str(child.pid)],capture_output=True,check=False) # only exact launcher-owned process
             try:child.wait(timeout=12)
             except subprocess.TimeoutExpired: print(f"GP060_PAIR_STILL_OPEN {role} {child.pid}",flush=True)
-    final={"protectedUnchanged":saves()==before,"markers":{k:sorted(v) for k,v in found.items()}}
+    final={"protectedUnchanged":saves()==before,"bothViews":ready,"catalogues":catalogues,"markers":{k:sorted(v) for k,v in found.items()}}
     if root.is_dir():(root/"result.json").write_text(json.dumps(final,indent=2),encoding="utf-8")
     print("GP060_PAIR_RESULT",final,flush=True)
+if not ready or not final["protectedUnchanged"]: raise SystemExit(4)
