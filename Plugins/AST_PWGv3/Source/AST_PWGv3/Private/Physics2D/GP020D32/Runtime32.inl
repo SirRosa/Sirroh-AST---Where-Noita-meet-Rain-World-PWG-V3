@@ -2368,8 +2368,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::Vec2 At{expected.X,expected.Z+.2};
         const T::FeatureCoverage Area{{At.x-New.radiusCm-1.,At.z-New.halfHeightCm},
                                      {At.x+New.radiusCm+1.,At.z+New.halfHeightCm+1.}};
+        // A complete local basin keeps a larger exact inventory than the
+        // small wire view. Reuse its admitted owner/halo/frame projection,
+        // then still sweep the full enlarged capsule.
         const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Old,Area,
-            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},J1Active.isGuidedBasinLocal());
         return Field.field&&T::sweepCapsulePath(Field.field->view(),New,{{At,0.}},Field.field->geometry()).evidence.status==T::Availability::Valid;
     }
     // Observe the actual bound world used by ordinary AST queries, never

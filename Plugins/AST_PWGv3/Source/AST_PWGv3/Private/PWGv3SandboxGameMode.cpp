@@ -1733,6 +1733,51 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         return;
     }
+    // Targeted compatibility probe on the changed generated field only.
+    // The existing controller/stance owner receives normal C input; this
+    // never changes capsule size, stance state or collision from the test.
+    const bool bGeneratedEgressStance=!MP&&!bBasinMutationTrial&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedEgress"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EgressStanceProof"));
+    if(bGeneratedEgressStance&&W->J1Interactive()&&StepAutoPhase>=2&&StepAutoPhase<=5){
+        const auto* Cap=P->FindComponentByClass<UCapsuleComponent>();
+        if(!Cap){
+            if(StepAutoPhase==3||StepAutoPhase==5)Key(EKeys::C,IE_Released);
+            Fail(TEXT("egress_stance_no_capsule"));return;
+        }
+        const double Half=Cap->GetScaledCapsuleHalfHeight();
+        if(StepAutoPhase==2){
+            if(Now-StepAutoSince<1.5||Speed>2.5)return;
+            if(FMath::Abs(Half-86.)>1.){Fail(TEXT("egress_stance_initial_height"));return;}
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_EGRESS_STANCE_BEFORE half=%.3f"),Half);
+            Phase(3);Key(EKeys::C,IE_Pressed);return;
+        }
+        if(StepAutoPhase==3){
+            if(FMath::Abs(Half-60.)<=1.&&Now-StepAutoSince>.35){
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_EGRESS_STANCE_CROUCHED half=%.3f"),Half);
+                Key(EKeys::C,IE_Released);Phase(4);return;
+            }
+            if(Now-StepAutoSince>3.){
+                Key(EKeys::C,IE_Released);Fail(TEXT("egress_stance_crouch_not_observed"));
+            }
+            return;
+        }
+        if(StepAutoPhase==4){
+            // The authored C action toggles on a press. Release the first
+            // press before sending the second, just as a player would.
+            if(Now-StepAutoSince>.35){Phase(5);Key(EKeys::C,IE_Pressed);}
+            return;
+        }
+        if(Now-StepAutoSince>.15&&FMath::Abs(Half-86.)<=1.&&Speed<3.){
+            Key(EKeys::C,IE_Released);
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_EGRESS_STANCE_RESTORED half=%.3f"),Half);
+            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060GeneratedEgressStance"));return;
+        }
+        if(Now-StepAutoSince>3.){
+            Key(EKeys::C,IE_Released);Fail(TEXT("egress_stance_stand_not_restored"));
+        }
+        return;
+    }
     // Bounded authority-only gameplay cut sample on the exact basin.
     // The test presses the original F10 and observes actual physics/Tx2.
     if(bProceduralSmoke&&bBasinMutationTrial){
