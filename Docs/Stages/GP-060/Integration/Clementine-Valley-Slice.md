@@ -11,5 +11,13 @@ This test is the actual generated cell field, not the GP-050 course with a roof 
 ## Revised cave boundary: ccc2a1f
 
 - A selected underground portal opens to the surface; the top region is now open air, not a second cave grid. The other vertical portal no longer makes a shaft through the left surface. The viewport includes the underground silhouette for this diagnostic only.
-- Opposing portal states match; surface structure confirmed from x=-1240 to +400 cm on both profiles; standing spawn and capsule sweep pass on both. Contours: 215/512 (128/10), 402/512 (256/5). Default region graph regression: 31,775 checks. Unreal built successfully; real traversal test running.
+- Opposing portal states match; surface structure confirmed from x=-1240 to +400 cm on both profiles; standing spawn and capsule sweep pass on both. Contours: 215/512 (128/10), 402/512 (256/5). Default region graph regression: 31,775 checks. Unreal built successfully. The pawn stopped and reversed on the left. It later fell through the right-hand opening without landing; native exit 43. The user rejected the block-like silhouette as a basis for further visual work. Do not retain it as the valley's design.
 - Do not interpret the legacy automatic step route as the design contract for the right-side entrance. Report surface traversal, actual descent, standing support below and return separately. This first silhouette is not visual acceptance. No automatic PASS on save/restart, MP, destruction, second biome or final art.
+
+## Single-mass sloped cross-section: 0d5093a
+
+The old arrangement has been replaced for this development case, not coated with new textures. A physical section with an irregular valley, a downward route under the rock rim, and connected, skewed chambers now produces the field. The first set of cross-section knots is provisional and hand-directed; full seeded region composition, second-biome variation, final visuals, destruction and MP acceptance remain outside this result.
+
+Offline with native capsule size: all 32,889 solid cells belong to one connected component at 128/10; all 131,556 belong to one at 256/5. Both prepare exactly 312 contour runs under the existing 512 limit. Continuous capsule clearance passes downhill and uphill across a 351.5 cm difference in the physical approach; that is geometric evidence, not actual walk results. `Tools/GP-040/G6ValleySilhouetteTests.cpp` reproduces it. No change to existing external ownership, renderer or normal production startup.
+
+Unreal compile corrected and succeeded in `GP060-Clementine-BuildSculptedValley2.log`; run `GP060-Sculpt-22978885` is active. Actual test uses existing controls to walk along the upper surface, stop inside the cave, return, and descend again; separate markers for real stops and final receipt. Old GP-050 endpoints are not acceptance criteria for this profile.
