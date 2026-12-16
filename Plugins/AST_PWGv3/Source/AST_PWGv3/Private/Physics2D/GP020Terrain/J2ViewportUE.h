@@ -260,8 +260,9 @@ public:
         // the A3 unlit texture remains the sole terrain color source.
         auto* C=Camera->GetCameraComponent();
         const bool bFreshSlice=StepCourse&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"));
-        Camera->SetActorLocationAndRotation(FVector(0,2000,bFreshSlice?0.:440.),FRotator(0,-90,0));
-        C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(2680);
+        const bool bWide=bFreshSlice&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"));
+        Camera->SetActorLocationAndRotation(FVector(0,2000,bWide?320.:(bFreshSlice?0.:440.)),FRotator(0,-90,0));
+        C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(bWide?3300.f:2680.f);
         C->SetAspectRatio(16.f/9.f);C->bConstrainAspectRatio=false;
         C->PostProcessBlendWeight=0.f;
         auto& Flags=GEngine->GameViewport->EngineShowFlags;
