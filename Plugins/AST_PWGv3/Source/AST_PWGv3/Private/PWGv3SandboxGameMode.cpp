@@ -1246,10 +1246,14 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bMutation=MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"));
     const bool bMutationOnly=bMutation&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutationOnly"));
     const bool bBasinMutationTrial=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinMutationTrial"));
+    const bool bNativeEgressDescent=!MP&&!bBasinMutationTrial&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedEgress"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EgressWalk"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EgressFromSpawn"));
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))||
        !PWGv3ManualR3::StepCourseRequested()||!IsLocalController()||
        (MP?(GetNetMode()!=NM_ListenServer&&GetNetMode()!=NM_Client):(!HasAuthority()||GetNetMode()!=NM_Standalone))||
-       StepAutoPhase>=(bMutation?17:11))return;
+       (StepAutoPhase>=(bMutation?17:11)&&!(bNativeEgressDescent&&StepAutoPhase==17)))return;
     const bool bMPClient=MP&&GetNetMode()==NM_Client;
     const bool bTemporal=!bMutation&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseTemporal"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseCloseup"));
@@ -1484,7 +1488,20 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         FMath::IsFinite(EgressBeginFloor)&&FMath::IsFinite(EgressEndFloor)&&
         FMath::Abs(EgressEndX-EgressBeginX)>=440.&&FMath::Abs(EgressEndX-EgressBeginX)<=1500.&&
         EgressEndFloor-EgressBeginFloor>=200.&&EgressEndFloor-EgressBeginFloor<=880.;
-    if(bGeneratedEgressWalk&&W->J1Interactive()&&StepAutoPhase>=8&&StepAutoPhase<=10){
+    const bool bEgressFromSpawn=bGeneratedEgressWalk&&bNativeEgressDescent;
+    if(bEgressFromSpawn&&W->J1Interactive()&&StepAutoPhase==2&&Now-StepAutoSince>1.5&&Speed<5.){
+        const auto* Cap=P->FindComponentByClass<UCapsuleComponent>();
+        const auto* M=P->FindComponentByClass<UCharacterMoverComponent>();
+        const double Foot=Cap?P->GetActorLocation().Z-Cap->GetScaledCapsuleHalfHeight():0.;
+        if(!Cap||!M||M->GetMovementModeName()!=TEXT("Walking")||
+           X<std::min(EgressBeginX,EgressEndX)||X>std::max(EgressBeginX,EgressEndX)||
+           Foot<EgressBeginFloor-7.||Foot>=EgressEndFloor-7.){
+            Fail(TEXT("egress_spawn_not_on_certified_corridor"));return;
+        }
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GENERATED_EGRESS_NATIVE_SPAWN x=%.3f foot=%.3f"),X,Foot);
+        Phase(8);
+    }
+    if(bGeneratedEgressWalk&&W->J1Interactive()&&((StepAutoPhase>=8&&StepAutoPhase<=10)||(bEgressFromSpawn&&StepAutoPhase==17))){
         const auto* M=P->FindComponentByClass<UCharacterMoverComponent>();
         const auto* Cap=P->FindComponentByClass<UCapsuleComponent>();
         if(!M||!Cap){Fail(TEXT("egress_pawn_shape"));return;}
@@ -1494,11 +1511,39 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         const int32 Rise=FMath::RoundToInt((EgressEndFloor-EgressBeginFloor)/10.);
         const int32 Run=FMath::RoundToInt(FMath::Abs(EgressEndX-EgressBeginX)/10.);
         const int32 Tiers=(Rise+6)/7;
+        if(StepAutoPhase==17){
+            // Return on the same generated collision through the native move
+            // action. Treat the observed lower resting point, not just
+            // leaving the exterior tread, as the descent endpoint.
+            const double Gap=Direction*(X-EgressBeginX);
+            if(Gap<=32.&&Gap>=-55.&&Standing&&Speed<6.&&FMath::Abs(Foot-EgressBeginFloor)<=12.){
+                StepCourseAutoRelease();
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GENERATED_EGRESS_NATIVE_DESCENT x=%.3f foot=%.3f"),X,Foot);
+                StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060GeneratedEgressRoundTrip"));return;
+            }
+            if(Now-StepAutoSince>14.){
+                UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_GENERATED_EGRESS_NATIVE_DESCENT_STOP x=%.3f foot=%.3f gap=%.3f"),X,Foot,Gap);
+                Fail(TEXT("egress_lower_endpoint_not_observed"));return;
+            }
+            // Short input pulses keep the ordinary downhill fall from
+            // carrying the pawn across several usable landings in one leap.
+            // Observe speed and release input; never write a velocity.
+            const double Along=-Direction*P->GetVelocity().X;
+            if((!Standing||Gap<=26.||Along>=108.)&&StepAutoMoveKey.IsValid()){
+                StepCourseAutoRelease();return;
+            }
+            if(Standing&&Gap>26.&&Along>=-12.&&Along<78.&&!StepAutoMoveKey.IsValid()){
+                StepAutoMoveKey=Direction>0.?EKeys::A:EKeys::D;
+                if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.28))Fail(TEXT("egress_native_descent_input"));
+            }
+            return;
+        }
         if(StepAutoPhase==8){
             if(!Standing){if(Now-StepAutoSince>2.)Fail(TEXT("egress_no_standing_pose"));return;}
             if(Foot>=EgressEndFloor-7.&&Direction*(X-EgressEndX)>=-10.){
                 StepCourseAutoRelease();
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GENERATED_EGRESS_NATIVE_RETURN x=%.3f foot=%.3f jumps=%d"),X,Foot,StepAutoEgressJumps);
+                if(bEgressFromSpawn){Phase(17);return;}
                 StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060GeneratedEgressRoute"));return;
             }
             if(Foot>=EgressEndFloor-7.){

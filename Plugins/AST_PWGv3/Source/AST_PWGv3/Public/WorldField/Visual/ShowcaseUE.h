@@ -307,8 +307,9 @@ class FShowcaseScene final {
             const auto WorldEpoch=B->id.content.request.fieldEpoch;
             if(GuidedBaseline&&Epoch!=WorldEpoch)GuidedBaseline.reset();
             if(!GuidedBaseline&&R.transaction()==1){
-                const bool Complete=B->source->owners.size()==10&&
-                    FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CompleteBasin"));
+                const bool CanonicalBasin=B->source->owners.size()==10||
+                    (B->source->owners.size()==12&&R.config().generatorHash==pwg::gp060::GuidedEgressWorldHash);
+                const bool Complete=CanonicalBasin&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CompleteBasin"));
                 GuidedBaseline=pwg::field::visual::d1::BaselineDecorations::capture(R,Complete);
                 if(Complete&&!GuidedBaseline)return false;
             }

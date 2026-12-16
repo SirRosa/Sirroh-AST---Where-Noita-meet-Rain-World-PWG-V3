@@ -34,7 +34,10 @@ class BaselineDecorations {
     static std::optional<std::vector<Anchor>> basinCandidates(const Snapshot& root){
         auto out=showcase::decorations(root);
         const auto& c=root.config();
-        if(!out||c.seed!=3367||c.side!=128||c.cellCmNumerator!=10||root.chunks().size()!=28)return {};
+        const bool legacyBasin=c.seed==3367&&root.chunks().size()==28;
+        const bool generatedEgress=c.generatorHash==pwg::gp060::GuidedEgressWorldHash&&root.chunks().size()==30;
+        if(!out||c.side!=128||c.cellCmNumerator!=10||(!legacyBasin&&!generatedEgress))return {};
+        const size_t expectedOwners=generatedEgress?12:10;
         using KeyTuple=std::tuple<int64_t,int64_t,uint16_t,uint16_t,showcase::Kind>;
         std::set<KeyTuple> seen;
         auto id=[](const Anchor& a){return KeyTuple{a.cell.chunk.x,a.cell.chunk.z,a.cell.x,a.cell.z,a.kind};};
@@ -43,7 +46,7 @@ class BaselineDecorations {
         for(const auto& [key,chunk]:root.chunks()){
             const auto contour=root.derived(key);
             if(!contour)continue; // unowned halo never owns decoration
-            if(++ownerCount>10||key.x< -2||key.x>1||key.z< -2||key.z>0||
+            if(++ownerCount>expectedOwners||key.x< -2||key.x>1||key.z< -2||key.z>0||
                contour->owner!=chunk->stamp())return {};
             size_t added=0;
             uint8_t family[5]{};
@@ -82,7 +85,7 @@ class BaselineDecorations {
                 }
             }
         }
-        if(ownerCount!=10)return {};
+        if(ownerCount!=expectedOwners)return {};
         return out;
     }
 public:
