@@ -1619,7 +1619,10 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     }
     const bool bIdle=StepAutoPhase%2==0;
     const bool bLeft=Left();
-    const double Target=MP?(bMPClient?(bLeft?-350.:1100.):(bLeft?-1100.:-550.)):(bLeft?-1100.:1100.);
+    const bool bValleyProbe=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060SculptedProbe"));
+    const double Target=bValleyProbe?(bLeft?-655.:635.):
+        (MP?(bMPClient?(bLeft?-350.:1100.):(bLeft?-1100.:-550.)):(bLeft?-1100.:1100.));
     // The remote route label comes from observed endpoint crossings,
     // not from the local client's phase. Sampling never changes movement.
     if(bTemporal){
@@ -1645,12 +1648,19 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     if(bIdle){
         if(bStartupEvidence&&StepAutoPhase==2&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("startup-ready"));
         if(!bTemporal&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("idle"));
-        if(Now-StepAutoSince<1.0||Speed>5.) {
+        if(Now-StepAutoSince<1.0||Speed>5.||(bValleyProbe&&FMath::Abs(P->GetVelocity().Z)>2.5)) {
             if(Now-StepAutoSince>5.)Fail(TEXT("not_stopped"));
             return;
         }
+        if(bValleyProbe&&StepAutoPhase>=4){
+            const double Height=P->GetActorLocation().Z;
+            const bool bBelow=StepAutoPhase==6||StepAutoPhase==10;
+            if((bBelow&&Height>=-205.)||(!bBelow&&Height<85.)){Fail(TEXT("valley_wrong_support_height"));return;}
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_STOP phase=%d underground=%d x=%.3f z=%.3f"),StepAutoPhase,int32(bBelow),X,Height);
+        }
         if(StepAutoPhase==10){
-            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
+            if(bValleyProbe)UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_RESULT complete=1 descent=2 return=1 x=%.3f"),X);
+            else UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
             if(bMutation){
                 // Restore the original independently verified J2 projection
                 // before initiating Tx2. Never narrow during a pixel gate.
@@ -1677,7 +1687,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         Phase(StepAutoPhase+1);
         const bool bStartLeft=Left();
         StepAutoMoveKey=bStartLeft?EKeys::A:EKeys::D;
-        bStepAutoSprintDown=StepAutoPhase>=7;
+        bStepAutoSprintDown=StepAutoPhase>=7&&!bValleyProbe;
         if(bStepAutoSprintDown&&!StartMapped(StepAutoSprintKey,TEXT("IA_Sprint"))){Fail(TEXT("sprint_action_injection_failed"));return;}
         if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("move_action_injection_failed"));return;}
         return;
@@ -1694,7 +1704,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(!bStepAutoCaptureB&&((bLeft&&X<-980.)||(!bLeft&&X>700.)))bStepAutoCaptureB=Capture(TEXT("moving-b"));
     }
     if((bLeft&&X<=Target)||(!bLeft&&X>=Target)){
-        const bool bSprint=StepAutoPhase>=7;
+        const bool bSprint=StepAutoPhase>=7&&!bValleyProbe;
         const double Peak=StepAutoPeakSpeed;
         StepCourseAutoRelease();
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_ROUTE phase=%d start=%.3f end=%.3f target=%.3f peak=%.3f sprint=%d"),StepAutoPhase,StepAutoStartX,X,Target,Peak,int32(bSprint));
