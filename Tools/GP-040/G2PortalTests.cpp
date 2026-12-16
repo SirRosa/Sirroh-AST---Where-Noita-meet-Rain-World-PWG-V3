@@ -23,6 +23,8 @@ int main() {
             check(expected&&theirs,"profiles prepared");
             check(std::count(ours->begin(),ours->end(),*expected)==1&&
               std::count(theirs->begin(),theirs->end(),*expected)==1,"one identical shared portal");
+            check(one->axis==0 ? expected->center.chunk.x==one->hi.x*2&&expected->center.xQ==0 :
+                expected->center.chunk.z==one->hi.z*2&&expected->center.zQ==0,"canonical physical seam");
             check(expected->centerQ>expected->clearanceQ&&
                 expected->centerQ+expected->clearanceQ<5120,"corner guard");
         }
@@ -32,5 +34,6 @@ int main() {
     check(!canonicalEdge({INT64_MIN,0},{INT64_MAX,0}),"reject wraparound");
     check(!regionPortals(a,c,{INT64_MAX,0}),"reject overflow at boundary");
     check(!regionPortals(a,{1,2,200,3000,42},{0,0}),"reject oversized clearance");
+    check(!regionPortals(a,c,{INT64_MAX/2+1,0}),"reject unrepresentable physical origin");
     std::printf("GP-060 G2: %u checks PASS (canonical portal foundation; offline)\n",checks);
 }
