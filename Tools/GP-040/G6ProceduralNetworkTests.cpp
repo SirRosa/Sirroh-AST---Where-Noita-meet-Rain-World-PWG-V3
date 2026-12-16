@@ -33,6 +33,7 @@ int main(int argc,char** argv){
     if(!registry)return 1;
     namespace T=pwg::traversal;
     std::set<uint64_t> graphs,fields;
+    size_t arrivals=0,rejectedArrivals=0;
     std::set<size_t> roomCounts,edgeCounts;
     std::vector<uint64_t> seeds{847,252,1415,9342,11,722,3367,8030};
     uint64_t state=0x41554449543630ULL;
@@ -151,6 +152,19 @@ int main(int argc,char** argv){
             if(!startCandidate||std::abs(startCandidate->capsuleCenter.x-near.x)>180.){
                 std::printf("spawn candidate rejected: seed=%llu side=%u\n",(unsigned long long)seed,unsigned(side));return 18;
             }
+            const auto& entry=entrance==0?*east:*west;
+            const auto lip=std::find_if(entry.portals.begin(),entry.portals.end(),[&](const auto& portal){
+                return portal.edge.axis==1&&portal.edge.lo==entry.key&&portal.edge.hi.z==0;
+            });
+            if(lip==entry.portals.end())return 20;
+            const T::Vec2 mouth{entry.key.x*1280.+lip->centerQ*.5,120.};
+            const auto arrive=G::findDescentArrival(view,body,*geom,mouth,lip->clearanceQ*.5,80.,850.);
+            if(arrive){
+                ++arrivals;
+                const auto p=arrive->capsuleCenter;
+                if(T::sweepCapsulePath(view,body,{{{p.x,mouth.z},0},{p,0}},*geom,1,1024).evidence.status!=
+                    T::Availability::Valid)return 21;
+            }else ++rejectedArrivals;
             if(side==128){
                 // Fingerprint occupancy rather than the metadata containing the seed.
                 uint64_t material=14695981039346656037ULL;
@@ -168,4 +182,5 @@ int main(int argc,char** argv){
     if(graphs.size()!=seeds.size()||fields.size()!=seeds.size()||roomCounts.size()<2||edgeCounts.size()<2)return 9;
     std::printf("GP-060: distinct plans=%zu distinct matter fields=%zu room counts=%zu route counts=%zu\n",
         graphs.size(),fields.size(),roomCounts.size(),edgeCounts.size());
+    std::printf("Descent geometry: %zu natural supported arrivals, %zu need a valid entrance landing.\n",arrivals,rejectedArrivals);
 }
