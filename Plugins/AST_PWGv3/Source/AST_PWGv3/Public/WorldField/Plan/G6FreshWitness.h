@@ -4,6 +4,10 @@
 namespace pwg::gp060 {
 inline constexpr uint64_t FreshFixtureGeneratorHash=0x4750303630465245ULL;
 inline constexpr uint64_t FreshWideGeneratorHash=0x4750303630574944ULL;
+inline constexpr uint64_t RuleGeneratedHash=0x52363047454e31ULL;
+inline bool isGeneratedWitnessHash(uint64_t h){
+    return h==FreshFixtureGeneratorHash||h==FreshWideGeneratorHash||h==RuleGeneratedHash;
+}
 
 struct SemanticPixelAnchor {
     double x,z;
@@ -18,7 +22,7 @@ inline std::optional<std::array<SemanticPixelAnchor,15>> freshFixtureAnchors(
     const std::shared_ptr<const field::Snapshot>& snapshot) {
     if(!snapshot)return {};
     const auto identity=snapshot->config().generatorHash;
-    if(identity!=FreshFixtureGeneratorHash&&identity!=FreshWideGeneratorHash) return {};
+    if(!isGeneratedWitnessHash(identity)) return {};
     const auto& c=snapshot->config();
     if(!c.valid()||c.cellCmDenominator!=1||
        !((c.side==128&&c.cellCmNumerator==10)||(c.side==256&&c.cellCmNumerator==5))) return {};
