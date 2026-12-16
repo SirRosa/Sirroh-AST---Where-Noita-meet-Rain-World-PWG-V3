@@ -27,7 +27,9 @@ struct RegionConfig {
     uint32_t standardCapability, dropCapability, returnCapability;
     int32_t branchOffsetQ;
     std::optional<CaveSurfaceBoundary> surfaceBoundary={};
+    bool generateNetwork=false; // opt-in seeded graph, not the migration fixtures
 };
+struct PlannedChamber { uint32_t node;uint16_t horizontalQ,verticalQ;int8_t lean; };
 struct RegionPlan {
     RegionKey key;
     uint64_t geometryInputsHash; // includes seed/config, excludes art and profile pixel resolution
@@ -37,6 +39,7 @@ struct RegionPlan {
     std::vector<uint32_t> requiredRouteIds;
     std::vector<PlanVolume> volumes;
     std::array<bool,4> portalEnabled{true,true,true,true};
+    std::vector<PlannedChamber> chambers={};
 };
 
 inline std::optional<RegionPlan> planRegion(const field::Config& f,
@@ -99,6 +102,80 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
     const auto pair=[&](uint32_t a,uint32_t b,RouteRole role) {
         add(a,b,role,c.standardCapability,true); add(b,a,role,c.standardCapability,true);
     };
+    if(c.generateNetwork){
+        // Stable streams are keyed by sector and semantic purpose, not by
+        // chunk loading order or by render profile.
+        field::hashWord(p.geometryInputsHash,0x5236304e45545731ULL);
+        field::hashWord(p.geometryInputsHash,uint64_t(key.x));
+        field::hashWord(p.geometryInputsHash,uint64_t(key.z));
+        const auto mixed=[&](uint64_t role){
+            auto u=p.geometryInputsHash^role;
+            u^=u>>30;u*=0xbf58476d1ce4e5b9ULL;u^=u>>27;
+            u*=0x94d049bb133111ebULL;return u^(u>>31);
+        };
+        const int32_t margin=radius*2+40,range=span-2*margin+1;
+        if(range<=0)return {};
+        const auto md=[](PointInRegionQ a,PointInRegionQ b){
+            return std::abs(a.x-b.x)+std::abs(a.z-b.z);
+        };
+        const size_t desired=3+mixed(0x4348414d424552ULL)%3;
+        for(uint64_t attempt=0;attempt<80&&p.chambers.size()<desired;++attempt){
+            const auto v=mixed(0x5349544500000000ULL+attempt);
+            const PointInRegionQ at{margin+int32_t(v%uint64_t(range)),
+                margin+int32_t((v>>32)%uint64_t(range))};
+            if(std::any_of(p.nodes.begin(),p.nodes.end(),[&](const auto& n){return md(n.point,at)<radius*2;}))continue;
+            const auto n=node(at);
+            const auto r=mixed(0x5348415045000000ULL+n);
+            p.chambers.push_back({n,uint16_t(radius+(r%uint64_t(radius))),
+                uint16_t(radius+((r>>16)%uint64_t(std::max(1,radius/2)))),
+                int8_t(int((r>>32)%3)-1)});
+        }
+        if(p.chambers.size()<3)return {};
+        std::vector<std::pair<uint32_t,uint32_t>> links;
+        auto connect=[&](uint32_t a,uint32_t b,bool drop,bool edge,bool xFirst){
+            const auto u=p.nodes[a].point,v=p.nodes[b].point;
+            const auto walk=[&](uint32_t from,uint32_t to){
+                const auto f=p.nodes[from].point,t=p.nodes[to].point;
+                const bool vertical=drop&&f.z!=t.z;
+                const auto role=vertical?(f.z>t.z?RouteRole::Drop:RouteRole::Return):(edge?RouteRole::Exit:RouteRole::Walk);
+                const auto cap=role==RouteRole::Drop?c.dropCapability:role==RouteRole::Return?c.returnCapability:c.standardCapability;
+                add(from,to,role,cap,true);
+            };
+            const auto step=[&](uint32_t from,uint32_t to){walk(from,to);walk(to,from);};
+            if(u.x==v.x||u.z==v.z){step(a,b);return;}
+            const auto elbow=node(xFirst?PointInRegionQ{v.x,u.z}:PointInRegionQ{u.x,v.z});
+            step(a,elbow);step(elbow,b);
+        };
+        for(uint32_t n=1;n<p.chambers.size();++n){
+            uint32_t nearest=0;
+            for(uint32_t j=1;j<n;++j)
+                if(md(p.nodes[n].point,p.nodes[j].point)<md(p.nodes[n].point,p.nodes[nearest].point))nearest=j;
+            links.emplace_back(nearest,n);
+            const auto v=mixed(0x4c494e4b00000000ULL+n);
+            connect(nearest,n,(v&4)&&std::abs(p.nodes[n].point.z-p.nodes[nearest].point.z)>radius,
+                false,(v&1)!=0);
+        }
+        // A seed chooses an actual graph chord, not a decorative variation.
+        std::vector<std::pair<uint32_t,uint32_t>> spare;
+        for(uint32_t a=0;a<p.chambers.size();++a)for(uint32_t b=a+1;b<p.chambers.size();++b)
+            if(std::find(links.begin(),links.end(),std::pair{a,b})==links.end())spare.emplace_back(a,b);
+        const auto loop=mixed(0x4359434c45ULL);
+        if(!spare.empty()){
+            const auto [a,b]=spare[loop%spare.size()];
+            connect(a,b,(loop&8)!=0,false,(loop&1)!=0);
+        }
+        for(size_t i=0;i<ports->size();++i){
+            if(!p.portalEnabled[i])continue;
+            const auto& port=(*ports)[i];
+            const int32_t end=port.edge.lo==key?span:0,u=port.centerQ;
+            const auto at=port.edge.axis==0?PointInRegionQ{end,u}:PointInRegionQ{u,end};
+            uint32_t best=0;
+            for(uint32_t j=1;j<p.chambers.size();++j)
+                if(md(at,p.nodes[j].point)<md(at,p.nodes[best].point))best=j;
+            connect(node(at),best,false,true,port.edge.axis==0);
+        }
+        return p;
+    }
     const auto hub=node({mid,mid});
     for(size_t i=0;i<ports->size();++i) {
         if(!p.portalEnabled[i]) continue;
