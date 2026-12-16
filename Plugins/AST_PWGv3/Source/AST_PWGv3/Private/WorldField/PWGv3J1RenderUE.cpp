@@ -134,9 +134,12 @@ private:
         const bool BasinAst=Active.isGuidedBasinLocal()&&ExplicitNative&&A.GetNetMode()==NM_Standalone&&
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstQuery"))&&
             FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"));
+        const bool BasinAfterCut=BasinAst&&Content&&Content->id.baseTx==1&&Content->id.nextTx==2&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinMutationTrial"));
         if(!Content||Content->geometry.size()!=Content->owners.size()||
-           (Active.isGuidedBasinLocal()?(!BasinAst||Content->id.nextTx!=1||
-                Content->totalRuns!=Active.maxRuns()||Content->owners.size()!=10):Content->totalRuns>512))return false;
+           (Active.isGuidedBasinLocal()?(!BasinAst||Content->owners.size()!=10||!Content->totalRuns||
+                Content->totalRuns>Active.maxRuns()||(!BasinAfterCut&&
+                    (Content->id.nextTx!=1||Content->totalRuns!=2512))):Content->totalRuns>512))return false;
         if(!Content->totalRuns)return true;
         const double Start=FPlatformTime::Seconds();
         constexpr double HalfDepth=128.; // presentation-only extrusion; hand width fits within this slab
