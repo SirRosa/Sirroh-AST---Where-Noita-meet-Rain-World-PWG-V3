@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "WorldField/Visual/ShowcaseField.h"
+#include "WorldField/Visual/D1DecorationSupport.h"
 #include "WorldField/Visual/BackdropUE.h"
 #include "Integration/GP020GP030J1.h"
 #include "Camera/CameraActor.h"
@@ -101,6 +102,7 @@ class FShowcaseScene final {
     double OriginalWidth=0.;
     bool bOriginalLighting=false,bReady=false,bVisible=false,bFailed=false;
     uint64_t Epoch=0,Tx=0,CapturedTx=0;
+    std::optional<pwg::field::visual::d1::BaselineDecorations> GuidedBaseline;
     double ShownSince=0.;
     uint64_t CapturedEpoch=0,CaptureEpoch=0,CaptureTx=0,RequestedDraw=0,AttemptEpoch=0,AttemptTx=0;
     int32 CaptureAttempts=0;
@@ -190,7 +192,9 @@ class FShowcaseScene final {
         C.SetHiddenInGame(!b);C.SetVisibility(b);
     }
     void SetVisible(bool b){
-        for(const auto& P:Components)if(auto* C=P.Get())Show(*C,b);
+        for(const auto& P:Components)if(auto* C=P.Get())
+            // Legacy atlas cards read as floating platforms in a generated cave.
+            Show(*C,b&&(!GuidedDecorationScope()||C!=Cave.Get()));
         for(const auto& P:Flames)if(auto* C=P.Get()){if(b)C->Activate(true);else C->DeactivateImmediate();}
         Backdrop.SetVisible(b);bVisible=b;
     }
@@ -202,8 +206,9 @@ class FShowcaseScene final {
         if(auto* V=Viewport.Get())V->EngineShowFlags.SetLighting(bOriginalLighting);
     }
     bool Init(AActor& A,ACameraActor& Cam,UGameViewportClient& VC,uint64_t Seed){
-        if(!ShowcaseScope()||!A.GetWorld()||!A.GetRootComponent()||
-           (A.GetNetMode()!=NM_ListenServer&&A.GetNetMode()!=NM_Client)||
+        const bool Guided=GuidedDecorationScope();
+        if((!ShowcaseScope()&&!Guided)||!A.GetWorld()||!A.GetRootComponent()||
+           (Guided?A.GetNetMode()!=NM_Standalone:(A.GetNetMode()!=NM_ListenServer&&A.GetNetMode()!=NM_Client))||
            !Cam.ActorHasTag(TEXT("PWGv3FixtureCamera"))||!Cam.GetCameraComponent())return false;
         Owner=&A;Camera=&Cam;Viewport=&VC;OriginalCamera=Cam.GetActorTransform();
         OriginalWidth=Cam.GetCameraComponent()->OrthoWidth;bOriginalLighting=VC.EngineShowFlags.Lighting;
@@ -297,7 +302,18 @@ class FShowcaseScene final {
         if(!B||!B->finalRoot||!B->source)return false;
         const auto& R=*B->finalRoot;
         if(R.transaction()!=B->id.content.nextTx||B->id.content.origin.chunk!=pwg::field::Key{0,0})return false;
-        auto Plan=S::decorations(R);if(!Plan)return false;
+        std::optional<std::vector<S::Anchor>> Plan;
+        if(GuidedDecorationScope()){
+            const auto WorldEpoch=B->id.content.request.fieldEpoch;
+            if(GuidedBaseline&&Epoch!=WorldEpoch)GuidedBaseline.reset();
+            if(!GuidedBaseline&&R.transaction()==1)
+                GuidedBaseline=pwg::field::visual::d1::BaselineDecorations::capture(R);
+            // No initial canonical snapshot means no local vegetation.
+            // Do not seed an already edited/recovered chunk as a new base.
+            if(GuidedBaseline)Plan=GuidedBaseline->project(R);
+            else Plan=std::vector<S::Anchor>{};
+        }else Plan=S::decorations(R);
+        if(!Plan)return false;
         for(auto P:{Grass,Roots,Stones,Fungi}){if(!P.IsValid())return false;P->ClearInstances();}
         int32 FireCount=0;int32 Count[5]{};
         for(const auto& A:*Plan){
@@ -350,10 +366,10 @@ public:
             if(auto* A=C->GetOwner())A->RemoveInstanceComponent(C);C->DestroyComponent();
         }
         Components.Reset();Flames.Reset();FireLights.Reset();Objects.Reset();
-        Owner.Reset();Camera.Reset();Viewport.Reset();bReady=false;bVisible=false;
+        Owner.Reset();Camera.Reset();Viewport.Reset();GuidedBaseline.reset();bReady=false;bVisible=false;
     }
     bool Pump(AActor& A,const J::BoundLease& B,ACameraActor& Cam,UGameViewportClient& VC,APawn& Pawn){
-        if(!IsInGameThread()||bFailed||!B||!B->finalRoot||!ShowcaseScope()||Pawn.GetWorld()!=A.GetWorld())return false;
+        if(!IsInGameThread()||bFailed||!B||!B->finalRoot||(!ShowcaseScope()&&!GuidedDecorationScope())||Pawn.GetWorld()!=A.GetWorld())return false;
         if(!bReady&&!Init(A,Cam,VC,B->finalRoot->config().seed)){Reset();bFailed=true;return false;}
         if(Owner.Get()!=&A||Camera.Get()!=&Cam||Viewport.Get()!=&VC){Suspend();bFailed=true;return false;}
         if(Epoch!=B->id.content.request.fieldEpoch||Tx!=B->id.content.nextTx){
@@ -363,6 +379,7 @@ public:
         if(!bVisible){
             SetVisible(true);EnforceFireVisibility();ShownSince=FPlatformTime::Seconds();
         }
+        if(GuidedDecorationScope())return true; // do not change guided camera or request a diagnostic frame
         // Camera follows the real pawn in X/Z only. Keep both surface and cave
         // in frame; the old diagnostic camera is restored on every closed gate.
         const auto Pos=Pawn.GetActorLocation();

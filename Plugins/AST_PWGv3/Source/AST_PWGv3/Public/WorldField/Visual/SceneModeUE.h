@@ -18,6 +18,14 @@ inline pwg::field::visual::SceneMode SelectedScene(){
 // Invalid explicit request remains visible to existing fail-closed scope check.
 inline bool ShowcaseRequested(){return SelectedScene()!=pwg::field::visual::SceneMode::Diagnostic;}
 inline bool ShowcaseScope(){return SelectedScene()==pwg::field::visual::SceneMode::Showcase;}
+inline bool GuidedDecorationScope(){
+    const auto* C=FCommandLine::Get();
+    return FParse::Param(C,TEXT("PWGv3GP060Guided128"))&&
+        FParse::Param(C,TEXT("PWGv3GP060V2Surface"))&&
+        FParse::Param(C,TEXT("PWGv3GP060Decorations"))&&
+        FParse::Param(C,TEXT("SirrohDeveloperNoSave"))&&
+        !FParse::Param(C,TEXT("PWGv3J3TerrainMP"));
+}
 inline bool StyledSceneRequested(){
     return ShowcaseScope()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style"));
 }

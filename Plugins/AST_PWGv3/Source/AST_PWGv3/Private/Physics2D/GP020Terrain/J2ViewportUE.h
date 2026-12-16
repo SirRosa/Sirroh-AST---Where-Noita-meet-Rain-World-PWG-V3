@@ -287,7 +287,7 @@ public:
         if(GameplayPendingTx&&!FScreenshotRequest::IsScreenshotRequested()){Unbind();GameplayPendingTx=0;}
         // DEC041: all decorative resources and camera changes are local-only
         // and active exclusively after the existing gameplay/pixel gate opens.
-        if(PWGv3Visual::ShowcaseRequested()){
+        if(PWGv3Visual::ShowcaseRequested()||PWGv3Visual::GuidedDecorationScope()){
             if(!R.healthy()||!R.interactive()){
                 if(Showcase)Showcase->Suspend();
             }else{
