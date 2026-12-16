@@ -855,6 +855,14 @@ struct FPawn32{
     float HX=0,HZ=0;int32 LastNativeFrame=INDEX_NONE;
     int64_t LastUsedNativeFrame=-1;uint64_t LastCommandFrame=0;bool bMissing=true;d32::Input Input{},LastApplied{};
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
+    // The local joint path is deliberately seed-free. Record only the
+    // exact successful native projection, never a network or save receipt.
+    struct FStandaloneStanceProof {
+        uint64 Epoch, Frame, Revision;
+        int32 NativeFrame;
+        float OldHalf, NewHalf;
+    };
+    std::optional<FStandaloneStanceProof> StandaloneStance;
     TArray<pwg::traversal::FNativeAstCatchDefinition> CatchCatalogue;
     bool CatchCaptureAttempted=false;
     TSharedPtr<FCatchMontageConsumer> CatchVisual;
@@ -7686,6 +7694,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         if(bAttached&&Clock->attachedPending())return !HSeedPublished;
         if((!Joint||bJ3)&&!MakeSeed(*Slot,Seed))return Reject(TEXT("seed"));
         if(bAttached)HSeedPublished=true; // J2 standalone remains seed-free
+        Slot->StandaloneStance.reset();
+        if(StanceOffset!=0.f&&StandaloneJointStanceReady32())
+            Slot->StandaloneStance=FPawn32::FStandaloneStanceProof{Epoch,Session->tick(),Session->rev(),
+                F,Slot->HZ,C->GetScaledCapsuleHalfHeight()};
         return true;
     }
     // Local-only post-tick readout. A real removed body, actual surviving
@@ -8539,10 +8551,17 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     const auto Old=Solver->pose(V.Key);
                     const auto Expected=Vector32(Old.p)+FVector(0,0,NewHalf-V.HZ);
                     const auto Actual=C->GetComponentLocation();
-                    if(!IsNativeStancePair(V.HX,V.HZ,NewHalf)||!Native||!Prior||!Prior->Valid()||
-                       !Prior->bAuthorityBundle||uint64_t(Prior->Epoch)!=Epoch||uint64_t(Prior->OwnId)!=V.Key.id||
-                       uint64_t(Prior->Frame)!=Session->tick()||uint64_t(Prior->Revision)!=Session->rev()||
-                       Prior->NativeOrigin!=Clock->origin()||V.LastNativeFrame+1!=NativeFrame||
+                    const bool NetworkProof=Prior&&Prior->Valid()&&Prior->bAuthorityBundle&&
+                        uint64_t(Prior->Epoch)==Epoch&&uint64_t(Prior->OwnId)==V.Key.id&&
+                        uint64_t(Prior->Frame)==Session->tick()&&uint64_t(Prior->Revision)==Session->rev()&&
+                        Prior->NativeOrigin==Clock->origin();
+                    const auto& Local=V.StandaloneStance;
+                    const bool LocalProof=!Prior&&StandaloneJointStanceReady32()&&V.bLocal&&
+                        Pn->IsLocallyControlled()&&Local&&Local->Epoch==Epoch&&Local->Frame==Session->tick()&&
+                        Local->Revision==Session->rev()&&Local->NativeFrame==V.LastNativeFrame&&
+                        FMath::IsNearlyEqual(Local->OldHalf,V.HZ,.01f)&&FMath::IsNearlyEqual(Local->NewHalf,NewHalf,.01f);
+                    if(!IsNativeStancePair(V.HX,V.HZ,NewHalf)||!Native||(!NetworkProof&&!LocalProof)||
+                       V.LastNativeFrame+1!=NativeFrame||
                        V.CommittedFrame!=int32(Session->tick())||!V.CommittedPosition.Equals(Expected,.2)||
                        V.Controller.Get()!=Pn->GetController()||C->IsSimulatingPhysics()||
                        !Native->GetLocation_WorldSpace().Equals(Actual,.1)||
@@ -8557,6 +8576,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                     }
                     d32::Command Change{d32::Command::ResizePawnCapsule,V.Key};
                     Change.value=NewHalf;Change.half={V.HX,V.HZ};StanceChanges.push_back(Change);
+                    V.StandaloneStance.reset();
                 }
             }
         }

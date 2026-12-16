@@ -20,6 +20,8 @@ Stan o 15:25 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie
 - `d2e4af5d`: rzeczywisty build Unreal Developer (133 s), sześć zmienionych plików lokalnych zgodnych z commitem. Samotna sesja bez zapisu używa dotychczasowego rozmiaru kapsuły w kroku fizyki terenu. Nie jest to jeszcze potwierdzenie kucania w grze, pod przeszkodą ani w MP.
 - Dalsza poprawka sprawdza **rzeczywisty** transform względem tego samego wyliczonego startu w całej transakcji. Stara scena i przywracanie z zapisu nie zmieniają ścieżki; nie pomijamy kolizji, tożsamości ani gotowości. Do sprawdzenia na parze.
 
+- Próba solo `bb1b7575`: natywne `C` rzeczywiście zmieniło 86→60 cm i zachowało położenie stóp. Następna klatka odebrała natywny stan pozycji, ale oczekiwała potwierdzenia sieciowego, którego tryb solo celowo nie produkuje. Gra zażądała wyjścia 43, bez zmiany zapisów. Zmiana zapisuje wyłącznie dowód z autentycznej poprzedniej klatki lokalnej w bieżącym właścicielu postaci, a nie fikcyjne potwierdzenie MP. Nieuzasadniona zmiana nadal jest odrzucana.
+
 ## Jak zweryfikować
 
 - Porównanie gałęzi z `main`: przede wszystkim `G6TerrainSource.h`, użycie w `Runtime32.inl` i dokładny zakres decyzji w `J3ScaledFixtureUE.h`. Bez zmiany opcji zwykłe 040/050 działa po starej ścieżce.
