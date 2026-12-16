@@ -13,6 +13,7 @@
 #include "Engine/NetConnection.h"
 #include "CoreGlobals.h"
 #include "Traversal/LegacyGameplayWitness.h"
+#include "Instrumentation/ManualR3Witness.h"
 
 // Opt-in sandbox integration only. The module remains inert outside the
 // exact client startup pilot. Native combat code and NP are unmodified.
@@ -125,6 +126,7 @@ class FPWGv3Module final:public FDefaultModuleImpl {
     }
 public:
     void StartupModule()override{
+        PWGv3ManualR3::Install();
         const TCHAR* Cmd=FCommandLine::Get();
         if(FParse::Param(Cmd,TEXT("PWGv3GP040NativeAstInput"))){
             bAstHooks=PWGv3PhysicsRuntime::InstallAstInputHooks(this);
@@ -145,6 +147,7 @@ public:
             Boot=FCoreDelegates::GetOnPostEngineInit().AddRaw(this,&FPWGv3Module::WarmBeforeNetwork);
     }
     void ShutdownModule()override{
+        PWGv3ManualR3::Shutdown();
         if(Boot.IsValid())FCoreDelegates::GetOnPostEngineInit().Remove(Boot);
         if(StartupNetPre.IsValid())FWorldDelegates::OnWorldPostActorTick.Remove(StartupNetPre);
         if(StartupNetPost.IsValid())FWorldDelegates::OnWorldTickEnd.Remove(StartupNetPost);

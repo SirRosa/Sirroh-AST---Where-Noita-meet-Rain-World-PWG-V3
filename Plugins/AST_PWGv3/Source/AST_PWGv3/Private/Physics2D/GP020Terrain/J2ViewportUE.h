@@ -32,6 +32,7 @@ class TPWGv3TerrainViewportProbe final {
     TWeakObjectPtr<APlayerController> Player;
     Runtime* Joint=nullptr;
     uint16_t Bottom,Thickness,Half;
+    const bool bStepCourse;
     uint64_t Serial=0,RequestedFrame=0;
     uint64_t GameplayPendingTx=0,GameplayCapturedTx=0,GameplayObservedTx=0;
     double GameplaySince=0;
@@ -44,6 +45,20 @@ class TPWGv3TerrainViewportProbe final {
     bool bShowcaseFailed=false;
     double NextAttempt=0;
     bool bCaptured=false;
+    // Scoped terrain-only diagnostic render. The ordinary pixel test observes
+    // all 15 canonical landmarks; a pawn standing in a new hole can otherwise
+    // occlude them indefinitely while the client waits for the same gate.
+    // Never change a pawn, replication, collision, material, or field state.
+    TWeakObjectPtr<UGameViewportClient> TerrainOnlyViewport;
+    bool bTerrainOnly=false,bPriorSkeletalMeshes=true;
+    void RestoreTerrainOnly()noexcept{
+        if(!bTerrainOnly)return;
+        if(auto* VC=TerrainOnlyViewport.Get()){
+            VC->EngineShowFlags.SetSkeletalMeshes(bPriorSkeletalMeshes);
+            UE_LOG(LogTemp,Display,TEXT("GP050_STEP_MUTATION_TERRAIN_VIEW restored=1 skeletal=%d"),int32(bPriorSkeletalMeshes));
+        }
+        TerrainOnlyViewport.Reset();bTerrainOnly=false;
+    }
     void UnbindDraw()noexcept{
         if(DrawHandle.IsValid()){UGameViewportClient::OnViewportRendered().Remove(DrawHandle);DrawHandle.Reset();}
     }
@@ -62,7 +77,7 @@ class TPWGv3TerrainViewportProbe final {
     }
     std::optional<Plan> Project(const Target& T,APlayerController& PC)const{
         namespace V=d32::terrain::viewport;
-        auto L=V::layout(T.bound,Bottom,Thickness,Half);if(!L)return {};
+        auto L=V::layoutFor(T.bound,Bottom,Thickness,Half,T.product);if(!L)return {};
         Plan P;PC.GetViewportSize(P.width,P.height);
         for(size_t I=0;I<L->points.size();++I){
             const auto& W=L->points[I];FVector2D Screen;
@@ -85,7 +100,7 @@ class TPWGv3TerrainViewportProbe final {
     void AcceptPixels(const Target& T,const Plan& P,uint64_t DrawnFrame,int32 W,int32 H,
                       const std::vector<Rgb>& Pixels,const FString& File){
         namespace V=d32::terrain::viewport;
-            auto L=V::layout(T.bound,Bottom,Thickness,Half);
+            auto L=V::layoutFor(T.bound,Bottom,Thickness,Half,T.product);
             if(!L)return;
             auto Result=V::captureMedians(P,Pixels);
             const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,DrawnFrame,Bottom,Thickness,Half,P,Pixels);
@@ -109,6 +124,7 @@ class TPWGv3TerrainViewportProbe final {
     bool SameRequest(APlayerController*& PC,UGameViewportClient*& VC)const{
         namespace V=d32::terrain::viewport;
         if(!Pending||!Joint||!Context(PC,VC)||PC!=Player.Get()||VC!=Viewport.Get())return false;
+        if(bTerrainOnly&&(TerrainOnlyViewport.Get()!=VC||VC->EngineShowFlags.SkeletalMeshes))return false;
         auto Current=Joint->viewportTarget();
         if(!Current||!V::same(*Current,*Pending))return false;
         auto P=Project(*Pending,*PC);return P&&*P==Projected;
@@ -152,6 +168,7 @@ class TPWGv3TerrainViewportProbe final {
                              AsyncCapture->Pixels,AsyncCapture->File);}
             catch(...){UE_LOG(LogTemp,Error,TEXT("J2_VIEWPORT_CAPTURE_EXCEPTION"));}
         }
+        RestoreTerrainOnly();
         AsyncCapture.Reset();Pending.reset();NextAttempt=Now+.35;
         return true;
     }
@@ -196,7 +213,7 @@ public:
     // Runtime-only scene isolation, exclusively the authorized standalone
     // fixture. Keep actual AST pawn/attachments, field owner and camera.
     // No serialized actor, asset, second terrain, or editor-world mutation.
-    static bool PrepareScene(AActor& A){
+    static bool PrepareScene(AActor& A,bool StepCourse=false){
         FString Reason;
         auto* W=A.GetWorld();
         const bool bJ3=FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));
@@ -234,7 +251,7 @@ public:
         // Use the supported UE debug view for the isolated Attached test.
         // Lit geometry is otherwise black in the terrain-only diagnostic.
         // No dynamic lighting cost, no material or physics asset changes.
-        if(bJ3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))){
+        if(StepCourse|| (bJ3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot")))){
             GEngine->GameViewport->SetViewMode(VMI_Unlit);
             UE_LOG(LogTemp,Display,TEXT("J3H_VISUAL_UNLIT lighting=%d"),int32(GEngine->GameViewport->EngineShowFlags.Lighting));
         }
@@ -253,8 +270,8 @@ public:
         UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=2680 postprocess=0"),Hidden,Blocks);
         return true;
     }
-    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
-    ~TPWGv3TerrainViewportProbe(){Unbind();PWGv3ViewportReadback::Cancel(AsyncCapture);} // game thread, before runtime/owner destruction
+    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H,bool StepCourse=false):Owner(&A),Bottom(B),Thickness(T),Half(H),bStepCourse(StepCourse){}
+    ~TPWGv3TerrainViewportProbe(){Unbind();PWGv3ViewportReadback::Cancel(AsyncCapture);RestoreTerrainOnly();} // game thread, before runtime/owner destruction
     void Pump(Runtime& R){
         if(!IsInGameThread())return;
         Joint=&R;
@@ -313,6 +330,9 @@ public:
         }
         auto Target=R.viewportTarget();
         if(!Target||GFrameCounter<=Target->submitted||FScreenshotRequest::IsScreenshotRequested()||Serial==UINT64_MAX)return;
+        // Let the first committed terrain reach several actual draws before
+        // asking for an isolated course witness. A rejected capture retries.
+        if(bStepCourse&&GFrameCounter-Target->submitted<4)return;
         APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
         if(!Context(PC,VC))return;
         auto P=Project(*Target,*PC);if(!P)return;
@@ -322,11 +342,23 @@ public:
         Filename=Dir/FString::Printf(TEXT("J2-%s-%llu-%llu.png"),*Run,(unsigned long long)Target->bound->id.content.nextTx,(unsigned long long)Serial);
         if(IFileManager::Get().FileExists(*Filename))return;
         Pending=*Target;
-        if(AsyncScaled()){
+        if(bStepCourse||AsyncScaled()){
             const auto File=FPaths::ChangeExtension(Filename,TEXT("ppm"));
             if(IFileManager::Get().FileExists(*File)){Pending.reset();return;}
             AsyncCapture=MakeShared<PWGv3ViewportReadback::FJob,ESPMode::ThreadSafe>(
                 P->width,P->height,File,FPlatformTime::Seconds());
+            if(AsyncScaled()&&Owner.IsValid()&&Owner->GetNetMode()==NM_Client&&
+               Target->bound->id.content.nextTx==2&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContinuousStepMP"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourse"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))){
+                TerrainOnlyViewport=VC;bPriorSkeletalMeshes=VC->EngineShowFlags.SkeletalMeshes;
+                bTerrainOnly=true;VC->EngineShowFlags.SetSkeletalMeshes(false);
+                UE_LOG(LogTemp,Display,TEXT("GP050_STEP_MUTATION_TERRAIN_VIEW tx=2 serial=%llu skeletal=0 prior=%d"),(unsigned long long)Serial,int32(bPriorSkeletalMeshes));
+            }
             DrawHandle=UGameViewportClient::OnViewportRendered().AddRaw(this,&TPWGv3TerrainViewportProbe::ViewportRendered);
             return;
         }

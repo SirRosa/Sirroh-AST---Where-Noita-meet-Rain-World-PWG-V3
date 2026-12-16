@@ -27,7 +27,7 @@ struct AssemblyBinding {
     uint64_t generation=0;Key anchorFeature{};
     bool operator==(const AssemblyBinding&)const=default;
 };
-struct Packet {GeometryStamp geometry;Seed seed;std::optional<AssemblyBinding> assembly;};
+struct Packet {GeometryStamp geometry;Seed seed;std::optional<AssemblyBinding> assembly;std::optional<topology::ContinuousDomainState> steps;};
 inline constexpr uint32_t Magic=0x33574750u,Version=1;
 inline constexpr size_t HeaderBytes=180,SegmentBytes=53,BodyBytes=59,JointBytes=64,GroupBytes=89,MemberBytes=73;
 inline constexpr size_t MaxPacket=HeaderBytes+128*SegmentBytes+64*BodyBytes+32*JointBytes+8*GroupBytes+8*MemberBytes;
@@ -35,20 +35,25 @@ inline constexpr size_t BindingBytes=24,MaxProfilePacket=MaxPacket+BindingBytes;
 inline constexpr size_t FixedAttachedMax=HeaderBytes+128*SegmentBytes+5*BodyBytes+2*JointBytes+GroupBytes+2*MemberBytes+BindingBytes;
 // Separate explicitly negotiated receipt revision. The base profile/topology
 // stays unchanged. Legacy callers never accept or silently strip this suffix.
-enum class TraversalReceipt:uint8_t {Disabled,Version1,Version2Owners};
+enum class TraversalReceipt:uint8_t {Disabled,Version1,Version2Owners,Version3Steps};
 inline constexpr size_t ActionStampBytes=108;
 inline constexpr size_t MaxActionSuffix=8*(1+ActionStampBytes);
 inline constexpr size_t ObjectOwnerBytes=41,MaxOwnerSuffix=1+64*ObjectOwnerBytes;
-inline bool hasActions(TraversalReceipt v){return v==TraversalReceipt::Version1||v==TraversalReceipt::Version2Owners;}
+// Compact per-member state, epoch and member key implied by the packet.
+// The new receipt is deliberately not selected by existing production peers.
+inline constexpr size_t StepStampBytes=70,MaxStepSuffix=8*(1+StepStampBytes);
+inline bool hasSteps(TraversalReceipt v){return v==TraversalReceipt::Version3Steps;}
+inline bool hasOwners(TraversalReceipt v){return v==TraversalReceipt::Version2Owners||hasSteps(v);}
+inline bool hasActions(TraversalReceipt v){return v==TraversalReceipt::Version1||hasOwners(v);}
 inline bool validTraversalReceipt(TraversalReceipt v){return v==TraversalReceipt::Disabled||hasActions(v);}
 inline size_t profileCap(Profile profile,transport::Profile tp=transport::Profile::Legacy,TraversalReceipt traversal=TraversalReceipt::Disabled){
     const auto base=profile==Profile::Legacy?MaxPacket:profile==Profile::Attached?FixedAttachedMax:0;
     return base&&transport::valid(tp)&&validTraversalReceipt(traversal)&&
-        (traversal!=TraversalReceipt::Version2Owners||profile==Profile::Legacy)?
-        base+(tp==transport::Profile::Scaled?384*SegmentBytes:0)+(hasActions(traversal)?MaxActionSuffix:0)+(traversal==TraversalReceipt::Version2Owners?MaxOwnerSuffix:0):0;
+        (!hasOwners(traversal)||profile==Profile::Legacy)?
+        base+(tp==transport::Profile::Scaled?384*SegmentBytes:0)+(hasActions(traversal)?MaxActionSuffix:0)+(hasOwners(traversal)?MaxOwnerSuffix:0)+(hasSteps(traversal)?MaxStepSuffix:0):0;
 }
 inline uint32_t wireTag(Profile p,transport::Profile tp,TraversalReceipt traversal=TraversalReceipt::Disabled){
-    return uint32_t(p)+(tp==transport::Profile::Scaled?16u:0u)+(traversal==TraversalReceipt::Version1?256u:traversal==TraversalReceipt::Version2Owners?512u:0u);
+    return uint32_t(p)+(tp==transport::Profile::Scaled?16u:0u)+(traversal==TraversalReceipt::Version1?256u:traversal==TraversalReceipt::Version2Owners?512u:hasSteps(traversal)?768u:0u);
 }
 static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559);
 inline bool stampValid(const Packet& p,Profile profile=Profile::Legacy){
@@ -170,15 +175,68 @@ inline std::optional<tr::ActionState> hydrateAction(const GeometryStamp& g,const
     out.clip={p.scope,a.sequence,a.asset,a.assetRevision,a.section,a.cycle,tick,a.position,d.length,a.rate,a.blend,a.clip};
     return validActionState(out,m.capsule,tick)&&actionStamp(out)==a?std::optional<tr::ActionState>(out):std::nullopt;
 }
+// The value check is deliberately separate from native admission. Decode
+// never creates a world. FrozenDomain must reconstruct and revalidate the
+// exact static anchors and physically bounded state before use.
+inline bool validStepState(const Seed& s,const topology::Member& m,const ContinuousStepState& p){
+    if(!p.phase)return p==ContinuousStepState{};
+    if(m.rig||m.action||m.last.traversal||!m.last.active||m.last.jump>0||
+       p.phase>2||p.kind>4||p.stance>1||(p.phase==2&&p.stance!=1)||p.ticks>1200||
+       !p.geometry||p.lower.epoch!=s.epoch||p.upper.epoch!=s.epoch||
+       !p.lower.id||!p.upper.id||p.lower==p.upper||
+       (p.dir!=1.f&&p.dir!=-1.f)||m.last.targetX*p.dir<=0)return false;
+    auto staticKey=[&](Key k){
+        return std::any_of(s.segments.begin(),s.segments.end(),[&](const auto& x){return x.key==k;})||
+               std::any_of(s.bodies.begin(),s.bodies.end(),[&](const auto& x){return x.key==k&&x.shape==topology::Shape::StaticBox&&!x.noContacts;});
+    };
+    if(!staticKey(p.lower)||!staticKey(p.upper))return false;
+    for(float x:{p.start,p.edge,p.base,p.rise,p.dir,p.lowerX,p.upperX,p.speedLimit,p.half,p.lowerHeight})
+        if(!std::isfinite(x))return false;
+    const auto body=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const auto& b){return b.key==m.capsule;});
+    const float span=(p.edge-p.start)*p.dir;
+    if(body==s.bodies.end()||std::abs(body->half.z*.01f-p.half)>.001f||span<.15f||span>1.21f||
+       std::abs(p.rise)>.402f||p.speedLimit<=0.f||p.speedLimit>10.f)return false;
+    if(p.kind==1)return p.curvePower>=3&&p.curvePower<=10&&p.speedLimit<=.601f;
+    if(p.curvePower)return false;
+    const float travel=p.kind==4?span*.5f:span;
+    return p.speedLimit<=travel*std::sqrt(9.81f/(6.f*std::max(.025f,std::abs(p.rise))))*.95f+.001f;
+}
+inline bool validStepSidecar(const Packet& p){
+    if(!p.steps)return false;
+    const auto& d=*p.steps;const auto& s=p.seed;
+    if(d.epoch!=s.epoch||d.frame!=s.frame||d.geometryRevision!=s.geometryRevision||
+       d.plans.size()!=s.members.size()||d.plans.size()>8)return false;
+    uint64_t previous=0;
+    for(const auto& [key,plan]:d.plans){
+        auto m=std::find_if(s.members.begin(),s.members.end(),[&](const auto& x){return !x.rig&&x.capsule==key;});
+        if(key.id<=previous||m==s.members.end()||!validStepState(s,*m,plan))return false;
+        previous=key.id;
+    }
+    return true;
+}
+inline void writeStep(Writer& w,const ContinuousStepState& p){
+    w.u(p.lower.id,8);w.u(p.upper.id,8);w.u(p.geometry,8);
+    for(float x:{p.start,p.edge,p.base,p.rise,p.dir,p.lowerX,p.upperX,p.speedLimit,p.half,p.lowerHeight})w.f(x);
+    w.u(p.ticks,2);w.u(p.kind,1);w.u(p.curvePower,1);w.u(p.stance,1);w.u(p.phase,1);
+}
+inline ContinuousStepState readStep(Reader& r,uint64_t epoch){
+    ContinuousStepState p{};
+    p.lower={epoch,r.u(8)};p.upper={epoch,r.u(8)};p.geometry=r.u(8);
+    p.start=r.f();p.edge=r.f();p.base=r.f();p.rise=r.f();p.dir=r.f();p.lowerX=r.f();p.upperX=r.f();
+    p.speedLimit=r.f();p.half=r.f();p.lowerHeight=r.f();p.ticks=uint16_t(r.u(2));
+    p.kind=uint8_t(r.u(1));p.curvePower=uint8_t(r.u(1));p.stance=uint8_t(r.u(1));p.phase=uint8_t(r.u(1));
+    return p;
+}
 inline size_t bytesFor(size_t a,size_t b,size_t c,size_t d,size_t e){
     return HeaderBytes+a*SegmentBytes+b*BodyBytes+c*JointBytes+d*GroupBytes+e*MemberBytes;
 }
 inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
                                   TraversalReceipt traversal=TraversalReceipt::Disabled){
     // Legacy envelopes cannot silently erase newly tracked owner identity.
-    if((!p.seed.objectOwners.empty()&&traversal!=TraversalReceipt::Version2Owners)||!profileCap(profile,tp,traversal)||!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
+    if((!p.seed.objectOwners.empty()&&!hasOwners(traversal))||!profileCap(profile,tp,traversal)||!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
     const auto& s=p.seed;
-    if(!validTraversalReceipt(traversal))return {};
+    if(!validTraversalReceipt(traversal)||bool(p.steps)!=hasSteps(traversal)||
+       (p.steps&&!validStepSidecar(p)))return {};
     const auto& g=p.geometry;
     size_t suffix=0;
     for(const auto& m:s.members){
@@ -191,10 +249,11 @@ inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Lega
             }else if(m.last.traversal)return {};
         }
     }
-    if(traversal==TraversalReceipt::Version2Owners){
+    if(hasOwners(traversal)){
         if(!s.groups.empty()||!s.joints.empty()||s.bodies.size()!=s.members.size()+s.objectOwners.size())return {};
         suffix+=1+s.objectOwners.size()*ObjectOwnerBytes;
     }
+    if(p.steps)for(const auto& item:p.steps->plans)suffix+=1+(item.second.phase?StepStampBytes:0);
     Writer w(bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+suffix);
     w.u(Magic,4);w.u(wireTag(profile,tp,traversal),4);
     for(auto x:{g.world,g.fieldEpoch,g.transaction,g.job,g.activationTick,std::bit_cast<uint64_t>(g.originChunkX),std::bit_cast<uint64_t>(g.originChunkZ)})w.u(x,8);
@@ -209,9 +268,14 @@ inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Lega
     if(p.assembly){w.u(p.assembly->generation,8);w.key(p.assembly->anchorFeature);}
     const size_t extra=profile==Profile::Attached?BindingBytes:0;
     if(hasActions(traversal))for(const auto& m:s.members){w.flag(bool(m.action));if(m.action)writeAction(w,actionStamp(*m.action));}
-    if(traversal==TraversalReceipt::Version2Owners){
+    if(hasOwners(traversal)){
         w.u(s.objectOwners.size(),1);
         for(const auto& o:s.objectOwners){w.key(o.key);w.u(uint8_t(o.shape),1);w.xz(o.half);w.u(o.shapeRevision,8);w.u(o.ledgeCapabilities,8);}
+    }
+    if(p.steps)for(const auto& m:s.members){
+        const auto it=std::find_if(p.steps->plans.begin(),p.steps->plans.end(),[&](const auto& x){return x.first==m.capsule;});
+        if(it==p.steps->plans.end())return {};
+        const auto& plan=it->second;w.flag(plan.phase!=0);if(plan.phase)writeStep(w,plan);
     }
     if(w.b.size()!=bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+extra+suffix||w.b.size()>profileCap(profile,tp,traversal))return {};
     return std::move(w.b);
@@ -236,11 +300,12 @@ inline std::optional<Envelope> parseEnvelope(std::span<const uint8_t> b,Profile 
     // Validate length/counts BEFORE vector allocations. No unbounded decode.
     if(!r.ok()||!a||a>(tp==transport::Profile::Scaled?512u:128u)||!c||c>64||d>32||e>8||!f||f>8)return {};
     const size_t baseSize=bytesFor(size_t(a),size_t(c),size_t(d),size_t(e),size_t(f))+extra;
-    const bool owners=traversal==TraversalReceipt::Version2Owners;
+    const bool owners=hasOwners(traversal),steps=hasSteps(traversal);
     if(owners&&(d||e||c<f))return {};
     const size_t ownerBytes=owners?1+size_t(c-f)*ObjectOwnerBytes:0;
     if(traversal==TraversalReceipt::Disabled?b.size()!=baseSize:
-       (b.size()<baseSize+size_t(f)+ownerBytes||b.size()>baseSize+size_t(f)*(1+ActionStampBytes)+ownerBytes))return {};
+       (b.size()<baseSize+size_t(f)+ownerBytes+(steps?size_t(f):0)||
+        b.size()>baseSize+size_t(f)*(1+ActionStampBytes)+ownerBytes+(steps?size_t(f)*(1+StepStampBytes):0)))return {};
     s.segments.reserve(size_t(a));s.bodies.reserve(size_t(c));s.joints.reserve(size_t(d));s.groups.reserve(size_t(e));s.members.reserve(size_t(f));
     for(uint64_t i=0;i<a;++i){topology::Segment x;x.key=r.key();x.a=r.xz();x.b=r.xz();x.oneSided=r.flag();x.ghostBefore=r.xz();x.ghostAfter=r.xz();x.friction=r.f();s.segments.push_back(x);}
     for(uint64_t i=0;i<c;++i){topology::Body x;x.key=r.key();x.shape=topology::Shape(r.u(1));x.half=r.xz();x.mass=r.f();x.friction=r.f();x.lock=r.flag();x.noContacts=r.flag();x.pose=r.pose();s.bodies.push_back(x);}
@@ -260,6 +325,19 @@ inline std::optional<Envelope> parseEnvelope(std::span<const uint8_t> b,Profile 
         s.objectOwners.reserve(size_t(count));
         for(size_t i=0;i<count;++i){topology::NativeObjectOwnerRecord o;o.key=r.key();o.shape=topology::Shape(r.u(1));o.half=r.xz();o.shapeRevision=r.u(8);o.ledgeCapabilities=r.u(8);s.objectOwners.push_back(o);}
     }
+    if(steps){
+        p.steps=topology::ContinuousDomainState{s.epoch,s.frame,s.geometryRevision,{}};
+        for(size_t i=0;i<s.members.size();++i){
+            const auto& m=s.members[i];
+            const bool present=r.flag();if(!r.ok()||m.rig)return {};
+            ContinuousStepState plan{};
+            if(present){plan=readStep(r,s.epoch);if(!plan.phase||envelope.actions[i])return {};}
+            if(!r.ok())return {};
+            p.steps->plans.emplace_back(m.capsule,plan);
+        }
+        std::sort(p.steps->plans.begin(),p.steps->plans.end(),[](const auto& x,const auto& y){return x.first.id<y.first.id;});
+        if(!validStepSidecar(p))return {};
+    }
     if(!r.done()||!stampValid(p,profile)||!topology::valid(s))return {};
     return envelope;
 }
@@ -274,7 +352,7 @@ inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=P
         m.action=hydrateAction(p.geometry,m,p.seed.frame,*envelope->actions[i],resolve);
         if(!m.action)return {};
     }
-    if(!topology::valid(p.seed))return {};
+    if(!topology::valid(p.seed)||(p.steps&&!validStepSidecar(p)))return {};
     return std::move(p);
 }
 inline bool eq(XZ a,XZ b){return a.x==b.x&&a.z==b.z;}

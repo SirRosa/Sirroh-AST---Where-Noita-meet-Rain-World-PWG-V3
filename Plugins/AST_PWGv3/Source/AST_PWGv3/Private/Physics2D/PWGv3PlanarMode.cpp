@@ -441,7 +441,7 @@ bool FPWGv3D32SyncState::Valid() const {
        (PendingAstTransition!=AstNone&&((ProtocolVersion!=9&&ProtocolVersion!=10)||PendingTarget!=0||PendingJump!=0||bPendingActive)))return false;
 #if PWGV3_WITH_BOX2D32
     if(ProtocolVersion==7||ProtocolVersion==8||
-       ((ProtocolVersion==9||ProtocolVersion==10)&&ProtocolVersion!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()))return false;
+       ((ProtocolVersion==9||ProtocolVersion==10||ProtocolVersion==11)&&ProtocolVersion!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()))return false;
     if(const auto Profile=d32::terrain::j3::npProfile(ProtocolVersion)){
         const auto Side=PWGv3J3UE::LocalScaledSide();
         const auto Transport=d32::terrain::j3::npTransport(ProtocolVersion);
@@ -495,11 +495,11 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
     Ar<<ProtocolVersion;
     Trace.Mark(TEXT("protocol"),false);
-    if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5&&ProtocolVersion!=6&&ProtocolVersion!=9&&ProtocolVersion!=10){bOutSuccess=false;return false;}
+    if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5&&ProtocolVersion!=6&&ProtocolVersion!=9&&ProtocolVersion!=10&&ProtocolVersion!=11){bOutSuccess=false;return false;}
     Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
     // Marker rejects pre-CP30 development traversal archives. Other
     // protocols remain byte-for-byte unchanged. Both NP9 peers use this build.
-    if(ProtocolVersion==9||ProtocolVersion==10){
+    if(ProtocolVersion==9||ProtocolVersion==10||ProtocolVersion==11){
         if(ProtocolVersion!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()){bOutSuccess=false;return false;}
         uint8 Tagged=uint8(0xa0|PendingAstTransition);
         Ar<<Tagged;
@@ -512,7 +512,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     // canonical full packet; validation, cutover, authority and correction
     // continue to consume exact uncompressed bytes. Legacy NP3 below is
     // byte-identical and does not execute this branch.
-    if(ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10){
+    if(ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10||ProtocolVersion==11){
 #if PWGV3_WITH_BOX2D32
         namespace Compact=d32::terrain::j3::npcompact;
         auto Refuse=[&](const TCHAR* Stage){
@@ -522,16 +522,20 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
             return false;
         };
         const auto Side=PWGv3J3UE::LocalScaledSide();
-        const bool Scaled=ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10;
+        const bool Scaled=ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10||ProtocolVersion==11;
         if(!Side||(Scaled?!*Side:(*Side||!APWGv3DynamicPlayground::J3AttachedRequested()))||
            Ar.IsLoading()==Ar.IsSaving())return Refuse(TEXT("mode"));
-        const auto Mode=ProtocolVersion==10?Compact::Mode::TraversalOwnersScaled:ProtocolVersion==9?Compact::Mode::TraversalScaled:Scaled?Compact::Mode::Scaled:Compact::Mode::Attached;
+        const auto Mode=ProtocolVersion==11?Compact::Mode::TraversalStepsScaled:ProtocolVersion==10?Compact::Mode::TraversalOwnersScaled:ProtocolVersion==9?Compact::Mode::TraversalScaled:Scaled?Compact::Mode::Scaled:Compact::Mode::Attached;
         uint8 Codec=Compact::Version;uint16 RawBytes=0,PackedBytes=0;
         d32::wire::Bytes Encoded;
         if(Ar.IsSaving()){
             if(!Valid())return Refuse(TEXT("save_valid"));
             const auto Raw=std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num()));
             auto P=Compact::pack(Raw,Mode);
+            if(Mode==Compact::Mode::TraversalStepsScaled){
+                auto Local=Compact::packLocal(Raw,d32::wire::HeaderBytes,Compact::rawCap(Mode));
+                if(Local&&P&&Local->size()<P->size()){Codec=Compact::OwnersVersion;P=std::move(Local);}
+            }
             if(Mode==Compact::Mode::TraversalOwnersScaled){
                 auto Local=Compact::packOwners(Raw);
                 if(Local&&P&&Local->size()<P->size()){Codec=Compact::OwnersVersion;P=std::move(Local);}
@@ -558,7 +562,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
             auto Raw=Codec==PWGv3J3UE::cutcompact::PaletteArchiveCodec?PWGv3J3UE::cutcompact::UnpackPaletteArchive(Encoded,RawBytes,Mode):
                 Codec==PWGv3J3UE::cutcompact::ShuffledArchiveCodec?PWGv3J3UE::cutcompact::UnpackShuffledArchive(Encoded,RawBytes,Mode):
                 Codec==PWGv3J3UE::cutcompact::ArchiveCodec?PWGv3J3UE::cutcompact::UnpackArchive(Encoded,RawBytes,Mode):
-                Codec==Compact::OwnersVersion?Compact::unpackOwners(Encoded,RawBytes):Compact::unpack(Encoded,RawBytes,Mode);
+                Codec==Compact::OwnersVersion?Compact::unpackLocal(Encoded,RawBytes,d32::wire::HeaderBytes,Compact::rawCap(Mode)):Compact::unpack(Encoded,RawBytes,Mode);
             if(!Raw||!d32::terrain::j3::npSyntax(*Raw,ProtocolVersion,
                {Epoch,Frame,Revision,GeometryRevision,NativeOrigin,OwnId,bAuthorityBundle}))return Refuse(TEXT("unpack_or_stamp"));
             Bodies.Reset();J3Topology.Reset();J3Topology.Append(Raw->data(),int32(Raw->size()));
@@ -605,7 +609,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
 }
 bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
-    if(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10||A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9||A.ProtocolVersion==10){
+    if(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10||ProtocolVersion==11||A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9||A.ProtocolVersion==10||A.ProtocolVersion==11){
         // Exact matching predictions can otherwise suppress all NP corrections,
         // starving the persistent domain of confirmed authority until its
         // 30-tick speculative lead expires. Refresh at 12 ticks, well
@@ -616,13 +620,13 @@ bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const
             PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
             PendingAstTransition!=A.PendingAstTransition||J3Topology!=A.J3Topology;
         if(bMismatch){
-            if((A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9||A.ProtocolVersion==10)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
+            if((A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9||A.ProtocolVersion==10||A.ProtocolVersion==11)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
                 (LocalResyncTicks>0||GeometryRevision!=A.GeometryRevision||Frame!=A.Frame))
                 UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_RECONCILE_MISMATCH own=%d predicted=%d received=%d predicted_geometry=%d received_geometry=%d held=%d"),
                     OwnId,Frame,A.Frame,GeometryRevision,A.GeometryRevision,LocalResyncTicks);
             return true;
         }
-        const bool bEligible=(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10)&&ProtocolVersion==A.ProtocolVersion&&!bAuthorityBundle&&A.bAuthorityBundle;
+        const bool bEligible=(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||ProtocolVersion==10||ProtocolVersion==11)&&ProtocolVersion==A.ProtocolVersion&&!bAuthorityBundle&&A.bAuthorityBundle;
         const bool bRefresh=bEligible&&(J3LastAuthorityFrame<=0||int64(A.Frame)-int64(J3LastAuthorityFrame)>=12);
 #if PWGV3_WITH_BOX2D32
         // Mover's NP liaison compares predicted and received authority sync
@@ -1157,7 +1161,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(bJ3){
         const auto Net=M->GetWorld()->GetNetMode();
         if(!Dynamic()||(Net!=NM_ListenServer&&Net!=NM_Client)||
-           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10)||
+           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10&&D32Prior->ProtocolVersion!=11)||
            (M->GetOwner()->HasAuthority()&&Params.TimeStep.bIsResimulating)){
             Deny(TEXT("j3_protocol_or_role"));return;
         }
@@ -1214,7 +1218,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
             const double Now=FPlatformTime::Seconds();
             if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
             const bool Limit=D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.);
-            if(Limit&&(!bJ3||(D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10)||
+            if(Limit&&(!bJ3||(D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9&&D32Prior->ProtocolVersion!=10&&D32Prior->ProtocolVersion!=11)||
                 Now-Diag->D32AwaitSince>=double(pwg::j3pace::ProgressWindow::HardSeconds)||
                 D32Prior->LocalResyncTicks>=pwg::j3pace::ProgressWindow::HardSeconds*60||
                 !APWGv3DynamicPlayground::AllowsScaledTransferWait(*M,*D32Prior))){
@@ -1324,10 +1328,10 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         }else Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
     }
     if(bJ1&&!DynamicWorld->J1Interactive())Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
-    // A::Commit succeeded and actual NP5 was inserted above. No ACK here;
-    // the local replica owner must independently observe pending NP output.
-    if(DynamicWorld&&bJ3&&bD32Prediction&&!bAuthorityWorld&&!Params.TimeStep.bIsResimulating)
-        DynamicWorld->ObservePreparedAlignedMoverOutput(*M,Out.SyncState,Params.TimeStep.ServerFrame);
+    // Only actual committed output; J2 replay is independently consumed
+    // by the next NP StartState. No RPC from this callback.
+    if(DynamicWorld&&bJ3&&bD32Prediction&&!bAuthorityWorld)
+        DynamicWorld->ObservePreparedAlignedMoverOutput(*M,Out.SyncState,Params.TimeStep.ServerFrame,Params.TimeStep.bIsResimulating!=0);
     if(DynamicWorld&&DynamicWorld->IsActive()){
         auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_COMMIT player_id=%d role=%d native_frame=%d base_ms=%.3f resim=%d x=%.6f y=%.6f z=%.6f vx=%.6f vz=%.6f seed_epoch=%d seed_frame=%d seed_bodies=%d resolve_us=%.3f cold=%d"),PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,BaseMs,int32(Params.TimeStep.bIsResimulating),Actual.X,Actual.Y,Actual.Z,R.Move.velocity.x,R.Move.velocity.z,D32Seed.Epoch,D32Seed.Frame,D32Seed.Bodies.Num(),Us,int32(bD32Prediction&&D32Seed.bColdReseed));

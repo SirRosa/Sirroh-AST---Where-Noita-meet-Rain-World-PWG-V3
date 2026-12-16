@@ -1,4 +1,5 @@
 #include "Persistence/PWGv3D2Runtime.h"
+#include "Instrumentation/ManualR3Witness.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Components/CapsuleComponent.h"
 #include "DefaultMovementSet/CharacterMoverComponent.h"
@@ -189,7 +190,41 @@ void FPWGv3D2Runtime::Tick()
     if(!bAutoInitAttempted) { bAutoInitAttempted=true;Init(FGuid::NewGuid()); }
     if(Service&&!bInitialAttempted)
         if(auto* PC=LocalOperator()) {
+            const bool bManualR3=PWGv3ManualR3::Requested();
+            if(bManualR3) {
+                // Use the ordinary native fixture transaction once both actual
+                // players possess pawns. No private command or pose injection.
+                auto* W=Owner.GetWorld();
+                const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+                if(!GS||W->GetNetMode()!=NM_ListenServer||GS->PlayerArray.Num()!=2)return;
+                int32 Possessed=0;
+                for(auto It=W->GetPlayerControllerIterator();It;++It) {
+                    const auto* Peer=Cast<APWGv3SandboxController>(It->Get());
+                    if(!Peer||!Peer->GetPawn()||Peer->GetPawn()->GetController()!=Peer)return;
+                    ++Possessed;
+                }
+                if(Possessed!=2)return;
+            }
+            const bool bStepCourse=PWGv3ManualR3::StepCourseRequested();
+            if(bStepCourse){
+                auto* W=Owner.GetWorld();
+                const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+                const bool MP=APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11;
+                if(!GS||(MP?(W->GetNetMode()!=NM_ListenServer||GS->PlayerArray.Num()!=2):
+                             (W->GetNetMode()!=NM_Standalone||GS->PlayerArray.Num()!=1))||
+                   !PC->GetPawn()||PC->GetPawn()->GetController()!=PC)return;
+                if(MP){
+                    int32 Possessed=0;
+                    for(auto It=W->GetPlayerControllerIterator();It;++It){
+                        const auto* Peer=Cast<APWGv3SandboxController>(It->Get());
+                        if(!Peer||!Peer->GetPawn()||Peer->GetPawn()->GetController()!=Peer)return;
+                        ++Possessed;
+                    }
+                    if(Possessed!=2)return;
+                }
+            }
             bInitialAttempted=true;FRequest R;
+            if(bManualR3||bStepCourse){R.StartX=bStepCourse&&APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11?-550:-400;R.StartZ=126;}
             FString Scenario=Arg(TEXT("PWGv3Scenario="));
             if(!Scenario.IsEmpty()) {
                 auto V=F::ParseScenario(Narrow(Scenario));if(!V)return;R.Scene=*V;

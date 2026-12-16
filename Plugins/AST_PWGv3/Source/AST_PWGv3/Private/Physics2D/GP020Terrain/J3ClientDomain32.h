@@ -4,6 +4,7 @@
 // Fixed two-capsule, removal-only, fixed-origin slice; UE transport not wired.
 #pragma once
 #include "JointContentDigest32.h"
+#include "WorldField/GP050/FreshCheckpointMap.h"
 #include "../GP020Topology/AuthorityReceipt32.h"
 #include "../GP020Wire/TopologyWire32.h"
 #include <memory>
@@ -24,6 +25,7 @@ class GeometryClosure final {
     j::BoundLease bound_;
     f::a2::ActiveSet active_=f::a2::ActiveSet::legacy();
     wire::GeometryStamp stamp_{};
+    std::optional<pwg::gp050::fresh::CheckpointPin> projection_;
     std::vector<topology::Segment> runs_;
     std::vector<j::FeatureKey> features_;
     std::vector<f::Run> descriptors_;
@@ -34,7 +36,8 @@ class GeometryClosure final {
             wire::eq(a.ghostBefore,b.ghostBefore)&&wire::eq(a.ghostAfter,b.ghostAfter);
     }
 public:
-    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy()){
+    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy(),
+            const pwg::gp050::fresh::CheckpointPin* projection=nullptr){
         try{
             if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview)return {};
             const auto& c=*b->source;const auto& id=b->id.content;
@@ -79,8 +82,11 @@ public:
             }
             if(owner!=c.owners.size()||cells!=c.totalCells||out->runs_.size()!=c.totalRuns||
                !digest::validateContent(c,active))return {};
+            const auto local=projection?projection->localActivation(b->id):std::optional<uint64_t>(b->id.activationTick);
+            if(!local||(projection&&b->id==projection->archivedActivation&&b->finalRoot!=projection->archivedRoot))return {};
+            if(projection)out->projection_=*projection;
             out->active_=active;out->bound_=b;
-            out->stamp_={id.request.world,id.request.fieldEpoch,id.nextTx,id.job,b->id.activationTick,
+            out->stamp_={id.request.world,id.request.fieldEpoch,id.nextTx,id.job,*local,
                 id.origin.chunk.x,id.origin.chunk.z,id.digest};
             return out;
         }catch(...){return {};}
@@ -92,20 +98,42 @@ public:
         if(!bound_||!bound_->source)return {};
         const auto& c=bound_->id.content;
         if(c.baseTx||c.nextTx!=1||c.request.id||!bound_->source->invalidated.empty()||runs_.empty())return {};
-        auto world=std::make_unique<World>(c.request.domainEpoch);
+        return prepareTerrainAt(c.request.domainEpoch);
+    }
+    std::unique_ptr<World> prepareCheckpointTerrain(const pwg::gp050::fresh::CheckpointPin& pin)const{
+        if(!checkpointMatches(pin))return {};
+        return prepareTerrainAt(pin.liveMap.domain().epoch);
+    }
+    template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
+    proveTerrainOnly(const World& world,Resolve&& resolve)const{
+        if(!bound_||!bound_->source||!bound_->source->invalidated.empty())return {};
+        return proveTerrainAt(world,bound_->id.content.request.domainEpoch,std::forward<Resolve>(resolve));
+    }
+    template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
+    proveCheckpointTerrain(const World& world,const pwg::gp050::fresh::CheckpointPin& pin,Resolve&& resolve)const{
+        if(!checkpointMatches(pin))return {};
+        return proveTerrainAt(world,pin.liveMap.domain().epoch,std::forward<Resolve>(resolve));
+    }
+private:
+    bool checkpointMatches(const pwg::gp050::fresh::CheckpointPin& pin)const noexcept{
+        return bound_&&bound_->source&&bound_->finalRoot&&pin.archivedRoot==bound_->finalRoot&&
+            pin.archivedActivation==bound_->id&&pin.archivedReceipt.tx==bound_->id.content.nextTx&&
+            bound_->id.content.nextTx>2&&pin.liveMap.domain().epoch>bound_->id.content.request.domainEpoch&&
+            pin.liveMap.domainBase()>bound_->finalRoot->tick()&&!runs_.empty();
+    }
+    std::unique_ptr<World> prepareTerrainAt(uint64_t epoch)const{
+        auto world=std::make_unique<World>(epoch);
         for(size_t i=0;i<runs_.size();++i){
             const auto& s=runs_[i];
-            if(!world->chainSegment({c.request.domainEpoch,i+1},s.ghostBefore,s.a,s.b,s.ghostAfter,s.friction))return {};
+            if(!world->chainSegment({epoch,i+1},s.ghostBefore,s.a,s.b,s.ghostAfter,s.friction))return {};
         }
         return world;
     }
     template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
-    proveTerrainOnly(const World& world,Resolve&& resolve)const{
-        if(!bound_||!bound_->source)return {};
+    proveTerrainAt(const World& world,uint64_t epoch,Resolve&& resolve)const{
         auto proof=topology::AuthorityReceipt::captureTerrainOnly(world,transportProfile());
-        if(!proof||proof->epoch!=bound_->id.content.request.domainEpoch||
-           proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size()||
-           !bound_->source->invalidated.empty())return {};
+        if(!proof||proof->epoch!=epoch||
+           proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size())return {};
         for(size_t i=0;i<runs_.size();++i){
             // Exact native cm -> m -> cm representation used by the existing
             // chainSegment creation; no geometry tolerance or fake contacts.
@@ -122,6 +150,7 @@ public:
         }
         return proof;
     }
+public:
     wire::transport::Profile transportProfile()const{return active_.isLegacy()?wire::transport::Profile::Legacy:wire::transport::Profile::Scaled;}
     const j::BoundLease& bound()const noexcept{return bound_;}
     const wire::GeometryStamp& stamp()const noexcept{return stamp_;}
@@ -182,10 +211,15 @@ public:
     bool matches(const wire::Packet& p)const{
         if(p.seed.transportProfile!=transportProfile())return false;
         const auto& id=bound_->id;
-        if(p.geometry!=stamp_||p.seed.epoch!=id.content.request.domainEpoch||
-           p.seed.geometryRevision!=id.content.geometryRevision||p.seed.originId!=id.content.origin.revision||
-           uint64_t(p.seed.nativeOrigin)+id.activationTick-1!=uint64_t(id.nativeOutputFrame)||
+        if(p.geometry!=stamp_||p.seed.geometryRevision!=id.content.geometryRevision||p.seed.originId!=id.content.origin.revision||
            p.seed.segments.size()!=runs_.size())return false;
+        if(projection_){
+            const auto local=projection_->localActivation(id);
+            if(!local||p.seed.epoch!=projection_->liveMap.domain().epoch||
+               p.seed.nativeOrigin!=projection_->liveMap.nativeBase()||p.seed.frame<*local||
+               p.geometry.activationTick!=*local)return false;
+        }else if(p.seed.epoch!=id.content.request.domainEpoch||
+            uint64_t(p.seed.nativeOrigin)+id.activationTick-1!=uint64_t(id.nativeOutputFrame))return false;
         // Exact geometry bijection independent of received app IDs. Stable ID
         // transitions are separately checked by existing wire::Gate.
         std::array<bool,512> seen{};
@@ -670,6 +704,24 @@ class ClientDomain final {
     bool geometryMatches(const wire::Packet& p,const GeometryClosure& closure)const{
         return closure.matches(p)&&(!attached_||attached_->geometry(p,closure));
     }
+    // The local native history is the sole source of step plans when
+    // comparing authority receipts. Never borrow the incoming sidecar.
+    std::optional<wire::Bytes> exactHistory(const wire::Packet& p)const{
+        if(!world_)return {};
+        const auto* at=world_->receiptAt(p.seed.frame);
+        if(!at)return {};
+        wire::Packet local{p.geometry,*at,p.assembly};
+        if(wire::hasSteps(traversal_)){
+            const auto* steps=world_->experimentalStepsAt(p.seed.frame);
+            if(!steps)return {};
+            local.steps=*steps;
+        }
+        return wire::encode(local,profile_,transport_,traversal_);
+    }
+    std::unique_ptr<topology::FrozenDomain> reconstruct(const wire::Packet& p)const{
+        if(bool(p.steps)!=wire::hasSteps(traversal_))return {};
+        return topology::FrozenDomain::fromAuthority(p.seed,p.steps?&*p.steps:nullptr);
+    }
     bool checkLocal(const Roster& roster,const InstalledField& installed){
         const auto* old=gate_.receipt();
         if(membershipClosed_)return false;
@@ -733,35 +785,42 @@ public:
     // matching local presentation. Allocation and native binding validation
     // finish before the field owner commits.
     std::unique_ptr<ClientDomain> prepareCutover(std::span<const uint8_t> data,const Roster& roster,
-            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind,wire::ActionResolver candidateResolve={}){
+            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind,wire::ActionResolver candidateResolve={},const char** rejection=nullptr){
+        auto note=[&](const char* why){if(rejection)*rejection=why;};
         blocked_=true;
         try{
+            note("cutover_membership");
             if(membershipClosed_||!target)return {};
             const auto* old=gate_.receipt();
             if(old&&!descriptor(*old,roster)){membershipClosed_=true;return {};}
             const auto& resolver=candidateResolve?candidateResolve:resolve_;
             auto stagedGate=gate_.withResolver(resolver);
             auto p=wire::decode(data,profile_,transport_,traversal_,resolver);
-            if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target)||
-               (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return {};
-            if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
-               p->seed.geometryRevision<=old->seed.geometryRevision||
-               p->geometry.transaction<=old->geometry.transaction||p->geometry.job<=old->geometry.job||
-               p->geometry.activationTick<=old->seed.frame))return {};
+            note("cutover_decode");if(!p)return {};
+            note("cutover_descriptor");if(!descriptor(*p,roster))return {};
+            note("cutover_geometry");if(!geometryMatches(*p,*target))return {};
+            note("cutover_initial");if(!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1)return {};
+            if(old){
+                note("cutover_session");if(!sameSession(*p,*old))return {};
+                note("cutover_fixed_members");if(!fixedMembers(p->seed,old->seed))return {};
+                note("cutover_revision");if(p->seed.geometryRevision<=old->seed.geometryRevision||
+                    p->geometry.transaction<=old->geometry.transaction||p->geometry.job<=old->geometry.job)return {};
+                note("cutover_activation");if(p->geometry.activationTick<=old->seed.frame)return {};
+            }
             const bool gap=!old||p->geometry.transaction-old->geometry.transaction!=1||
                 p->seed.geometryRevision-old->seed.geometryRevision!=1;
-            if(gap&&kind!=FieldInstall::Snapshot)return {};
-            if(old&&kind==FieldInstall::Delta&&target->bound()->id.content.baseTx!=old->geometry.transaction)return {};
-            if(!remember(*p))return {};
-            auto admission=stagedGate.inspect(data,*p);
+            note("cutover_gap");if(gap&&kind!=FieldInstall::Snapshot)return {};
+            note("cutover_base");if(old&&kind==FieldInstall::Delta&&target->bound()->id.content.baseTx!=old->geometry.transaction)return {};
+            note("cutover_remember");if(!remember(*p))return {};
+            note("cutover_gate");auto admission=stagedGate.inspect(data,*p);
             if(admission==wire::Admission::Rejected||admission==wire::Admission::Duplicate)return {};
-            auto replacement=topology::FrozenDomain::fromAuthority(p->seed);
+            note("cutover_reconstruct");auto replacement=reconstruct(*p);
             if(!replacement)return {};
-            for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
+            note("cutover_bindings");for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
             auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolver,objects_);
             out->gate_=std::move(stagedGate);
-            if(!out->gate_.commit(data,*p,admission))return {};
+            note("cutover_commit");if(!out->gate_.commit(data,*p,admission))return {};
             out->geometry_=target;out->world_=std::move(replacement);
             out->pending_=pending_;out->blocked_=true;
             return out;
@@ -774,6 +833,22 @@ public:
         if(membershipClosed_||gate_.receipt()||world_||!blocked_||profile_!=wire::Profile::Attached)return {};
         try{
             ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolve_);
+            return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
+        }catch(...){return {};}
+    }
+    // R3: initial fresh topology, but a historical immutable field root.
+    // All topology and roster checks are the same as ordinary cutover.
+    std::unique_ptr<ClientDomain> prepareDetachedCheckpoint(std::span<const uint8_t> data,const Roster& roster,
+            const std::shared_ptr<const GeometryClosure>& target,const pwg::gp050::fresh::CheckpointPin& pin)const{
+        if(membershipClosed_||gate_.receipt()||world_||!blocked_||profile_!=wire::Profile::Legacy||!target||
+           target->bound()->finalRoot!=pin.archivedRoot||target->bound()->id!=pin.archivedActivation||
+           target->stamp().activationTick!=1)return {};
+        try{
+            const auto packet=decodeReceipt(data);
+            if(!packet||packet->seed.epoch!=pin.liveMap.domain().epoch||
+               packet->seed.nativeOrigin!=pin.liveMap.nativeBase()||!packet->seed.frame||
+               !target->matches(*packet)||!descriptor(*packet,roster))return {};
+            ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolve_,objects_);
             return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
         }catch(...){return {};}
     }
@@ -879,8 +954,7 @@ public:
             Receive result=Receive::Reseeded;
             std::unique_ptr<topology::FrozenDomain> replacement;
             if(same){
-                const auto* at=world_->receiptAt(p->seed.frame);
-                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
+                auto exact=exactHistory(*p);
                 if(exact&&exact->size()==data.size()&&std::equal(data.begin(),data.end(),exact->begin())){
                     if(world_->receipt().frame==p->seed.frame)result=Receive::Reused;
                     else if(world_->restore(p->seed.frame))result=Receive::Restored;
@@ -888,7 +962,7 @@ public:
                 }
             }
             if(result==Receive::Reseeded){
-                replacement=topology::FrozenDomain::fromAuthority(p->seed);
+                replacement=reconstruct(*p);
                 if(!replacement){blocked_=true;return Receive::Rejected;}
             }
             if(replacement)world_=std::move(replacement); // discard old geometry history at cutover
@@ -907,8 +981,7 @@ public:
             if(!p||!old||!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
                !descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
                p->seed.frame<old->seed.frame||p->seed.frame>world_->receipt().frame)return false;
-            const auto* at=world_->receiptAt(p->seed.frame);
-            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
+            auto exact=exactHistory(*p);
             if(!exact||exact->size()!=data.size()||!std::equal(data.begin(),data.end(),exact->begin()))return false;
             const auto admission=gate_.inspect(data,*p);
             if(admission==wire::Admission::Rejected)return false;
@@ -954,8 +1027,7 @@ public:
         auto p=decodeReceipt(bytes);
         if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
            p->seed.frame<gate_.receipt()->seed.frame)return false;
-        const auto* at=world_->receiptAt(p->seed.frame);
-        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
+        auto exact=exactHistory(*p);
         if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return false;
         return world_->receipt().frame==p->seed.frame||restoreLocal(p->seed.frame,p->geometry,roster,installed);
     }
@@ -964,6 +1036,147 @@ public:
            !world_->receiptAt(frame))return false;
         if(!world_->restore(frame)){blocked_=true;return false;}
         return true;
+    }
+    // Exact current native history, copied before any subsequent simulation.
+    // No received plan or stale frame can be used as predicted output.
+    std::optional<topology::ContinuousDomainState> currentSteps(const topology::Seed& expected,const Roster& roster,const InstalledField& installed){
+        if(!wire::hasSteps(traversal_)||!checkLocal(roster,installed)||&world_->receipt()!=&expected)return {};
+        const auto* side=world_->experimentalStepsAt(expected.frame);
+        if(!side||side->epoch!=expected.epoch||side->frame!=expected.frame||side->geometryRevision!=expected.geometryRevision)return {};
+        return *side;
+    }
+    std::optional<ContinuousFootPlan> currentFootPlan(const topology::Seed& expected,Key k,const Roster& roster,const InstalledField& installed){
+        if(!wire::hasSteps(traversal_)||!checkLocal(roster,installed)||&world_->receipt()!=&expected)return {};
+        return world_->experimentalFootPlan(k);
+    }
+    bool currentStaticFloor(const topology::Seed& expected,Key k,float x,float& z,Key& surface,const Roster& roster,const InstalledField& installed){
+        return wire::hasSteps(traversal_)&&checkLocal(roster,installed)&&&world_->receipt()==&expected&&
+            world_->experimentalStaticFloor(k,x,z,surface);
+    }
+    struct RemoteStepVisual {
+        uint64_t player=0,generation=0,frame=0,revision=0,geometry=0;
+        Key pawn{}; XZ center{}; ContinuousStepState state{}; ContinuousFootPlan plan{};
+        // Distinct presentation-only receipt. No fabricated native step.
+        bool floorOnly=false;float floorDirection=0;
+        bool clearanceOnly=false;
+    };
+    // Presentation receipt belongs to the other admitted pawn, not the
+    // local AP. It may be older than our prediction, but only on the exact
+    // current geometry/revision and within the bounded NP presentation window.
+    std::optional<RemoteStepVisual> remoteStepVisual(const wire::Packet& p,uint64_t player,uint64_t generation,
+            XZ center,const Roster& roster,const InstalledField& installed,bool allowFloorOnly=false){
+        if(!wire::hasSteps(traversal_)||transport_!=wire::transport::Profile::Scaled||player==recipient_||
+           !checkLocal(roster,installed)||!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
+           !wire::validStepSidecar(p)||!matchesRoster(p.seed,roster,player)||!geometryMatches(p,*geometry_)||
+           !p.seed.objectOwners.empty()||!finite(center))return {};
+        const auto& a=gate_.receipt()->seed;const auto& s=p.seed;
+        const uint64_t distance=s.frame>a.frame?s.frame-a.frame:a.frame-s.frame;
+        if(distance>MaxLead||s.epoch!=a.epoch||s.nativeOrigin!=a.nativeOrigin||s.revision!=a.revision||
+           s.geometryRevision!=a.geometryRevision||s.high!=a.high||s.segments.size()!=a.segments.size()||
+           std::any_of(s.members.begin(),s.members.end(),[](const auto& m){return m.rig||m.action||m.last.traversal;}))return {};
+        // Independent closure proves shape; exact current authority keys
+        // also prove stable ID mapping for the native anchor rays.
+        for(size_t i=0;i<s.segments.size();++i){
+            const auto& x=s.segments[i];const auto& y=a.segments[i];
+            if(x.key!=y.key||x.oneSided!=y.oneSided||x.friction!=y.friction||
+               !wire::eq(x.a,y.a)||!wire::eq(x.b,y.b)||!wire::eq(x.ghostBefore,y.ghostBefore)||
+               !wire::eq(x.ghostAfter,y.ghostAfter))return {};
+        }
+        const auto m=std::find_if(s.members.begin(),s.members.end(),[&](const auto& x){return x.player==player&&x.generation==generation;});
+        if(m==s.members.end())return {};
+        const auto b=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const auto& x){return x.key==m->capsule;});
+        const auto st=std::find_if(p.steps->plans.begin(),p.steps->plans.end(),[&](const auto& x){return x.first==m->capsule;});
+        // Mover selects the nearest discrete NP sample while interpolating
+        // the root. Reject excessive drift rather than posing a stale leg.
+        if(b==s.bodies.end()||std::abs(center.z-b->pose.p.z)>12.f)return {};
+        const float dx=std::abs(center.x-b->pose.p.x);
+        if(dx<=20.f&&st!=p.steps->plans.end()&&st->second.phase){
+            const auto plan=world_->experimentalPresentedFootPlan(m->capsule,st->second,center);
+            if(plan)return RemoteStepVisual{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center,st->second,*plan};
+        }
+        // While a real step is absent or not render-admissible, an ordinary
+        // moving supported capsule can still sample its actual static floor.
+        // This is NOT a native plan, contact, mode grant or AP replay input.
+        // Keep the exact same authenticated receipt, geometry, roster and
+        // interpolation bounds; independently prove near-floor at both roots.
+        // The discrete step still has its original 20cm bound. Floor
+        // samples can span a short interpolation gap (at most 45cm) ONLY
+        // on the exact installed geometry with independent support checks.
+        if(!allowFloorOnly||dx>45.f||b->shape!=topology::Shape::Capsule||b->noContacts||
+           m->last.jump!=0||std::abs(b->pose.v.z)>100.f||
+           (std::abs(b->pose.v.x)<=5.f&&std::abs(m->last.targetX)<=5.f))return {};
+        float z=0,authZ=0;Key floor{},authFloor{};
+        if(!world_->experimentalPresentedFloor(m->capsule,center,center.x,z,floor)||
+           !world_->experimentalPresentedFloor(m->capsule,b->pose.p,b->pose.p.x,authZ,authFloor)||
+           floor.epoch!=s.epoch||authFloor.epoch!=s.epoch||
+           std::abs(b->pose.p.z-b->half.z-authZ)>6.f)return {};
+        const float gap=center.z-b->half.z-z;
+        // A displayed root interpolating over a lower, different tread
+        // is not grounded. Preserve the existing strict floor-only test.
+        // On this authenticated descent alone permit vertical anti-clip
+        // sampling, with no plant, plan, pelvis shift or gameplay support.
+        const bool clearance=gap>6.f&&gap<=40.5f&&floor!=authFloor&&z<authZ&&authZ-z<=40.5f;
+        if(std::abs(gap)>6.f&&!clearance)return {};
+        RemoteStepVisual v{player,generation,s.frame,s.revision,s.geometryRevision,m->capsule,center};
+        v.floorOnly=true;v.clearanceOnly=clearance;
+        const float vx=std::abs(b->pose.v.x)>5.f?b->pose.v.x:m->last.targetX;
+        v.floorDirection=vx>0?1.f:-1.f;
+        return v;
+    }
+    bool remoteStepFloor(const RemoteStepVisual& view,float x,float& z,Key& surface,
+            const Roster& roster,const InstalledField& installed){
+        z=0;surface={};
+        if(!wire::hasSteps(traversal_)||view.player==recipient_||!checkLocal(roster,installed))return false;
+        const auto& a=gate_.receipt()->seed;
+        const auto distance=view.frame>a.frame?view.frame-a.frame:a.frame-view.frame;
+        if(distance>MaxLead||view.pawn.epoch!=a.epoch||view.revision!=a.revision||view.geometry!=a.geometryRevision||
+           std::none_of(roster.begin(),roster.end(),[&](const auto& m){return m.player==view.player&&m.generation==view.generation&&m.capsule==view.pawn;}))return false;
+        return world_->experimentalPresentedFloor(view.pawn,view.center,x,z,surface)&&surface.epoch==a.epoch;
+    }
+    // AP hold is a presentation-only view of its exact retained local
+    // receipt. Never use a held gait plan, advance/restore, or open a gate.
+    struct HeldFloorVisual {
+        uint64_t player=0,generation=0,frame=0,revision=0,geometry=0;
+        Key pawn{}; XZ center{}; float direction=0;
+    };
+    std::optional<HeldFloorVisual> heldFloorFromHistory(uint64_t frame,uint64_t player,uint64_t generation,Key pawn,
+            XZ center,uint64_t ticks,const Roster& roster,const InstalledField& installed){
+        if(!wire::hasSteps(traversal_)||transport_!=wire::transport::Profile::Scaled||
+           player!=recipient_||ticks==0||ticks>MaxLead||!finite(center)||!checkLocal(roster,installed))return {};
+        const auto& a=gate_.receipt()->seed;
+        const auto* s=world_->receiptAt(frame);
+        const uint64_t distance=frame>a.frame?frame-a.frame:a.frame-frame;
+        if(!s||distance>MaxLead||s->epoch!=a.epoch||s->nativeOrigin!=a.nativeOrigin||s->revision!=a.revision||
+           s->geometryRevision!=a.geometryRevision||s->high!=a.high||s->ownPlayer!=player||
+           !fixedMembers(*s,a)||!s->objectOwners.empty()||pawn.epoch!=a.epoch||
+           std::any_of(s->members.begin(),s->members.end(),[](const auto& m){return m.rig||m.action||m.last.traversal;}))return {};
+        const auto m=std::find_if(s->members.begin(),s->members.end(),[&](const auto& x){return x.player==player&&x.generation==generation&&x.capsule==pawn;});
+        const auto b=std::find_if(s->bodies.begin(),s->bodies.end(),[&](const auto& x){return x.key==pawn;});
+        if(m==s->members.end()||b==s->bodies.end()||b->shape!=topology::Shape::Capsule||b->noContacts||
+           m->last.jump!=0||std::abs(b->pose.v.z)>100.f||
+           (std::abs(b->pose.v.x)<=5.f&&std::abs(m->last.targetX)<=5.f)||
+           std::abs(center.x-b->pose.p.x)>.5f||std::abs(center.z-b->pose.p.z)>.5f)return {};
+        float z=0;Key floor{};
+        if(!world_->experimentalPresentedFloor(pawn,center,center.x,z,floor)||floor.epoch!=a.epoch||
+           std::abs(center.z-b->half.z-z)>6.f)return {};
+        const float vx=std::abs(b->pose.v.x)>5.f?b->pose.v.x:m->last.targetX;
+        return HeldFloorVisual{player,generation,frame,s->revision,s->geometryRevision,pawn,center,vx>0?1.f:-1.f};
+    }
+    std::optional<HeldFloorVisual> heldFloorVisual(std::span<const uint8_t> bytes,uint64_t player,uint64_t generation,Key pawn,
+            XZ center,uint64_t ticks,const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed)||ticks==0||ticks>MaxLead)return {};
+        auto p=decodeReceipt(bytes);
+        if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||p->seed.ownPlayer!=player)return {};
+        const auto exact=exactHistory(*p);
+        if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return {};
+        return heldFloorFromHistory(p->seed.frame,player,generation,pawn,center,ticks,roster,installed);
+    }
+    bool heldStepFloor(const HeldFloorVisual& v,uint64_t ticks,float x,float& z,Key& surface,
+            const Roster& roster,const InstalledField& installed){
+        z=0;surface={};
+        const auto now=heldFloorFromHistory(v.frame,v.player,v.generation,v.pawn,v.center,ticks,roster,installed);
+        return now&&now->revision==v.revision&&now->geometry==v.geometry&&now->direction==v.direction&&
+            world_->experimentalPresentedFloor(v.pawn,v.center,x,z,surface)&&surface.epoch==v.pawn.epoch;
     }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
     bool beamEntryRay(Key pawn,Key beam,XZ start,XZ delta,const Roster& roster,const InstalledField& installed){

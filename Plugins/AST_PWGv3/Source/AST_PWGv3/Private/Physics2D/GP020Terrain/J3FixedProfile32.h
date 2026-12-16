@@ -10,25 +10,29 @@ namespace d32::terrain::j3 {
 inline constexpr uint8_t LegacyNP=3,AttachedNP=5,ScaledNP=6;
 inline constexpr uint8_t TraversalLegacyNP=7,TraversalAttachedNP=8,TraversalScaledNP=9;
 // Distinct wire number; never inferred from the incoming body inventory.
-inline constexpr uint8_t TraversalOwnersScaledNP=10;
+inline constexpr uint8_t TraversalOwnersScaledNP=10,TraversalStepsScaledNP=11;
 inline wire::TraversalReceipt npTraversal(uint8_t protocol)noexcept{
+    if(protocol==TraversalStepsScaledNP)return wire::TraversalReceipt::Version3Steps;
     if(protocol==TraversalOwnersScaledNP)return wire::TraversalReceipt::Version2Owners;
     return protocol==TraversalLegacyNP||protocol==TraversalAttachedNP||protocol==TraversalScaledNP?
         wire::TraversalReceipt::Version1:wire::TraversalReceipt::Disabled;
 }
 inline std::optional<transport::Profile> npTransport(uint8_t protocol)noexcept{
     if(protocol==LegacyNP||protocol==AttachedNP||protocol==TraversalLegacyNP||protocol==TraversalAttachedNP)return transport::Profile::Legacy;
-    if(protocol==ScaledNP||protocol==TraversalScaledNP||protocol==TraversalOwnersScaledNP)return transport::Profile::Scaled;
+    if(protocol==ScaledNP||protocol==TraversalScaledNP||protocol==TraversalOwnersScaledNP||protocol==TraversalStepsScaledNP)return transport::Profile::Scaled;
     return {};
 }
 inline std::optional<wire::Profile> npProfile(uint8_t protocol)noexcept{
-    if(protocol==LegacyNP||protocol==ScaledNP||protocol==TraversalLegacyNP||protocol==TraversalScaledNP||protocol==TraversalOwnersScaledNP)return wire::Profile::Legacy;
+    if(protocol==LegacyNP||protocol==ScaledNP||protocol==TraversalLegacyNP||protocol==TraversalScaledNP||protocol==TraversalOwnersScaledNP||protocol==TraversalStepsScaledNP)return wire::Profile::Legacy;
     if(protocol==AttachedNP||protocol==TraversalAttachedNP)return wire::Profile::Attached;
     return {};
 }
 inline uint8_t npProtocol(wire::Profile p,transport::Profile tp=transport::Profile::Legacy,
                            wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)noexcept{
+    // NP11 is a distinct scaled plain-pawn contract. Live selection requires
+    // independent peer agreement and native archive/prediction integration.
     if(!wire::validTraversalReceipt(traversal))return 0;
+    if(wire::hasSteps(traversal))return p==wire::Profile::Legacy&&tp==transport::Profile::Scaled?TraversalStepsScaledNP:0;
     if(traversal==wire::TraversalReceipt::Version2Owners)return p==wire::Profile::Legacy&&tp==transport::Profile::Scaled?TraversalOwnersScaledNP:0;
     const bool action=traversal==wire::TraversalReceipt::Version1;
     if(tp==transport::Profile::Scaled)return p==wire::Profile::Legacy?(action?TraversalScaledNP:ScaledNP):0;
@@ -45,6 +49,7 @@ inline bool npSyntax(const wire::Packet& p,const NPStamp& n,wire::Profile select
     if(!npProtocol(selected,tp,traversal)||s.transportProfile!=tp||n.epoch<=0||n.frame<=0||n.revision<=0||n.geometry<=0||n.own<=0||
        !npFrameFits(n.nativeOrigin,uint64_t(n.frame))||
        !wire::stampValid(p,selected)||!topology::valid(s)||
+       bool(p.steps)!=wire::hasSteps(traversal)||(p.steps&&!wire::validStepSidecar(p))||
        s.epoch!=uint64_t(n.epoch)||s.frame!=uint64_t(n.frame)||
        s.revision!=uint64_t(n.revision)||s.geometryRevision!=uint64_t(n.geometry)||s.nativeOrigin!=n.nativeOrigin)return false;
     if(selected==wire::Profile::Legacy){
@@ -106,6 +111,8 @@ public:
     const std::shared_ptr<const ObjectAdmission>& objects()const noexcept{return objects_;}
     bool admits(const wire::Packet& p,const Roster& roster)const{
         if(p.seed.transportProfile!=transport_||!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
+           bool(p.steps)!=wire::hasSteps(traversal_)||(p.steps&&!wire::validStepSidecar(p))||
+           (wire::hasSteps(traversal_)&&!p.seed.objectOwners.empty())||
            p.geometry.world!=channel_.world||p.geometry.fieldEpoch!=channel_.fieldEpoch||
            p.seed.epoch!=channel_.domainEpoch||p.seed.ownPlayer!=channel_.player||
            std::none_of(p.seed.members.begin(),p.seed.members.end(),[&](const auto& m){
@@ -162,12 +169,16 @@ public:
     }
     // Preserve the actual admitted assembly trailer across existing NP
     // prediction; never choose profile from incoming topology bytes.
-    std::optional<wire::Bytes> prediction(const wire::Packet& prior,const topology::Seed& next,const Roster& roster)const{
+    std::optional<wire::Bytes> prediction(const wire::Packet& prior,const topology::Seed& next,const Roster& roster,
+                                          const topology::ContinuousDomainState* steps=nullptr)const{
         if(!admits(prior,roster)||next.frame!=prior.seed.frame+1||next.epoch!=prior.seed.epoch||
            next.revision!=prior.seed.revision||next.geometryRevision!=prior.seed.geometryRevision||
            next.originId!=prior.seed.originId||next.nativeOrigin!=prior.seed.nativeOrigin||
            next.ownPlayer!=prior.seed.ownPlayer||next.high!=prior.seed.high)return {};
+        // Never reuse the authority plan: only the caller's exact next native history.
+        if(bool(steps)!=wire::hasSteps(traversal_))return {};
         wire::Packet p{prior.geometry,next,prior.assembly};
+        if(steps)p.steps=*steps;
         if(!admits(p,roster))return {};
         return wire::encode(p,profile_,transport_,traversal_);
     }

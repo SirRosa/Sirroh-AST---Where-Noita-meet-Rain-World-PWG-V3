@@ -17,13 +17,14 @@ inline constexpr uint8_t Version=1;
 // (or a final single zero following a 128-zero run). Strict canonical
 // re-encode on receive rejects alternate forms or trailing junk.
 // One full bounded raw packet per native NP5 receipt; never omit fields.
-enum class Mode {Attached,Scaled,TraversalScaled,TraversalOwnersScaled};
+enum class Mode {Attached,Scaled,TraversalScaled,TraversalOwnersScaled,TraversalStepsScaled};
 inline size_t rawCap(Mode mode=Mode::Attached)noexcept{
     switch(mode){
         case Mode::Attached:return wire::profileCap(wire::Profile::Attached);
         case Mode::Scaled:return wire::profileCap(wire::Profile::Legacy,wire::transport::Profile::Scaled);
         case Mode::TraversalScaled:return wire::profileCap(wire::Profile::Legacy,wire::transport::Profile::Scaled,wire::TraversalReceipt::Version1);
         case Mode::TraversalOwnersScaled:return wire::profileCap(wire::Profile::Legacy,wire::transport::Profile::Scaled,wire::TraversalReceipt::Version2Owners);
+        case Mode::TraversalStepsScaled:return wire::profileCap(wire::Profile::Legacy,wire::transport::Profile::Scaled,wire::TraversalReceipt::Version3Steps);
     }
     return 0;
 }
@@ -71,7 +72,7 @@ inline std::optional<Bytes> unpack(std::span<const uint8_t> in,size_t rawSize,Mo
     }catch(...){return {};}
 }
 
-// NP10-only explicit archive codec 2. Bounded packet-local backreferences:
+// NP10/NP11 explicit archive codec 2. Bounded packet-local backreferences:
 // no previous-packet dictionary, delta, external dependency or changed
 // canonical topology. A sender may retain codec 1 if it is smaller.
 // 0..127 literals 1..128; 128..191 zero run 2..65;
@@ -165,8 +166,8 @@ inline std::optional<Bytes> packOwners(std::span<const uint8_t> in){
 inline std::optional<Bytes> unpackOwners(std::span<const uint8_t> in,size_t rawSize){
     return unpackLocal(in,rawSize,wire::HeaderBytes,rawCap(Mode::TraversalOwnersScaled));
 }
-// Separate transfer-local framing for NP10 successor deltas / receipts.
-// Only eligible at the negotiated owner channel, never inferred from size.
+// Separate transfer-local framing for NP10 and NP11 successor deltas / receipts.
+// Only eligible at the explicitly negotiated channel, never inferred from size.
 // No transfer/NP dictionary shared across messages; canonical bytes are
 // still validated by FieldCodec and the existing exact cutover admission.
 using Magic=std::array<uint8_t,4>;
@@ -175,7 +176,14 @@ inline bool hasMagic(std::span<const uint8_t> bytes,const Magic& magic){
     return bytes.size()>=magic.size()&&std::equal(magic.begin(),magic.end(),bytes.begin());
 }
 inline bool transferScope(wire::Profile p,wire::transport::Profile tp,wire::TraversalReceipt trv,uint64_t tx){
-    return p==wire::Profile::Legacy&&tp==wire::transport::Profile::Scaled&&trv==wire::TraversalReceipt::Version2Owners&&tx>1;
+    return p==wire::Profile::Legacy&&tp==wire::transport::Profile::Scaled&&
+        (trv==wire::TraversalReceipt::Version2Owners||trv==wire::TraversalReceipt::Version3Steps)&&tx>1;
+}
+// NP10-specific zlib and geometry projection preserve their original mode.
+// NP11 may use only canonical byte-local receipt framing; its step sidecar
+// must survive exact decoding, never the NP10-only shape reconstruction.
+inline bool ownerTransferScope(wire::Profile p,wire::transport::Profile tp,wire::TraversalReceipt trv,uint64_t tx){
+    return transferScope(p,tp,trv,tx)&&trv==wire::TraversalReceipt::Version2Owners;
 }
 inline std::optional<Bytes> packTransfer(std::span<const uint8_t> in,const Magic& magic,size_t minSize,size_t maxSize){
     auto packed=packLocal(in,minSize,maxSize);if(!packed||packed->size()+8>=in.size())return {};
@@ -193,6 +201,6 @@ inline std::optional<Bytes> unpackTransfer(std::span<const uint8_t> in,const Mag
     return unpackLocal(in.subspan(8),n,minSize,maxSize);
 }
 inline bool archiveCodec(uint8_t codec,Mode mode)noexcept{
-    return codec==Version||(codec==OwnersVersion&&mode==Mode::TraversalOwnersScaled);
+    return codec==Version||(codec==OwnersVersion&&(mode==Mode::TraversalOwnersScaled||mode==Mode::TraversalStepsScaled));
 }
 }

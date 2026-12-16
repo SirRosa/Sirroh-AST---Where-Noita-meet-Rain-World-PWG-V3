@@ -1,6 +1,9 @@
 // UE observation bridge for the J3 owner. No authentication provider is
 // implemented here. Current post-activation Login gate stays closed.
 #pragma once
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+#include "J3DeveloperGrants32.h" // Complete types before UE template instantiation.
+#endif
 #include "J3NativeRegistry32.h"
 #include "PWGv3SandboxGameMode.h"
 #include "Engine/Player.h"

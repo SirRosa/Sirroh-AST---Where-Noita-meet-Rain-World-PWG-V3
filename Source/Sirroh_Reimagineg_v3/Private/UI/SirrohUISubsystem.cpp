@@ -1,4 +1,5 @@
 #include "UI/SirrohUISubsystem.h"
+#include "PWG/SirrohNoSave.h"
 
 
 
@@ -1040,6 +1041,7 @@ void USirrohUISubsystem::SetCreatorView(bool bFace)
 bool USirrohUISubsystem::CreateCharacter(const FSirrohCharacterProfile& Profile)
 {
     if (!Profile.IsValid()) return false; // Saving data must not depend on the preview renderer.
+    if (!SirrohNoSave::PermitWrite(TEXT("Profile.CreateCharacter"))) return false;
     auto* Save = Cast<USirrohCharacterSaveGame>(UGameplayStatics::CreateSaveGameObject(USirrohCharacterSaveGame::StaticClass()));
     if (!Save) return false;
     Save->Profile = Profile;

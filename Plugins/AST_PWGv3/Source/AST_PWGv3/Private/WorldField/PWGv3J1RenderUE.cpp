@@ -4,6 +4,8 @@
 #include "WorldField/Visual/PreparedStyleA.h"
 #include "WorldField/Visual/SceneModeUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
+#include "Physics2D/PWGv3ContinuousStepPresentation.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include <atomic>
@@ -15,6 +17,7 @@
 #include "StaticMeshAttributes.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "CollisionQueryParams.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -42,6 +45,9 @@ struct FJ1Batch final:R::Batch {
     TWeakObjectPtr<UStaticMeshComponent> AstQuery;
     bool bAstQueryExpected=false;
     uint64 AstQueryTx=0,AstQueryRuns=0;
+    bool bWorldCookProbe=false;
+    FVector AstProbeLocal=FVector::ZeroVector;
+    FVector AstProbeNormal=FVector::UpVector;
     FRenderCommandFence Fence;
     bool bRemoved=false;
     int32 ExpectedOwners=0;
@@ -109,7 +115,22 @@ private:
     // contour runs, extruded only in presentation Y. Preserve original rig,
     // native physical owner and all other channels. Built once per J1 batch.
     static bool BuildAstQuery(FJ1Batch& Batch,AActor& A,const J::ContentLease& Content){
-        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return true;
+        const bool ExplicitNative=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"));
+        // NP11 already has a closed development/role/profile admission policy.
+        // Auto-enable only its two verified field sizes, not NP9 product,
+        // unrelated GP040 traversal hooks, arbitrary worlds or other solvers.
+        bool VerifiedProfile=false;
+        if(Content&&Content->unboundPreview){
+            const auto& Cfg=Content->unboundPreview->config();
+            const double CellCm=Cfg.cellCmDenominator?double(Cfg.cellCmNumerator)/double(Cfg.cellCmDenominator):0.;
+            VerifiedProfile=(Cfg.side==128&&CellCm==10.)||(Cfg.side==256&&CellCm==5.);
+        }
+        const bool DefaultNP11=VerifiedProfile&&PWGv3ContinuousStep::NetworkRequested();
+        // Product NP9 already requests this bridge explicitly. Correct only
+        // its cooking, without adding any admission or traversal capability.
+        const bool DefaultProductCook=VerifiedProfile&&ExplicitNative&&
+            APWGv3DynamicPlayground::GP050ProductRequested()&&APWGv3DynamicPlayground::TraversalNPProtocolRequested()==9;
+        if(!ExplicitNative&&!DefaultNP11)return true;
         if(!Content||Content->totalRuns>512||Content->geometry.size()!=Content->owners.size())return false;
         if(!Content->totalRuns)return true;
         const double Start=FPlatformTime::Seconds();
@@ -117,12 +138,18 @@ private:
         FMeshDescription Desc;FStaticMeshAttributes Attrs(Desc);Attrs.Register();
         FMeshDescriptionBuilder Builder;Builder.SetMeshDescription(&Desc);Builder.SetNumUVLayers(1);
         const auto Group=Builder.AppendPolygonGroup(TEXT("PWGAstQuery"));
+        const bool WorldCook=DefaultNP11||DefaultProductCook||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"));
+        if(DefaultNP11||DefaultProductCook)UE_LOG(LogTemp,Display,TEXT("GP050_CONTOUR_DEFAULT tx=%llu np=%d explicit_native=%d explicit_cook=%d"),
+            (unsigned long long)Content->id.nextTx,DefaultNP11?11:9,int32(ExplicitNative),int32(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"))));
         size_t Count=0;
         for(const auto& Packet:Content->geometry)for(const auto& Run:Packet.runs){
             if(++Count>Content->totalRuns||Run.direction>3)return false;
             const FVector P(Run.a.x*100.,0,Run.a.z*100.),Q(Run.b.x*100.,0,Run.b.z*100.);
             if(P.ContainsNaN()||Q.ContainsNaN()||P.Equals(Q))return false;
             const FVector N=FVector::CrossProduct(FVector::YAxisVector,Q-P).GetSafeNormal();
+            if(WorldCook&&!Batch.bWorldCookProbe&&FMath::Abs(P.Z-Q.Z)<.001&&FMath::Abs(Q.X-P.X)>4.){
+                Batch.bWorldCookProbe=true;Batch.AstProbeLocal=(P+Q)*.5;Batch.AstProbeNormal=N;
+            }
             const auto V0=Builder.AppendVertex(P-FVector(0,HalfDepth,0));
             const auto V1=Builder.AppendVertex(P+FVector(0,HalfDepth,0));
             const auto V2=Builder.AppendVertex(Q+FVector(0,HalfDepth,0));
@@ -137,7 +164,11 @@ private:
             Builder.AppendTriangle(Inst(V0,{0,0}),Inst(V2,{1,1}),Inst(V3,{0,1}),Group);
         }
         if(Count!=Content->totalRuns)return false;
-        auto* Mesh=NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient);
+        // In packaged Game, BodySetup runtime cooking is conditional on
+        // its owning mesh resolving a game UWorld. A transient-package
+        // outer has no world: registration alone can hide an empty body.
+        auto* Mesh=NewObject<UStaticMesh>(WorldCook?static_cast<UObject*>(&A):static_cast<UObject*>(GetTransientPackage()),NAME_None,RF_Transient);
+        if(WorldCook&&Mesh&&Mesh->GetWorld()!=A.GetWorld())return false;
         if(!Mesh)return false;
         Batch.Hold(Mesh);Mesh->bAllowCPUAccess=true;
         Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr,TEXT("PWGAstQuery")));
@@ -146,7 +177,14 @@ private:
         TArray<const FMeshDescription*> Descriptions;Descriptions.Add(&Desc);
         if(!Mesh->BuildFromMeshDescriptions(Descriptions,Params)||!Mesh->GetBodySetup())return false;
         auto* Body=Mesh->GetBodySetup();Body->CollisionTraceFlag=CTF_UseComplexAsSimple;
-        Body->bDoubleSidedGeometry=true;Body->CreatePhysicsMeshes();
+        Body->bDoubleSidedGeometry=true;
+        if(WorldCook)Body->InvalidatePhysicsData();
+        Body->CreatePhysicsMeshes();
+        if(WorldCook){
+            UE_LOG(LogTemp,Display,TEXT("GP050_CONTOUR_COOK tx=%llu gameworld=%d trimeshes=%d"),
+                (unsigned long long)Content->id.nextTx,int32(Mesh->GetWorld()&&Mesh->GetWorld()->IsGameWorld()),Body->TriMeshGeometries.Num());
+            if(Body->TriMeshGeometries.IsEmpty())return false;
+        }
         auto* C=NewObject<UStaticMeshComponent>(&A,NAME_None,RF_Transient);
         if(!C)return false;
         Batch.Hold(C);Batch.AstQuery=C;Batch.bAstQueryExpected=true;
@@ -310,21 +348,46 @@ public:
         for(const auto& Item:N.Components){
             auto* C=Item.Get();C->SetHiddenInGame(false);C->SetVisibility(true);
         }
-        if(auto* C=N.AstQuery.Get())C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        if(auto* C=N.AstQuery.Get()){
+            C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            if(N.bWorldCookProbe){
+                // Inspect one canonical horizontal segment, in component
+                // world space. A component registration is not a trace hit.
+                const FVector P=C->GetComponentTransform().TransformPosition(N.AstProbeLocal);
+                const FVector Normal=C->GetComponentTransform().TransformVectorNoScale(N.AstProbeNormal);
+                FCollisionQueryParams Params(SCENE_QUERY_STAT(PWGv3AstContourProbe),true);
+                FHitResult Hit,WorldHit;
+                const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
+                const bool Local=C->LineTraceComponent(Hit,P+Normal*2.,P-Normal*2.,Params);
+                const bool Scene=C->GetWorld()->LineTraceSingleByChannel(WorldHit,P+Normal*2.,P-Normal*2.,Channel,Params);
+                UE_LOG(LogTemp,Display,TEXT("GP050_CONTOUR_PROBE tx=%llu component_hit=%d world_hit=%d exact_component=%d point_error=%.6f world_point_error=%.6f"),
+                    (unsigned long long)N.AstQueryTx,int32(Local),int32(Scene),int32(Scene&&WorldHit.GetComponent()==C),
+                    Local?FVector::Distance(Hit.ImpactPoint,P):-1.,Scene?FVector::Distance(WorldHit.ImpactPoint,P):-1.);
+            }
+        }
         if(QueryPerf&&(N.bAstQueryExpected||(previous&&As(*previous).bAstQueryExpected))){
             TInlineComponentArray<UStaticMeshComponent*> Components(Owner.Get());
-            int32 Registered=0,Enabled=0,WrongChannel=0;
+            int32 Registered=0,Enabled=0,WrongMode=0,WrongResponse=0,FirstWrongResponse=-1;
+            // EngineTypes.h: 64 serialized response entries; the deprecated
+            // OverlapAll enum follows them and is NOT an array index.
+            constexpr int32 ResponseCount=int32(ECC_GameTraceChannel50)+1;
+            static_assert(ResponseCount==sizeof(FCollisionResponseContainer::EnumArray));
             const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
             for(const auto* C:Components)if(C&&C->ComponentHasTag(TEXT("PWGv3AstQuery"))&&C->IsRegistered()){
                 ++Registered;
                 if(C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision){
                     ++Enabled;
-                    if(C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly||C->GetCollisionResponseToChannel(Channel)!=ECR_Block)++WrongChannel;
-                    for(int32 I=0;I<int32(ECC_MAX);++I)if(I!=int32(Channel)&&C->GetCollisionResponseToChannel(ECollisionChannel(I))!=ECR_Ignore)++WrongChannel;
+                    if(C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly)++WrongMode;
+                    for(int32 I=0;I<ResponseCount;++I){
+                        const auto Expected=I==int32(Channel)?ECR_Block:ECR_Ignore;
+                        if(C->GetCollisionResponseToChannel(ECollisionChannel(I))!=Expected){
+                            ++WrongResponse;if(FirstWrongResponse<0)FirstWrongResponse=I;
+                        }
+                    }
                 }
             }
-            UE_LOG(LogTemp,Display,TEXT("GP040_AST_QUERY_ACTIVATE tx=%llu runs=%llu registered=%d enabled=%d wrong_channel=%d ms=%.6f"),
-                (unsigned long long)N.AstQueryTx,(unsigned long long)N.AstQueryRuns,Registered,Enabled,WrongChannel,(FPlatformTime::Seconds()-QueryStart)*1000.);
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_QUERY_ACTIVATE tx=%llu runs=%llu registered=%d enabled=%d wrong_channel=%d checked_channels=%d wrong_mode=%d wrong_response=%d first_wrong_response=%d ms=%.6f"),
+                (unsigned long long)N.AstQueryTx,(unsigned long long)N.AstQueryRuns,Registered,Enabled,WrongMode+WrongResponse,ResponseCount,WrongMode,WrongResponse,FirstWrongResponse,(FPlatformTime::Seconds()-QueryStart)*1000.);
         }
         N.Fence.BeginFence();submittedFrame=GFrameCounter;
         return Code::Ok;

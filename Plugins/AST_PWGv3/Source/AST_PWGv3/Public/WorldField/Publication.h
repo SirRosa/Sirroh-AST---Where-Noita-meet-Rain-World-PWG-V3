@@ -3,7 +3,7 @@
 #include <atomic>
 
 namespace pwg::field {
-namespace a2 { class Lifecycle; class J3FieldCodec; class J3ReplicaOwner; }
+namespace a2 { class Lifecycle; class J3FieldCodec; class J3ReplicaOwner; class J1FieldOwner; }
 struct Limits {size_t chunks=256,editedChunks=16,unitEdgesPerChunk=65536,totalRuns=65536;};
 struct CellEdit {uint16_t x=0,z=0;MaterialId material=0;};
 struct Edit {Stamp expected;std::vector<CellEdit> cells;};
@@ -47,6 +47,7 @@ public:
 class Prepared {
     friend class FieldStore;
     friend class a2::J3ReplicaOwner;
+    friend class a2::J1FieldOwner;
     std::shared_ptr<const Snapshot> base_,next_;
     const void* owner_=nullptr;
 public:

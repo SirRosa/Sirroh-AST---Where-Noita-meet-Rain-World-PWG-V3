@@ -2,8 +2,12 @@
 // The canonical field and the common NP clock stay in JointRuntime.
 #pragma once
 #include "J3TransferWindow32.h"
+#include "J3GP050Subscription32.h"
+#include "R3CheckpointTransfer32.h"
+#include "J3GP050JoinTransport32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
+#include "J3GP050NegotiationUE.h"
 #include "F6MetricsUE.h"
 #include "J3AttachedAgreement32.h"
 #include "J3RepairPacking32.h"
@@ -20,6 +24,7 @@
 #include "Serialization/MemoryReader.h"
 #include "Serialization/BitWriter.h"
 #include "CoreGlobals.h"
+#include <functional>
 namespace PWGv3J3UE {
 inline FPWGv3J3TraversalDependencyAck TraversalAck(const d32::terrain::j3::TerrainActionDependency& D,
                                                   std::span<const uint8_t> Bytes){
@@ -58,6 +63,7 @@ class FAuthorityPeer final {
     using Kind=pwg::field::a2::j3wire::Kind;
     using Clock=std::chrono::steady_clock;
     const FPWGv3J3Admission Admission;
+    const std::optional<d32::terrain::j3::gp050profile::Offer> ProductOffer;
     const d32::wire::Profile Profile;
     const d32::wire::TraversalReceipt Traversal=d32::wire::TraversalReceipt::Disabled;
     const pwg::field::a2::ActiveSet Active=pwg::field::a2::ActiveSet::legacy();
@@ -77,6 +83,8 @@ class FAuthorityPeer final {
     const std::optional<d32::terrain::j3::PeerPossession> PreparedRemote;
     const std::optional<FPWGv3J3PreparedAlignedReceipt> PreparedReceipt;
     bool bPreparedActivationSent=false;
+    std::optional<d32::terrain::j3::r3transfer::Pin> R3Adopted;
+    pwg::j1::BoundLease R3ArchivedHead;
     std::vector<uint8_t> Payload,Cutover;
     d32::terrain::j3::gripcutover::PinnedCutover GripPin;
     pwg::j1::Digest Digest{},CutoverDigest{};
@@ -84,6 +92,8 @@ class FAuthorityPeer final {
     int64 Serial=0,SentTx=0,AckedTx=0;
     uint16 Count=0;
     d32::terrain::j3::TransferWindow Window;
+    d32::terrain::j3::gp050::SubscriptionFence Subscription;
+    bool bSentSnapshot=false;
     bool bPacedInitial=false;
     TArray<uint8> InitialWire;
     int32 InitialOffset=0;
@@ -222,14 +232,57 @@ public:
         return FPreparedAttachedDormant{*HP,*RP,*H,*R,std::move(*Transfer)};
     }
     FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy(),d32::wire::TraversalReceipt SelectedTraversal=d32::wire::TraversalReceipt::Disabled,
-        std::shared_ptr<const d32::terrain::j3::ObjectAdmission> Objects={}):
-        Admission(std::move(A)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),ObjectContract(Objects?std::make_shared<const d32::terrain::j3::ObjectAdmission>(*Objects):nullptr),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
+        std::shared_ptr<const d32::terrain::j3::ObjectAdmission> Objects={},std::optional<d32::terrain::j3::gp050profile::Offer> Product={}):
+        Admission(std::move(A)),ProductOffer(std::move(Product)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),ObjectContract(Objects?std::make_shared<const d32::terrain::j3::ObjectAdmission>(*Objects):nullptr),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
         if(!Admission.Valid()||!Owns(PC)||!d32::wire::validTraversalReceipt(Traversal)||
+           (ProductOffer&&(!ExpectedTraversalProtocol()||
+               !Subscription.BeginSubscription(1,1,Active,Active.owners(),Active.resident())))||
            (d32::wire::hasActions(Traversal)&&(Active.isLegacy()||Selected!=d32::wire::Profile::Legacy||!ExpectedTraversalProtocol()))||
            bool(ObjectContract)!=(Traversal==d32::wire::TraversalReceipt::Version2Owners)||
            (ObjectContract&&(!ObjectContract->valid()||ObjectContract->world!=uint64_t(Admission.World)||
                ObjectContract->fieldEpoch!=uint64_t(Admission.Epoch)||ObjectContract->domainEpoch!=uint64_t(Admission.Epoch)))||
            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
+    }
+    // Existing owner adopts the exact completed R3 transfer only after
+    // the live-pair admission caller has validated the real NP report.
+    // No second admission or TX1 snapshot; next serial remains monotonic.
+    bool AdoptR3Checkpoint(APWGv3SandboxController& PC,const d32::terrain::j3::r3transfer::Completed& Completed,
+            const d32::terrain::j3::r3transfer::Pin& Actual,const pwg::j1::BoundLease& B){
+        if(!IsInGameThread()||!Owns(PC)||!ProductOffer||Profile!=d32::wire::Profile::Legacy||
+           Traversal!=d32::wire::TraversalReceipt::Version1||Active.isLegacy()||R3Adopted||
+           bAdmissionSent||bReady||Serial||AckedTx||SentTx||!B||!B->source||
+           Actual.id.world!=uint64_t(Admission.World)||Actual.id.domainEpoch!=uint64_t(Admission.Epoch)||
+           Actual.id.player!=uint64_t(Admission.Recipient)||Actual.id.pawnGeneration!=uint64_t(Member().Generation)||
+           Actual.id.fieldEpoch!=B->id.content.request.fieldEpoch||Actual.id.world!=B->id.content.request.world||
+           Actual.id.transaction!=B->id.content.nextTx||B->id.content.request.domainEpoch+1!=Actual.id.domainEpoch||
+           !Completed.adoptHost(Actual,Subscription))return false;
+        R3Adopted=Actual;R3ArchivedHead=B;Serial=1;AckedTx=int64(Actual.id.transaction);
+        bAdmissionSent=true;bReady=true;bSnapshot=false;return true;
+    }
+    // Same-domain J2 handoff into the ordinary peer, after the existing
+    // owner has verified the actual AP NP alignment and finished B.
+    // No new admission, no second snapshot, no reset of serials.
+    bool AdoptJ2Completed(APWGv3SandboxController& PC,const FNativeRegistry& Registry,
+            const d32::terrain::j3::PeerPossession& Proof,
+            const d32::terrain::j3::gp050join::Completed& Done,
+            const d32::terrain::j3::gp050join::Pin& Actual,
+            const d32::terrain::j3::gp050join::Barrier& Confirmed,
+            const pwg::field::a2::j3wire::Identity& Identity,const pwg::j1::BoundLease& B){
+        namespace C=d32::terrain::j3;
+        const auto Objects=ObserveNativePossession(PC);
+        if(!IsInGameThread()||!Owns(PC)||!Objects||!NativeOwner||*Objects!=*NativeOwner||
+           Proof.connection!=Actual.connection||Registry.observe(Actual.connection,*Objects)!=Proof||
+           !ProductOffer||Profile!=d32::wire::Profile::Legacy||Traversal!=d32::wire::TraversalReceipt::Version1||
+           Active.isLegacy()||R3Adopted||bAdmissionSent||bReady||Serial||AckedTx||SentTx||
+           !B||!B->source||B->id!=Confirmed.ready.content||
+           !C::gp050join::C::receiptMatches(B,Confirmed.ready.head,Identity)||
+           !Actual.matches(Identity)||Actual.world!=uint64_t(Admission.World)||
+           Actual.scope.domain!=uint64_t(Admission.Epoch)||Actual.scope.field!=Actual.scope.domain||
+           Actual.player!=uint64_t(Admission.Recipient)||Actual.pawnGeneration!=uint64_t(Member().Generation)||
+           !Done.adoptHost(Actual,Confirmed,Identity,Subscription))return false;
+        Serial=int64(Done.terminal().id.serial);AckedTx=int64(Confirmed.ready.head.tx);
+        bAdmissionSent=true;bReady=true;bSnapshot=false;
+        return true;
     }
     // Logout occurs after native unpossession. Match the immutable admitted
     // channel/controller/state/pawn identities, not a fresh possession query.
@@ -241,13 +294,14 @@ public:
             uint64_t(Member().Generation)==Generation&&Capsule.epoch==Epoch&&uint64_t(Member().Capsule)==Capsule.id;
     }
     d32::wire::TraversalReceipt ReceiptMode()const noexcept{return Traversal;}
-    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();GripPin.clear();for(auto& T:TraversalTransfers)T.reset();for(auto& T:RetainedReachSources)T.reset();Owner.Reset();}
+    void Close()noexcept{bClosed=true;bReady=false;Subscription.close();ClearTransfer();GripPin.clear();for(auto& T:TraversalTransfers)T.reset();for(auto& T:RetainedReachSources)T.reset();Owner.Reset();}
     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
     std::optional<FPWGv3J3AttachedOffer> ResetOffer(APWGv3SandboxController& PC)const{
         if(!Owns(PC)||!AttachedReady()||!AttachedOffer)return {};
         return AttachedOffer;
     }
-    bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
+    bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx&&
+        (!ProductOffer||(Subscription.live()&&!Subscription.needsSnapshot()));}
     bool AllowsMigratedGrip(const pwg::j1::BoundLease& B)const{
         auto* PC=Owner.Get();
         return IsInGameThread()&&PC&&Owns(*PC)&&B&&Profile==d32::wire::Profile::Legacy&&
@@ -362,7 +416,8 @@ public:
         for(auto& T:TraversalTransfers)if(T&&T->Sent&&T->Tag==Ack){T->Acked=true;return true;}
         return false;
     }
-    bool Ready(APWGv3SandboxController& PC,int32 Epoch,uint8 Protocol=0){
+    bool Ready(APWGv3SandboxController& PC,int32 Epoch,uint8 Protocol=0,const FPWGv3J3ProductOffer* Product=nullptr){
+        if(bool(ProductOffer)!=bool(Product)||(Product&&PWGv3J3UE::DecodeGP050Offer(*Product)!=*ProductOffer))return false;
         const uint8 Expected=ExpectedTraversalProtocol();
         if(Profile!=d32::wire::Profile::Legacy||!Owns(PC)||!bAdmissionSent||Epoch!=Admission.Epoch||Protocol!=Expected)return false;
         if(Expected)UE_LOG(LogTemp,Display,TEXT("GP040_NP_AGREED epoch=%d protocol=%u"),Epoch,uint32(Protocol));
@@ -375,6 +430,7 @@ public:
     bool AttachedReady()const noexcept{return Profile==d32::wire::Profile::Attached&&bReady&&!bClosed;}
     bool AckPart(APWGv3SandboxController& PC,int64 S,uint16 I){
         if(!Owns(PC)||S<=0)return false;
+        if(ProductOffer&&Subscription.classifyWire(uint64_t(S))==d32::terrain::j3::gp050::SubscriptionAdmission::Stale)return true;
         using Ack=d32::terrain::j3::AckProgress;
         const auto result=Window.ack(uint64_t(S),I);
         if(result==Ack::Invalid)return false;
@@ -387,11 +443,16 @@ public:
         return true;
     }
     bool AckInstalled(APWGv3SandboxController& PC,int64 S,int64 Tx){
-        if(!Owns(PC)||S!=Serial||Tx<=0)return false;
+        if(!Owns(PC)||S<=0||Tx<=0)return false;
+        if(ProductOffer&&Subscription.classifyWire(uint64_t(S))==d32::terrain::j3::gp050::SubscriptionAdmission::Stale)return true;
+        if(S!=Serial)return false;
         if(!SentTx)return Tx==AckedTx;
         if(Tx!=SentTx||!Window.complete())return false;
         UE_LOG(LogTemp,Display,TEXT("J3_FIELD_INSTALL_MS serial=%lld tx=%lld elapsed_ms=%.3f"),Serial,SentTx,std::chrono::duration<double,std::milli>(Clock::now()-TransferStart).count());
+        auto NextSubscription=Subscription;
+        if(ProductOffer&&!NextSubscription.installedWire(uint64_t(S),bSentSnapshot))return false;
         if(!GripPin.installed(uint64_t(Tx)))return false;
+        Subscription=NextSubscription;
         AckedTx=Tx;ClearTransfer();Retries=0;bSnapshot=false;
         UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CLIENT_INSTALLED player=%d tx=%lld serial=%lld"),Admission.Recipient,Tx,S);
         return true;
@@ -406,17 +467,25 @@ public:
     }
     bool Resync(APWGv3SandboxController& PC,int64 S){
         if(!Owns(PC)||!bReady||!SentTx||S!=Serial||Retries>=2)return false;
+        if(ProductOffer&&!Subscription.resubscribeWire(uint64_t(S),Active))return false;
+        if(ProductOffer)UE_LOG(LogTemp,Display,TEXT("GP050_SUBSCRIPTION_BEGIN role=host generation=%llu first_serial=%llu"),
+            (unsigned long long)Subscription.generation(),(unsigned long long)Subscription.firstSerial());
         ++Retries;UE_LOG(LogTemp,Display,TEXT("J3_SERVER_RESYNC serial=%lld tx=%lld attempt=%d"),Serial,SentTx,int32(Retries));ClearTransfer();bSnapshot=true;
         return true;
     }
     // Tick on game thread. A bounded four-part credit window, then await
     // exact local installation ACK. Never enqueue the whole snapshot.
-    template<class Capture> bool Pump(const pwg::j1::BoundLease& B,Capture&& CaptureCurrent,bool CanPublish=true,bool bResetProof=false){
+    using CanonicalObserver=std::function<void(const pwg::j1::BoundLease&,Kind,const std::vector<uint8_t>&)>;
+    template<class Capture> bool Pump(const pwg::j1::BoundLease& B,Capture&& CaptureCurrent,bool CanPublish=true,bool bResetProof=false,
+                                      const CanonicalObserver& ObserveCanonical={}){
         auto* PC=Owner.Get();
         if(!PC||!Owns(*PC)||!B||!B->source)return false;
         const auto& id=B->id.content;
-        if(id.request.world!=uint64_t(Admission.World)||id.request.fieldEpoch!=uint64_t(Admission.Epoch)||
-           id.request.domainEpoch!=uint64_t(Admission.Epoch)||id.nextTx>uint64_t(MAX_int64))return false;
+        const auto FieldEpoch=R3Adopted?R3Adopted->id.fieldEpoch:uint64_t(Admission.Epoch);
+        const bool Archive=R3Adopted&&B==R3ArchivedHead&&id.nextTx==R3Adopted->id.transaction;
+        if(id.request.world!=uint64_t(Admission.World)||id.request.fieldEpoch!=FieldEpoch||
+           (!Archive&&id.request.domainEpoch!=uint64_t(Admission.Epoch))||
+           (R3Adopted&&!Archive&&id.nextTx<=R3Adopted->id.transaction)||id.nextTx>uint64_t(MAX_int64))return false;
         const auto now=Clock::now();
         if(PreparedOffer&&bResetProof)return false; // no initial reset offer fabricated for adopted peer
         if(PreparedOffer&&!bPreparedActivationSent){
@@ -438,7 +507,8 @@ public:
             PC->ClientJ3PreparedActivated(*PreparedReceipt);
         }
         if(!bAdmissionSent){
-            if(AttachedOffer)PC->ClientJ3AttachedAdmission(*AttachedOffer);
+            if(ProductOffer)PC->ClientJ3ProductAdmission(Admission,ExpectedTraversalProtocol(),PWGv3J3UE::EncodeGP050Offer(*ProductOffer));
+            else if(AttachedOffer)PC->ClientJ3AttachedAdmission(*AttachedOffer);
             else if(const uint8 Protocol=ExpectedTraversalProtocol())PC->ClientJ3TraversalAdmission(Admission,Protocol);
             else PC->ClientJ3Admission(Admission);
             bAdmissionSent=true;
@@ -460,14 +530,19 @@ public:
             if(id.nextTx!=ScaledTransaction||now-ScaledTransactionStart>=std::chrono::seconds(pwg::j3pace::ProgressWindow::HardSeconds))return false;
         }
         if(SentTx){
-            if(uint64_t(SentTx)!=id.nextTx||now>=Deadline)return false;
+            if(uint64_t(SentTx)!=id.nextTx)return false;
+            if(now>=Deadline){
+                // Product only: bounded grace for the exact existing
+                // resync RPC after receiver idle loss. No more payload sends.
+                return bool(ProductOffer)&&now<Deadline+std::chrono::seconds(pwg::j3transport::IdleSeconds);
+            }
             if(Window.complete())return true;
         }else{
             if(Serial==MAX_int64||id.nextTx<=uint64_t(AckedTx))return false;
-            const auto kind=!bSnapshot&&AckedTx>0&&uint64_t(AckedTx)==id.baseTx?Kind::Delta:Kind::Snapshot;
+            const auto kind=!bSnapshot&&(!ProductOffer||!Subscription.needsSnapshot())&&AckedTx>0&&uint64_t(AckedTx)==id.baseTx?Kind::Delta:Kind::Snapshot;
             // Pure bounded encode once per field commit; no UObject access.
             // Measured game-thread encode cost remains a runtime pilot item.
-            const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind,Active);
+            const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind,Active,bool(ProductOffer));
             uint64_t ReceiptFrame=0;
             static_assert(FPWGv3J3Part::MaxCutover==d32::terrain::j3::CutoverReceiptMax);
             if(GripPin.pending()){
@@ -497,6 +572,9 @@ public:
             FString ContentDigest;for(auto Byte:id.digest)ContentDigest+=FString::Printf(TEXT("%02x"),uint32(Byte));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CONTENT tx=%llu digest=%s"),(unsigned long long)id.nextTx,*ContentDigest);
             const auto rawSize=bytes->size();
+            // The explicit host J1 pilot reuses the already canonical
+            // immutable bytes. Never authorize a peer or alter this transfer.
+            if(ObserveCanonical)ObserveCanonical(B,kind,*bytes);
             const bool repair=kind==Kind::Snapshot&&id.nextTx>1;
             const bool attached=Profile==d32::wire::Profile::Attached;
             const bool ordinaryLegacyInitial=Profile==d32::wire::Profile::Legacy&&
@@ -517,7 +595,8 @@ public:
                     packed=std::move(derived);
                 }
                 auto receipt=Compact::packTransfer(Cutover,Compact::CutoverMagic,d32::wire::HeaderBytes,pwg::j3transport::cutover(TransportProfile()));
-                auto zlib=cutcompact::Pack(Cutover,pwg::j3transport::cutover(TransportProfile()));
+                const bool owners=Compact::ownerTransferScope(Profile,TransportProfile(),Traversal,id.nextTx);
+                auto zlib=owners?cutcompact::Pack(Cutover,pwg::j3transport::cutover(TransportProfile())):std::nullopt;
                 if(zlib&&(!receipt||zlib->size()<receipt->size())){
                     UE_LOG(LogTemp,Display,TEXT("GP040_CUTOVER_ZLIB tx=%llu raw=%d packed=%d"),
                         (unsigned long long)id.nextTx,int32(Cutover.size()),int32(zlib->size()));
@@ -525,7 +604,7 @@ public:
                 }
                 // Single-part successor only: defer receipt shape expansion
                 // until the same authenticated delta has been fully verified.
-                if(packed->size()<=FPWGv3J3Part::MaxPart){
+                if(owners&&packed->size()<=FPWGv3J3Part::MaxPart){
                     auto projected=d32::terrain::j3::projectedcutover::project(Cutover,B,Active);
                     auto z=projected?cutcompact::Pack(*projected,pwg::j3transport::cutover(TransportProfile()),cutcompact::ProjectedMagic):std::nullopt;
                     if(z&&(!receipt||z->size()<receipt->size())){
@@ -548,6 +627,9 @@ public:
             SentTx=int64(id.nextTx);++Serial;
             bPacedInitial=!Active.isLegacy()||(initialPacked&&pwg::j3pace::scope(attached||ordinaryLegacyInitial,bool(PreparedOffer),bResetProof,Serial,SentTx));
             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
+            if(ProductOffer&&!Subscription.observeWire(uint64_t(Serial),
+                {id.nextTx,uint32_t(Payload.size()),Count,Digest}))return false;
+            bSentSnapshot=kind==Kind::Snapshot;
             if(!Window.begin(uint64_t(Serial),Count))return false;
             TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(Active.isLegacy()?(bPacedInitial?30:10):10);
             if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=host tx=%lld serial=%lld phase=encode raw=%llu payload_capacity=%llu cutover_capacity=%llu"),

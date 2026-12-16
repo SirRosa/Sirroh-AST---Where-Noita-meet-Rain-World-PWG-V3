@@ -218,10 +218,15 @@ private:
     }
 public:
     // Existing live authority prerequisites unchanged.
-    static std::optional<Seed> capture(const Coordinator& clock,const Registry& registry,uint64_t ownPlayer){
+    static std::optional<Seed> capture(const Coordinator& clock,const Registry& registry,uint64_t ownPlayer,
+            ContinuousDomainState* steps=nullptr){
         const auto& session=clock.session;const auto& w=session.world;
-        if(!clock.healthy()||session.limitedRig()||!clock.departures.empty()||session.confirmed!=w.confirmed)return {};
-        return captureWorld(w,registry,ownPlayer,clock.origin(),session.players);
+        if(steps)*steps={};
+        if(!clock.healthy()||session.limitedRig()||!clock.departures.empty()||session.confirmed!=w.confirmed||
+           (steps&&!w.continuousSteps))return {};
+        auto seed=captureWorld(w,registry,ownPlayer,clock.origin(),session.players);
+        if(seed&&steps)*steps=FrozenDomain::stepSidecar(*seed,w);
+        return seed;
     }
 };
 }

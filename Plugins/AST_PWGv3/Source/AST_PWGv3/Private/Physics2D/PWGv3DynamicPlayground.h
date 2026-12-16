@@ -7,7 +7,7 @@
 #include "MoverSimulationTypes.h"
 #include "PWGv3DynamicPlayground.generated.h"
 namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
-namespace PWGv3J3UE { struct FWeakNativeObject; struct FPreparedClientContract; }
+namespace PWGv3J3UE { struct FWeakNativeObject; struct FPreparedClientContract; class FDeveloperInitialLoginUE; }
 class UNetConnection;
 class UPoseableMeshComponent;
 class APWGv3SandboxGameMode;
@@ -17,9 +17,14 @@ class APWGv3SandboxGameState;
 class AController;
 class APlayerState;
 class APWGv3SandboxController;
+struct FPWGv3GP050ToolRequest;
+struct FPWGv3J3ProductOffer;
+struct FPWGv3J3J2Offer;
+struct FPWGv3J3J2Alignment;
 class FPWGv3SandboxPanelService;
 struct FPWGv3D32SyncState;
 struct FPWGv3AstVisual;
+struct FPWGv3ContinuousStepRead;
 struct FPWGv3AstBeamRead;
 struct FPWGv3DynamicWorld;
 struct FPWGv3D32Clock;
@@ -108,16 +113,42 @@ public:
     static bool J3AttachedRequested();
     static uint8 TraversalNPProtocolRequested();
     static bool TraversalNPRequested();
+    static bool GP050ProductRequested();
+    static bool R3PairRequested();
+    static bool R3PairLiveRequested();
+    bool AcceptJ3R3Offer(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool J3R3Ready(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool J3R3Presented(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool J3R3PermitNeutral(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer);
+    bool GP050R3OutcomeDomainMatches(const APWGv3SandboxController& Controller,int64 DomainEpoch)const;
+    bool J3R3Aligned(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
+    bool J3R3Activated(APWGv3SandboxController& Controller,const FPWGv3J3R3Offer& Offer,const FPWGv3J3PreparedPairTag& Authority,const FPWGv3J3PreparedPairTag& Output);
+    // Native owner callbacks; no RPC or separate membership reservation.
+    bool J2LivePreflight(const PWGv3J3UE::FDeveloperInitialLoginUE& Login,const FString& Options)const;
+    bool J2LiveReserve(PWGv3J3UE::FDeveloperInitialLoginUE& Login,UNetConnection& Conn,const FString& Options);
+    bool J2LiveSpawnTransform(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC,const APawn& PawnClassDefault,const FTransform& Proposed,FTransform& Out);
+    bool J2LiveBind(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC);
+    bool J2LiveCancel(PWGv3J3UE::FDeveloperInitialLoginUE& Login,const PWGv3J3UE::FWeakNativeObject& Channel);
+    bool J2LiveCancelController(PWGv3J3UE::FDeveloperInitialLoginUE& Login,APWGv3SandboxController& PC);
+    bool J2HostOfferAck(APWGv3SandboxController& Controller,const FPWGv3J3J2Offer& Offer);
+    bool J2ClientOffer(APWGv3SandboxController& Controller,const FPWGv3J3J2Offer& Offer);
+    bool J2ClientBarrier(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg);
+    bool J2HostAligned(APWGv3SandboxController& Controller,const FPWGv3J3J2Alignment& Alignment);
+    bool J2ClientReleased(APWGv3SandboxController& Controller,const FPWGv3J3J2Alignment& Alignment);
+    bool J2HostControl(APWGv3SandboxController& Controller,const FPWGv3J3J2Control& Msg);
+    bool J2ClientFragment(APWGv3SandboxController& Controller,const FPWGv3J3J2Fragment& Fragment);
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
     bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly=false)const;
+    bool ReadContinuousStep(const APawn& Pawn,FPWGv3ContinuousStepRead& Out)const;
+    bool ReadContinuousStaticFloor(const APawn& Pawn,uint64 Frame,double XCm,double& ZCm,uint64& SurfaceKey)const;
     bool NativeAstBeam(const APawn& Pawn,double Right,double Forward,FPWGv3AstBeamRead& Out,bool bPresentationOnly=false)const;
     bool J3ResetBlocked() const{return J3ResetPhase!=EJ3ResetPhase::Idle;}
     bool ObserveJ3ResetHeldAP(UMoverComponent& M,const FSimulationTickParams& Params);
     void PublishJ3ResetHeldAuthority(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,
                                      double MinGroundNormal,bool bWalking,FName WalkMode,FName AirMode);
     bool RequestJ1Removal(AController* Controller);
-    bool AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol=0);
+    bool AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr);
     bool AcceptJ3AttachedAdmission(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer);
     bool J3AttachedReady(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer);
     bool ReceiveJ3Part(APWGv3SandboxController& Controller,const FPWGv3J3Part& Part);
@@ -130,7 +161,7 @@ public:
     bool DescribeJ3PreparedClient(APWGv3SandboxController& Controller,int64 Serial,PWGv3J3UE::FPreparedClientContract& Out)const;
     bool J3PreparedFieldPresented(APWGv3SandboxController& Controller,int64 Serial)const;
     bool J3PreparedResourcesReady(APWGv3SandboxController& Controller,int64 Serial)const;
-    bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol=0);
+    bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol=0,const FPWGv3J3ProductOffer* Product=nullptr);
     bool ReceiveJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyOffer& Offer);
     bool AckJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyAck& Ack);
     bool J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index);
@@ -138,7 +169,11 @@ public:
     bool J3Resync(APWGv3SandboxController& Controller,int64 Serial);
     bool J3Removal(APWGv3SandboxController& Controller,int64 Transaction,int64 Tick,int64 Nonce);
     bool J3RemovalStamp(int64& Transaction,int64& Tick)const;
+    bool GP050BuildToolRequest(const APWGv3SandboxController& Controller,FPWGv3GP050ToolRequest& Request,bool bAdjacent=false)const;
+    bool GP050Tool(APWGv3SandboxController& Controller,const FPWGv3GP050ToolRequest& Request);
     static APWGv3DynamicPlayground* Find(UWorld* World);
+    // Read-only readiness for the original standalone course input fixture.
+    bool InitialStepCourseClockReady() const;
     bool Activate();
     // Called only by the authority Sandbox reset admission, before pawn destruction.
     bool PrepareD32FixtureReset(const APWGv3SandboxGameState& GS);
@@ -152,7 +187,7 @@ public:
     void Observe(FJsonObject& State) const;
     bool IsPendingD32Pawn(UMoverComponent& M) const;
     // Local Mover post-commit witness only; no RPC or authority grant.
-    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
+    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame,bool bResim);
     // Standalone RIG: actual mode commit, followed by the supported Mover finalizer.
     void ObserveDesignedSPCommit64(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
     bool IsDesignedRigActive66()const;
@@ -237,6 +272,8 @@ private:
     TSharedPtr<FPWGv3D32Prediction> D32Prediction;
     TSharedPtr<FPWGv3J3Client> J3Client;
     FDelegateHandle D32LogoutHandle;
+    FDelegateHandle J2PostFlushHandle;
+    void PumpJ2AfterNetwork(UWorld* World,ELevelTick TickType,float Delta);
     int32 D32ClosedReadyEpoch=INDEX_NONE;
     int32 J3SendTraceSamples=0; double J3SendTraceNext=0.;
     void OnD32Logout(AGameModeBase* Mode,AController* Exiting);

@@ -29,7 +29,7 @@ public:
     bool readyForAdmission()const noexcept override{return owner_.readyForAdmission();}
     std::optional<ReplayRecord> nextReplay()const override{return owner_.nextReplay(P::Access::ServerInternal);}
     const Receipt& receipt()const noexcept{return receipt_;}
-    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{
+    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept override{
         if(!owner_.matchesPublished(P::Access::ServerInternal,b)||armed_||receipt_.tx!=b->id.content.nextTx)return {};
         return receipt_;
     }

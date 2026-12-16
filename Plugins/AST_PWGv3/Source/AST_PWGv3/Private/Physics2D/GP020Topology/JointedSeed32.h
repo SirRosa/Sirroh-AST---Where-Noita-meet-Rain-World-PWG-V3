@@ -176,23 +176,38 @@ inline bool valid(const Seed& s){
     }
     return true;
 }
+// Experimental sidecar for the *local* cold reconstruction contract.
+// Not serialized by the existing production topology/J3 transport.
+struct ContinuousDomainState {
+    uint64_t epoch=0,frame=0,geometryRevision=0;
+    std::vector<std::pair<Key,ContinuousStepState>> plans;
+};
 class FrozenDomain {
     friend class AuthorityReceipt; // detached native readback only
     std::unique_ptr<World> world;
     Seed initial;
     bool failed=false;
-    struct ReceiptFrame {Seed seed;std::vector<std::pair<Key,ContactView>> contacts;};
+    struct ReceiptFrame {Seed seed;std::vector<std::pair<Key,ContactView>> contacts;std::optional<ContinuousDomainState> steps;};
     std::deque<ReceiptFrame> receipts;
     static constexpr size_t Frames=61, Budget=8*1024*1024;
     FrozenDomain()=default;
+    static ContinuousDomainState stepSidecar(const Seed& seed,const World& world){
+        ContinuousDomainState out{seed.epoch,seed.frame,seed.geometryRevision,{}};
+        for(const auto& m:seed.members)if(!m.rig)out.plans.emplace_back(m.capsule,world.continuousStep(m.capsule));
+        std::sort(out.plans.begin(),out.plans.end(),[](const auto& a,const auto& b){return a.first.id<b.first.id;});
+        return out;
+    }
 public:
     FrozenDomain(const FrozenDomain&)=delete;FrozenDomain& operator=(const FrozenDomain&)=delete;
     // Build complete replacement first. ID order includes joints and later
     // admitted pawns, so creation order need not match category order.
-    static std::unique_ptr<FrozenDomain> fromAuthority(const Seed& seed){
+    static std::unique_ptr<FrozenDomain> fromAuthority(const Seed& seed,const ContinuousDomainState* experimentalSteps=nullptr){
         if(!valid(seed))return {};
+        if(experimentalSteps&&(experimentalSteps->epoch!=seed.epoch||experimentalSteps->frame!=seed.frame||
+           experimentalSteps->geometryRevision!=seed.geometryRevision||
+           experimentalSteps->plans.size()!=size_t(std::count_if(seed.members.begin(),seed.members.end(),[](const auto& m){return !m.rig;}))))return {};
         auto out=std::unique_ptr<FrozenDomain>(new FrozenDomain);
-        auto w=std::make_unique<World>(seed.epoch,4,Budget,Frames);
+        auto w=std::make_unique<World>(seed.epoch,4,Budget,Frames,experimentalSteps!=nullptr);
         size_t si=0,bi=0,ji=0;
         while(si<seed.segments.size()||bi<seed.bodies.size()||ji<seed.joints.size()){
             const auto sid=si<seed.segments.size()?seed.segments[si].key.id:std::numeric_limits<uint64_t>::max();
@@ -215,8 +230,21 @@ public:
         }
         for(const auto& m:seed.members)if(!m.rig&&(!w->setPawn(m.capsule)||!w->seedJumpHeld(m.capsule,m.last.jump>0)||
            (m.action&&!w->seedTraversalAction(m.capsule,*m.action,seed.frame))))return {};
+        if(experimentalSteps){
+            uint64_t previous=0;
+            for(const auto& [key,plan]:experimentalSteps->plans){
+                const auto m=std::find_if(seed.members.begin(),seed.members.end(),[&](const auto& x){return !x.rig&&x.capsule==key;});
+                if(key.id<=previous||m==seed.members.end())return {};
+                previous=key.id;
+                if(!plan.phase){if(plan!=ContinuousStepState{})return {};continue;}
+                if(!m->last.active||m->last.jump>0||m->action||m->last.traversal||
+                   m->last.targetX*plan.dir<=0||!plan.geometry||!w->seedContinuousStep(key,plan))return {};
+            }
+        }
         if(!w->capture())return {};
-        out->world=std::move(w);out->initial=seed;out->receipts.push_back({seed,{}});return out;
+        out->world=std::move(w);out->initial=seed;out->receipts.push_back({seed,{}});
+        if(experimentalSteps)out->receipts.back().steps=stepSidecar(seed,*out->world);
+        return out;
     }
     const Seed& receipt()const{return receipts.back().seed;}
     const Seed* receiptAt(uint64_t frame)const noexcept{
@@ -238,6 +266,23 @@ public:
     }
 
     uint64_t hash()const{return world->stateHash();}
+    uint64_t stepPlanHash()const{return world->continuousPlanHash();}
+    const ContinuousDomainState* experimentalStepsAt(uint64_t frame)const noexcept{
+        const auto i=std::find_if(receipts.begin(),receipts.end(),[&](const auto& x){return x.seed.frame==frame;});
+        return failed||i==receipts.end()||!i->steps?nullptr:&*i->steps;
+    }
+    std::optional<ContinuousFootPlan> experimentalFootPlan(Key pawn)const{
+        return failed?std::nullopt:world->continuousFootPlan(pawn);
+    }
+    bool experimentalStaticFloor(Key pawn,float x,float& z,Key& surface)const{
+        return !failed&&world->continuousStaticFloor(pawn,x,z,surface);
+    }
+    std::optional<ContinuousFootPlan> experimentalPresentedFootPlan(Key pawn,const ContinuousStepState& state,XZ center)const{
+        return failed?std::nullopt:world->continuousPresentedFootPlan(pawn,state,center);
+    }
+    bool experimentalPresentedFloor(Key pawn,XZ center,float x,float& z,Key& surface)const{
+        return !failed&&world->continuousPresentedFloor(pawn,center,x,z,surface);
+    }
     bool binding(Key k)const{return world->bindingValid(k);}
     // Exact restored native terrain segment only. The caller must prove
     // canonical descriptor membership before obtaining the local anchor.
@@ -281,6 +326,7 @@ public:
         // a reason to synthesize a more convenient seed.
         if(!valid(s)){failed=true;return false;}
         ReceiptFrame completed;completed.seed=std::move(s);
+        if(receipts.back().steps)completed.steps=stepSidecar(completed.seed,*world);
         for(const auto& m:completed.seed.members)if(!m.rig)completed.contacts.emplace_back(m.capsule,world->ground(m.capsule));
         receipts.push_back(std::move(completed));
         while(receipts.size()>Frames||receipts.front().seed.frame<initial.frame+world->oldestFrame())receipts.pop_front();
