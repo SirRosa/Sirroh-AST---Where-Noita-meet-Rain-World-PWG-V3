@@ -1,5 +1,9 @@
 import argparse, csv, hashlib, io, json, re, socket, subprocess, time, uuid
 from pathlib import Path
+def digest(stream):
+    h=hashlib.sha256()
+    for block in iter(lambda:stream.read(1<<20),b""): h.update(block)
+    return h.hexdigest()
 p=Path("D:/PWG")
 eng=Path("D:/0 Sirro/UE 5.8.1/UE_5.8/Engine/Binaries/Win64/UnrealEditor.exe")
 args=argparse.ArgumentParser()
@@ -8,7 +12,7 @@ args.add_argument("--seed",type=int,default=3367)
 a=args.parse_args()
 assert len(a.commit)==40 and 0<a.seed<2**31
 dll=p/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
-with dll.open("rb") as fp: build=hashlib.file_digest(fp,"sha256").hexdigest()
+with dll.open("rb") as fp: build=digest(fp)
 rp=subprocess.check_output(["tasklist.exe","/FO","CSV","/NH"],text=True,errors="replace")
 busy=[r[0] for r in csv.reader(io.StringIO(rp)) if r and re.fullmatch(r"(Kingdom.*|Unreal.*|AutomationTool|ShaderCompile.*|MSBuild|cl|link|dotnet)\.exe",r[0],re.I)]
 if busy: raise SystemExit("Engine or project busy: "+", ".join(busy))
@@ -17,7 +21,7 @@ def saves():
     for folder in ("Saved/SaveGames","Saved/PWGv3Persistence"):
         for f in (p/folder).rglob("*"):
             if f.is_file():
-                with f.open("rb") as fd: result[f.relative_to(p).as_posix()]=hashlib.file_digest(fd,"sha256").hexdigest()
+                with f.open("rb") as fd: result[f.relative_to(p).as_posix()]=digest(fd)
     return result
 before=saves()
 port=17785
