@@ -1472,10 +1472,14 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         const auto Pos=P->GetActorLocation();
         const auto Vel=P->GetVelocity();
         if(StepAutoPhase==8){
-            if((Now-StepAutoSince>.13&&Vel.X< -80.)||Now-StepAutoSince>.23){
+            // The first native jump began at only -41 cm/s and reached
+            // x1058 at its measured apex; run left into the declared
+            // target band before tapping Space. Never change pawn velocity.
+            if(X<=1040.&&X>=1010.&&Vel.X< -75.&&Pos.Z>=-699.){
+
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BOTTOM_AST_JUMP x=%.3f z=%.3f vx=%.3f"),X,Pos.Z,Vel.X);
                 Phase(9);Key(EKeys::SpaceBar,IE_Pressed);
-            }
+            }else if(Now-StepAutoSince>2.||X<1010.||Pos.Z< -699.)Fail(TEXT("bottom_jump_start_band_not_reached"));
             return;
         }
         FPWGv3AstVisual Ast;
