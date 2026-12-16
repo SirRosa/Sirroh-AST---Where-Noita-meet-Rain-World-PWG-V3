@@ -848,6 +848,7 @@ struct FPawn32{
     // One ingress witness in the existing member; no writer or persistent ledger.
     std::optional<pwg::gp050::ValidatedIntent> GP050LastAccepted;
     uint64 GP050AttemptWindow=0;
+    uint64 GP060ObservedGripTx=0;
     uint8 GP050Attempts=0;
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
     std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
@@ -2314,6 +2315,52 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Old,Area,
             [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
         return Field.field&&T::sweepCapsulePath(Field.field->view(),New,{{At,0.}},Field.field->geometry()).evidence.status==T::Availability::Valid;
+    }
+    // Observe the actual bound world used by ordinary AST queries, never
+    // manufacture an input, motor, contact, or decision for the player.
+    void TraceIntegratedGripGeometry(FPawn32& V){
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060IntegratedTerrain"))||
+           !V.bLocal||!Joint||!Clock||!J3NativeMatches(V)||
+           !pwg::traversal::NativeAstCatchCatalogueValid(V.CatchCatalogue))return;
+        namespace T=pwg::traversal;namespace F=pwg::field;namespace Q=pwg::field::traversal32;
+        const auto B=Joint->bundle();
+        if(!B||!B->bound||!B->bound->source||!B->bound->finalRoot||
+           B->bound->finalRoot->config().generatorHash!=pwg::gp060::GuidedWorldHash)return;
+        const auto& Lease=B->bound;
+        const auto& Id=Lease->id.content;
+        if(!Id.nextTx||V.GP060ObservedGripTx==Id.nextTx)return;
+        const auto Tick=Clock->tick();
+        const T::Scope Scope{Id.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const T::CapsuleProfile Cap{1,V.HX,V.HZ,0.};
+        const auto Field=Q::hostField({Lease,Q::stampOf(Lease),Tick},*Joint,V.Key,Scope,Cap,
+            {{1.,-1279.},{1279.,1279.}},[](const F::Material& M){return M.solid?uint64(M.traversal):0;});
+        V.GP060ObservedGripTx=Id.nextTx;
+        if(!Field.field){
+            UE_LOG(LogGP020C,Display,TEXT("GP060_AST_FIELD_GRIPS tx=%llu available=0"),(unsigned long long)Id.nextTx);
+            return;
+        }
+        std::vector<std::pair<int32,int32>> Keys;
+        for(const auto& Owner:Lease->source->owners){
+            if(Owner.key!=F::Key{0,-1})continue;
+            const auto Derived=Lease->finalRoot->derived(Owner.key);
+            if(!Derived)continue;
+            for(const auto& R:Derived->runs){
+                if(R.direction!=2)continue;
+                for(uint64 U:{uint64(0),T::ParameterOne}){
+                    const T::TerrainTargetDescriptor D{Lease->id,{Id.request.fieldEpoch,Owner.key,
+                        Owner.halo,R.a,R.direction,Id.origin.revision},R,U};
+                    const int Side=U==0?1:-1;
+                    if(Field.field->convexGripCorner(D,Side)!=T::LedgeStatus::Ready||
+                       !Q::hostFieldSupport(*Field.field,D,*Joint))continue;
+                    const auto Anchor=Field.field->resolve(D).anchor;
+                    if(Anchor.z< -200.)Keys.emplace_back(int32(Anchor.x),int32(Anchor.z));
+                }
+            }
+        }
+        std::sort(Keys.begin(),Keys.end());Keys.erase(std::unique(Keys.begin(),Keys.end()),Keys.end());
+        const auto Example=Keys.empty()?std::pair<int32,int32>{}:Keys.front();
+        UE_LOG(LogGP020C,Display,TEXT("GP060_AST_FIELD_GRIPS tx=%llu tick=%llu available=1 native=%d example_x=%d example_z=%d"),
+            (unsigned long long)Id.nextTx,(unsigned long long)Tick,int32(Keys.size()),Example.first,Example.second);
     }
     void CaptureCatchCatalogue(FPawn32& V){
         if(!APWGv3DynamicPlayground::TraversalNPRequested()||V.CatchCaptureAttempted||!J3NativeMatches(V))return;
@@ -4908,7 +4955,9 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             }
         }
         if(!J3Peer->Matches(*Remote,A))return false;
-        if(!bAttached&&JointInteractive())for(auto& V:Pawns)CaptureCatchCatalogue(V);
+        if(!bAttached&&JointInteractive())for(auto& V:Pawns){
+            CaptureCatchCatalogue(V);TraceIntegratedGripGeometry(V);
+        }
         if(!bAttached&&!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf,NativeObjectContract);
         if(bAttached&&Clock->attachedPending()&&J3Peer->AttachedReady()&&Joint->attachedDisplayReady()){
             auto R=AuthorityRegistry();std::vector<d32::Event> Events;

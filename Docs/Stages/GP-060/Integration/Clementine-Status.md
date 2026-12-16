@@ -1,6 +1,6 @@
 # GP-060: status integracji jaskini z PWG
 
-Stan o 15:25 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
+Stan o 15:40 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
 
 ## Co da się ocenić
 
@@ -21,6 +21,12 @@ Stan o 15:25 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie
 - Dalsza poprawka sprawdza **rzeczywisty** transform względem tego samego wyliczonego startu w całej transakcji. Stara scena i przywracanie z zapisu nie zmieniają ścieżki; nie pomijamy kolizji, tożsamości ani gotowości. Do sprawdzenia na parze.
 
 - Próba solo `bb1b7575`: natywne `C` rzeczywiście zmieniło 86→60 cm i zachowało położenie stóp. Następna klatka odebrała natywny stan pozycji, ale oczekiwała potwierdzenia sieciowego, którego tryb solo celowo nie produkuje. Gra zażądała wyjścia 43, bez zmiany zapisów. Zmiana zapisuje wyłącznie dowód z autentycznej poprzedniej klatki lokalnej w bieżącym właścicielu postaci, a nie fikcyjne potwierdzenie MP. Nieuzasadniona zmiana nadal jest odrzucana.
+
+## Pierwszy natywny wynik pary AST — 15:37
+
+- Build `4a54a786`, sesja `GP060-PairedFoundation-3367-7f2f1b5c`. Potwierdzone oba no-save, zgodny hash jaskini 3367, 341 odcinków, ten sam widok pola i rzeczywiste podparcie postaci. Host odebrał instalację TX1 o 15:37:05.023, klient potwierdził natywne wyrównanie klatki o 15:37:06.077 i wykonał własne klatki rozgrywki. Termin od uruchomienia pola: 346.7 s. Oryginalne zapisy niezmienione.
+- Katalog AST odczytany przez rzeczywiste silnikowe komponenty: 12 definicji na postać, 24/24 identyczne wpisy po obu stronach. To dowód katalogu i gotowości wspólnej ścieżki, nie dowód ręcznego łapania konkretnej krawędzi. W tym celu następna próba odczyta kandydatów z aktywnego pola autorytetu i sprawdzi, czy przypisano im rzeczywiste krawędzie fizyki.
+- Do P1 dopisano czas dojścia klienta do pierwszej możliwej rozgrywki. `c63f112c` zbudowany, stosuje już istniejącą kompresję po dokładnej zgodności opt-in i wersji danych; nadal bez zmiany limitów lub walidacji. Pomiar tej wersji w parze jeszcze otwarty.
 
 ## Jak zweryfikować
 

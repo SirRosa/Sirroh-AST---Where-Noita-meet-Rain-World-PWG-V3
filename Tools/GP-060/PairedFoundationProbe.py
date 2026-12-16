@@ -35,7 +35,7 @@ markers=("D2_INITIALIZED enabled=0","PWGv3_C_INPUT_READY","D2_WRITER_OBSERVATION
          "GP060_INTEGRATED_NATIVE_WRITER","GP060_GUIDED_WORLD","GP060_INTEGRATED_SOURCE role=client","GP060_STANDING_SUPPORT",
          "J2_VIEWPORT_OBSERVED result=1","J1_DENY","GP020_DENY","GP020C_ACTIVATION_REFUSED","J3_READINESS_GATE",
          "J3_ACTIVATE","D2_INITIAL_FIXTURE status=0","D2_INITIAL_FIXTURE status=5","D2_INITIAL_FIXTURE status=6",
-         "J3_CLIENT_CLOSED","RequestExitWithStatus(0, 43")
+         "J3_CLIENT_CLOSED","RequestExitWithStatus(0, 43","J3_CUTOVER_NP_ALIGNED")
 terminal={"D2_INITIAL_FIXTURE status=5","D2_INITIAL_FIXTURE status=6","J1_DENY","GP020_DENY","GP020C_ACTIVATION_REFUSED",
           "J3_CLIENT_CLOSED","RequestExitWithStatus(0, 43"}
 def tick(role):
@@ -55,7 +55,7 @@ def tick(role):
                 if (who,count)!=(who,catalogues[role].get(who)):
                     catalogues[role][who]=count
                     print(role,line,flush=True)
-            if ("J3_AUTHORITY_RECEIPT" in line or "J3_CLIENT_RECEIPT" in line) and "interactive=1" in line:
+            if (role=="host" and "J3_AUTHORITY_RECEIPT" in line and "interactive=1" in line) or (role=="client" and "J3_CUTOVER_NP_ALIGNED" in line):
                 if "paired_tick" not in found[role]:
                     found[role].add("paired_tick")
                     print(role,line,flush=True)
@@ -105,9 +105,12 @@ try:
     print("GP060_PAIR_INPUT_READY host=",procs["host"].pid,"client=",procs["client"].pid,flush=True)
     while time.monotonic()<end and all(c.poll() is None for c in procs.values()):
         tick("host");tick("client")
-        if not ready and "GP060_INTEGRATED_SOURCE role=client" in found["client"] and all("J2_VIEWPORT_OBSERVED result=1" in f for f in found.values()):
+        if (not ready and "GP060_INTEGRATED_SOURCE role=client" in found["client"] and
+            all("J2_VIEWPORT_OBSERVED result=1" in f and "paired_tick" in f for f in found.values()) and
+            all(len(x)==2 and all(count>0 for count in x.values()) for x in catalogues.values())):
             ready=True
-            print("GP060_PAIR_READY both_views=1",flush=True)
+            end=time.monotonic()+80.
+            print("GP060_PAIR_READY both_views=1 both_roles=1 ast_catalogues=1",flush=True)
         if any(f.intersection(terminal) for f in found.values()):break
         time.sleep(.5)
 finally:
