@@ -23,6 +23,7 @@
 #include "WorldField/BackHopFixtureA.h"
 #include "WorldField/Vault5FixtureA.h"
 #include "WorldField/GP050/StepCourse.h"
+#include "WorldField/Plan/G6GeneratedCourse.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -1448,6 +1449,17 @@ struct FPWGv3DynamicWorld {
         if(bStepCourse&&(bAttached||GS.bPersistenceEnabled||
            !(bStepMP?bJ3&&*Scaled&&Owner.GetNetMode()==NM_ListenServer:
                      bStepSP&&!bJ3&&!*Scaled&&Owner.GetNetMode()==NM_Standalone)))return false;
+        const bool bGP060Preview=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedCourse"));
+        if(bGP060Preview){
+#if UE_BUILD_DEVELOPMENT
+            if(!bStepCourse||!bStepSP||bStepMP||bJ3||
+               !FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3Persistence"))||
+               FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5")))return false;
+#else
+            return false;
+#endif
+        }
         if(!FJ2ViewportProbe::PrepareScene(Owner,bStepCourse&&!bStepMP))return false;
         Epoch=uint64_t(GS.ReadyEpoch)+1;
         F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
@@ -1726,6 +1738,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
+            if(bGP060Preview){
+                if(!pwg::gp060::addGeneratedCourse(C,*Registry,Epoch,J1Active,Chunks))return false;
+                UE_LOG(LogGP020C,Display,TEXT("GP060_GENERATED_COURSE_READY seed=%llu side=%u fixture=1 no_save=1"),
+                    (unsigned long long)C.seed,unsigned(C.side));
+            }
             if(bStepMP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseMutation"))){
                 if(!pwg::gp050::stepcourse::PrepareMutationLanding(C,*Registry,Chunks))return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_MUTATION_LANDING_READY width_cm=480 top_cm=10"));
