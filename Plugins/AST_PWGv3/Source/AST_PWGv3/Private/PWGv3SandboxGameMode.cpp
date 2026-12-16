@@ -3060,19 +3060,24 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
     if(*IntegratedSeed){
         namespace F=pwg::field;namespace G=pwg::gp060;
         const auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
-        const auto* Default=DefaultPawnClass->GetDefaultObject<APawn>();
-        const auto* Capsule=Default?Default->FindComponentByClass<UCapsuleComponent>():nullptr;
+        // The Blueprint installs its SCS capsule on the spawned actor,
+        // not on the class default. Use the existing AST admission profile;
+        // the authority verifies the actual spawned capsule before activation.
         int32 WorldId=0;
-        if(!PC||!Capsule||GetNetMode()!=NM_ListenServer||
+        if(!PC||GetNetMode()!=NM_ListenServer||
            APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
-           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0)return nullptr;
+           DefaultPawnClass->GetPathName()!=TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C")||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0){
+            UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_INTEGRATED_SPAWN_DENY reason=scope_or_profile"));
+            return nullptr;
+        }
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const uint64_t Epoch=GS&&GS->ReadyEpoch>=0?uint64_t(GS->ReadyEpoch)+1:1;
         F::Config Config{uint64_t(WorldId),1,0x4a314632,*IntegratedSeed,1,10,1,128};
         const auto Active=PWGv3J3UE::SelectFixture(Config,128);
         const auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         const auto Source=Active&&Registry?G::prepareGuidedTerrainSource(Config,Registry,*Active,Epoch,1):std::nullopt;
-        const pwg::traversal::CapsuleProfile Body{1,Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight(),0.};
+        const pwg::traversal::CapsuleProfile Body{1,30.,86.,0.};
         const auto Starts=Source?G::guidedPairSpawns(*Source,Registry,Epoch,Body):std::nullopt;
         if(!Starts){
             UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_INTEGRATED_SPAWN_DENY source=%d"),int32(bool(Source)));
