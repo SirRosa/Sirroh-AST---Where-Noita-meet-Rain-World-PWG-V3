@@ -93,6 +93,36 @@ inline std::optional<SurfaceAddress> baseSurface(const field::Config& f,
     if(local<0) { --z; local+=BiomeSpanQ; }
     return SurfaceAddress{z,uint16_t(local)};
 }
+// The regional family is selected along world X. Vertical depth still
+// selects layers inside a family and does not decide which region it is.
+inline std::optional<uint16_t> regionalFamilyWeightB(const field::Config& f,int64_t chunkX,uint16_t xQ,
+        uint16_t bandChunks=3,uint16_t blendHalfQ=640,uint16_t jitterQ=320){
+    if(!supportedBiomeField(f)||xQ>=BiomeSpanQ||!bandChunks||bandChunks>16||
+       !blendHalfQ||2*(uint32_t(blendHalfQ)+jitterQ)>=uint32_t(bandChunks)*BiomeSpanQ)return {};
+    int64_t band=chunkX/bandChunks,r=chunkX%bandChunks;
+    if(r<0){--band;r+=bandChunks;}
+    const int32_t span=int32_t(bandChunks)*BiomeSpanQ;
+    const int32_t pos=int32_t(r)*BiomeSpanQ+xQ;
+    const bool currentB=(band%2)==0;
+    const auto jitter=[&](int64_t key){
+        uint64_t h=14695981039346656037ULL;
+        field::hashWord(h,0x42494f4d45524547ULL);field::hashWord(h,f.seed);field::hashWord(h,uint64_t(key));
+        h^=h>>30;h*=0xbf58476d1ce4e5b9ULL;h^=h>>27;
+        return int32_t(h%(2U*jitterQ+1U))-int32_t(jitterQ);
+    };
+    const auto ramp=[&](int32_t signedQ,bool rightB){
+        const auto d=std::clamp(signedQ+int32_t(blendHalfQ),0,2*int32_t(blendHalfQ));
+        const auto toRight=uint16_t(uint64_t(d)*65535/(2U*blendHalfQ));
+        return rightB?toRight:uint16_t(65535-toRight);
+    };
+    if(pos<int32_t(blendHalfQ)+jitterQ)return ramp(pos-jitter(band),currentB);
+    if(span-pos<=int32_t(blendHalfQ)+jitterQ){
+        int64_t next;
+        if(!field::add(band,1,next))return {};
+        return ramp(pos-span-jitter(next),!currentB);
+    }
+    return uint16_t(currentB?65535:0);
+}
 inline std::optional<BiomeSample> sampleBiome(const field::Config& f,
     const BiomeConfig& biome,const field::Key& chunk,uint16_t xQ,uint16_t zQ) {
     if(zQ>=BiomeSpanQ) return {};
