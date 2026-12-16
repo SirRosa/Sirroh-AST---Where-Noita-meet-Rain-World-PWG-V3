@@ -39,6 +39,9 @@ struct PortalConfig {
     uint8_t regionChunks;
     uint16_t widthQ,clearanceQ;
     field::MaterialId surround;
+    bool protectSurfaceRoof=false;
+    int64_t topUndergroundRow=0;
+    uint16_t topRoofQ=0;
 };
 inline std::optional<EdgeKey> canonicalEdge(RegionKey a,RegionKey b) {
     if(b<a) std::swap(a,b);
@@ -55,14 +58,15 @@ inline std::optional<Portal> planPortal(const field::Config& f,const PortalConfi
        c.regionChunks>16 || !c.widthQ || !c.clearanceQ || !c.surround || ordinal!=0) return {};
     const uint32_t span=2560U*c.regionChunks;
     const uint32_t guard=1U+std::max((uint32_t(c.widthQ)+1)/2,uint32_t(c.clearanceQ));
-    if(2*guard>=span) return {};
+    const uint32_t roof=c.protectSurfaceRoof&&edge.axis==0&&edge.lo.z==c.topUndergroundRow?c.topRoofQ:0;
+    if(2*guard+roof>=span) return {};
     uint64_t h=14695981039346656037ULL;
     for(uint64_t word:std::array<uint64_t,10>{0x4732504f5254414cULL,f.seed,c.version,
         c.regionChunks,c.widthQ,c.clearanceQ,c.surround,uint64_t(edge.lo.x),
         uint64_t(edge.lo.z),edge.axis}) field::hashWord(h,word);
     h^=h>>30; h*=0xbf58476d1ce4e5b9ULL; h^=h>>27;
     h*=0x94d049bb133111ebULL; h^=h>>31;
-    const auto offset=uint16_t(guard+h%(span-2*guard));
+    const auto offset=uint16_t(guard+h%(span-2*guard-roof));
     const auto size=int64_t(c.regionChunks);
     const auto origin=[&](int64_t region,int64_t& chunk) {
         if(region<INT64_MIN/size || region>INT64_MAX/size) return false;
