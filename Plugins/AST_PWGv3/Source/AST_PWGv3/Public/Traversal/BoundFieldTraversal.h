@@ -303,6 +303,35 @@ public:
     // PREPARE is not an activation. Only an already attached exact Front
     // grip may continue on this admitted lease. This check grants neither
     // a new action nor a transfer to a prospective/new geometry.
+    // Bind an exact upward contact from a separately validated standing
+    // capsule to its existing immutable terrain segment. No nearest body,
+    // implicit support or new action permission.
+    std::optional<TerrainTargetDescriptor> exactTopSupportAt(Vec2 contact,size_t budget=512)const{
+        if(!contact.finite()||!budget||budget>512)return {};
+        std::optional<TerrainTargetDescriptor> selected;
+        size_t visited=0;
+        for(size_t i=0;i<owners_.size();++i){
+            if(basinLocal_&&!localOwners_[i])continue;
+            const auto& o=owners_[i];
+            const auto c=bound_->finalRoot->derived(o.key);if(!c)return {};
+            for(size_t j=0;j<c->runs.size();++j){
+                if(++visited>budget)return {};
+                if(c->runs[j].direction!=2)continue;
+                Ref r{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(j+1),view_.receipt,0.};
+                const auto a=field_->features()->resolve(r,view_);
+                r.parameter=1.;
+                const auto b=field_->features()->resolve(r,view_);
+                if(a.status!=Availability::Valid||b.status!=Availability::Valid)return {};
+                if(a.anchor.nz!=1.||b.anchor.nz!=1.||a.anchor.z!=b.anchor.z||
+                   std::abs(contact.z-a.anchor.z)>.1||contact.x<=b.anchor.x||contact.x>=a.anchor.x)continue;
+                r.parameter=(a.anchor.x-contact.x)/(a.anchor.x-b.anchor.x);
+                const auto d=describe(r);
+                if(!d||resolve(*d).status!=Availability::Valid||selected)return {};
+                selected=d;
+            }
+        }
+        return selected;
+    }
     bool retainsStaticGrip(const ActionState& action,const TerrainTargetDescriptor& descriptor)const{
         const auto& t=action.ticket;const auto& p=t.plan;const auto& d=action.definition;
         constexpr auto role=bit(Role::Front);

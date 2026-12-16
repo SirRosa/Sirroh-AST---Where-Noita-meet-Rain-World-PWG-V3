@@ -28,6 +28,7 @@
 #include "WorldField/Plan/G6FreshWitness.h"
 #include "WorldField/Plan/G6EntranceSelection.h"
 #include "WorldField/Plan/G6GuidedWindow.h"
+#include "WorldField/Plan/G6UnevenFootprint.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -299,25 +300,67 @@ std::optional<pwg::traversal::StandSample> ApproachStandSample32(
 }
 // Exact canonical top corridor and capsule-sized landing. A valid
 // terminal target does not authorize a diagonal sweep through the wall.
+bool UnevenLandingProof32(const pwg::traversal::BoundFieldTraversal& Field,bool LocalBasin){
+#if UE_BUILD_DEVELOPMENT
+    if(!LocalBasin||!FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))||
+       !Field.lease()||!Field.lease()->finalRoot)return false;
+    const auto& C=Field.lease()->finalRoot->config();
+    if(C.side!=128||C.cellCmNumerator!=10||C.cellCmDenominator!=1)return false;
+    const bool Egress=C.generatorHash==pwg::gp060::GuidedEgressWorldHash;
+    const bool PlainBasin=C.generatorHash==pwg::gp060::GuidedWorldHash&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CompleteBasin"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedEgress"));
+    // The local no-save preview can use the accepted original basin without
+    // stamping a route. Existing solo owner and contact checks remain required.
+    return C.generatorVersion==2&&(Egress||PlainBasin)&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedUnevenFooting"));
+#else
+    return false;
+#endif
+}
 std::optional<pwg::traversal::Vec2> HangUpLanding32(const pwg::traversal::BoundFieldTraversal& Field,
     const pwg::traversal::TerrainTargetDescriptor& Target,const pwg::traversal::CapsuleProfile& Capsule,
-    const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::Vec2 Center){
+    const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::Vec2 Center,
+    pwg::traversal::GroundObstacleMeasure* EffectiveMeasure=nullptr,bool LocalBasin=false,bool* UsedUneven=nullptr){
     namespace T=pwg::traversal;
+    if(UsedUneven)*UsedUneven=false;
     const auto M=T::measureGroundObstacle(Field,Target,Center,Capsule);
-    if(M.status!=T::Availability::Valid||M.depthCm<=60||M.depthCm>150)return {};
+    if(EffectiveMeasure)*EffectiveMeasure=M;
     const auto End=Def.Definition.gripOffsets[3];
     const double Inward=-Def.OutwardSide*End.x;
-    if(Inward<Capsule.radiusCm||Inward+Capsule.radiusCm>M.depthCm||
-       std::abs(End.z-Capsule.halfHeightCm)>15.)return {};
-    const T::Vec2 Landing{M.front.x+End.x,M.front.z+Capsule.halfHeightCm+.02};
-    if(T::sweepCapsulePath(Field.view(),Capsule,{{Landing,0},{Landing,0}},Field.geometry(),1).evidence.status!=T::Availability::Valid)return {};
-    return Landing;
+    if(Inward<Capsule.radiusCm||std::abs(End.z-Capsule.halfHeightCm)>15.)return {};
+    if(M.status==T::Availability::Valid&&M.depthCm>60&&M.depthCm<=150&&Inward+Capsule.radiusCm<=M.depthCm){
+        const T::Vec2 Landing{M.front.x+End.x,M.front.z+Capsule.halfHeightCm+.02};
+        if(T::sweepCapsulePath(Field.view(),Capsule,{{Landing,0},{Landing,0}},Field.geometry(),1).evidence.status==T::Availability::Valid)
+            return Landing;
+    }
+    if(!UnevenLandingProof32(Field,LocalBasin)||Field.geometry().edges().size()>512)return {};
+    const auto hit=Field.resolve(Target);
+    if(hit.status!=T::Availability::Valid)return {};
+    const auto& R=Target.run;
+    if(R.direction!=2||R.a.z!=R.b.z||R.a.x<=R.b.x||
+       (Def.OutwardSide>0?(Target.parameter!=0||R.ghostBefore.x!=R.a.x||R.ghostBefore.z>=R.a.z):
+       (Target.parameter!=T::ParameterOne||R.ghostAfter.x!=R.b.x||R.ghostAfter.z>=R.b.z)))return {};
+    const auto support=pwg::gp060::findUnevenFootprint(Field.view(),Capsule,Field.geometry(),
+        {hit.anchor.x,hit.anchor.z},-Def.OutwardSide,Inward,10.);
+    if(!support)return {};
+    if(UsedUneven)*UsedUneven=true;
+    if(EffectiveMeasure){
+        EffectiveMeasure->status=T::Availability::Valid;
+        EffectiveMeasure->front={hit.anchor.x,hit.anchor.z};
+        EffectiveMeasure->back={hit.anchor.x-Def.OutwardSide*support->depth,support->stand.floor.a.z};
+        EffectiveMeasure->heightCm=std::abs(Center.z-Capsule.halfHeightCm-hit.anchor.z);
+        EffectiveMeasure->depthCm=support->depth;
+        UE_LOG(LogGP020C,Display,TEXT("GP060_UNEVEN_HANG_ADMITTED width=%.3f relief=%.3f support_z=%.3f"),
+            support->depth,support->relief,support->stand.floor.a.z);
+    }
+    return support->stand.capsuleCenter;
 }
 pwg::traversal::ActionStep ContinueHangUp32(const pwg::traversal::ActionState& Old,
     const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
     const pwg::traversal::View& View,const pwg::traversal::Provider& Provider,
     const FSimulationTickParams& Params,UAnimMontage* Asset,UMoverBlackboard& Scratch,
-    pwg::traversal::Vec2 Front,pwg::traversal::Vec2 Landing,const d32::ContactView& Ground,d32::Key Support){
+    pwg::traversal::Vec2 Front,pwg::traversal::Vec2 Landing,const d32::ContactView& Ground,d32::Key Support,d32::Key ExpectedFoot={}){
     namespace T=pwg::traversal;
     auto Clip=Old.clip;Clip.simTick=View.tick;
     Clip.position=FMath::Min(Clip.length,Clip.position+Def.Warp.RateScale*Clip.rate/60.);
@@ -326,8 +369,10 @@ pwg::traversal::ActionStep ContinueHangUp32(const pwg::traversal::ActionState& O
     else if(Phase==T::Phase::Attached&&Clip.position>=Def.Warp.WindowEnd)Phase=T::Phase::Transfer;
     else if(Phase==T::Phase::Transfer&&Clip.position>=Clip.length)Phase=T::Phase::Recovery;
     const T::Vec2 Center{Pose.p.x,Pose.p.z};
+    const double ExpectedSupportZ=ExpectedFoot.id?Landing.z-Def.HalfHeightCm:Front.z;
+    const auto FinishSupport=ExpectedFoot.id?ExpectedFoot:Support;
     const bool Finish=Old.ticket.phase==T::Phase::Recovery&&Old.clip.position>=Clip.length&&
-        Ground.support==Support&&Ground.nz>=.9f&&std::abs(Ground.point.z-Front.z)<2.&&
+        Ground.support==FinishSupport&&Ground.nz>=.9f&&std::abs(Ground.point.z-ExpectedSupportZ)<2.&&
         std::abs(Center.x-Landing.x)<8.&&std::abs(Center.z-Landing.z)<3.&&
         std::hypot(Pose.v.x,Pose.v.z)<20.;
     if(Finish)Clip.phase=T::ClipPhase::Finished;
@@ -2834,8 +2879,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Ref=Field.field->localRef(*O.targets[0]);
         if(!Ref||!d32::sameRef(*Ref,Old->ticket.plan.targets[0])){Deny(TEXT("front_identity"));return;}
         if(Vault5&&!d32::catchmotor::Vault5TerminalBraced32(*Old,*Field.field,*O.targets[0],Capsule,Side)){Deny(TEXT("vault5_terminal_braced"));return;}
-        const auto Measure=T::measureGroundObstacle(*Field.field,*O.targets[0],Center,Capsule);
-        const auto Landing=HangUpLanding32(*Field.field,*O.targets[0],Capsule,*Def,Center);
+        T::GroundObstacleMeasure Measure;
+        const auto Landing=HangUpLanding32(*Field.field,*O.targets[0],Capsule,*Def,Center,&Measure,LocalBasin);
         if(!Landing||Measure.status!=T::Availability::Valid){Deny(TEXT("landing"));return;}
         if(LocalBasin){
             if(!GuidedBasinAstOfferMatches32(V,O)){Deny(TEXT("local_landing_owner"));return;}
@@ -4126,8 +4171,16 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             Refuse(TEXT("hop_geometry"));return;
         }
         const T::Vec2 Hang{A.x+Def->Definition.gripOffsets[1].x,A.z+Def->Definition.gripOffsets[1].z};
-        const auto Landing=HangUp?HangUpLanding32(*Field,*Offer.targets[0],Capsule,*Def,Center):std::optional<T::Vec2>{};
+        bool UsedUneven=false;
+        const auto Landing=HangUp?HangUpLanding32(*Field,*Offer.targets[0],Capsule,*Def,Center,nullptr,LocalBasin,&UsedUneven):std::optional<T::Vec2>{};
         if(HangUp&&!Landing){Refuse(TEXT("hang_landing"));return;}
+        d32::Key ExpectedFoot{};
+        if(UsedUneven){
+            const auto GroundTarget=Current.field->exactTopSupportAt({Landing->x,Landing->z-Capsule.halfHeightCm-.05});
+            const auto Foot=GroundTarget?F::hostFieldSupport(*Current.field,*GroundTarget,*Joint):std::nullopt;
+            if(!Foot){Refuse(TEXT("uneven_exact_landing_support"));return;}
+            ExpectedFoot=*Foot;
+        }
         if(Starting&&!LocalBasin){
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
@@ -4171,6 +4224,17 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 Refuse(TEXT("clip"));return;
             }
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+            if(UsedUneven&&HangUp&&Successor&&Prior&&Landing){
+                // Local opt-in only: a standing footprint is not a full
+                // climb certificate. Test the original authored route
+                // before replacing the current valid handhold.
+                auto* WitnessScratch=NewObject<UMoverBlackboard>();
+                const bool Complete=WitnessScratch&&HangUpRootWitness32(Step,*Def,Pose,View,Params,Asset,
+                    *WitnessScratch,{A.x,A.z},*Landing,Field->geometry(),ClearBetween);
+                UE_LOG(LogGP020C,Display,TEXT("GP060_UNEVEN_ROOT_PREFLIGHT player=%d sequence=%llu valid=%d"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,int32(Complete));
+                if(!Complete){Refuse(TEXT("uneven_root_preflight"));return;}
+            }
             if(WorldMetrics&&HangUp&&Successor&&Prior&&Landing){
                 // A requested graph query only: the full frozen root
                 // walk must not add cost or a gate to default gameplay.
@@ -4209,7 +4273,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(CatchReleaseDirection32(*Prior,*Def,Params)){
                 Refuse(TEXT("release_direction"));return;
             }
-            Step=HangUp?ContinueHangUp32(*Prior,*Def,Pose,View,Provider,Params,Asset,*Blackboard,{A.x,A.z},*Landing,Ground,*Support):
+            Step=HangUp?ContinueHangUp32(*Prior,*Def,Pose,View,Provider,Params,Asset,*Blackboard,{A.x,A.z},*Landing,Ground,*Support,ExpectedFoot):
                 Drop?d32::catchmotor::ContinueLowerDrop32(*Prior,*Def,Pose,{A.x,A.z},View,Provider,Field->geometry(),Params,Asset,*Blackboard):
                 ContinueCatch32(*Prior,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
         }
