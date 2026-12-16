@@ -169,10 +169,11 @@ int main(int argc,char** argv){
               from[u]=-1;states[u]=2;air.push_back(u);break;
           }
       }
-      const size_t airStart=air.size();int reached=-1;double lowZ=mouth.z;
+      const size_t airStart=air.size();int reached=-1,standWitness=-1;double lowZ=mouth.z;
       for(size_t k=0;k<air.size()&&reached<0;++k){
           const int u=air[k]; const auto p=point(u);lowZ=std::min(lowZ,p.z);
-          if(underRoof(p)){reached=u;break;}
+          if(underRoof(p))for(size_t m=0;m<stands.size();++m)if(stands[m].inside&&canStandNear(stands[m].q,u)){reached=u;standWitness=int(m);break;}
+          if(reached>=0)break;
           for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx){
               if(!dx&&!dz)continue;
               const int x=u%nx+dx,z=u/nx+dz;
@@ -186,7 +187,8 @@ int main(int argc,char** argv){
       std::cout<<" clearance_body="<<probeBody.radiusCm<<"/"<<probeBody.halfHeightCm<<" airborne_clearance="<<(reached>=0?"GEOMETRIC_AIR_PATH":"NO_SAMPLED_CONNECTION")
                <<" air_starts="<<airStart<<" air_reached="<<air.size()<<" air_lowest_z="<<lowZ;
       if(reached>=0){
-          const auto q=point(reached);std::cout<<" air_target="<<q.x<<","<<q.z;
+          const auto q=point(reached);const auto landing=stands[standWitness].q;
+          std::cout<<" air_target="<<q.x<<","<<q.z<<" stand_target="<<landing.x<<","<<landing.z;
           std::vector<int> proof;for(int u=reached;u>=0;u=from[u])proof.push_back(u);
           std::cout<<" air_witness_points="<<proof.size()<<" air_witness=";
           for(auto it=proof.rbegin();it!=proof.rend();++it){const auto p=point(*it);std::cout<<p.x<<","<<p.z<<";";}
