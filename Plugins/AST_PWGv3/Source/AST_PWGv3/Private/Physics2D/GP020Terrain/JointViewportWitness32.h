@@ -143,7 +143,8 @@ inline std::optional<Layout> productLayout(const j::BoundLease& b,uint16_t botto
     return n==15?std::optional<Layout>(l):std::nullopt;
 }
 inline std::optional<Layout> layoutFor(const j::BoundLease& b,uint16_t bottom,uint16_t thickness,uint16_t half,bool product){
-    if(b&&b->finalRoot&&b->finalRoot->config().generatorHash==pwg::gp060::FreshFixtureGeneratorHash){
+    if(b&&b->finalRoot&&(b->finalRoot->config().generatorHash==pwg::gp060::FreshFixtureGeneratorHash||
+       b->finalRoot->config().generatorHash==pwg::gp060::FreshWideGeneratorHash)){
         if(product||b->id.content.origin.chunk.x||b->id.content.origin.chunk.z) return {};
         const auto anchors=pwg::gp060::freshFixtureAnchors(b->finalRoot);
         if(!anchors) return {};
