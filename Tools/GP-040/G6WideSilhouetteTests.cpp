@@ -56,7 +56,13 @@ int main(int argc,char** argv){
             for(int c=0;c<3;++c)out.put(char(v));
         }
     }
-    if(rock!=cells||!gallery||!seen[upper])return 4;
+    if(rock!=cells){
+        unsigned shown=0;
+        for(int z=0;z<m&&shown<12;++z) for(int x=0;x<n&&shown<12;++x)
+            if(mat(x,z)&&!d[z*n+x]){std::printf("detached x=%d z=%d\n",x*10-2555,z*10+5);++shown;}
+        return 4;
+    }
+    if(!gallery||!seen[upper])return 4;
     const auto raw=F::FieldStore::create(f,registry,candidate->cells,active->fieldLimits());
     if(!raw)return 5;
     const auto prepared=raw->prepare(raw->read(),1,1,{},active->owners());
