@@ -1755,7 +1755,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const int16_t offset=int16_t(20-(atSpawn->chunkZ*int64_t(G::BiomeSpanQ)+atSpawn->zQ));
                 const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},
                     {2,21,22,400,{42}},1,200,40,360,offset);
-                const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900},7,42,Epoch,1,240,1024};
+                const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900,G::CaveSurfaceBoundary{0,0}},7,42,Epoch,1,240,1024};
                 auto terrain=biome?G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active):std::nullopt;
                 if(!terrain)return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_FRESH_TERRAIN_READY seed=%llu side=%u chunks=%llu runs=%llu chamber_q=%u no_save=1"),
