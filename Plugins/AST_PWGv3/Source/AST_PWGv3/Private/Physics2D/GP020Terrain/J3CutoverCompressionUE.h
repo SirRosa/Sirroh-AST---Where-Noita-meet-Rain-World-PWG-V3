@@ -41,8 +41,9 @@ inline std::optional<Bytes> Unpack(std::span<const uint8_t> in,size_t cap,const 
 }
 
 namespace PWGv3J3UE::cutcompact {
-inline bool ArchiveAllowed(uint8_t codec,K::Mode mode){
-    return K::archiveCodec(codec,mode)||((codec==ArchiveCodec||codec==ShuffledArchiveCodec||codec==PaletteArchiveCodec)&&mode==K::Mode::TraversalOwnersScaled);
+inline bool ArchiveAllowed(uint8_t codec,K::Mode mode,bool integrated=false){
+    return K::archiveCodec(codec,mode)||((codec==ArchiveCodec||codec==ShuffledArchiveCodec||codec==PaletteArchiveCodec)&&mode==K::Mode::TraversalOwnersScaled)||
+        (integrated&&mode==K::Mode::TraversalScaled&&codec==ArchiveCodec);
 }
 // Byte-plane transpose of fixed-width segments only; exact inverse.
 // Header and all nonsegment bytes remain unchanged; no prior-packet state.
@@ -177,11 +178,11 @@ inline std::optional<Bytes> UnpackPaletteArchive(std::span<const uint8_t> encode
     return p?palette::Expand(*p,rawSize):std::nullopt;
 }
 
-inline std::optional<Bytes> PackArchive(std::span<const uint8_t> raw){
-    return Pack(raw,K::rawCap(K::Mode::TraversalOwnersScaled),ArchiveMagic,COMPRESS_BiasSpeed);
+inline std::optional<Bytes> PackArchive(std::span<const uint8_t> raw,K::Mode mode=K::Mode::TraversalOwnersScaled){
+    return Pack(raw,K::rawCap(mode),ArchiveMagic,COMPRESS_BiasSpeed);
 }
-inline std::optional<Bytes> UnpackArchive(std::span<const uint8_t> encoded,size_t rawSize,K::Mode mode){
-    if(mode!=K::Mode::TraversalOwnersScaled||encoded.size()<9||rawSize<d32::wire::HeaderBytes||
+inline std::optional<Bytes> UnpackArchive(std::span<const uint8_t> encoded,size_t rawSize,K::Mode mode,bool integrated=false){
+    if(!ArchiveAllowed(ArchiveCodec,mode,integrated)||encoded.size()<9||rawSize<d32::wire::HeaderBytes||
        rawSize>K::rawCap(mode))return {};
     size_t n=0;for(unsigned i=0;i<4;++i)n|=size_t(encoded[4+i])<<(8*i);
     if(n!=rawSize)return {};

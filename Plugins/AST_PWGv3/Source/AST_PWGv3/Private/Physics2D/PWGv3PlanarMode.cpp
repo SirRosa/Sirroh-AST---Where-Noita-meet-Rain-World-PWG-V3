@@ -526,6 +526,11 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
         if(!Side||(Scaled?!*Side:(*Side||!APWGv3DynamicPlayground::J3AttachedRequested()))||
            Ar.IsLoading()==Ar.IsSaving())return Refuse(TEXT("mode"));
         const auto Mode=ProtocolVersion==11?Compact::Mode::TraversalStepsScaled:ProtocolVersion==10?Compact::Mode::TraversalOwnersScaled:ProtocolVersion==9?Compact::Mode::TraversalScaled:Scaled?Compact::Mode::Scaled:Compact::Mode::Attached;
+        static const bool G6LocalRecipe=[](){
+            const auto Recipe=PWGv3J3UE::LocalIntegratedTerrainSeed();
+            return Recipe&&*Recipe;
+        }();
+        const bool Integrated=Mode==Compact::Mode::TraversalScaled&&G6LocalRecipe;
         uint8 Codec=Compact::Version;uint16 RawBytes=0,PackedBytes=0;
         d32::wire::Bytes Encoded;
         if(Ar.IsSaving()){
@@ -548,11 +553,17 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
                 auto Palette=PWGv3J3UE::cutcompact::PackPaletteArchive(Raw);
                 if(Palette&&P&&Palette->size()<P->size()){Codec=PWGv3J3UE::cutcompact::PaletteArchiveCodec;P=std::move(Palette);}
             }
+            if(Integrated){
+                // Preserve the complete NP9 packet; reuse the current
+                // lossless archive rather than queueing redundant field bytes.
+                auto Z=PWGv3J3UE::cutcompact::PackArchive(Raw,Mode);
+                if(Z&&P&&Z->size()<P->size()){Codec=PWGv3J3UE::cutcompact::ArchiveCodec;P=std::move(Z);}
+            }
             if(!P||P->size()>65535||J3Topology.Num()>65535)return Refuse(TEXT("pack"));
             RawBytes=uint16(J3Topology.Num());PackedBytes=uint16(P->size());Encoded=std::move(*P);
         }
         Ar<<Codec<<RawBytes<<PackedBytes;
-        if(Ar.IsError()||!PWGv3J3UE::cutcompact::ArchiveAllowed(Codec,Mode)||RawBytes<d32::wire::HeaderBytes||
+        if(Ar.IsError()||!PWGv3J3UE::cutcompact::ArchiveAllowed(Codec,Mode,Integrated)||RawBytes<d32::wire::HeaderBytes||
            RawBytes>Compact::rawCap(Mode)||!PackedBytes||PackedBytes>Compact::encodedCap(Mode)||
            size_t(PackedBytes)>size_t(RawBytes)+(size_t(RawBytes)+127)/128)return Refuse(TEXT("header"));
         if(Ar.IsLoading())Encoded.resize(PackedBytes);
@@ -561,7 +572,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
         if(Ar.IsLoading()){
             auto Raw=Codec==PWGv3J3UE::cutcompact::PaletteArchiveCodec?PWGv3J3UE::cutcompact::UnpackPaletteArchive(Encoded,RawBytes,Mode):
                 Codec==PWGv3J3UE::cutcompact::ShuffledArchiveCodec?PWGv3J3UE::cutcompact::UnpackShuffledArchive(Encoded,RawBytes,Mode):
-                Codec==PWGv3J3UE::cutcompact::ArchiveCodec?PWGv3J3UE::cutcompact::UnpackArchive(Encoded,RawBytes,Mode):
+                Codec==PWGv3J3UE::cutcompact::ArchiveCodec?PWGv3J3UE::cutcompact::UnpackArchive(Encoded,RawBytes,Mode,Integrated):
                 Codec==Compact::OwnersVersion?Compact::unpackLocal(Encoded,RawBytes,d32::wire::HeaderBytes,Compact::rawCap(Mode)):Compact::unpack(Encoded,RawBytes,Mode);
             if(!Raw||!d32::terrain::j3::npSyntax(*Raw,ProtocolVersion,
                {Epoch,Frame,Revision,GeometryRevision,NativeOrigin,OwnId,bAuthorityBundle}))return Refuse(TEXT("unpack_or_stamp"));

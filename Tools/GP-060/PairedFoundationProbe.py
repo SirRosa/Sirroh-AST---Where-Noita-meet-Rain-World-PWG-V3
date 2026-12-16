@@ -34,7 +34,10 @@ catalogues={"host":{},"client":{}}
 markers=("D2_INITIALIZED enabled=0","PWGv3_C_INPUT_READY","D2_WRITER_OBSERVATION accepted=1",
          "GP060_INTEGRATED_NATIVE_WRITER","GP060_GUIDED_WORLD","GP060_INTEGRATED_SOURCE role=client","GP060_STANDING_SUPPORT",
          "J2_VIEWPORT_OBSERVED result=1","J1_DENY","GP020_DENY","GP020C_ACTIVATION_REFUSED","J3_READINESS_GATE",
-         "J3_ACTIVATE")
+         "J3_ACTIVATE","D2_INITIAL_FIXTURE status=0","D2_INITIAL_FIXTURE status=5","D2_INITIAL_FIXTURE status=6",
+         "J3_CLIENT_CLOSED","RequestExitWithStatus(0, 43")
+terminal={"D2_INITIAL_FIXTURE status=5","D2_INITIAL_FIXTURE status=6","J1_DENY","GP020_DENY","GP020C_ACTIVATION_REFUSED",
+          "J3_CLIENT_CLOSED","RequestExitWithStatus(0, 43"}
 def tick(role):
     log=paths[role]/"UE.log"
     if not log.is_file():return
@@ -84,7 +87,11 @@ def start(role):
     procs[role]=child
     print(f"GP060_PAIR_PROCESS role={role} pid={child.pid} run={d}",flush=True)
 def wait_role(role,mark,until):
-    while mark not in found[role] and time.monotonic()<until and procs[role].poll() is None:tick(role);time.sleep(.4)
+    while mark not in found[role] and time.monotonic()<until and procs[role].poll() is None:
+        for side in tuple(procs):
+            tick(side)
+            if found[side].intersection(terminal):raise RuntimeError(f"{side}: native failure {sorted(found[side].intersection(terminal))}")
+        time.sleep(.4)
     if mark not in found[role]:raise RuntimeError(f"{role} not ready: {mark}")
 try:
     start("host")
@@ -101,7 +108,7 @@ try:
         if not ready and "GP060_INTEGRATED_SOURCE role=client" in found["client"] and all("J2_VIEWPORT_OBSERVED result=1" in f for f in found.values()):
             ready=True
             print("GP060_PAIR_READY both_views=1",flush=True)
-        if any(f.intersection({"J1_DENY","GP020_DENY","GP020C_ACTIVATION_REFUSED"}) for f in found.values()):break;
+        if any(f.intersection(terminal) for f in found.values()):break
         time.sleep(.5)
 finally:
     for role,child in procs.items():
@@ -110,7 +117,9 @@ finally:
             subprocess.run(["taskkill.exe","/PID",str(child.pid)],capture_output=True,check=False) # only exact launcher-owned process
             try:child.wait(timeout=12)
             except subprocess.TimeoutExpired: print(f"GP060_PAIR_STILL_OPEN {role} {child.pid}",flush=True)
-    final={"protectedUnchanged":saves()==before,"bothViews":ready,"catalogues":catalogues,"markers":{k:sorted(v) for k,v in found.items()}}
+    final={"protectedUnchanged":saves()==before,"bothViews":ready,"catalogues":catalogues,
+           "interactiveBoth":all("paired_tick" in f for f in found.values()),"engineFault":any(f.intersection(terminal) for f in found.values()),
+           "markers":{k:sorted(v) for k,v in found.items()}}
     if root.is_dir():(root/"result.json").write_text(json.dumps(final,indent=2),encoding="utf-8")
     print("GP060_PAIR_RESULT",final,flush=True)
-if not ready or not final["protectedUnchanged"]: raise SystemExit(4)
+if not ready or not final["protectedUnchanged"] or final["engineFault"]: raise SystemExit(4)
