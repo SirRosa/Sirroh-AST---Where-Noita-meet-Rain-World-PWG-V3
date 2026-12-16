@@ -32,4 +32,68 @@ inline Beds at(uint64_t seed,field::Key key,int32_t lx,int32_t lz){
     const auto cleft=lattice(seed^0x4652414354555245ULL,x-z/2,z,130,570);
     return {weak+swell*2,ledge,cleft};
 }
+
+// Broad openings are a separate landform, not enlarged route apertures.
+// One chamber per wide valley band. Some bands also expose a ravine to
+// daylight. Both faces are independent beds, not a closed oval mask.
+enum class Form { Unchanged, Cut, PreserveNative };
+inline Form openLandform(uint64_t seed,field::Key key,int32_t lx,int32_t lz){
+    constexpr int64_t cellSpan=2560,bandSpan=4*cellSpan;
+    // Localize without multiplying the unbounded world chunk address.
+    auto band=key.x/4,remainder=key.x%4;
+    if(remainder<0){--band;remainder+=4;}
+    remainder+=2;
+    if(remainder>=4){remainder-=4;++band;}
+    const int64_t at=remainder*cellSpan+lx;
+    if(key.z< -3||key.z>0)return Form::Unchanged;
+    const int32_t z=int32_t(key.z)*2560+lz;
+    const int32_t wx=wrapChunk(key.x)*2560+lx;
+    const auto mix=[&](uint64_t role){
+        uint64_t h=14695981039346656037ULL;
+        field::hashWord(h,seed^role);field::hashWord(h,uint64_t(band));
+        h^=h>>30;h*=0xbf58476d1ce4e5b9ULL;h^=h>>27;
+        h*=0x94d049bb133111ebULL;return h^(h>>31);
+    };
+    const auto dice=mix(0x4f50454e5641554cULL);
+    const int64_t center=bandSpan/2+int32_t(dice%1701)-850;
+    const int32_t drift=lattice(seed^0x4445505448504c4eULL,wx,z,1110,630)*4;
+    const int32_t u=int32_t(at-center)+drift;
+    const int32_t left=1900+int32_t((dice>>10)%800),right=1800+int32_t((dice>>20)%900);
+    // Opposite exits taper on different runs; large central span stays open.
+    const int32_t visibleWidth=u<0?left:right;
+    const int32_t edge=std::max(0,visibleWidth-std::abs(u));
+    const auto floorFold=lattice(seed^0x464c4f4f52424544ULL,wx,z+wx/8,810,260);
+    const auto roofFold=lattice(seed^0x524f4f4652454252ULL,wx,z-wx/7,590,370);
+    const auto rib=lattice(seed^0x524f434b42555454ULL,wx+z/2,z,410,950);
+    const int32_t floor=-3420+int32_t((dice>>30)%681)-340+u/6+floorFold*3;
+    const int32_t roof=-900+int32_t((dice>>40)%501)-250+u/9+roofFold*4;
+    // Retain original ribs at the sides, not bridges inserted into the void.
+    // The banks keep interleaved layers of original rock on different
+    // elevations. They narrow inward, with undercuts and a clear air gap.
+    // These are protected from this landform's cut, never filled pixels.
+    const int32_t rightTip=430+int32_t((dice>>45)%620)-310;
+    const int32_t leftTip=-690+int32_t((dice>>54)%651)-325;
+    const int32_t bankX=int32_t(at-center);
+    const int32_t rightIn=bankX-rightTip,leftIn=leftTip-bankX;
+    const auto high=lattice(seed^0x4849474842414e4bULL,wx,-930,610,245);
+    const auto low=lattice(seed^0x4c4f5742414e4bULL,wx,-2630,790,315);
+    const auto tips=lattice(seed^0x42414e4b45444745ULL,wx,-1500,230,390);
+    const int32_t rightTop=-1420+int32_t((dice>>40)%501)-250+std::max(0,rightIn)/5+high*3+tips/2;
+    const int32_t rightThickness=std::min(875,std::max(0,rightIn/2+215+high/2));
+    const int32_t leftTop=-2690+int32_t((dice>>30)%681)-340+std::max(0,leftIn)/4+low*3+tips;
+    const int32_t leftThickness=std::min(800,std::max(0,leftIn/2+210-low/2));
+    const bool ledgeFromRight=rightIn>tips&&z<rightTop&&z>rightTop-rightThickness;
+    const bool ledgeFromLeft=leftIn>tips&&z<leftTop&&z>leftTop-leftThickness;
+    if(ledgeFromRight||ledgeFromLeft)return Form::PreserveNative;
+    const auto narrowing=std::max(0,rib-36)*5;
+    const auto openEdge=std::min(1060,edge*2);
+    if(edge>0&&z>floor+(1060-openEdge)*3/4+narrowing&&
+       z<roof-(1060-openEdge)*3/4) return Form::Cut;
+    if((dice&3U)==0)return Form::Unchanged;
+    const int32_t ravineCenter=int32_t(center)+((dice&4U)?1750:-1830);
+    const int32_t depth=std::max(0,-z);
+    const int32_t lip=int32_t(at)-ravineCenter+z/5+roofFold*3;
+    const int32_t half=std::max(0,1240-depth/3)+floorFold;
+    return z>-2340+floorFold*3&&std::abs(lip)<half?Form::Cut:Form::Unchanged;
+}
 }

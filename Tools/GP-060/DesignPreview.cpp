@@ -1,4 +1,5 @@
 #include "WorldField/Plan/G3GeometryFixture.h"
+#include "WorldField/Plan/G6AttachedRock.h"
 #include <fstream>
 #include <cstdlib>
 #include <iostream>
@@ -33,6 +34,7 @@ int main(int argc,char** argv){
         }
     }
     if(!drawn){std::cout<<"No geometric proposal for seed "<<seed<<"\n";return 3;}
+    G::discardEnclosedRockIslands(voxels,w,h);
     const auto exists=[&](int x,int y){return x>=0&&x<w&&y>=0&&y<h&&voxels[y*w+x];};
     std::ofstream out(argv[2],std::ios::binary);
     out<<"P6\n"<<w<<" "<<shown<<"\n255\n";

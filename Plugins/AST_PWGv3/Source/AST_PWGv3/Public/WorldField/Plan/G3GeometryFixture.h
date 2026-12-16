@@ -153,7 +153,11 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             const int32_t tangent=std::clamp(x-ox,std::min(g.from.x,g.to.x),std::max(g.from.x,g.to.x));
             const int32_t center=g.from.z+int32_t(int64_t(g.to.z-g.from.z)*(tangent-g.from.x)/(g.to.x-g.from.x));
             const auto localZ=z-oz;
-            return localZ>=center-g.halfHeight-pad&&localZ<center+g.halfHeight+pad;
+            if(beds.empty())return localZ>=center-g.halfHeight-pad&&localZ<center+g.halfHeight+pad;
+            const auto& b=beds[size_t((z-step/2)/step)*f.side+(x-step/2)/step];
+            const auto floor=b.ledge/2+b.cleft/4;
+            const auto canopy=b.open/3+b.cleft/3;
+            return localZ>=center-g.halfHeight-pad+floor&&localZ<center+g.halfHeight+pad+canopy;
         };
         for(auto z=z0;z<z1;++z) for(auto x=x0;x<x1;++x) {
             if(!inGrade(x*step+step/2,z*step+step/2,0))continue;
@@ -260,9 +264,15 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
     std::vector<field::MaterialId> cells(tags.size());
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
         const auto i=size_t(z)*f.side+x;
-        if(tags[i]==3) continue;
-        if(tags[i]) { cells[i]=in.regions.portals.surround; continue; }
-        if(!skirtAir.empty()&&skirtAir[i]) continue;
+        const auto form=beds.empty()?weathering::Form::Unchanged:
+            weathering::openLandform(f.seed,key,x*step+step/2,z*step+step/2);
+        // Keep only native beds: below, the base surface still decides
+        // whether there was rock here at all. Never bridge pre-existing air.
+        if(form!=weathering::Form::PreserveNative){
+            if(tags[i]==3||form==weathering::Form::Cut) continue;
+            if(tags[i]) { cells[i]=in.regions.portals.surround; continue; }
+            if(!skirtAir.empty()&&skirtAir[i]) continue;
+        }
         const auto sample=sampleBiome(f,biome,key,uint16_t(x*step+step/2),uint16_t(z*step+step/2));
         if(!sample) return {};
         if(sample->depthQ>=0){
