@@ -1473,7 +1473,18 @@ struct FPWGv3DynamicWorld {
         if(!FJ2ViewportProbe::PrepareScene(Owner,bStepCourse&&!bStepMP))return false;
         Epoch=uint64_t(GS.ReadyEpoch)+1;
         F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
-        auto Selected=PWGv3J3UE::SelectFixture(C,bGP060Fresh?uint16_t(128):*Scaled);if(!Selected)return false;
+        int32 RulesSide=128,RecipeSeed=0;
+        if(bGP060Rules){
+            // Vary only the material recipe in the Developer no-save fixture.
+            // The sandbox session's seed, observation and writer contract stay unchanged.
+            (void)FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060RulesSide="),RulesSide);
+            if(RulesSide!=128&&RulesSide!=256)return false;
+            if(FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060RecipeSeed="),RecipeSeed)){
+                if(RecipeSeed<=0)return false;
+                C.seed=uint64_t(RecipeSeed);
+            }
+        }
+        auto Selected=PWGv3J3UE::SelectFixture(C,bGP060Fresh?uint16_t(RulesSide):*Scaled);if(!Selected)return false;
         if(bGP060Fresh)C.generatorHash=bGP060Rules?pwg::gp060::RuleGeneratedHash:
             bGP060Wide?pwg::gp060::FreshWideGeneratorHash:pwg::gp060::FreshFixtureGeneratorHash;
         if(bGP060Rules)C.generatorVersion=2;
@@ -1785,10 +1796,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     const auto west=G::planBiomeRegion(C,*biome,input.regions,{-1,-1});
                     const auto east=G::planBiomeRegion(C,*biome,input.regions,{0,-1});
                     if(!west||!east)return false;
-                    UE_LOG(LogGP020C,Display,TEXT("GP060_PROCEDURAL_TERRAIN rooms_w=%llu rooms_e=%llu links_w=%llu links_e=%llu seed=%llu structure_w=%d structure_e=%d"),
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_PROCEDURAL_TERRAIN rooms_w=%llu rooms_e=%llu links_w=%llu links_e=%llu seed=%llu sandbox_seed=%u structure_w=%d structure_e=%d"),
                         (unsigned long long)west->chambers.size(),(unsigned long long)east->chambers.size(),
                         (unsigned long long)west->routes.size(),(unsigned long long)east->routes.size(),(unsigned long long)C.seed,
-                        int32(west->structure),int32(east->structure));
+                        uint32(GS.EffectiveSeed),int32(west->structure),int32(east->structure));
                 }
                 Chunks=std::move(terrain->cells);
             }else if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
