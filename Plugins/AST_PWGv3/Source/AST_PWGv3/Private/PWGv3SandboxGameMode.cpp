@@ -1443,13 +1443,18 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
     // The test receives the target measured from the selected terrain, not a
     // fixed authored point. Move through the ordinary input; observe the live pawn.
-    double MouthTarget=0.,ArrivalTarget=0.;
+    double MouthTarget=0.,ArrivalTarget=0.,LandingTargetX=0.;
+    const bool bGuidedEntranceTrial=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GuidedEntranceTrial"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"));
     const bool bEntranceWalk=bProceduralSmoke&&!bProceduralWalk&&
-        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ValidateEntrance"))&&
+        (bGuidedEntranceTrial||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ValidateEntrance")))&&
         FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060MouthX="),MouthTarget)&&
         FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060ArrivalZ="),ArrivalTarget)&&
-        FMath::IsFinite(MouthTarget)&&FMath::IsFinite(ArrivalTarget)&&
-        FMath::Abs(MouthTarget)<1200.&&ArrivalTarget>-900.&&ArrivalTarget<55.;
+        (!bGuidedEntranceTrial||FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060ArrivalX="),LandingTargetX))&&
+        FMath::IsFinite(MouthTarget)&&FMath::IsFinite(ArrivalTarget)&&FMath::IsFinite(LandingTargetX)&&
+        FMath::Abs(MouthTarget)<1200.&&FMath::Abs(LandingTargetX)<1200.&&ArrivalTarget>-900.&&ArrivalTarget<55.;
+    if(!bGuidedEntranceTrial)LandingTargetX=MouthTarget;
     if(bEntranceWalk&&W->J1Interactive()&&StepAutoPhase>=2&&StepAutoPhase<=4){
         const auto Pos=P->GetActorLocation();
         const auto Vel=P->GetVelocity();
@@ -1476,7 +1481,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             // Ordinary player air steering only. No velocity write, snap,
             // collision filter, or manufactured landing.
             const double projected=X+Vel.X*.32;
-            const double miss=MouthTarget-projected;
+            const double miss=LandingTargetX-projected;
             const FKey correction=FMath::Abs(miss)>24.?(miss<0.?EKeys::A:EKeys::D):FKey{};
             if(correction!=StepAutoMoveKey){
                 StepCourseAutoRelease();StepAutoMoveKey=correction;
@@ -1489,12 +1494,12 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         if(Now-StepAutoSince>=1.2&&Speed<5.&&FMath::Abs(Vel.Z)<2.5&&
            M&&M->GetMovementModeName()==TEXT("Walking")&&
-           FMath::Abs(Pos.X-MouthTarget)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.){
+           FMath::Abs(Pos.X-LandingTargetX)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.){
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_ENTRANCE_WALK_RESULT complete=1 x=%.3f z=%.3f predicted_z=%.3f"),Pos.X,Pos.Z,ArrivalTarget);
             StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060EntranceWalk"));return;
         }
         if(Now-StepAutoSince>8.){
-            UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_ENTRANCE_LANDING actual_x=%.2f target_x=%.2f actual_z=%.2f target_z=%.2f"),Pos.X,MouthTarget,Pos.Z,ArrivalTarget);
+            UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_ENTRANCE_LANDING actual_x=%.2f target_x=%.2f actual_z=%.2f target_z=%.2f"),Pos.X,LandingTargetX,Pos.Z,ArrivalTarget);
             Fail(TEXT("entrance_landing_not_observed"));
         }
         return;
