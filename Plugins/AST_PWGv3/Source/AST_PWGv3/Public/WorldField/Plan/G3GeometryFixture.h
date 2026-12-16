@@ -16,6 +16,17 @@ struct GeometryFixtureInput {
     bool sculptedValley=false; // bounded development cross-section, no graph change outside it
     bool wideValley=false; // four horizontal owners, same admission budget
 };
+inline std::optional<RegionPlan> planBiomeRegion(const field::Config& f,const BiomeConfig& biome,RegionConfig cfg,RegionKey key) {
+    if(cfg.generateNetwork){
+        const int64_t n=cfg.portals.regionChunks;
+        if(n<=0||key.x<INT64_MIN/n||key.x>(INT64_MAX-(n-1))/n)return {};
+        (void)biome; // strata are selected inside each horizontal family
+        const auto band=regionalFamilyWeightB(f,key.x*n+n/2,BiomeSpanQ/2);
+        if(!band)return {};
+        cfg.structure=*band>=32768?RockStructure::Fractured:RockStructure::Eroded;
+    }
+    return planRegion(f,cfg,key);
+}
 inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureChunk(
     const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
     const GeometryFixtureInput& in,field::Key key) {
@@ -103,7 +114,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
            (dz<0&&chunkZ>=influence)||(dz>0&&span-chunkZ-2560>=influence)) continue;
         RegionKey neighbor;
         if(!field::add(rx.first,dx,neighbor.x)||!field::add(rz.first,dz,neighbor.z)) return {};
-        const auto plan=planRegion(f,in.regions,neighbor);
+        const auto plan=planBiomeRegion(f,biome,in.regions,neighbor);
         if(!plan) return {};
         for(const auto& v:plan->volumes) mark(v,dx*span-chunkX,dz*span-chunkZ);
         if(dx||dz||!in.chamberRadiusQ||plan->nodes.empty()) continue;
@@ -146,7 +157,17 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         if(!skirtAir.empty()&&skirtAir[i]) continue;
         const auto sample=sampleBiome(f,biome,key,uint16_t(x*step+step/2),uint16_t(z*step+step/2));
         if(!sample) return {};
-        if(sample->depthQ>=0) cells[i]=sample->weightB>=32768?in.lowerSolid:in.upperSolid;
+        if(sample->depthQ>=0){
+            if(in.regions.generateNetwork){
+                const auto family=regionalFamilyWeightB(f,key.x,uint16_t(x*step+step/2));
+                if(!family)return {};
+                uint64_t noise=14695981039346656037ULL;
+                field::hashWord(noise,f.seed);field::hashWord(noise,uint64_t(key.x));field::hashWord(noise,uint64_t(key.z));
+                field::hashWord(noise,uint64_t((x*step+step/2)/80));field::hashWord(noise,uint64_t((z*step+step/2)/80));
+                const auto cut=uint16_t((noise^(noise>>32))&65535);
+                cells[i]=(*family==65535||(*family&&cut<*family))?in.lowerSolid:in.upperSolid;
+            }else cells[i]=sample->weightB>=32768?in.lowerSolid:in.upperSolid;
+        }
     }
     auto chunk=field::Chunk::create({key,in.epoch,in.revision},f.side,std::move(cells),registry);
     if(!chunk) return {};
