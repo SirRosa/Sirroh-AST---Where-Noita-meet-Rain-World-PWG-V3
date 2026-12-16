@@ -1659,8 +1659,11 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_STOP phase=%d underground=%d x=%.3f z=%.3f"),StepAutoPhase,int32(bBelow),X,Height);
         }
         if(StepAutoPhase==10){
-            if(bValleyProbe)UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_RESULT complete=1 descent=2 return=1 x=%.3f"),X);
-            else UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
+            if(bValleyProbe){
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_RESULT complete=1 descent=2 return=1 x=%.3f"),X);
+            }else{
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
+            }
             if(bMutation){
                 // Restore the original independently verified J2 projection
                 // before initiating Tx2. Never narrow during a pixel gate.
