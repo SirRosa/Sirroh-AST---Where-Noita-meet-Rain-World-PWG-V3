@@ -1441,7 +1441,49 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bWideRoute=bWideMode&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WideTraversal"));
     const bool bProceduralSmoke=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
-    if(StepAutoPhase==2&&((bWideMode&&!bWideRoute)||(bProceduralSmoke&&!bProceduralWalk))&&W->J1Interactive()){
+    // The test receives the target measured from the selected terrain, not a
+    // fixed authored point. Move through the ordinary input; observe the live pawn.
+    double MouthTarget=0.,ArrivalTarget=0.;
+    const bool bEntranceWalk=bProceduralSmoke&&!bProceduralWalk&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ValidateEntrance"))&&
+        FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060MouthX="),MouthTarget)&&
+        FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060ArrivalZ="),ArrivalTarget)&&
+        FMath::IsFinite(MouthTarget)&&FMath::IsFinite(ArrivalTarget)&&
+        FMath::Abs(MouthTarget)<1200.&&ArrivalTarget>-900.&&ArrivalTarget<55.;
+    if(bEntranceWalk&&W->J1Interactive()&&StepAutoPhase>=2&&StepAutoPhase<=4){
+        const auto Pos=P->GetActorLocation();
+        const auto Vel=P->GetVelocity();
+        const auto* M=P->FindComponentByClass<UCharacterMoverComponent>();
+        if(StepAutoPhase==2){
+            if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(Vel.Z)>2.5)return;
+            Phase(3);StepAutoMoveKey=MouthTarget<X?EKeys::A:EKeys::D;
+            if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move")))Fail(TEXT("entrance_move_mapping"));
+            return;
+        }
+        if(StepAutoPhase==3){
+            const double SignedDistance=(MouthTarget-X)*(MouthTarget<StepAutoStartX?-1.:1.);
+            if(SignedDistance<=4.|| (Vel.Z< -40.&&FMath::Abs(MouthTarget-X)<50.)){
+                StepCourseAutoRelease();Phase(4);return;
+            }
+            if(Now-StepAutoSince>9.){
+                UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_ENTRANCE_APPROACH actual_x=%.2f target_x=%.2f actual_z=%.2f"),X,MouthTarget,Pos.Z);
+                Fail(TEXT("entrance_approach_timeout"));
+            }
+            return;
+        }
+        if(Now-StepAutoSince>=1.2&&Speed<5.&&FMath::Abs(Vel.Z)<2.5&&
+           M&&M->GetMovementModeName()==TEXT("Walking")&&
+           FMath::Abs(Pos.X-MouthTarget)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_ENTRANCE_WALK_RESULT complete=1 x=%.3f z=%.3f predicted_z=%.3f"),Pos.X,Pos.Z,ArrivalTarget);
+            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060EntranceWalk"));return;
+        }
+        if(Now-StepAutoSince>8.){
+            UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_ENTRANCE_LANDING actual_x=%.2f target_x=%.2f actual_z=%.2f target_z=%.2f"),Pos.X,MouthTarget,Pos.Z,ArrivalTarget);
+            Fail(TEXT("entrance_landing_not_observed"));
+        }
+        return;
+    }
+    if(StepAutoPhase==2&&((bWideMode&&!bWideRoute)||(bProceduralSmoke&&!bProceduralWalk&&!bEntranceWalk))&&W->J1Interactive()){
         if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
         if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(bProceduralSmoke?TEXT("rule-generated-region"):TEXT("wide-landscape"));return;}
         if(FScreenshotRequest::IsScreenshotRequested())return;
