@@ -1,6 +1,6 @@
 # GP-060: status integracji jaskini z PWG
 
-Stan o 16:12 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
+Stan o 16:16 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
 
 ## Co da się ocenić
 
@@ -52,6 +52,10 @@ Paweł 15:59 zezwolił na techniczne testy wspinaczki; końcowa ocena pozostaje 
 W `a7fa4e53` prawdziwe F10 już z postoju x=-400 przyjęte w komórce (-1,0)/88,0 bez omijania supercover (tylko precyzyjniejszy punkt wewnątrz komórki). Tryb bez zapisu nie opublikował TX2; nie oznaczać jako trwała destrukcja. Normalny Developer + F5 dla tej receptury zbudowany (`a1a333db`), bez wykonania trwałej próby; dostępne narzędzie wydawania uprawnień jest w tym katalogu wyłącznie weryfikatorem testowym, nie potwierdzonym operatorem sesji.
 
 W ręcznym trybie potwierdzone gotowość obu kamer po publikacji oraz bezpieczne Esc (`4b435c18`, widok obu stron, kod 0, oryginalne zapisy bez zmian). Nie uruchomiono tej próby za Pawła i nie zaliczono końcowej oceny.
+
+## Potwierdzony chwyt i zwis hosta
+
+Build `c03e1065` (29.40 s), prawdziwy Unreal MP `f2a9b646`. Zwykłe sterowanie z rzeczywistej przedniej pozycji hosta na niezmienionym seedzie 3367. Autorytet wybrał generowaną krawędź x=910 cm, z=-570 cm. W sekwencji 2 fizyka osiągnęła i utrzymała zwis (faza 1; od klatek 3765 do 3945 stała pozycja x=952.321 cm, z=-637.860 cm, błąd około 0.34 cm). Host i klient odtworzyli tę samą fazę animacji z aktywnym IK. Inne próby chwytu w tej sesji odpadły; nie zaliczamy niezawodności wszystkich chwytów. Pełne podciągnięcie, zwykła gra klienta jako chwytającego i wizualna ocena Pawła nadal otwarte. Wrapper po zamknięciu 0, bez błędu silnika i bez zmiany zapisów użytkownika.
 
 ## Jak zweryfikować
 
