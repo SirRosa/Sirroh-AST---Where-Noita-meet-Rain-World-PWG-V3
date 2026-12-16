@@ -2515,7 +2515,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualCave"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"))&&
         FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
-        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"));
+        (!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"))||
+         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualReadyOnly")));
     // Same opt-in player test controls for the native paired world. Reuse
     // the existing fixture camera after verified publication, not a new
     // scene, and keep the default network/standalone flows untouched.
