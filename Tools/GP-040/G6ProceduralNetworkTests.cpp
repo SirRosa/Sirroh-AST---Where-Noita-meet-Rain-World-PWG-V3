@@ -45,10 +45,11 @@ int main(){
             const G::GeometryFixtureInput input{network,7,42,1,1,180,615,false,false};
             const auto active=F::a2::ActiveSet::create(cfg,{{-1,-1},{-1,0},{0,-1},{0,0}},512);
             if(!active)return 2;
-            const auto west=G::planRegion(cfg,network,{-1,-1});
-            const auto east=G::planRegion(cfg,network,{0,-1});
-            const auto repeat=G::planRegion(cfg,network,{0,-1});
+            const auto west=G::planBiomeRegion(cfg,*biome,network,{-1,-1});
+            const auto east=G::planBiomeRegion(cfg,*biome,network,{0,-1});
+            const auto repeat=G::planBiomeRegion(cfg,*biome,network,{0,-1});
             if(!west||!east||!repeat||!connected(*west)||!connected(*east)||signature(*east)!=signature(*repeat))return 3;
+            if(west->structure!=G::RockStructure::Eroded||east->structure!=G::RockStructure::Fractured)return 14;
             const auto graph=signature(*west)^signature(*east)*0x9e3779b97f4a7c15ULL;
             if(side==128){
                 profileSignature=graph;
@@ -67,6 +68,21 @@ int main(){
                 const auto p=plan->nodes[chamber.node].point;
                 const auto x=uint16_t(p.x*side/2560),z=uint16_t(p.z*side/2560);
                 if(terrain->cells.at({plan->key.x,-1})->at(x,z)!=0)return 8;
+            }
+            // The sector without the chosen entrance must have a real
+            // roof, not a row of floating remnants over a shallow portal.
+            const auto roofX=entrance==0?-1:0;
+            for(uint16_t x=side/5;x<4*side/5;x+=2){
+                const auto xq=uint16_t(x*2560/side+1280/side);
+                const auto s=G::baseSurface(cfg,*biome,roofX,xq);
+                if(!s)return 15;
+                const auto below=s->chunkZ*2560+s->zQ-80;
+                int64_t key=below/2560,cell=below%2560;
+                if(cell<0){--key;cell+=2560;}
+                if(terrain->cells.at({roofX,key})->at(x,uint16_t(cell*side/2560))==0){
+                    std::printf("missing nominal roof: seed=%llu side=%u xq=%u\n",(unsigned long long)seed,unsigned(side),unsigned(xq));
+                    return 16;
+                }
             }
             const auto raw=F::FieldStore::create(cfg,registry,terrain->cells,active->fieldLimits());
             if(!raw)return 10;
