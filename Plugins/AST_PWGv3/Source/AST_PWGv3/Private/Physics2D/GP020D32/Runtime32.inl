@@ -1502,6 +1502,12 @@ struct FPWGv3DynamicWorld {
         const bool bGP060Rules=bGP060Fresh&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
         const bool bGP060SafeEntrance=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ValidateEntrance"));
         const bool bGP060Guided=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"));
+        const auto IntegratedSeed=PWGv3J3UE::LocalIntegratedTerrainSeed();
+        if(!IntegratedSeed)return false;
+        const bool bGP060Integrated=*IntegratedSeed!=0;
+        if(bGP060Integrated&&(!bJ3||bAttached||!*Scaled||bGP060Fresh||bGP060Preview||
+           Owner.GetNetMode()!=NM_ListenServer||PWGv3Visual::ShowcaseRequested()||
+           APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9))return false;
         if((bGP060Rules&&bGP060Wide)||(bGP060SafeEntrance&&!bGP060Rules)||
            (bGP060Guided&&(!bGP060Rules||bGP060SafeEntrance)))return false;
         if(bGP060Preview||bGP060Fresh){
@@ -1530,6 +1536,7 @@ struct FPWGv3DynamicWorld {
                 C.seed=uint64_t(RecipeSeed);
             }
         }
+        if(bGP060Integrated)C.seed=*IntegratedSeed;
         auto Selected=PWGv3J3UE::SelectFixture(C,bGP060Fresh?uint16_t(RulesSide):*Scaled);if(!Selected)return false;
         if(bGP060Fresh)C.generatorHash=bGP060Guided?pwg::gp060::GuidedWorldHash:bGP060Rules?pwg::gp060::RuleGeneratedHash:
             bGP060Wide?pwg::gp060::FreshWideGeneratorHash:pwg::gp060::FreshFixtureGeneratorHash;
@@ -1543,34 +1550,22 @@ struct FPWGv3DynamicWorld {
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         if(!Registry)return false;
         std::optional<pwg::gp060::BoundedGeometryCandidate> GuidedTerrain;
-        if(bGP060Guided){
+        if(bGP060Guided||bGP060Integrated){
             namespace G=pwg::gp060;
-            const auto shaped=G::BiomeConfig::create({1,11,12,100,{7}},
-                {2,21,22,400,{42}},1,180,90,540,0,true);
-            const auto window=shaped?G::buildGuidedWindow128(C,*Registry,*shaped,Epoch,1):std::nullopt;
-            int lift=0,reason=10;
-            if(window){
-                GuidedTerrain=G::admitGuided128(C,Registry,*window,*Selected,Epoch,1,lift,&reason);
-                if(!GuidedTerrain&&reason==100+int(F::PublishError::Budget)){
-                    // Keep both surface owners and the ground beneath the
-                    // chosen entrance. A render-only neighbour cannot be a
-                    // traversal witness. Keep the approved field and run cap.
-                    const auto reduced=window->entranceRegionX==0
-                        ?F::a2::ActiveSet::create(C,{{-1,0},{0,-1},{0,0}},Selected->maxRuns())
-                        :F::a2::ActiveSet::create(C,{{-1,-1},{-1,0},{0,0}},Selected->maxRuns());
-                    if(reduced){
-                        GuidedTerrain=G::admitGuided128(C,Registry,*window,*reduced,Epoch,1,lift,&reason);
-                        if(GuidedTerrain)Selected=reduced;
-                    }
-                }
+            int reason=10;
+            auto source=G::prepareGuidedTerrainSource(C,Registry,*Selected,Epoch,1,&reason);
+            if(!source){
+                UE_LOG(LogGP020C,Warning,TEXT("GP060_TERRAIN_SOURCE_REJECTED seed=%llu role=host paired=%d reason=%d"),
+                    (unsigned long long)C.seed,int32(bGP060Integrated),reason);
+                return false;
             }
-            UE_LOG(LogGP020C,Display,TEXT("GP060_GUIDED_WORLD seed=%llu built=%d field=%016llx entry_choice=%d lift_cells=%d published=%d owners=%u runs=%u reason=%d"),
-                (unsigned long long)C.seed,int32(bool(window)),(unsigned long long)(window?window->fingerprint:0),
-                window?int32(window->entryChoice):-1,lift,int32(bool(GuidedTerrain)),unsigned(Selected->owners().size()),
-                GuidedTerrain?unsigned(GuidedTerrain->contourRuns):0U,reason);
-            if(!GuidedTerrain)return false;
-            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Panorama"))&&
-               (!window||!PrepareGuidedPanorama(Owner,*window,lift)))return false;
+            C=source->config;Selected=source->active;
+            UE_LOG(LogGP020C,Display,TEXT("GP060_GUIDED_WORLD seed=%llu built=1 field=%016llx entry_choice=%d lift_cells=%d published=1 owners=%u runs=%u reason=0"),
+                (unsigned long long)C.seed,(unsigned long long)source->window.fingerprint,
+                int32(source->window.entryChoice),source->lift,unsigned(Selected->owners().size()),unsigned(source->terrain.contourRuns));
+            if(bGP060Guided&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Panorama"))&&
+               !PrepareGuidedPanorama(Owner,source->window,source->lift))return false;
+            GuidedTerrain=std::move(source->terrain);
         }
         J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
         Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
@@ -1604,7 +1599,8 @@ struct FPWGv3DynamicWorld {
         if(Showcase&&(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(C,J1Active)))return false;
         if(Showcase)C.generatorHash=F::visual::ShowcaseGeneratorHash;
         UE_LOG(LogGP020C,Display,TEXT("GP031_SCENE_SELECTED role=host showcase=%d side=%u"),int32(Showcase),unsigned(C.side));
-        auto Chunks=Showcase?F::visual::showcase::chunks(C,*Registry,Epoch,J1Active,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)):
+        auto Chunks=bGP060Integrated?std::move(GuidedTerrain->cells):
+            Showcase?F::visual::showcase::chunks(C,*Registry,Epoch,J1Active,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)):
             (bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
              F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active));
         if(Chunks.size()!=J1Active.resident().size())return false;
@@ -9378,6 +9374,20 @@ struct FPWGv3J3Client {
         UE_LOG(LogGP020C,Display,TEXT("GP031_SCENE_SELECTED role=client showcase=%d side=%u"),int32(PWGv3Visual::ShowcaseScope()),unsigned(Config.side));
         const uint16_t Factor=uint16_t(10/Config.cellCmNumerator);
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        const auto IntegratedSeed=PWGv3J3UE::LocalIntegratedTerrainSeed();
+        if(!IntegratedSeed)throw std::invalid_argument("GP060 local terrain recipe");
+        if(*IntegratedSeed){
+            if(TraversalProtocol!=9||PreparedContract||Offer||Attached||Product||R3||J2||
+               PWGv3Visual::ShowcaseRequested())
+                throw std::invalid_argument("GP060 paired terrain source scope");
+            Config.seed=*IntegratedSeed;
+            auto source=pwg::gp060::prepareGuidedTerrainSource(Config,Registry,*Active,uint64_t(Admission.Epoch),1);
+            if(!source)throw std::invalid_argument("GP060 paired terrain source rejected");
+            Config=source->config;Active=source->active;
+            UE_LOG(LogGP020C,Display,TEXT("GP060_INTEGRATED_SOURCE role=client seed=%llu field=%016llx owners=%u runs=%u"),
+                (unsigned long long)Config.seed,(unsigned long long)source->window.fingerprint,
+                unsigned(Active->owners().size()),unsigned(source->terrain.contourRuns));
+        }
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         C::TransferId Channel{uint64_t(Admission.World),uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),uint64_t(M.Player),uint64_t(M.Generation),0,0};
         if(PreparedContract){

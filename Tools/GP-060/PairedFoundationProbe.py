@@ -1,0 +1,97 @@
+import argparse, csv, hashlib, io, json, re, socket, subprocess, time, uuid
+from pathlib import Path
+p=Path("D:/PWG")
+eng=Path("D:/0 Sirro/UE 5.8.1/UE_5.8/Engine/Binaries/Win64/UnrealEditor.exe")
+args=argparse.ArgumentParser()
+args.add_argument("commit")
+args.add_argument("--seed",type=int,default=3367)
+a=args.parse_args()
+assert len(a.commit)==40 and 0<a.seed<2**31
+dll=p/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
+with dll.open("rb") as fp: build=hashlib.file_digest(fp,"sha256").hexdigest()
+rp=subprocess.check_output(["tasklist.exe","/FO","CSV","/NH"],text=True,errors="replace")
+busy=[r[0] for r in csv.reader(io.StringIO(rp)) if r and re.fullmatch(r"(Kingdom.*|Unreal.*|AutomationTool|ShaderCompile.*|MSBuild|cl|link|dotnet)\.exe",r[0],re.I)]
+if busy: raise SystemExit("Engine or project busy: "+", ".join(busy))
+def saves():
+    result={}
+    for folder in ("Saved/SaveGames","Saved/PWGv3Persistence"):
+        for f in (p/folder).rglob("*"):
+            if f.is_file():
+                with f.open("rb") as fd: result[f.relative_to(p).as_posix()]=hashlib.file_digest(fd,"sha256").hexdigest()
+    return result
+before=saves()
+port=17785
+with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock: sock.bind(("127.0.0.1",port))
+name=f"GP060-PairedFoundation-{a.seed}-{uuid.uuid4().hex[:8]}"
+root=p/"Saved/ChatGPT/PWGv3/GP-010"/name/"GP-010-B"/"roles"
+procs={}; paths={}; offsets={}; found={"host":set(),"client":set()}
+markers=("D2_INITIALIZED enabled=0","PWGv3_C_INPUT_READY","D2_WRITER_OBSERVATION accepted=1",
+         "GP060_GUIDED_WORLD","GP060_INTEGRATED_SOURCE role=client","GP060_STANDING_SUPPORT",
+         "J2_VIEWPORT_OBSERVED result=1","J1_DENY","GP020_DENY","J3_READINESS_GATE",
+         "GP040_NATIVE_MODEL","GP040_NATIVE_CATCH_CATALOG","J3_ACTIVATE")
+def tick(role):
+    log=paths[role]/"UE.log"
+    if not log.is_file():return
+    with log.open("rb") as fd:
+        fd.seek(offsets.get(role,0))
+        while True:
+            l=fd.readline()
+            if not l.endswith(b"\n"):break
+            offsets[role]=fd.tell()
+            line=l.decode("utf-8",errors="replace").strip()
+            if "Command Line:" in line or "commandline=" in line:continue
+            for m in markers:
+                if m in line and m not in found[role]:
+                    found[role].add(m)
+                    print(role,line,flush=True)
+def start(role):
+    d=root/role/"1"
+    (d/"Saved/SaveGames").mkdir(parents=True,exist_ok=False)
+    (d/"bridge").mkdir();paths[role]=d
+    world="/AST_PWGv3/Maps/L_PWGv3_Sandbox?listen" if role=="host" else f"127.0.0.1:{port}"
+    cmd=[str(eng),str(p/"AST_V1_18.uproject"),world,"-game","-Multiprocess","-noanalytics","-nosplash","-nosound","-windowed","-d3d11","-SCCProvider=None","-notraceserver",
+        "-DisablePlugins=LudusAI",f"-MULTIHOME=127.0.0.1",f"-Port={port}",
+        "-ResX=960","-ResY=540","-WinY=40","-WinX="+("10" if role=="host" else "990"),
+        "-PWGv3Harness","-PWGv3Sandbox","-PWGv3Physics2DDynamic","-PWGv3D32","-PWGv3D32Diagnostics","-PWGv3D32FixedNP","-PWGv3D2WriterPilot",
+        "-PWGv3Scenario=GP010A_Control","-PWGv3Seed=0",
+        "-SirrohDeveloperNoSave","-PWGv3GP040FieldPerf","-PWGv3GP040CapabilityMetrics","-PWGv3GP040GroundWitness","-PWGv3GP040GroundMotor",
+        "-PWGv3GP040CatchMotor","-PWGv3GP040CatchPresentation","-PWGv3GP040Capture","-PWGv3GP040CatchIngress","-PWGv3GP040NativeAstInput","-PWGv3GP040NativeAstVisual","-PWGv3GP040NativeAstDrop",
+        "-PWGv3GP040TraversalNP","-PWGv3GP040NP9NativeTest","-PWGv3GP060IntegratedTerrain",f"-PWGv3GP060RecipeSeed={a.seed}",
+        "-PWGv3J1Terrain","-PWGv3J1WorldId=17","-PWGv3J1FloorBottom=2","-PWGv3J1FloorThickness=1","-PWGv3J1RemovalHalfCells=12",
+        "-PWGv3J3TerrainMP","-PWGv3J3PhaseTrace","-PWGv3GP031ScaledSide=128",
+        "-ini:NetworkPrediction:[/Script/NetworkPrediction.NetworkPredictionSettingsObject]:Settings=(PreferredTickingPolicy=Fixed,ReplicatedManagerClassOverride=None,FixedTickFrameRate=60,bForceEngineFixTickForcePhysics=True,SimulatedProxyNetworkLOD=Interpolated,FixedTickInterpolationBufferedMS=100,IndependentTickInterpolationBufferedMS=100,IndependentTickInterpolationMaxBufferedMS=250,FixedTickInputSendCount=6,IndependentTickInputSendCount=6,MaximumRemoteInputFaultLimit=6)",
+        f"-UserDir={d}",f"-PWGv3ExpectedSavedDir={d/'Saved'}",f"-PWGv3Evidence={d/'bridge'}",f"-AbsLog={d/'UE.log'}",f"-PWGv3Run={name}",f"-PWGv3Role={role}",
+        f"-PWGv3Nonce={uuid.uuid4().hex}",f"-PWGv3Commit={a.commit}",f"-PWGv3Build={build}"]
+    if role=="client":cmd.extend(["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"])
+    (d/"args.json").write_text(json.dumps(cmd,indent=2),encoding="utf-8")
+    with (d/"stdout.log").open("xb") as f: child=subprocess.Popen(cmd,cwd=p,stdout=f,stderr=subprocess.STDOUT)
+    procs[role]=child
+    print(f"GP060_PAIR_PROCESS role={role} pid={child.pid} run={d}",flush=True)
+def wait_role(role,mark,until):
+    while mark not in found[role] and time.monotonic()<until and procs[role].poll() is None:tick(role);time.sleep(.4)
+    if mark not in found[role]:raise RuntimeError(f"{role} not ready: {mark}")
+try:
+    start("host")
+    start_at=time.monotonic()
+    wait_role("host","D2_INITIALIZED enabled=0",start_at+180.)
+    start("client")
+    end=start_at+490.
+    wait_role("client","PWGv3_C_INPUT_READY",end)
+    print("GP060_PAIR_INPUT_READY host=",procs["host"].pid,"client=",procs["client"].pid,flush=True)
+    ready=False
+    while time.monotonic()<end and all(c.poll() is None for c in procs.values()):
+        tick("host");tick("client")
+        if not ready and "GP060_INTEGRATED_SOURCE role=client" in found["client"] and all("J2_VIEWPORT_OBSERVED result=1" in f for f in found.values()):
+            ready=True
+            print("GP060_PAIR_READY both_views=1",flush=True)
+        time.sleep(.5)
+finally:
+    for role,child in procs.items():
+        tick(role)
+        if child.poll() is None:
+            subprocess.run(["taskkill.exe","/PID",str(child.pid)],capture_output=True,check=False) # only exact launcher-owned process
+            try:child.wait(timeout=12)
+            except subprocess.TimeoutExpired: print(f"GP060_PAIR_STILL_OPEN {role} {child.pid}",flush=True)
+    final={"protectedUnchanged":saves()==before,"markers":{k:sorted(v) for k,v in found.items()}}
+    if root.is_dir():(root/"result.json").write_text(json.dumps(final,indent=2),encoding="utf-8")
+    print("GP060_PAIR_RESULT",final,flush=True)

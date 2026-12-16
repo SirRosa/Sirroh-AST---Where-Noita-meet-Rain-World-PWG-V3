@@ -1,0 +1,46 @@
+#pragma once
+#include "WorldField/Plan/G6FreshWitness.h"
+#include "WorldField/Plan/G6GuidedWindow.h"
+
+namespace pwg::gp060 {
+// One world recipe for terrain publication in all roles. The runtime
+// retains its existing renderer, field owner, solver and admission.
+struct GuidedTerrainSource {
+    field::Config config;
+    field::a2::ActiveSet active;
+    BoundedGeometryCandidate terrain;
+    GuidedWindow128 window;
+    int lift=0;
+};
+inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
+    field::Config base,std::shared_ptr<const field::Registry> registry,
+    const field::a2::ActiveSet& normal,uint64_t epoch,uint64_t revision,
+    int* why=nullptr){
+    if(why)*why=10;
+    base.generatorVersion=2;
+    base.generatorHash=GuidedWorldHash;
+    if(!base.valid()||!registry||!normal.accepts(base)||!epoch||!revision||
+       base.side!=128||base.cellCmNumerator!=10||base.cellCmDenominator!=1)return {};
+    const auto biome=BiomeConfig::create({1,11,12,100,{7}},
+        {2,21,22,400,{42}},1,180,90,540,0,true);
+    auto window=biome?buildGuidedWindow128(base,*registry,*biome,epoch,revision):std::nullopt;
+    if(!window)return {};
+    auto active=normal;
+    int lift=0,reason=10;
+    auto terrain=admitGuided128(base,registry,*window,active,epoch,revision,lift,&reason);
+    if(!terrain&&reason==100+int(field::PublishError::Budget)){
+        // Keep both surface owners and the owner below the entrance;
+        // never increase the existing contour budget or amend the mask.
+        const auto reduced=window->entranceRegionX==0
+            ?field::a2::ActiveSet::create(base,{{-1,0},{0,-1},{0,0}},normal.maxRuns())
+            :field::a2::ActiveSet::create(base,{{-1,-1},{-1,0},{0,0}},normal.maxRuns());
+        if(reduced){
+            terrain=admitGuided128(base,registry,*window,*reduced,epoch,revision,lift,&reason);
+            if(terrain)active=*reduced;
+        }
+    }
+    if(why)*why=reason;
+    if(!terrain)return {};
+    return GuidedTerrainSource{base,std::move(active),std::move(*terrain),std::move(*window),lift};
+}
+} // namespace pwg::gp060
