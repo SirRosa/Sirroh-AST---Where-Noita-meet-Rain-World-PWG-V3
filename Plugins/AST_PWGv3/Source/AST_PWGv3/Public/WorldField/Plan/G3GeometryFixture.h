@@ -9,12 +9,13 @@ struct GeometryFixtureInput {
     RegionConfig regions;
     field::MaterialId upperSolid, lowerSolid;
     uint64_t epoch,revision;
+    uint16_t diagnosticSkirtQ=0; // 0 = exact mask witness; larger = explicit softer fixture
 };
 inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureChunk(
     const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
     const GeometryFixtureInput& in,field::Key key) {
     if(!supportedBiomeField(f)||!in.epoch||!in.revision||
-       !in.regions.portals.regionChunks||in.regions.portals.regionChunks>16||
+       !in.regions.portals.regionChunks||in.regions.portals.regionChunks>16||in.diagnosticSkirtQ>320||
        !((f.side==128&&uint64_t(f.cellCmNumerator)==10ULL*f.cellCmDenominator)||
           (f.side==256&&uint64_t(f.cellCmNumerator)==5ULL*f.cellCmDenominator))) return {};
     for(auto id:{in.upperSolid,in.lowerSolid,in.regions.portals.surround}) {
@@ -31,6 +32,32 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
     const auto chunkX=rx.second*2560,chunkZ=rz.second*2560;
     const auto step=2560/int32_t(f.side),span=int32_t(regionSize)*2560;
     std::vector<uint8_t> tags(size_t(f.side)*f.side,0);
+    std::vector<uint16_t> skirt;
+    std::vector<uint8_t> skirtAir;
+    if(in.diagnosticSkirtQ) {
+        skirt.resize(tags.size());
+        skirtAir.resize(tags.size());
+        // Compute on a wrapped physical lattice before chunk-local clipping.
+        // Floor modulation is continuous across the same global grid.
+        constexpr int32_t grain=320,period=32768;
+        const auto wrap=[](int64_t k) { return int32_t((k%4096+4096)%4096); };
+        const auto knot=[&](int32_t x,int32_t z) {
+            uint64_t h=14695981039346656037ULL;
+            field::hashWord(h,f.seed^0x4733534b495254ULL);
+            field::hashWord(h,uint64_t(x%period)); field::hashWord(h,uint64_t(z%period));
+            h^=h>>30; h*=0xbf58476d1ce4e5b9ULL; h^=h>>27;
+            h*=0x94d049bb133111ebULL; h^=h>>31;
+            return int32_t(h&255);
+        };
+        for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
+            const int32_t gx=wrap(key.x)*2560+x*step+step/2,gz=wrap(key.z)*2560+z*step+step/2;
+            const auto ix=gx/grain,iz=gz/grain,tx=gx%grain,tz=gz%grain;
+            const auto lo=knot(ix,iz)*(grain-tx)+knot(ix+1,iz)*tx;
+            const auto hi=knot(ix,iz+1)*(grain-tx)+knot(ix+1,iz+1)*tx;
+            const auto sample=(lo*(grain-tz)+hi*tz)/(grain*grain);
+            skirt[size_t(z)*f.side+x]=uint16_t(in.diagnosticSkirtQ*(64+sample)/319);
+        }
+    }
     // Material=1, support=2, air path=3. Taking a max makes mask arbitration
     // order independent and ensures clearance always wins across region owners.
     const auto mark=[&](const PlanVolume& v,int32_t ox,int32_t oz) {
@@ -46,11 +73,23 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             auto& current=tags[size_t(z)*f.side+x];
             current=std::max(current,tag);
         }
+        if(!skirt.empty()&&v.role==VolumeRole::Clearance) {
+            const int32_t pad=in.diagnosticSkirtQ;
+            const auto loX=v.min.x+ox,hiX=v.maxExclusive.x+ox;
+            const auto loZ=v.min.z+oz,hiZ=v.maxExclusive.z+oz;
+            for(auto z=first(loZ-pad);z<first(hiZ+pad);++z) for(auto x=first(loX-pad);x<first(hiX+pad);++x) {
+                const auto dx=std::max({loX-(x*step+step/2),(x*step+step/2)-hiX,0});
+                const auto dz=std::max({loZ-(z*step+step/2),(z*step+step/2)-hiZ,0});
+                const auto i=size_t(z)*f.side+x;
+                const auto r=int32_t(skirt[i]);
+                if(dx*dx+dz*dz<=r*r) skirtAir[i]=1;
+            }
+        }
     };
     for(int32_t dz=-1;dz<=1;++dz) for(int32_t dx=-1;dx<=1;++dx) {
         // Only calculate neighbor plans whose maximum border reach can affect this chunk.
         const auto influence=int32_t(std::max(uint32_t(in.regions.portals.clearanceQ),
-                              (uint32_t(in.regions.portals.widthQ)+1)/2))+3;
+                              (uint32_t(in.regions.portals.widthQ)+1)/2))+3+in.diagnosticSkirtQ;
         if((dx<0&&chunkX>=influence)||(dx>0&&span-chunkX-2560>=influence)||
            (dz<0&&chunkZ>=influence)||(dz>0&&span-chunkZ-2560>=influence)) continue;
         RegionKey neighbor;
@@ -64,6 +103,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         const auto i=size_t(z)*f.side+x;
         if(tags[i]==3) continue;
         if(tags[i]) { cells[i]=in.regions.portals.surround; continue; }
+        if(!skirtAir.empty()&&skirtAir[i]) continue;
         const auto sample=sampleBiome(f,biome,key,uint16_t(x*step+step/2),uint16_t(z*step+step/2));
         if(!sample) return {};
         if(sample->depthQ>=0) cells[i]=sample->weightB>=32768?in.lowerSolid:in.upperSolid;
