@@ -360,7 +360,8 @@ public:
     TSharedPtr<pwg::field::a2::f5::IRotationTrustSupervisor> TakeR4Supervisor();
 private:
     friend class FPWGv3D2Runtime;
-    bool ResolveIntegratedTerrainSpawn(AController* Controller,FTransform& SpawnTransform) const;
+    friend class FPWGv3SandboxPanelService;
+    bool ResolveIntegratedTerrainSpawn(const AController* Controller,FTransform& SpawnTransform) const;
     TSharedPtr<pwg::field::a2::f5::IRotationTrustSupervisor> R4Supervisor;
     bool bR4SupervisorTaken=false;
     bool bGateOpen = false;

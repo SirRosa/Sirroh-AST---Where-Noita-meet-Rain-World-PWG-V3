@@ -3050,7 +3050,7 @@ AActor* APWGv3SandboxGameMode::ChoosePlayerStart_Implementation(AController* Pla
     }
     return nullptr;
 }
-bool APWGv3SandboxGameMode::ResolveIntegratedTerrainSpawn(AController* Controller,FTransform& SpawnTransform) const
+bool APWGv3SandboxGameMode::ResolveIntegratedTerrainSpawn(const AController* Controller,FTransform& SpawnTransform) const
 {
 #if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
     const auto IntegratedSeed=PWGv3J3UE::LocalIntegratedTerrainSeed();

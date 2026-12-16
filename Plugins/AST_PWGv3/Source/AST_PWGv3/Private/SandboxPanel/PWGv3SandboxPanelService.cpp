@@ -184,8 +184,16 @@ bool FPWGv3SandboxPanelService::VerifyPlayers(const APWGv3SandboxController& Ope
         const bool bLocal=PC==&Operator;
         bOperatorSeen|=bLocal;
         if(L.ContainsNaN() || FMath::Abs(L.Y)>1.0) return false;
-        if(!bRestore && (FMath::Abs(L.X-(R.StartX+(bLocal?0:200)))>1.0 ||
-                         FMath::Abs(L.Z-R.StartZ)>1.0)) return false;
+        if(!bRestore) {
+            // Check the actual spawn against the same authoritative start
+            // policy used by Prepare and SpawnDefaultPawn, including both
+            // coordinates. The legacy fixture keeps its original request.
+            FTransform Expected=FTransform::Identity;
+            Expected.SetLocation(FVector(R.StartX+(bLocal?0:200),0,R.StartZ));
+            if(!Owner.ResolveIntegratedTerrainSpawn(PC,Expected)||
+               FMath::Abs(L.X-Expected.GetLocation().X)>1.0||
+               FMath::Abs(L.Z-Expected.GetLocation().Z)>1.0)return false;
+        }
         // Observe actual collision at the capsule transform. Shrink 0.5 cm to
         // tolerate contact surfaces, not penetration. F2 validates the oracle.
         const float Radius=C->GetScaledCapsuleRadius()-0.5f;
