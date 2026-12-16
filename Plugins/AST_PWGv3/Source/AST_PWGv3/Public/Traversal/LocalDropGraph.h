@@ -323,6 +323,25 @@ std::optional<LocalDirectedRoute> witnessLocalClimb(const BoundFieldTraversal& f
     return local_graph_detail::project(frame,capsule,source,target,launch,terminal,coverage,asset,sequence,predecessor,LocalNodeKind::Stand);
 }
 
+// GP-060: source handhold and final foot support may be different
+// contour runs. Still require real authored clearance and exact,
+// independently resolved footing from the same immutable field.
+template<class FullWitness>
+std::optional<LocalDirectedRoute> witnessLocalUnevenClimb(const BoundFieldTraversal& frame,const CapsuleProfile& capsule,
+        const TerrainTargetDescriptor& source,Vec2 launch,Vec2 terminal,Bounds2 coverage,
+        uint64_t asset,uint64_t sequence,uint64_t predecessor,FullWitness&& fullWitness){
+    if((asset!=25&&asset!=26)||!capsule.valid()||capsule.revision!=frame.view().profile||
+       !launch.finite()||!terminal.finite()||!predecessor||sequence<=predecessor||
+       source.run.direction!=2||(source.parameter!=0&&source.parameter!=ParameterOne)||
+       !frame.lease()||source.activation!=frame.lease()->id)return {};
+    const int side=source.parameter==0?1:-1;
+    if(frame.convexGripCorner(source,side)!=LedgeStatus::Ready)return {};
+    const auto foot=frame.exactTopSupportAt({terminal.x,terminal.z-capsule.halfHeightCm-.05});
+    if(!foot||!fullWitness())return {};
+    return local_graph_detail::project(frame,capsule,source,*foot,launch,terminal,coverage,asset,
+        sequence,predecessor,LocalNodeKind::Stand);
+}
+
 // A fresh static Catch/Mantle approach is not a held successor. Air is
 // explicitly featureless; a Stand node requires an exact owner-supplied
 // standing sample from the current native support. Never invent a floor

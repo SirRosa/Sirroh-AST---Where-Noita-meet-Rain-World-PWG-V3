@@ -4234,8 +4234,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 UE_LOG(LogGP020C,Display,TEXT("GP060_UNEVEN_ROOT_PREFLIGHT player=%d sequence=%llu valid=%d"),
                     V.PlayerId,(unsigned long long)Offer.sequence,int32(Complete));
                 if(!Complete){Refuse(TEXT("uneven_root_preflight"));return;}
+                if(WorldMetrics){
+                    const auto Route=T::witnessLocalUnevenClimb(*Field,Capsule,*Offer.targets[0],Center,*Landing,
+                        {Coverage.min,Coverage.max},Offer.asset,Offer.sequence,Prior->ticket.plan.sequence,[&](){return Complete;});
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_UNEVEN_CLIMB_GRAPH player=%d sequence=%llu valid=%d foot=%llu deps=%u"),
+                        V.PlayerId,(unsigned long long)Offer.sequence,int32(bool(Route)),
+                        (unsigned long long)ExpectedFoot.id,Route?unsigned(Route->edge.dependencies.size()):0u);
+                }
             }
-            if(WorldMetrics&&HangUp&&Successor&&Prior&&Landing){
+            if(WorldMetrics&&!UsedUneven&&HangUp&&Successor&&Prior&&Landing){
                 // A requested graph query only: the full frozen root
                 // walk must not add cost or a gate to default gameplay.
                 const double GraphStart=FPlatformTime::Seconds();
