@@ -4,6 +4,29 @@
 #include "WorldField/Plan/G3GeometryFixture.h"
 #include "WorldField/Visual/V1ArtGrid.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP060SignedChunkBoundary,"PWGv3.GP060.SignedChunkBoundary",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP060SignedChunkBoundary::RunTest(const FString&) {
+    namespace f=pwg::field;
+    for(const uint16_t Side:{128,256}){
+        for(const int64_t Chunk:{-3,-2,-1,0,1,2}){
+            const volatile int64_t Boundary=Chunk*Side;
+            const auto At=f::split(Boundary,Side);
+            const auto Before=f::split(Boundary-1,Side);
+            const auto After=f::split(Boundary+1,Side);
+            TestTrue(TEXT("Boundary maps to first cell of the signed owner"),At.first==Chunk&&At.second==0);
+            TestTrue(TEXT("Negative and positive seam neighbors do not skip owners"),
+                Before.first==Chunk-1&&Before.second==Side-1&&After.first==Chunk&&After.second==1);
+        }
+        const volatile int64_t Min=INT64_MIN;
+        const volatile int64_t Max=INT64_MAX;
+        const auto Low=f::split(Min,Side),High=f::split(Max,Side);
+        TestTrue(TEXT("Signed bounds retain exact address"),
+            Low.first==INT64_MIN/Side&&Low.second==0&&High.first==INT64_MAX/Side&&High.second==Side-1);
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP060FixtureContract,"PWGv3.GP060.FixtureContract",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP060FixtureContract::RunTest(const FString&) {

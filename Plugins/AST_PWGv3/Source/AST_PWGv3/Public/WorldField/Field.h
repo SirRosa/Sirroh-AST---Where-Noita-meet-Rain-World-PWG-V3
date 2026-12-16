@@ -27,8 +27,11 @@ inline std::optional<Key> neighbor(Key k,int dx,int dz){
 struct Address {Key chunk;uint16_t x=0,z=0;};
 inline bool validSide(uint16_t n){return n>=4&&n<=512&&(n&(n-1))==0;}
 inline std::pair<int64_t,uint16_t> split(int64_t cell,uint16_t n){
-    // Internal precondition: validSide(n). No negation of INT64_MIN.
-    int64_t q=cell/n,r=cell%n;if(r<0){--q;r+=n;}return {q,uint16_t(r)};
+    // validSide(n) guarantees a power of two. Remove the nonnegative
+    // remainder before dividing; this also works at INT64_MIN and at
+    // exact negative chunk boundaries in optimized MSVC builds.
+    const auto r=uint16_t(uint64_t(cell)&uint64_t(n-1));
+    return {(cell-int64_t(r))/n,r};
 }
 inline std::optional<Address> address(int64_t x,int64_t z,uint16_t n){
     if(!validSide(n))return {};
