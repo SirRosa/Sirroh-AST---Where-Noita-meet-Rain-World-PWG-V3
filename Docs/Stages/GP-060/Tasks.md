@@ -143,6 +143,12 @@ Najpierw pokazać jeden rzeczywisty organiczny fragment Gnijących Dolin z posta
 - **Wynik do przekazania:** CPU/GPU p95/p99, pamięć/cache/upload, draw calls, queue depth i ustawienia jakości.
 - **Mierzalny odbiór:** Ruch i seam destruction nie powodują nieograniczonego wzrostu kolejki; limit egzekwowany; niższa jakość usuwa tylko kosmetykę; wynik odniesiony do przypiętej maszyny i bazowego budżetu, nie arbitralne PASS FPS.
 
+#### Do zrobienia: przyspieszenie wczytania świata u klienta (Paweł, 16.12.2026)
+
+- Priorytet bez zmian zgodnie z DEC-060-004: najpierw działające AST, kucanie i stabilna próba dla Pawła. Dalsza optymalizacja po potwierdzeniu podstaw; koszty, które faktycznie blokują tę próbę, usuwać w ramach tej integracji.
+- Mierzyć osobno rzeczywisty czas generacji, transferu i odtworzenia u klienta oraz czas od wejścia do pierwszej możliwej rozgrywki. Porównywać na tym samym buildzie/scenariuszu, na obecnym wycinku oraz później na większym reprezentatywnym obszarze; podać liczbę bajtów i tempo wraz z rozmiarem obszaru.
+- Klient ma dostać używalny obszar początkowy bez czekania na całą resztę świata. Reużyć istniejące porcjowanie/prioritet danych i przesył zmian, bez pogorszenia zgodności host–klient, kolizji, chwytów ani trwałości. Nie wznawiać odłożonych Late Join/Reconnect z 070 i nie zmieniać zatwierdzonego kształtu.
+
 ### 060-A1 — Bramka A i przekazanie
 
 - **Cel:** Połączyć dowody bez rozszerzania ich zakresu.
