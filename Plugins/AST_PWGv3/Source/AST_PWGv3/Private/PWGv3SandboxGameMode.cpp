@@ -1426,9 +1426,10 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(Now-StepAutoSince>(MP?300.:70.))Fail(TEXT("interactive_timeout"));
         return;
     }
-    if(StepAutoPhase==2&&!MP&&W->J1Interactive()&&
-       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
-       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"))){
+    const bool bWideMode=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"));
+    const bool bWideRoute=bWideMode&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WideTraversal"));
+    if(StepAutoPhase==2&&bWideMode&&!bWideRoute&&W->J1Interactive()){
         if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
         if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(TEXT("wide-landscape"));return;}
         if(FScreenshotRequest::IsScreenshotRequested())return;
@@ -1631,7 +1632,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bLeft=Left();
     const bool bValleyProbe=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060SculptedProbe"));
-    const double Target=bValleyProbe?(bLeft?-655.:635.):
+    const double Target=bWideRoute?(bLeft?-1450.:1430.):bValleyProbe?(bLeft?-655.:635.):
         (MP?(bMPClient?(bLeft?-350.:1100.):(bLeft?-1100.:-550.)):(bLeft?-1100.:1100.));
     // The remote route label comes from observed endpoint crossings,
     // not from the local client's phase. Sampling never changes movement.
@@ -1658,7 +1659,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     if(bIdle){
         if(bStartupEvidence&&StepAutoPhase==2&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("startup-ready"));
         if(!bTemporal&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("idle"));
-        if(Now-StepAutoSince<1.0||Speed>5.||(bValleyProbe&&FMath::Abs(P->GetVelocity().Z)>2.5)) {
+        if(Now-StepAutoSince<1.0||Speed>5.||((bValleyProbe||bWideRoute)&&FMath::Abs(P->GetVelocity().Z)>2.5)) {
             if(Now-StepAutoSince>5.)Fail(TEXT("not_stopped"));
             return;
         }
@@ -1668,8 +1669,18 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             if((bBelow&&Height>=-205.)||(!bBelow&&Height<85.)){Fail(TEXT("valley_wrong_support_height"));return;}
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_STOP phase=%d underground=%d x=%.3f z=%.3f"),StepAutoPhase,int32(bBelow),X,Height);
         }
+        if(bWideRoute&&StepAutoPhase>=4){
+            const double Height=P->GetActorLocation().Z;
+            const bool bEast=StepAutoPhase==6||StepAutoPhase==10;
+            if(Height<115.||Height>340.||(bEast?(X<1380.||X>2150.):(X> -1390.||X< -2150.))){
+                Fail(TEXT("wide_gallery_support"));return;
+            }
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_WIDE_ROUTE_STOP phase=%d east=%d x=%.3f z=%.3f"),StepAutoPhase,int32(bEast),X,Height);
+        }
         if(StepAutoPhase==10){
-            if(bValleyProbe){
+            if(bWideRoute){
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_WIDE_ROUTE_RESULT complete=1 west=2 east=2 x=%.3f"),X);
+            }else if(bValleyProbe){
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_RESULT complete=1 descent=2 return=1 x=%.3f"),X);
             }else{
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_RESULT complete=1 phase=10 x=%.3f"),X);
@@ -1700,14 +1711,14 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         Phase(StepAutoPhase+1);
         const bool bStartLeft=Left();
         StepAutoMoveKey=bStartLeft?EKeys::A:EKeys::D;
-        bStepAutoSprintDown=StepAutoPhase>=7&&!bValleyProbe;
+        bStepAutoSprintDown=StepAutoPhase>=7&&!bValleyProbe&&!bWideRoute;
         if(bStepAutoSprintDown&&!StartMapped(StepAutoSprintKey,TEXT("IA_Sprint"))){Fail(TEXT("sprint_action_injection_failed"));return;}
         if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"))){Fail(TEXT("move_action_injection_failed"));return;}
         return;
     }
     StepAutoPeakSpeed=FMath::Max(StepAutoPeakSpeed,Speed);
     if(Now-StepAutoSince>3.&&((X-StepAutoStartX)*(bLeft?-1.:1.))<20.){Fail(TEXT("no_expected_motion"));return;}
-    if(Now-StepAutoSince>(MP?60.:35.)){Fail(TEXT("route_timeout"));return;}
+    if(Now-StepAutoSince>(bWideRoute?70.:(MP?60.:35.))){Fail(TEXT("route_timeout"));return;}
     // Captures are additional evidence; they never replace actual position.
     if(!bTemporal&&bWatchRemote){
         if(!bStepAutoCaptureA&&CaptureX<-680.)bStepAutoCaptureA=Capture(TEXT("remote-moving-a"));
@@ -1717,7 +1728,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(!bStepAutoCaptureB&&((bLeft&&X<-980.)||(!bLeft&&X>700.)))bStepAutoCaptureB=Capture(TEXT("moving-b"));
     }
     if((bLeft&&X<=Target)||(!bLeft&&X>=Target)){
-        const bool bSprint=StepAutoPhase>=7&&!bValleyProbe;
+        const bool bSprint=StepAutoPhase>=7&&!bValleyProbe&&!bWideRoute;
         const double Peak=StepAutoPeakSpeed;
         StepCourseAutoRelease();
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_ROUTE phase=%d start=%.3f end=%.3f target=%.3f peak=%.3f sprint=%d"),StepAutoPhase,StepAutoStartX,X,Target,Peak,int32(bSprint));
