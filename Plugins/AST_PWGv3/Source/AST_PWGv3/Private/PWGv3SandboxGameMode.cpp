@@ -2114,6 +2114,7 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
     // Either authentic participant may drive from the forward seed seat.
     // Host-only comparison separates the terrain query from AP input delivery.
     static const bool HostProbe=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbHost"));
+    static const bool CatchOnly=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CatchOnly"));
     if(!Requested||HasAuthority()!=HostProbe||!IsLocalController()||
        GetNetMode()!=(HostProbe?NM_ListenServer:NM_Client)||GP060ClimbPhase==3)return;
     auto Key=[&](FKey K,bool Down){InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
@@ -2148,17 +2149,20 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
         GP060ClimbStart=Now;GP060ClimbJumpAt=Now+1.5;GP060ClimbPhase=1;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE begin x=%.3f z=%.3f"),P.X,P.Z);
     }
-    if(Now-GP060ClimbStart>24.||P.Z< -780.||
-       (GP060ClimbPhase==2&&P.X<495.&&P.Z> -116.)){
+    if(Now-GP060ClimbStart>(CatchOnly?13.:24.)||P.Z<(CatchOnly?-735.:-780.)||
+       (CatchOnly&&P.X>1080.)||(GP060ClimbPhase==2&&P.X<495.&&P.Z> -116.)){
         Move(FKey());GP060ClimbPhase=3;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE end x=%.3f z=%.3f elapsed=%.3f"),P.X,P.Z,Now-GP060ClimbStart);return;
     }
-    if(GP060ClimbPhase==1&&(P.X>=655.||(P.X>590.&&P.Z< -130.))){
+    // Catch-only verification brakes sooner and never jumps off the
+    // sloped wall into the ungenerated side of the loaded cave.
+    if(GP060ClimbPhase==1&&(CatchOnly?(P.X>=610.||(P.X>555.&&P.Z< -35.)):
+        (P.X>=655.||(P.X>590.&&P.Z< -130.)))){
         GP060ClimbPhase=2;GP060ClimbJumpAt=Now+.25;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE reverse x=%.3f z=%.3f"),P.X,P.Z);
     }
     Move(GP060ClimbPhase==1?EKeys::D:EKeys::A);
-    if(Now>=GP060ClimbJumpAt&&FMath::Abs(V.Z)<30.&&
+    if(!CatchOnly&&Now>=GP060ClimbJumpAt&&FMath::Abs(V.Z)<30.&&
        (GP060ClimbPhase==2||FMath::Abs(V.X)<55.)){
         Key(EKeys::SpaceBar,true);bGP060ClimbJumpDown=true;GP060ClimbJumpAt=Now+.95;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE jump x=%.3f z=%.3f phase=%d"),P.X,P.Z,GP060ClimbPhase);
