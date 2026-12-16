@@ -2334,7 +2334,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             FPlatformMisc::RequestExit(false,TEXT("GP060ManualCave"));return;
         }
         const auto* World=APWGv3DynamicPlayground::Find(GetWorld());
-        const auto* Pawn=GetPawn();
+        const APawn* Pawn=GetPawn();
         auto* Camera=Cast<ACameraActor>(GetViewTarget());
         if(World&&World->J1Interactive()&&Pawn&&Camera&&Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))){
             const auto P=Pawn->GetActorLocation();
