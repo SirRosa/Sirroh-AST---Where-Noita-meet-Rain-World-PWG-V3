@@ -33,7 +33,7 @@ ready=False
 catalogues={"host":{},"client":{}}
 markers=("D2_INITIALIZED enabled=0","PWGv3_C_INPUT_READY","D2_WRITER_OBSERVATION accepted=1",
          "GP060_INTEGRATED_NATIVE_WRITER","GP060_GUIDED_WORLD","GP060_INTEGRATED_SOURCE role=client","GP060_STANDING_SUPPORT",
-         "J2_VIEWPORT_OBSERVED result=1","J1_DENY","GP020_DENY","J3_READINESS_GATE",
+         "J2_VIEWPORT_OBSERVED result=1","J1_DENY","GP020_DENY","GP020C_ACTIVATION_REFUSED","J3_READINESS_GATE",
          "J3_ACTIVATE")
 def tick(role):
     log=paths[role]/"UE.log"
@@ -74,7 +74,7 @@ def start(role):
         "-PWGv3GP040CatchMotor","-PWGv3GP040CatchPresentation","-PWGv3GP040Capture","-PWGv3GP040CatchIngress","-PWGv3GP040NativeAstInput","-PWGv3GP040NativeAstVisual","-PWGv3GP040NativeAstDrop",
         "-PWGv3GP040TraversalNP","-PWGv3GP040NP9NativeTest","-PWGv3GP060IntegratedTerrain",f"-PWGv3GP060RecipeSeed={a.seed}",
         "-PWGv3J1Terrain","-PWGv3J1WorldId=17","-PWGv3J1FloorBottom=2","-PWGv3J1FloorThickness=1","-PWGv3J1RemovalHalfCells=12",
-        "-PWGv3J3TerrainMP","-PWGv3J3PhaseTrace","-PWGv3GP031ScaledSide=128",
+        "-PWGv3J3TerrainMP","-PWGv3J3PhaseTrace","-PWGv3GP031ScaledSide=128","-PWGv3GP031DiagnosticScene","-PWGv3GP031Style",
         "-ini:NetworkPrediction:[/Script/NetworkPrediction.NetworkPredictionSettingsObject]:Settings=(PreferredTickingPolicy=Fixed,ReplicatedManagerClassOverride=None,FixedTickFrameRate=60,bForceEngineFixTickForcePhysics=True,SimulatedProxyNetworkLOD=Interpolated,FixedTickInterpolationBufferedMS=100,IndependentTickInterpolationBufferedMS=100,IndependentTickInterpolationMaxBufferedMS=250,FixedTickInputSendCount=6,IndependentTickInputSendCount=6,MaximumRemoteInputFaultLimit=6)",
         f"-UserDir={d}",f"-PWGv3ExpectedSavedDir={d/'Saved'}",f"-PWGv3Evidence={d/'bridge'}",f"-AbsLog={d/'UE.log'}",f"-PWGv3Run={name}",f"-PWGv3Role={role}",
         f"-PWGv3Nonce={uuid.uuid4().hex}",f"-PWGv3Commit={a.commit}",f"-PWGv3Build={build}"]
@@ -101,7 +101,7 @@ try:
         if not ready and "GP060_INTEGRATED_SOURCE role=client" in found["client"] and all("J2_VIEWPORT_OBSERVED result=1" in f for f in found.values()):
             ready=True
             print("GP060_PAIR_READY both_views=1",flush=True)
-        if any(f.intersection({"J1_DENY","GP020_DENY"}) for f in found.values()):break;
+        if any(f.intersection({"J1_DENY","GP020_DENY","GP020C_ACTIVATION_REFUSED"}) for f in found.values()):break;
         time.sleep(.5)
 finally:
     for role,child in procs.items():

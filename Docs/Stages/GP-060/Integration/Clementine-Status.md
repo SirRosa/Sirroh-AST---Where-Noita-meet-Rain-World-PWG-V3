@@ -1,6 +1,6 @@
 # GP-060: status integracji jaskini z PWG
 
-Stan o 15:03 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
+Stan o 15:07 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
 
 ## Co da się ocenić
 
@@ -11,7 +11,7 @@ Stan o 15:03 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie
 | Ręczne przejście | `a80afdb4`, sesja `GP060-ManualCave-3367-128-192039f2`: realny ruch gracza, zejście >8 m, postój i ruch w obu kierunkach na dole. Nie potwierdzono powrotu. Próba solo nie włączała istniejących chwytów AST. Kucnięcie 86→60 cm wywołało `GP020D32_STANCE_UNALIGNED` i zamknięcie gry przez silnik, choć zewnętrzny program odczytał 0. Zapisów nie zmieniono. Nie oznaczać jako odbioru rozgrywki. |
 | Wspólne źródło terenu | `0445e667`: istniejące host i klient 040 otrzymują tę samą procedurę wyboru danych terenu; brak drugiego właściciela fizyki, animacji lub replikacji. Pierwsze otwarcie pary dało gotowe mapowania wejścia, ale **nie aktywowało terenu** przed natywną kontrolą bez zapisu. |
 | Chwyty i zmiany terenu poza Unreal | `b4f49cef`, `682baa4d`: niezależnie przygotowane pola zgadzają się. Istniejące zapytanie o geometrię zwraca 59 zgodnych kandydatów na wypukłe krawędzie pod ziemią. Kodek zapisu 050 przenosi zmianę jednej komórki; odrzuca zły seed i uszkodzony rekord. To nie jest rzeczywisty chwyt ani zapis/odczyt sesji w grze. |
-| Para po poprawce rozruchu | `682baa4d`: wspólny build skompilowany; istniejąca natywna próba no-save jest użyta również dla pary 060. Powtórne uruchomienie trzeba domknąć logami obu stron. |
+| Para po poprawce rozruchu | `682baa4d`: wspólny build skompilowany; istniejąca natywna próba no-save jest użyta również dla pary 060. Logi obu ról potwierdziły kontrolę bez zapisu. F9 rzeczywiście wykonano na hoście; silnik odmówił przed publikacją. Domyślna scena MP wskazywała stary wzorzec, więc launcher został ustawiony na wspólny renderer z generowaną geometrią. Następna rzeczywista próba trwa, brak PASS chwytów. |
 
 ## Jak zweryfikować
 
