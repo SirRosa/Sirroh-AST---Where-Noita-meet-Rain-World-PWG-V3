@@ -288,6 +288,9 @@ private:
     bool bR3AutoToolAck=false;
     int32 StepAutoPhase=0,StepAutoPawnEpoch=INDEX_NONE;
     double StepAutoSince=0.,StepAutoStartX=0.,StepAutoPeakSpeed=0.;
+    double StepAutoEgressFromFloor=0.,StepAutoEgressGoalX=0.;
+    int32 StepAutoEgressJumps=0;
+    bool bStepAutoEgressSpace=false;
     FKey StepAutoMoveKey,StepAutoSprintKey;
     bool bStepAutoSprintDown=false,bStepAutoCaptureA=false,bStepAutoCaptureB=false;
     // Optional bounded temporal observation of actual screenshot draws.

@@ -137,9 +137,9 @@ private:
         const bool BasinAfterCut=BasinAst&&Content&&Content->id.baseTx==1&&Content->id.nextTx==2&&
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinMutationTrial"));
         if(!Content||Content->geometry.size()!=Content->owners.size()||
-           (Active.isGuidedBasinLocal()?(!BasinAst||Content->owners.size()!=10||!Content->totalRuns||
+           (Active.isGuidedBasinLocal()?(!BasinAst||Content->owners.size()!=Active.owners().size()||!Content->totalRuns||
                 Content->totalRuns>Active.maxRuns()||(!BasinAfterCut&&
-                    (Content->id.nextTx!=1||Content->totalRuns!=2512))):Content->totalRuns>512))return false;
+                    (Content->id.nextTx!=1||Content->totalRuns!=Active.guidedInitialRuns()))):Content->totalRuns>512))return false;
         if(!Content->totalRuns)return true;
         const double Start=FPlatformTime::Seconds();
         constexpr double HalfDepth=128.; // presentation-only extrusion; hand width fits within this slab
@@ -311,7 +311,7 @@ public:
         const bool Basin=Active.isGuidedBasinLocal();
         if(!Active.accepts(Config)||content->render.size()!=Active.owners().size()||
             !count||count>256*256||content->render.size()>(4u*256u*256u)/count||
-            (Basin?(count!=128u*128u||content->render.size()!=10):content->render.size()>4))
+            (Basin?(count!=128u*128u):content->render.size()>4))
             return {Code::Invalid,{}};
         auto prep=std::make_shared<F::visual::PreparedStyle>(content);
         batch->Style=prep;

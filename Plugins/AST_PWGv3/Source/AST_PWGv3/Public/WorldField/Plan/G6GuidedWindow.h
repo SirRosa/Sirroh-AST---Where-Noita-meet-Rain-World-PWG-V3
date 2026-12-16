@@ -12,8 +12,14 @@ struct GuidedWindow128 {
     int64_t entranceRegionX=0;
     uint64_t fingerprint=0;
 };
-inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& recipe,
-    const field::Registry& registry,const BiomeConfig& biome,uint64_t epoch,uint64_t rev){
+// The existing recipe keeps its original default layout. A guarded caller may
+// reject an otherwise valid layout and check the next entrance of the same seed.
+template<class Evaluate>
+inline std::optional<GuidedWindow128> buildGuidedWindow128With(const field::Config& recipe,
+    const field::Registry& registry,const BiomeConfig& biome,uint64_t epoch,uint64_t rev,
+    Evaluate&& evaluate,size_t maxCompletedLayouts=32,bool alternateEntranceFirst=false){
+    if(!maxCompletedLayouts||maxCompletedLayouts>32)return {};
+    size_t completed=0;
     using W=GuidedWindow128;
     auto f=recipe;
     // Renderer identity must not feed back into the approved recipe.
@@ -49,6 +55,7 @@ inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& 
     // the existing reachability and wall-shape passes.
     const std::array<int64_t,4> regions{first,first==-1?0:-1,-2,1};
     for(const auto entrance:regions)for(uint8_t choice=0;choice<8;++choice){
+        if(completed==maxCompletedLayouts)return {};
         RegionConfig region{{1,1,200,232,42},11,12,13,650,CaveSurfaceBoundary{0,entrance},true};
         region.carveApproach=true;region.entryChoice=choice;
         const GeometryFixtureInput input{region,7,42,epoch,rev,148,610,false,false};
@@ -79,9 +86,18 @@ inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& 
             if((!cells[p]&&!sky[p])||(cells[p]&&!rock[p])){complete=false;break;}
             out.fingerprint=(out.fingerprint^cells[p])*1099511628211ULL;
         }
-        if(complete)return out;
+        if(complete){
+            ++completed;
+            if(auto accepted=evaluate(std::move(out)))return accepted;
+            if(alternateEntranceFirst||completed==maxCompletedLayouts)break;
+        }
     }
     return {};
+}
+inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& recipe,
+    const field::Registry& registry,const BiomeConfig& biome,uint64_t epoch,uint64_t rev){
+    return buildGuidedWindow128With(recipe,registry,biome,epoch,rev,
+        [](GuidedWindow128 candidate)->std::optional<GuidedWindow128>{return candidate;},1);
 }
 inline std::optional<BoundedGeometryCandidate> admitGuided128(const field::Config& f,
     std::shared_ptr<const field::Registry> registry,const GuidedWindow128& shape,

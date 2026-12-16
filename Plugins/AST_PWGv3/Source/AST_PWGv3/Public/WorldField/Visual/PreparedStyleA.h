@@ -1,6 +1,7 @@
 #pragma once
 #include "WorldField/Visual/FieldStyle.h"
 #include "WorldField/Visual/V2RasterDelta.h"
+#include "WorldField/Plan/G6FreshWitness.h"
 #include "WorldField/Biome/G1Biome.h"
 #include "Integration/GP020GP030J1.h"
 #include <atomic>
@@ -29,7 +30,8 @@ public:
                     // The exact ten-owner, 128-cell local plan uses fewer
                     // pixels than the old four-owner, 256-cell worker cap.
                     // Keep all results private until the entire batch matches.
-                    if(count==128*128&&packets.size()==10){
+                    if(count==128*128&&(packets.size()==10||(packets.size()==12&&
+                        root->config().generatorHash==pwg::gp060::GuidedEgressWorldHash))){
                         Pixels result;result.reserve(packets.size());bool valid=true;
                         const auto weight=[&](Key key,uint16_t xQ,uint16_t){
                             const auto w=pwg::gp060::regionalFamilyWeightB(root->config(),key.x,xQ);

@@ -1,6 +1,7 @@
 #pragma once
 #include "WorldField/Plan/G6FreshWitness.h"
 #include "WorldField/Plan/G6GuidedWindow.h"
+#include "WorldField/Plan/G6GuidedEgressWitness.h"
 
 namespace pwg::gp060 {
 // One world recipe for terrain publication in all roles. The runtime
@@ -11,22 +12,34 @@ struct GuidedTerrainSource {
     BoundedGeometryCandidate terrain;
     GuidedWindow128 window;
     int lift=0;
+    std::optional<GuidedEgressWitness> egress;
 };
 inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
     field::Config base,std::shared_ptr<const field::Registry> registry,
     const field::a2::ActiveSet& normal,uint64_t epoch,uint64_t revision,
-    int* why=nullptr,bool publishEastReturn=false,bool publishCompleteBasin=false){
+    int* why=nullptr,bool publishEastReturn=false,bool publishCompleteBasin=false,bool publishEgress=false){
     if(why)*why=10;
     base.generatorVersion=2;
     base.generatorHash=GuidedWorldHash;
-    if((publishEastReturn&&publishCompleteBasin)||!base.valid()||!registry||!normal.accepts(base)||!epoch||!revision||
+    if((publishEastReturn&&publishCompleteBasin)||(publishEgress&&!publishCompleteBasin)||
+       !base.valid()||!registry||!normal.accepts(base)||!epoch||!revision||
        base.side!=128||base.cellCmNumerator!=10||base.cellCmDenominator!=1)return {};
     const auto biome=BiomeConfig::create({1,11,12,100,{7}},
         {2,21,22,400,{42}},1,180,90,540,0,true);
-    auto window=biome?buildGuidedWindow128(base,*registry,*biome,epoch,revision):std::nullopt;
-    if(!window)return {};
+    if(!biome)return {};
+    std::optional<GuidedWindow128> window;
+    std::optional<GuidedEgressWitness> egress;
     auto active=normal;
-    if(publishCompleteBasin){
+    if(publishEgress){
+        base.generatorHash=GuidedEgressWorldHash;
+        auto found=generateVerifiedGuidedEgress(base,registry,*biome,epoch,revision);
+        if(!found){if(why)*why=81;return {};}
+        auto basin=field::a2::ActiveSet::createGuidedEgressLocal(base,found->witness.runs);
+        if(!basin)return {};
+        active=std::move(*basin);egress=found->witness;window=std::move(found->candidate.window);
+    }else window=buildGuidedWindow128(base,*registry,*biome,epoch,revision);
+    if(!window)return {};
+    if(publishCompleteBasin&&!publishEgress){
         if(base.seed!=3367||window->fingerprint!=0xbad74e9eb43756efULL||window->entranceRegionX!=0)return {};
         auto basin=field::a2::ActiveSet::createGuidedBasinLocal(base);
         if(!basin)return {};
@@ -56,7 +69,8 @@ inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
     if(why)*why=reason;
     // Initial geometry remains the exact approved field; the difference
     // between this count and the local cap is only transient cut capacity.
-    if(!terrain||(publishCompleteBasin&&terrain->contourRuns!=2512))return {};
-    return GuidedTerrainSource{base,std::move(active),std::move(*terrain),std::move(*window),lift};
+    if(!terrain||(publishCompleteBasin&&terrain->contourRuns!=active.guidedInitialRuns())||
+       (egress&&lift!=egress->lift))return {};
+    return GuidedTerrainSource{base,std::move(active),std::move(*terrain),std::move(*window),lift,std::move(egress)};
 }
 } // namespace pwg::gp060

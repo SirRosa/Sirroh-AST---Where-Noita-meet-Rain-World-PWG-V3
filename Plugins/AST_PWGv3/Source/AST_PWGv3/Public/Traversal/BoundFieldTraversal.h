@@ -70,7 +70,7 @@ class BoundFieldTraversal final {
     View view_;
     std::shared_ptr<const FieldTraversalView> field_;
     std::vector<j1::OwnerManifest> owners_; // complete sorted canonical inventory
-    std::array<bool,10> localOwners_{};
+    std::array<bool,12> localOwners_{};
     bool basinLocal_=false;
     BoundFieldTraversal()=default;
     static bool validBinding(const View& v,const j1::BoundLease& b,uint64_t resolvedTick,bool basinLocal=false){
@@ -86,9 +86,11 @@ class BoundFieldTraversal final {
             b->id.completedDomainTick==b->id.activationTick-1&&b->id.nativeOutputFrame>=0&&
             resolvedTick>=b->id.activationTick&&
             std::any_of(id.digest.begin(),id.digest.end(),[](auto n){return n!=0;})&&
-            (basinLocal?(cfg.generatorHash==gp060::GuidedWorldHash&&cfg.side==128&&
-                uint64_t(cfg.cellCmNumerator)==10ULL*cfg.cellCmDenominator&&b->source->owners.size()==10&&
-                b->source->totalRuns==2512&&b->finalRoot->chunks().size()==28&&id.origin.radius==3):
+            (basinLocal?(((cfg.generatorHash==gp060::GuidedWorldHash&&b->source->totalRuns==2512&&
+                b->source->owners.size()==10&&b->finalRoot->chunks().size()==28)||
+                (cfg.generatorHash==gp060::GuidedEgressWorldHash&&b->source->totalRuns>0&&b->source->totalRuns<=2559&&
+                b->source->owners.size()==12&&b->finalRoot->chunks().size()==30))&&cfg.side==128&&
+                uint64_t(cfg.cellCmNumerator)==10ULL*cfg.cellCmDenominator&&id.origin.radius==3):
                 (!b->source->owners.empty()&&b->source->owners.size()<=4&&b->source->totalRuns<=512))&&
             ((cfg.side==128&&uint64_t(cfg.cellCmNumerator)==10ULL*cfg.cellCmDenominator)||
              (cfg.side==256&&uint64_t(cfg.cellCmNumerator)==5ULL*cfg.cellCmDenominator));

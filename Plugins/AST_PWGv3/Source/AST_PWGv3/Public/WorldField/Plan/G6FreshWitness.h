@@ -6,8 +6,9 @@ inline constexpr uint64_t FreshFixtureGeneratorHash=0x4750303630465245ULL;
 inline constexpr uint64_t FreshWideGeneratorHash=0x4750303630574944ULL;
 inline constexpr uint64_t RuleGeneratedHash=0x52363047454e31ULL;
 inline constexpr uint64_t GuidedWorldHash=0x5236304755494431ULL;
+inline constexpr uint64_t GuidedEgressWorldHash=0x5236304547525331ULL;
 inline bool isGeneratedWitnessHash(uint64_t h){
-    return h==FreshFixtureGeneratorHash||h==FreshWideGeneratorHash||h==RuleGeneratedHash||h==GuidedWorldHash;
+    return h==FreshFixtureGeneratorHash||h==FreshWideGeneratorHash||h==RuleGeneratedHash||h==GuidedWorldHash||h==GuidedEgressWorldHash;
 }
 
 struct SemanticPixelAnchor {

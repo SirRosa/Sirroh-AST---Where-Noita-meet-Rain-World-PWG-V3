@@ -1,5 +1,6 @@
 #pragma once
 #include "ConsumerA1.h"
+#include "WorldField/Plan/G6FreshWitness.h"
 #include <cmath>
 
 namespace pwg::field::a2 {
@@ -14,6 +15,7 @@ class ActiveSet final {
     std::vector<Key> resident_;
     bool legacy_=true;
     bool guidedBasinLocal_=false;
+    size_t guidedInitialRuns_=0;
     ActiveSet(){
         for(int x=-2;x<=1;++x)for(int z=-1;z<=1;++z)resident_.push_back({x,z});
     }
@@ -33,8 +35,21 @@ public:
     static std::optional<ActiveSet> createGuidedBasinLocal(const Config& config){
         if(!config.valid()||config.side!=128||config.cellCmNumerator!=10||
            config.cellCmDenominator!=1||config.seed!=3367||config.generatorVersion!=2)return {};
-        return compose(config,{{-2,-2},{-2,-1},{-1,-2},{-1,-1},{-1,0},
+        auto out=compose(config,{{-2,-2},{-2,-1},{-1,-2},{-1,-1},{-1,0},
             {0,-2},{0,-1},{0,0},{1,-2},{1,-1}},2559,true);
+        if(out)out->guidedInitialRuns_=2512;
+        return out;
+    }
+    // Full generated window with its exact halo and the same physical cap; the initial count
+    // must come from the deterministic G4 witness for this generated layout.
+    static std::optional<ActiveSet> createGuidedEgressLocal(const Config& config,size_t certifiedRuns){
+        if(!config.valid()||config.side!=128||config.cellCmNumerator!=10||config.cellCmDenominator!=1||
+           config.generatorVersion!=2||config.generatorHash!=pwg::gp060::GuidedEgressWorldHash||
+           !certifiedRuns||certifiedRuns>2559)return {};
+        auto out=compose(config,{{-2,-2},{-2,-1},{-2,0},{-1,-2},{-1,-1},{-1,0},
+            {0,-2},{0,-1},{0,0},{1,-2},{1,-1},{1,0}},2559,true);
+        if(out)out->guidedInitialRuns_=certifiedRuns;
+        return out;
     }
 private:
     static std::optional<ActiveSet> compose(const Config& config,std::vector<Key> owners,
@@ -54,6 +69,7 @@ private:
 public:
     bool isLegacy()const noexcept{return legacy_;}
     bool isGuidedBasinLocal()const noexcept{return guidedBasinLocal_;}
+    size_t guidedInitialRuns()const noexcept{return guidedInitialRuns_;}
     uint16_t side()const noexcept{return side_;}
     size_t maxRuns()const noexcept{return runs_;}
     size_t cells()const noexcept{return resident_.size()*size_t(side_)*side_;}

@@ -1472,6 +1472,84 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         FMath::IsFinite(MouthTarget)&&FMath::IsFinite(ArrivalTarget)&&FMath::IsFinite(LandingTargetX)&&
         FMath::Abs(MouthTarget)<1200.&&FMath::Abs(LandingTargetX)<1200.&&ArrivalTarget>-900.&&ArrivalTarget<55.;
     if(!bGuidedEntranceTrial)LandingTargetX=MouthTarget;
+    double EgressBeginX=0.,EgressBeginFloor=0.,EgressEndX=0.,EgressEndFloor=0.;
+    const bool bGeneratedEgressWalk=bEntranceWalk&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedEgress"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EgressWalk"))&&
+        FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060EgressBeginX="),EgressBeginX)&&
+        FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060EgressBeginFloor="),EgressBeginFloor)&&
+        FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060EgressEndX="),EgressEndX)&&
+        FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060EgressEndFloor="),EgressEndFloor)&&
+        FMath::IsFinite(EgressBeginX)&&FMath::IsFinite(EgressEndX)&&
+        FMath::IsFinite(EgressBeginFloor)&&FMath::IsFinite(EgressEndFloor)&&
+        FMath::Abs(EgressEndX-EgressBeginX)>=440.&&FMath::Abs(EgressEndX-EgressBeginX)<=1500.&&
+        EgressEndFloor-EgressBeginFloor>=200.&&EgressEndFloor-EgressBeginFloor<=880.;
+    if(bGeneratedEgressWalk&&W->J1Interactive()&&StepAutoPhase>=8&&StepAutoPhase<=10){
+        const auto* M=P->FindComponentByClass<UCharacterMoverComponent>();
+        const auto* Cap=P->FindComponentByClass<UCapsuleComponent>();
+        if(!M||!Cap){Fail(TEXT("egress_pawn_shape"));return;}
+        const double Foot=P->GetActorLocation().Z-Cap->GetScaledCapsuleHalfHeight();
+        const double Direction=EgressEndX>EgressBeginX?1.:-1.;
+        const bool Standing=M->GetMovementModeName()==TEXT("Walking")&&FMath::Abs(P->GetVelocity().Z)<3.;
+        const int32 Rise=FMath::RoundToInt((EgressEndFloor-EgressBeginFloor)/10.);
+        const int32 Run=FMath::RoundToInt(FMath::Abs(EgressEndX-EgressBeginX)/10.);
+        const int32 Tiers=(Rise+6)/7;
+        if(StepAutoPhase==8){
+            if(!Standing){if(Now-StepAutoSince>2.)Fail(TEXT("egress_no_standing_pose"));return;}
+            if(Foot>=EgressEndFloor-7.&&Direction*(X-EgressEndX)>=-10.){
+                StepCourseAutoRelease();
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GENERATED_EGRESS_NATIVE_RETURN x=%.3f foot=%.3f jumps=%d"),X,Foot,StepAutoEgressJumps);
+                StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060GeneratedEgressRoute"));return;
+            }
+            if(Foot>=EgressEndFloor-7.){
+                // Touch the actual outdoors endpoint, not merely the
+                // start of the final tread under the neighbouring roof.
+                if(!StepAutoMoveKey.IsValid()){
+                    StepAutoMoveKey=Direction>0.?EKeys::D:EKeys::A;
+                    if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.28)){Fail(TEXT("egress_exterior_input"));return;}
+                }
+                if(Now-StepAutoSince>3.)Fail(TEXT("egress_exterior_not_reached"));
+                return;
+            }
+            if(StepAutoEgressJumps>=14||Foot<EgressBeginFloor-10.){Fail(TEXT("egress_tread_unreachable"));return;}
+            const int32 Tier=FMath::Clamp(FMath::RoundToInt((Foot-EgressBeginFloor)*Tiers/(10.*Rise)),0,Tiers-1);
+            const int32 NextCol=((Tier+1)*(Run+1)+Tiers)/(Tiers+1);
+            StepAutoEgressGoalX=EgressBeginX+Direction*(NextCol*10.+24.);
+            StepAutoEgressFromFloor=Foot;
+            // Start the jump from the grounded run-up sample, not from rest
+            // a full tread away. This only changes harness key timing.
+            if(Direction*(StepAutoEgressGoalX-X)>78.){
+                if(!StepAutoMoveKey.IsValid()){
+                    StepAutoMoveKey=Direction>0.?EKeys::D:EKeys::A;
+                    if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.32)){Fail(TEXT("egress_approach_input"));return;}
+                }
+                if(Now-StepAutoSince>3.)Fail(TEXT("egress_approach_timeout"));
+                return;
+            }
+            StepCourseAutoRelease();Phase(9);++StepAutoEgressJumps;
+            StepAutoMoveKey=Direction>0.?EKeys::D:EKeys::A;
+            if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.35)){Fail(TEXT("egress_jump_input"));return;}
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GENERATED_EGRESS_NATIVE_JUMP x=%.3f foot=%.3f target=%.3f"),X,Foot,StepAutoEgressGoalX);
+            bStepAutoEgressSpace=true;Key(EKeys::SpaceBar,IE_Pressed);return;
+        }
+        if(StepAutoPhase==9){
+            if(bStepAutoEgressSpace&&Now-StepAutoSince>.15){
+                Key(EKeys::SpaceBar,IE_Released);bStepAutoEgressSpace=false;
+            }
+            if(Now-StepAutoSince>.22&&Direction*(X-StepAutoEgressGoalX)>=0.)StepCourseAutoRelease();
+            if(Now-StepAutoSince>.45&&Standing&&Foot>StepAutoEgressFromFloor+34.){
+                StepCourseAutoRelease();Phase(10);return;
+            }
+            if(Now-StepAutoSince>1.8){
+                UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_GENERATED_EGRESS_NATIVE_STOP x=%.3f foot=%.3f from=%.3f target=%.3f"),X,Foot,StepAutoEgressFromFloor,StepAutoEgressGoalX);
+                Fail(TEXT("egress_next_tread_not_reached"));
+            }
+            return;
+        }
+        if(Standing&&Speed<6.&&Now-StepAutoSince>.18){Phase(8);return;}
+        if(Now-StepAutoSince>2.)Fail(TEXT("egress_could_not_settle"));
+        return;
+    }
     const bool bBasinRoundTrip=bEntranceWalk&&bGuidedEntranceTrial&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EntranceAstRoundTrip"));
@@ -1596,6 +1674,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
            M&&M->GetMovementModeName()==TEXT("Walking")&&
            FMath::Abs(Pos.X-LandingTargetX)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.){
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_ENTRANCE_WALK_RESULT complete=1 x=%.3f z=%.3f predicted_z=%.3f"),Pos.X,Pos.Z,ArrivalTarget);
+            if(bGeneratedEgressWalk){Phase(8);return;}
             if(bBasinBottomCatch){
                 Phase(8);StepAutoMoveKey=EKeys::A;
                 if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move")))Fail(TEXT("bottom_ascent_move_mapping"));
