@@ -36,6 +36,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #include "Integration/GP050ToolIntake.h"
 #include "Physics2D/PWGv3ContinuousStepPresentation.h"
 #include "WorldField/GP050/IntentQueue.h"
+#include "Instrumentation/ManualR3Witness.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
 #include "Physics2D/GP020D32/GP040RideViewportUE.h"
 

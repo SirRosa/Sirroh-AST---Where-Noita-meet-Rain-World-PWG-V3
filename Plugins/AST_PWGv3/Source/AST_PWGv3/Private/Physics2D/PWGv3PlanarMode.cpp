@@ -5,6 +5,7 @@
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
+#include "Instrumentation/ManualR3Witness.h"
 #include "Traversal/NativeAstBackHopInput.h"
 #include "UObject/Stack.h"
 #if PWGV3_WITH_BOX2D
@@ -135,7 +136,8 @@ UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
 }
 bool AstHangVisual(const APawn& Pawn,FPWGv3AstVisual& V){
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
-       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+       (!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+        !PWGv3ManualR3::IntegratedTerrainRequested()))return false;
     auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
     return W&&W->NativeAstVisual(Pawn,V)&&V.bValid;
 }

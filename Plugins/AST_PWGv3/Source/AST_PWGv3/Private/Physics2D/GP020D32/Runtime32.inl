@@ -2651,8 +2651,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         namespace T=pwg::traversal;
         namespace F=pwg::field::traversal32;
         using D=d32::terrain::j3::TerrainActionDependency;
+        // On the integrated profile use the same validated, bound field and
+        // existing AST hang action, not the old fixed showcase obstacle.
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
-           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
+           (!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+            !PWGv3ManualR3::IntegratedTerrainRequested())||
            !V.CatchOffer||V.HangUpOffer||Ground.support.id||Params.TimeStep.bIsResimulating)return;
         if(!NativeAstGroundEdge32(Params))return;
         const auto Old=Solver->traversalAction(V.Key);
