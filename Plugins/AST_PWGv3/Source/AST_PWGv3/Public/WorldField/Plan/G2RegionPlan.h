@@ -11,11 +11,15 @@ struct PlanRoute {
     RouteRole role;
     uint32_t requiredCapability;
 };
+struct CarvedGrade { PointInRegionQ from,to; int32_t halfHeight; };
+struct RoundedPassage { PointInRegionQ from,to; int32_t radius; };
 struct PlanVolume {
     PointInRegionQ min,maxExclusive;
     VolumeRole role;
     field::MaterialId material; // 0 for Clearance
     uint32_t ownerRoute;
+    std::optional<CarvedGrade> grade={};
+    std::optional<RoundedPassage> rounded={};
 };
 struct CaveSurfaceBoundary {
     int64_t firstSkyRegionZ;
@@ -31,6 +35,8 @@ struct RegionConfig {
     bool generateNetwork=false; // opt-in seeded graph, not the migration fixtures
     RockStructure structure=RockStructure::Neutral;
     uint8_t entryChoice=0;
+    bool carveApproach=false; // experimental traversal candidate; subtract only
+    int32_t approachGroundQ=0; // measured at the portal from the current biome
 };
 struct PlannedChamber { uint32_t node;uint16_t horizontalQ,verticalQ;int8_t lean; };
 struct RegionPlan {
@@ -82,6 +88,17 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
             const auto& edge=(*ports)[i].edge;
             const bool cross=edge.axis==1&&edge.lo.z<boundary&&edge.hi.z==boundary;
             p.portalEnabled[i]=cross?(edge.lo.x==c.surfaceBoundary->entranceRegionX):!sky;
+            if(c.carveApproach&&!cross&&!sky&&edge.axis==1){
+                // One shaft for each band of three sectors. Both sides
+                // derive the selection from the same world border key.
+                auto group=edge.lo.x/3,slot=edge.lo.x%3;
+                if(slot<0){--group;slot+=3;}
+                uint64_t shaft=14695981039346656037ULL;
+                field::hashWord(shaft,f.seed^0x4445455053484146ULL);
+                field::hashWord(shaft,uint64_t(group));field::hashWord(shaft,uint64_t(edge.lo.z));
+                shaft^=shaft>>30;shaft*=0xbf58476d1ce4e5b9ULL;shaft^=shaft>>27;
+                p.portalEnabled[i]=uint64_t(slot)==shaft%3;
+            }
         }
         // The surface profile owns the open-air side. The selected entrance
         // is the mouth of the underground route, not a second sky tunnel.
@@ -106,6 +123,7 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         const int32_t x0=std::min(a.x,b.x)-radius,x1=std::max(a.x,b.x)+radius+1;
         const int32_t z0=std::min(a.z,b.z)-radius,z1=std::max(a.z,b.z)+radius+1;
         volume({x0,z0},{x1,z1},VolumeRole::Clearance,0,id);
+        if(c.carveApproach)p.volumes.back().rounded=RoundedPassage{a,b,radius};
         // Initial material bands are not permanent protection. Geometry subtracts the
         // union of all clearance from both other bands before deriving collision.
         if(!c.generateNetwork){
@@ -140,7 +158,8 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         };
         const bool fractured=c.structure==RockStructure::Fractured;
         const bool eroded=c.structure==RockStructure::Eroded;
-        const size_t desired=3+mixed(0x4348414d424552ULL)%(fractured?2:3);
+        const auto roomDice=mixed(0x4348414d424552ULL);
+        const size_t desired=c.carveApproach?2+roomDice%2:3+roomDice%(fractured?2:3);
         for(uint64_t attempt=0;attempt<80&&p.chambers.size()<desired;++attempt){
             const auto v=mixed(0x5349544500000000ULL+attempt);
             // Carve one seed-positioned chamber above the deep network in
@@ -148,9 +167,27 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
             // the cut, not an added shelf. Shape streams stay sector-local.
             const bool approach=approachRegion&&p.chambers.empty();
             const auto variation=uint64_t(std::max(1,radius/3));
-            const auto z=approach?span-margin-int32_t((v>>32)%variation):
+            auto z=approach?span-margin-int32_t((v>>32)%variation):
                 margin+int32_t((v>>32)%uint64_t(verticalRange));
-            const PointInRegionQ at{margin+int32_t(v%uint64_t(range)),z};
+            int32_t x=margin+int32_t(v%uint64_t(range));
+            if(c.carveApproach&&approach){
+                // The sky mouth owns the route. Choose the interior bank
+                // based on free span, then vary shape from the seed as before.
+                const auto skyPort=std::find_if(ports->begin(),ports->end(),[&](const auto& port){
+                    return port.edge.axis==1&&port.edge.lo==key;
+                });
+                if(skyPort==ports->end())return {};
+                constexpr int32_t chamberMargin=320;
+                const auto mouth=int32_t(skyPort->centerQ);
+                const auto candidate=mouth<mid?span-chamberMargin:chamberMargin;
+                const int32_t bend=int32_t(v%101);
+                x=candidate+(mouth<mid?-bend:bend);
+                // Raise the chamber only as much as required to fit the grade,
+                // bounded by the original retained-rock roof envelope.
+                const auto run=std::abs(x-mouth);
+                z=std::min(span-radius-180,std::max(z,span+radius+c.approachGroundQ-run));
+            }
+            const PointInRegionQ at{x,z};
             if(std::any_of(p.nodes.begin(),p.nodes.end(),[&](const auto& n){return md(n.point,at)<radius*2;}))continue;
             const auto n=node(at);
             const auto r=mixed(0x5348415045000000ULL+n);
@@ -159,7 +196,7 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
             const int32_t vertical=approach?std::min(deepHeight,span-at.z-radius):deepHeight;
             p.chambers.push_back({n,uint16_t(horizontal),uint16_t(vertical),int8_t(int((r>>32)%3)-1)});
         }
-        if(p.chambers.size()<3)return {};
+        if(p.chambers.size()<(c.carveApproach?2U:3U))return {};
         std::vector<std::pair<uint32_t,uint32_t>> links;
         auto connect=[&](uint32_t a,uint32_t b,bool drop,bool edge,bool xFirst){
             const auto u=p.nodes[a].point,v=p.nodes[b].point;
@@ -172,6 +209,20 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
             };
             const auto step=[&](uint32_t from,uint32_t to){walk(from,to);walk(to,from);};
             if(u.x==v.x||u.z==v.z){step(a,b);return;}
+            if(c.carveApproach){
+                if(edge){
+                    auto inside=u;
+                    if(u.x==0)inside.x=radius*2;
+                    else if(u.x==span)inside.x=span-radius*2;
+                    else if(u.z==0)inside.z=radius*2;
+                    else if(u.z==span)inside.z=span-radius*2;
+                    if(inside.x!=u.x||inside.z!=u.z){
+                        const auto throat=node(inside);
+                        step(a,throat);step(throat,b);return;
+                    }
+                }
+                step(a,b);return;
+            }
             const auto elbow=node(xFirst?PointInRegionQ{v.x,u.z}:PointInRegionQ{u.x,v.z});
             step(a,elbow);step(elbow,b);
         };
@@ -189,7 +240,7 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         for(uint32_t a=0;a<p.chambers.size();++a)for(uint32_t b=a+1;b<p.chambers.size();++b)
             if(std::find(links.begin(),links.end(),std::pair{a,b})==links.end())spare.emplace_back(a,b);
         const auto loop=mixed(0x4359434c45ULL);
-        if(!spare.empty()){
+        if(!spare.empty()&&(!c.carveApproach||(loop&3)==0)){
             const auto [a,b]=spare[loop%spare.size()];
             connect(a,b,(loop&8)!=0,false,(loop&1)!=0);
         }
@@ -201,7 +252,20 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
             uint32_t best=0;
             for(uint32_t j=1;j<p.chambers.size();++j)
                 if(md(at,p.nodes[j].point)<md(at,p.nodes[best].point))best=j;
-            connect(node(at),best,false,true,port.edge.axis==0);
+            if(c.carveApproach&&approachRegion&&port.edge.axis==1&&port.edge.lo==key){
+                const auto landing=p.nodes[p.chambers.front().node].point;
+                const PointInRegionQ start{u,span+radius+c.approachGroundQ};
+                if(std::abs(start.x-landing.x)*5<std::abs(start.z-landing.z)*4)return {};
+                const auto a=node(at),b=p.chambers.front().node;
+                const auto route=uint32_t(p.routes.size());
+                p.routes.push_back({route,a,b,RouteRole::Walk,c.standardCapability});
+                p.requiredRouteIds.push_back(route);
+                p.routes.push_back({route+1,b,a,RouteRole::Return,c.returnCapability});
+                p.requiredRouteIds.push_back(route+1);
+                const auto x0=std::min(start.x,landing.x)-radius,x1=std::max(start.x,landing.x)+radius+1;
+                p.volumes.push_back({{x0,std::min(start.z,landing.z)-radius},{x1,std::max(start.z,landing.z)+radius+1},
+                    VolumeRole::Clearance,0,route,CarvedGrade{start,landing,radius}});
+            }else connect(node(at),best,false,true,port.edge.axis==0);
         }
         return p;
     }

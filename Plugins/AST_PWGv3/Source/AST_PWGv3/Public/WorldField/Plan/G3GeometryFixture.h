@@ -20,7 +20,20 @@ inline std::optional<RegionPlan> planBiomeRegion(const field::Config& f,const Bi
     if(cfg.generateNetwork){
         const int64_t n=cfg.portals.regionChunks;
         if(n<=0||key.x<INT64_MIN/n||key.x>(INT64_MAX-(n-1))/n)return {};
-        (void)biome; // strata are selected inside each horizontal family
+        if(cfg.carveApproach&&cfg.surfaceBoundary&&n==1&&key.x==cfg.surfaceBoundary->entranceRegionX){
+            int64_t caveRow=0;
+            if(!field::add(cfg.surfaceBoundary->firstSkyRegionZ,-1,caveRow))return {};
+            if(key.z==caveRow){
+                auto sockets=cfg.portals;
+                sockets.protectSurfaceRoof=true;sockets.topUndergroundRow=caveRow;
+                sockets.topRoofQ=440;sockets.surfaceChoice=cfg.entryChoice;
+                const auto edge=canonicalEdge(key,{key.x,cfg.surfaceBoundary->firstSkyRegionZ});
+                const auto portal=edge?planPortal(f,sockets,*edge,0):std::nullopt;
+                const auto at=portal?baseSurface(f,biome,key.x,portal->centerQ):std::nullopt;
+                if(!at||cfg.surfaceBoundary->firstSkyRegionZ!=0)return {};
+                cfg.approachGroundQ=int32_t(at->chunkZ*BiomeSpanQ+at->zQ);
+            }
+        }
         const auto band=regionalFamilyWeightB(f,key.x*n+n/2,BiomeSpanQ/2);
         if(!band)return {};
         cfg.structure=*band>=32768?RockStructure::Fractured:RockStructure::Eroded;
@@ -89,7 +102,31 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         const auto x0=first(v.min.x+ox),x1=first(v.maxExclusive.x+ox);
         const auto z0=first(v.min.z+oz),z1=first(v.maxExclusive.z+oz);
         const uint8_t tag=v.role==VolumeRole::Clearance?3:v.role==VolumeRole::Support?2:1;
+        const auto inGrade=[&](int32_t x,int32_t z,int32_t pad){
+            if(v.rounded){
+                const auto& p=*v.rounded;
+                const int64_t px=x-ox-p.from.x,pz=z-oz-p.from.z;
+                const int64_t ex=p.to.x-p.from.x,ez=p.to.z-p.from.z;
+                const int64_t len=ex*ex+ez*ez;
+                const auto proj=std::clamp(px*ex+pz*ez,int64_t(0),len);
+                const auto dx=len?px-ex*proj/len:px,dz=len?pz-ez*proj/len:pz;
+                // Seeded irregularity over the rock, but retain the portal's
+                // exact radius at both ends and do not create new solids.
+                const auto ends=std::min(proj,len-proj);
+                const auto envelope=len?std::min<int64_t>(64,ends*256/len):0;
+                const auto noise=skirt.empty()?int64_t(0):int64_t(skirt[size_t((z-step/2)/step)*f.side+(x-step/2)/step])-75;
+                const auto radius=p.radius+pad+noise*envelope/84;
+                return dx*dx+dz*dz<=radius*radius;
+            }
+            if(!v.grade)return true;
+            const auto& g=*v.grade;
+            const int32_t tangent=std::clamp(x-ox,std::min(g.from.x,g.to.x),std::max(g.from.x,g.to.x));
+            const int32_t center=g.from.z+int32_t(int64_t(g.to.z-g.from.z)*(tangent-g.from.x)/(g.to.x-g.from.x));
+            const auto localZ=z-oz;
+            return localZ>=center-g.halfHeight-pad&&localZ<center+g.halfHeight+pad;
+        };
         for(auto z=z0;z<z1;++z) for(auto x=x0;x<x1;++x) {
+            if(!inGrade(x*step+step/2,z*step+step/2,0))continue;
             auto& current=tags[size_t(z)*f.side+x];
             current=std::max(current,tag);
         }
@@ -102,7 +139,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
                 const auto dz=std::max({loZ-(z*step+step/2),(z*step+step/2)-hiZ,0});
                 const auto i=size_t(z)*f.side+x;
                 const auto r=int32_t(skirt[i]);
-                if(dx*dx+dz*dz<=r*r) skirtAir[i]=1;
+                if(dx*dx+dz*dz<=r*r&&inGrade(x*step+step/2,z*step+step/2,r/3))skirtAir[i]=1;
             }
         }
     };
@@ -132,17 +169,31 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
                 for(auto x=first(cx-wx-chunkX);x<first(cx+wx+1-chunkX);++x) {
                     const int64_t vz=chunkZ+z*step+step/2-cz;
                     const int64_t vx=chunkX+x*step+step/2-cx-lean*vz/2;
-                    if(vx*vx*zz+vz*vz*xx<=xx*zz) skirtAir[size_t(z)*f.side+x]=1;
+                    const auto cell=size_t(z)*f.side+x;
+                    // Uneven erosion around the chamber, coherent across
+                    // neighboring samples; no loose rock is added.
+                    const int64_t grain=in.regions.carveApproach&&!skirt.empty()?
+                        std::clamp<int64_t>(96+(int64_t(skirt[cell])-70)/3,82,100):100;
+                    if((vx*vx*zz+vz*vz*xx)*100<=xx*zz*grain) skirtAir[cell]=1;
                 }
         };
         if(in.regions.generateNetwork){
+            size_t index=0;
             for(const auto& item:plan->chambers){
                 const auto at=plan->nodes[item.node].point;
-                const auto height=std::min({b,int32_t(item.verticalQ),at.z-1,span-at.z-1});
-                const auto width=std::min({a,int32_t(item.horizontalQ),
+                const bool mainVault=in.regions.carveApproach&&index++==0;
+                const auto h=int32_t(item.verticalQ),w=int32_t(item.horizontalQ);
+                const auto height=std::min({b,mainVault?h*5/4:h,at.z-1,span-at.z-1});
+                const auto width=std::min({a,mainVault?w*3/2:w,
                     at.x-height/2-1,span-at.x-height/2-1});
                 carveVault(at.x,at.z,width,height,item.lean);
                 if(item.lean)carveVault(at.x+item.lean*width/3,at.z-height/3,width/2,height/2,-item.lean);
+                if(mainVault&&width>80&&height>80){
+                    // Two overlapping lobes give a roomy centre and a
+                    // lower, skewed shoulder rather than one neat ellipse.
+                    const int32_t direction=item.lean<0?-1:1;
+                    carveVault(at.x-direction*width/3,at.z-height/4,width*2/3,height*2/3,-direction);
+                }
             }
         }else{
             carveVault(pivot.x,pivot.z,a,b,skew);

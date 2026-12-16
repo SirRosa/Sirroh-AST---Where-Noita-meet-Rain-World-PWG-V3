@@ -24,13 +24,14 @@ class BiomeConfig {
     uint16_t transitionHalfQ_,surfaceAmplitudeQ_;
     int16_t surfaceOffsetQ_;
     uint64_t hash_;
+    bool shapedSurface_;
     BiomeConfig(BiomeProfile a,BiomeProfile b,uint32_t v,int64_t center,uint16_t half,
-                uint16_t amplitude,int16_t surfaceOffset,uint64_t hash)
+                uint16_t amplitude,int16_t surfaceOffset,uint64_t hash,bool shapedSurface)
         :upper_(std::move(a)),lower_(std::move(b)),version_(v),transitionDepthQ_(center),
-         transitionHalfQ_(half),surfaceAmplitudeQ_(amplitude),surfaceOffsetQ_(surfaceOffset),hash_(hash){}
+          transitionHalfQ_(half),surfaceAmplitudeQ_(amplitude),surfaceOffsetQ_(surfaceOffset),hash_(hash),shapedSurface_(shapedSurface){}
 public:
     static std::optional<BiomeConfig> create(BiomeProfile a,BiomeProfile b,
-        uint32_t version,int64_t center,uint16_t half,uint16_t amplitude,int16_t surfaceOffset=0) {
+        uint32_t version,int64_t center,uint16_t half,uint16_t amplitude,int16_t surfaceOffset=0,bool shapedSurface=false) {
         const auto normalize=[](BiomeProfile& p) {
             if(!p.familyId || !p.surfaceVariant || !p.deepVariant ||
                p.materials.empty() || p.materials.size()>64) return false;
@@ -55,7 +56,8 @@ public:
             field::hashWord(h,0x535552464f464653ULL);
             field::hashWord(h,uint64_t(int64_t(surfaceOffset)));
         }
-        return BiomeConfig{std::move(a),std::move(b),version,center,half,amplitude,surfaceOffset,h};
+        if(shapedSurface)field::hashWord(h,0x52454c4945463630ULL);
+        return BiomeConfig{std::move(a),std::move(b),version,center,half,amplitude,surfaceOffset,h,shapedSurface};
     }
     const BiomeProfile& upper() const { return upper_; }
     const BiomeProfile& lower() const { return lower_; }
@@ -65,6 +67,7 @@ public:
     uint16_t surfaceAmplitudeQ() const { return surfaceAmplitudeQ_; }
     int16_t surfaceOffsetQ() const { return surfaceOffsetQ_; }
     uint64_t hash() const { return hash_; }
+    bool shapedSurface() const { return shapedSurface_; }
 };
 inline bool supportedBiomeField(const field::Config& f) {
     return f.valid() && uint64_t(f.side)*f.cellCmNumerator==1280ULL*f.cellCmDenominator;
@@ -83,7 +86,30 @@ inline std::optional<SurfaceAddress> baseSurface(const field::Config& f,
         return int64_t(h%uint64_t(2*a+1))-a;
     };
     int64_t q=knot(chunkX);
-    if(xQ && biome.surfaceAmplitudeQ()) {
+    if(biome.shapedSurface()){
+        // Broad valley/ridge field and a lower-amplitude shoulder layer
+        // sampled in world X. Integer owner keys give identical seams.
+        constexpr int64_t stride=3,width=stride*BiomeSpanQ,quarter=BiomeSpanQ/4;
+        auto band=chunkX/stride,rem=chunkX%stride;
+        if(rem<0){--band;rem+=stride;}
+        int64_t nextBand,nextChunk;
+        if(!field::add(band,1,nextBand)||!field::add(chunkX,1,nextChunk))return {};
+        const auto smooth=[](int64_t a,int64_t b,int64_t off,int64_t scale){
+            const auto t=off*65536/scale;
+            const auto ease=t*t*(196608-2*t)/(65536LL*65536LL);
+            return a+(b-a)*ease/65536;
+        };
+        const auto fine=[&](int64_t cx,int64_t slot){
+            uint64_t h=14695981039346656037ULL;
+            field::hashWord(h,f.seed^0x53484f554c444552ULL);field::hashWord(h,uint64_t(cx));field::hashWord(h,uint64_t(slot));
+            h^=h>>30;h*=0xbf58476d1ce4e5b9ULL;h^=h>>27;
+            h*=0x94d049bb133111ebULL;h^=h>>31;
+            return (int64_t(h&511)-255)*biome.surfaceAmplitudeQ()/1024;
+        };
+        const auto slot=xQ/quarter;
+        const auto shoulder=smooth(fine(chunkX,slot),slot==3?fine(nextChunk,0):fine(chunkX,slot+1),xQ%quarter,quarter);
+        q=smooth(knot(band),knot(nextBand),rem*BiomeSpanQ+xQ,width)+shoulder;
+    }else if(xQ && biome.surfaceAmplitudeQ()) {
         int64_t next;
         if(!field::add(chunkX,1,next)) return {};
         q+=(knot(next)-q)*xQ/BiomeSpanQ;
