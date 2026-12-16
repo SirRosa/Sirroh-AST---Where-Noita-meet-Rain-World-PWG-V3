@@ -1437,12 +1437,18 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bWideMode=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"));
     const bool bWideRoute=bWideMode&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WideTraversal"));
-    if(StepAutoPhase==2&&bWideMode&&!bWideRoute&&W->J1Interactive()){
+    const bool bProceduralSmoke=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
+    if(StepAutoPhase==2&&((bWideMode&&!bWideRoute)||bProceduralSmoke)&&W->J1Interactive()){
         if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
-        if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(TEXT("wide-landscape"));return;}
+        if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(bProceduralSmoke?TEXT("rule-generated-region"):TEXT("wide-landscape"));return;}
         if(FScreenshotRequest::IsScreenshotRequested())return;
         StepAutoPhase=11;
-        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_WIDE_NATIVE complete=1 x=%.3f z=%.3f"),X,P->GetActorLocation().Z);
+        if(bProceduralSmoke){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_PROCEDURAL_NATIVE complete=1 x=%.3f z=%.3f"),X,P->GetActorLocation().Z);
+        }else{
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_WIDE_NATIVE complete=1 x=%.3f z=%.3f"),X,P->GetActorLocation().Z);
+        }
         FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060WidePanorama"));return;
     }
     if(bMutationOnly&&StepAutoPhase==2&&W->J1Interactive()){
