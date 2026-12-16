@@ -9,6 +9,8 @@ eng=Path("D:/0 Sirro/UE 5.8.1/UE_5.8/Engine/Binaries/Win64/UnrealEditor.exe")
 args=argparse.ArgumentParser()
 args.add_argument("commit")
 args.add_argument("--seed",type=int,default=3367)
+args.add_argument("--tool",action="store_true",help="enable existing GP-050 tool; does not send input")
+args.add_argument("--manual",action="store_true",help="keep ready player session open until normal Esc or close")
 a=args.parse_args()
 assert len(a.commit)==40 and 0<a.seed<2**31
 dll=p/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
@@ -81,6 +83,8 @@ def start(role):
         "-ini:NetworkPrediction:[/Script/NetworkPrediction.NetworkPredictionSettingsObject]:Settings=(PreferredTickingPolicy=Fixed,ReplicatedManagerClassOverride=None,FixedTickFrameRate=60,bForceEngineFixTickForcePhysics=True,SimulatedProxyNetworkLOD=Interpolated,FixedTickInterpolationBufferedMS=100,IndependentTickInterpolationBufferedMS=100,IndependentTickInterpolationMaxBufferedMS=250,FixedTickInputSendCount=6,IndependentTickInputSendCount=6,MaximumRemoteInputFaultLimit=6)",
         f"-UserDir={d}",f"-PWGv3ExpectedSavedDir={d/'Saved'}",f"-PWGv3Evidence={d/'bridge'}",f"-AbsLog={d/'UE.log'}",f"-PWGv3Run={name}",f"-PWGv3Role={role}",
         f"-PWGv3Nonce={uuid.uuid4().hex}",f"-PWGv3Commit={a.commit}",f"-PWGv3Build={build}"]
+    if a.tool:cmd.append("-PWGv3GP050Tool")
+    if a.manual:cmd.append("-PWGv3GP060ManualCave")
     if role=="client":cmd.extend(["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"])
     (d/"args.json").write_text(json.dumps(cmd,indent=2),encoding="utf-8")
     with (d/"stdout.log").open("xb") as f: child=subprocess.Popen(cmd,cwd=p,stdout=f,stderr=subprocess.STDOUT)
@@ -109,7 +113,7 @@ try:
             all("J2_VIEWPORT_OBSERVED result=1" in f and "paired_tick" in f for f in found.values()) and
             all(len(x)==2 and all(count>0 for count in x.values()) for x in catalogues.values())):
             ready=True
-            end=time.monotonic()+80.
+            end=float("inf") if a.manual else time.monotonic()+80.
             print("GP060_PAIR_READY both_views=1 both_roles=1 ast_catalogues=1",flush=True)
         if any(f.intersection(terminal) for f in found.values()):break
         time.sleep(.5)

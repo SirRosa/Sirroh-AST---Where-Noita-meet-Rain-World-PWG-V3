@@ -2330,7 +2330,17 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"))&&
         FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"));
-    if(bGP060ManualCave&&HasAuthority()&&GetNetMode()==NM_Standalone){
+    // Same opt-in player test controls for the native paired world. Reuse
+    // the existing fixture camera after verified publication, not a new
+    // scene, and keep the default network/standalone flows untouched.
+    static const bool bGP060PairedManual=[](){
+        const auto Recipe=PWGv3J3UE::LocalIntegratedTerrainSeed();
+        return Recipe&&*Recipe&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualCave"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
+            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"));
+    }();
+    if((bGP060ManualCave&&HasAuthority()&&GetNetMode()==NM_Standalone)||
+       (bGP060PairedManual&&(GetNetMode()==NM_ListenServer||GetNetMode()==NM_Client))){
         if(WasInputKeyJustPressed(EKeys::Escape)){
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_MANUAL_EXIT escape=1"));
             FPlatformMisc::RequestExit(false,TEXT("GP060ManualCave"));return;

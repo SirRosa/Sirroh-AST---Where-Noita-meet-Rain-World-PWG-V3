@@ -1,6 +1,6 @@
 # GP-060: status integracji jaskini z PWG
 
-Stan o 15:42 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
+Stan o 15:49 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
 
 ## Co da się ocenić
 
@@ -31,6 +31,13 @@ Stan o 15:42 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie
 ## Kucanie solo — usunięto zgłoszony crash
 
 Build `c63f112c`, sesja `GP060-ManualCave-3367-128-08c2a6ab`, ta sama jaskinia. Rzeczywiste C: 86→60 cm (klatka 990), kolejne C: 60→86 cm (1632), zero ruchu stóp na podporze (środek z95.993→69.993→95.993). Silnik kontynuował normalną symulację. Zamknięcie Esc, wynik `engineFault=false`, oryginalne zapisy bez zmian. Nie oznacza odbioru kucania w MP ani pod niskim sklepieniem.
+
+## Potwierdzone ładowanie i rzeczywiste krawędzie na parze
+
+- Build `eed58ef5`, sesja `GP060-PairedFoundation-3367-e13aab3e`: ten sam seed, odcinki i hash. Od aktywacji pola do rzeczywistego wyrównania klienta 44,0 s zamiast 346,7 s (prawie 8×); mediana archiwów NP9 5 444 zamiast 14 389 bajtów. Wczytanie oryginalnego procesu silnika jest osobnym kosztem. Nie ekstrapolować z wycinka na cały świat.
+- Na aktywnym polu natywny odczyt AST wykazał 59 punktów na rzeczywistych, związanych krawędziach terenowych pod ziemią (TX1); obie role zachowały te same 24 definicje animacji. Nie wywołano wspinania.
+- Nagranie ruchu ani odbiór grywalności nie były częścią próby. Naciśnięcie C **po** zgodnym starcie ujawniło osobny błąd MP: natywna kapsuła zmieniła się 86→60 cm, lecz stała deklaracja uczestnika nadal oczekiwała 86 cm. Silnik wybrał ochronne zamknięcie (kod 43, próba FAIL dla kucania MP). Tryb solo zaliczony osobno. Nie wyłączono walidacji ani nie oznaczono połączonej sesji jako bezwarunkowo stabilnej.
+- Ręczne sterowanie opcjonalnie używa istniejącej kamery śledzącej i Esc także w parze, po potwierdzeniu gotowości. Bez automatycznego limitu dla gracza. To przygotowanie do wskazanego przez Pawła zakresu, nie obejście błędu MP.
 
 ## Jak zweryfikować
 
