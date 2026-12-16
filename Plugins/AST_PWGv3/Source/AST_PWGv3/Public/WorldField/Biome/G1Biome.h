@@ -1,0 +1,114 @@
+#pragma once
+#include "WorldField/Field.h"
+
+namespace pwg::gp060 {
+inline constexpr uint16_t BiomeSpanQ = 2560;
+
+struct BiomeProfile {
+    uint32_t familyId, surfaceVariant, deepVariant;
+    int64_t deepFromQ;
+    std::vector<field::MaterialId> materials;
+};
+struct BiomeSample {
+    uint32_t familyA,familyB,variantA,variantB;
+    uint16_t weightA,weightB;
+    int64_t depthQ;
+};
+struct SurfaceAddress { int64_t chunkZ; uint16_t zQ; };
+
+// Two fixture layers only; no named biomes, palette, materials or world defaults.
+class BiomeConfig {
+    BiomeProfile upper_,lower_;
+    uint32_t version_;
+    int64_t transitionDepthQ_;
+    uint16_t transitionHalfQ_,surfaceAmplitudeQ_;
+    uint64_t hash_;
+    BiomeConfig(BiomeProfile a,BiomeProfile b,uint32_t v,int64_t center,uint16_t half,
+                uint16_t amplitude,uint64_t hash)
+        :upper_(std::move(a)),lower_(std::move(b)),version_(v),transitionDepthQ_(center),
+         transitionHalfQ_(half),surfaceAmplitudeQ_(amplitude),hash_(hash){}
+public:
+    static std::optional<BiomeConfig> create(BiomeProfile a,BiomeProfile b,
+        uint32_t version,int64_t center,uint16_t half,uint16_t amplitude) {
+        const auto normalize=[](BiomeProfile& p) {
+            if(!p.familyId || !p.surfaceVariant || !p.deepVariant ||
+               p.materials.empty() || p.materials.size()>64) return false;
+            std::sort(p.materials.begin(),p.materials.end());
+            return p.materials.front()!=0 &&
+                std::adjacent_find(p.materials.begin(),p.materials.end())==p.materials.end();
+        };
+        if(!version || !half || amplitude>BiomeSpanQ || a.familyId==b.familyId ||
+           center<INT64_MIN+half || center>INT64_MAX-half ||
+           !normalize(a) || !normalize(b)) return {};
+        uint64_t h=14695981039346656037ULL;
+        for(uint64_t word:{uint64_t(version),uint64_t(center),uint64_t(half),uint64_t(amplitude)})
+            field::hashWord(h,word);
+        for(const auto* p:{&a,&b}) {
+            for(uint64_t word:{uint64_t(p->familyId),uint64_t(p->surfaceVariant),
+                uint64_t(p->deepVariant),uint64_t(p->deepFromQ),uint64_t(p->materials.size())})
+                field::hashWord(h,word);
+            for(auto material:p->materials) field::hashWord(h,material);
+        }
+        return BiomeConfig{std::move(a),std::move(b),version,center,half,amplitude,h};
+    }
+    const BiomeProfile& upper() const { return upper_; }
+    const BiomeProfile& lower() const { return lower_; }
+    uint32_t version() const { return version_; }
+    int64_t transitionDepthQ() const { return transitionDepthQ_; }
+    uint16_t transitionHalfQ() const { return transitionHalfQ_; }
+    uint16_t surfaceAmplitudeQ() const { return surfaceAmplitudeQ_; }
+    uint64_t hash() const { return hash_; }
+};
+inline bool supportedBiomeField(const field::Config& f) {
+    return f.valid() && uint64_t(f.side)*f.cellCmNumerator==1280ULL*f.cellCmDenominator;
+}
+inline std::optional<SurfaceAddress> baseSurface(const field::Config& f,
+    const BiomeConfig& biome,int64_t chunkX,uint16_t xQ) {
+    if(!supportedBiomeField(f) || xQ>=BiomeSpanQ) return {};
+    const auto knot=[&](int64_t x) {
+        uint64_t h=14695981039346656037ULL;
+        for(uint64_t word:std::array<uint64_t,4>{0x4731535552464143ULL,f.seed,
+             biome.version(),uint64_t(x)}) field::hashWord(h,word);
+        // Finalize FNV before reducing to a small bounded test height.
+        h^=h>>30; h*=0xbf58476d1ce4e5b9ULL; h^=h>>27;
+        h*=0x94d049bb133111ebULL; h^=h>>31;
+        const int64_t a=biome.surfaceAmplitudeQ();
+        return int64_t(h%uint64_t(2*a+1))-a;
+    };
+    int64_t q=knot(chunkX);
+    if(xQ && biome.surfaceAmplitudeQ()) {
+        int64_t next;
+        if(!field::add(chunkX,1,next)) return {};
+        q+=(knot(next)-q)*xQ/BiomeSpanQ;
+    }
+    int64_t z=q/BiomeSpanQ, local=q%BiomeSpanQ;
+    if(local<0) { --z; local+=BiomeSpanQ; }
+    return SurfaceAddress{z,uint16_t(local)};
+}
+inline std::optional<BiomeSample> sampleBiome(const field::Config& f,
+    const BiomeConfig& biome,const field::Key& chunk,uint16_t xQ,uint16_t zQ) {
+    if(zQ>=BiomeSpanQ) return {};
+    const auto s=baseSurface(f,biome,chunk.x,xQ);
+    if(!s) return {};
+    const int64_t edge=INT64_MAX/BiomeSpanQ;
+    // Shift by the local delta before multiplication when the unshifted
+    // chunk term would be one chunk outside the representable range.
+    int64_t base=int64_t(s->zQ)-zQ, sz=s->chunkZ;
+    if(base<0) { base+=BiomeSpanQ; --sz; }
+    int64_t chunks;
+    if(chunk.z==INT64_MIN || !field::add(sz,-chunk.z,chunks)) return {};
+    int64_t depth;
+    if(chunks>=0) {
+        if(chunks>edge || !field::add(chunks*BiomeSpanQ,base,depth)) return {};
+    } else {
+        if(chunks < -edge-1 || !field::add((chunks+1)*BiomeSpanQ,base-BiomeSpanQ,depth)) return {};
+    }
+    const auto lo=biome.transitionDepthQ()-biome.transitionHalfQ();
+    const auto hi=biome.transitionDepthQ()+biome.transitionHalfQ();
+    const uint16_t wb=depth<=lo?0:depth>=hi?65535:
+        uint16_t(uint64_t(depth-lo)*65535/uint64_t(hi-lo));
+    const auto& a=biome.upper(); const auto& b=biome.lower();
+    return BiomeSample{a.familyId,b.familyId,depth<a.deepFromQ?a.surfaceVariant:a.deepVariant,
+        depth<b.deepFromQ?b.surfaceVariant:b.deepVariant,uint16_t(65535-wb),wb,depth};
+}
+}
