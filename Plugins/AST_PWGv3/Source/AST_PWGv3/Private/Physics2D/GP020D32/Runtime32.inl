@@ -1455,6 +1455,7 @@ struct FPWGv3DynamicWorld {
         const bool bGP060Preview=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedCourse"));
         const bool bGP060Fresh=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"));
         const bool bGP060Wide=bGP060Fresh&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"));
+        const bool bGP060Joined=bGP060Wide&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060JoinedWindow"));
         if(bGP060Preview||bGP060Fresh){
 #if UE_BUILD_DEVELOPMENT
             if((bGP060Preview&&bGP060Fresh)||
@@ -1473,7 +1474,9 @@ struct FPWGv3DynamicWorld {
         auto Selected=PWGv3J3UE::SelectFixture(C,bGP060Fresh?uint16_t(128):*Scaled);if(!Selected)return false;
         if(bGP060Fresh)C.generatorHash=bGP060Wide?pwg::gp060::FreshWideGeneratorHash:pwg::gp060::FreshFixtureGeneratorHash;
         if(bGP060Wide){
-            Selected=F::a2::ActiveSet::create(C,{{-2,0},{-1,0},{0,0},{1,0}},512);
+            Selected=F::a2::ActiveSet::create(C,bGP060Joined?
+                std::vector<F::Key>{{-1,0},{0,0},{1,0},{2,0}}:
+                std::vector<F::Key>{{-2,0},{-1,0},{0,0},{1,0}},512);
             if(!Selected)return false;
         }
         J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
@@ -1767,6 +1770,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     (unsigned long long)C.seed,unsigned(C.side),(unsigned long long)terrain->cells.size(),
                     (unsigned long long)terrain->contourRuns,unsigned(terrain->chamberRadiusQ));
                 if(bGP060Wide)UE_LOG(LogGP020C,Display,TEXT("GP060_WIDE_READY width_cm=5120 owners=4 no_save=1"));
+                if(bGP060Joined)UE_LOG(LogGP020C,Display,TEXT("GP060_JOINED_WINDOW seam_x=2560 home_region=0 next_region=1"));
                 Chunks=std::move(terrain->cells);
             }else if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
             if(bGP060Preview){
