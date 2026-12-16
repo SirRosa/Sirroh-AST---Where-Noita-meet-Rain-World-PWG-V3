@@ -1,6 +1,6 @@
 # GP-060: status integracji jaskini z PWG
 
-Stan o 15:40 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
+Stan o 15:42 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
 
 ## Co da się ocenić
 
@@ -27,6 +27,10 @@ Stan o 15:40 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie
 - Build `4a54a786`, sesja `GP060-PairedFoundation-3367-7f2f1b5c`. Potwierdzone oba no-save, zgodny hash jaskini 3367, 341 odcinków, ten sam widok pola i rzeczywiste podparcie postaci. Host odebrał instalację TX1 o 15:37:05.023, klient potwierdził natywne wyrównanie klatki o 15:37:06.077 i wykonał własne klatki rozgrywki. Termin od uruchomienia pola: 346.7 s. Oryginalne zapisy niezmienione.
 - Katalog AST odczytany przez rzeczywiste silnikowe komponenty: 12 definicji na postać, 24/24 identyczne wpisy po obu stronach. To dowód katalogu i gotowości wspólnej ścieżki, nie dowód ręcznego łapania konkretnej krawędzi. W tym celu następna próba odczyta kandydatów z aktywnego pola autorytetu i sprawdzi, czy przypisano im rzeczywiste krawędzie fizyki.
 - Do P1 dopisano czas dojścia klienta do pierwszej możliwej rozgrywki. `c63f112c` zbudowany, stosuje już istniejącą kompresję po dokładnej zgodności opt-in i wersji danych; nadal bez zmiany limitów lub walidacji. Pomiar tej wersji w parze jeszcze otwarty.
+
+## Kucanie solo — usunięto zgłoszony crash
+
+Build `c63f112c`, sesja `GP060-ManualCave-3367-128-08c2a6ab`, ta sama jaskinia. Rzeczywiste C: 86→60 cm (klatka 990), kolejne C: 60→86 cm (1632), zero ruchu stóp na podporze (środek z95.993→69.993→95.993). Silnik kontynuował normalną symulację. Zamknięcie Esc, wynik `engineFault=false`, oryginalne zapisy bez zmian. Nie oznacza odbioru kucania w MP ani pod niskim sklepieniem.
 
 ## Jak zweryfikować
 

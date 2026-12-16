@@ -2352,8 +2352,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     const int Side=U==0?1:-1;
                     if(Field.field->convexGripCorner(D,Side)!=T::LedgeStatus::Ready||
                        !Q::hostFieldSupport(*Field.field,D,*Joint))continue;
-                    const auto Anchor=Field.field->resolve(D).anchor;
-                    if(Anchor.z< -200.)Keys.emplace_back(int32(Anchor.x),int32(Anchor.z));
+                    const auto GripPoint=Field.field->resolve(D).anchor;
+                    if(GripPoint.z< -200.)Keys.emplace_back(int32(GripPoint.x),int32(GripPoint.z));
                 }
             }
         }
