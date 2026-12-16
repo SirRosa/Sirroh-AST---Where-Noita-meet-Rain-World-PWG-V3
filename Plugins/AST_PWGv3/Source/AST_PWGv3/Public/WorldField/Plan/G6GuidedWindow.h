@@ -62,7 +62,9 @@ inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& 
 }
 inline std::optional<BoundedGeometryCandidate> admitGuided128(const field::Config& f,
     std::shared_ptr<const field::Registry> registry,const GuidedWindow128& shape,
-    const field::a2::ActiveSet& active,uint64_t epoch,uint64_t rev,int& lift){
+    const field::a2::ActiveSet& active,uint64_t epoch,uint64_t rev,int& lift,int* reason=nullptr){
+    const auto set=[&](int code){if(reason)*reason=code;};
+    set(10);
     using W=GuidedWindow128;
     if(!registry||!active.accepts(f)||f.side!=128||shape.voxels.size()!=size_t(W::w)*W::h)return {};
     constexpr int startX=-40-W::left*W::side;
@@ -70,7 +72,7 @@ inline std::optional<BoundedGeometryCandidate> admitGuided128(const field::Confi
     for(int y=W::h-1;y>=0;--y)if(shape.voxels[size_t(y)*W::w+startX]){
         originFloor=y+W::bottom*W::side+1;break;
     }
-    if(originFloor==-10000)return {};
+    if(originFloor==-10000){set(20);return {};}
     // Presentation origin only: move the entire mask by the same number
     // of cells to align its surface with the existing pawn start. The
     // shape/fingerprint remain exactly as generated, not flattened.
@@ -85,20 +87,21 @@ inline std::optional<BoundedGeometryCandidate> admitGuided128(const field::Confi
             cells[size_t(z)*W::side+x]=solid?7:0;
         }
         auto ch=field::Chunk::create({key,epoch,rev},f.side,std::move(cells),*registry);
-        if(!ch)return {};
+        if(!ch){set(30);return {};}
         chunks.emplace(key,std::move(ch));
     }
     auto store=field::FieldStore::create(f,registry,chunks,active.fieldLimits());
-    if(!store)return {};
+    if(!store){set(40);return {};}
     const auto terrain=store->prepare(store->read(),1,1,{},active.owners());
-    if(terrain.error!=field::PublishError::None)return {};
+    if(terrain.error!=field::PublishError::None){set(100+int(terrain.error));return {};}
     const auto root=terrain.prepared.preview();
-    if(!root||!active.acceptsRoot(*root,epoch))return {};
+    if(!root||!active.acceptsRoot(*root,epoch)){set(50);return {};}
     size_t runs=0;
     for(auto key:active.owners()){
-        const auto c=root->derived(key);if(!c)return {};runs+=c->runs.size();
+        const auto c=root->derived(key);if(!c){set(60);return {};}runs+=c->runs.size();
     }
-    if(!runs||runs>active.maxRuns())return {};
+    if(!runs||runs>active.maxRuns()){set(70);return {};}
+    set(0);
     return BoundedGeometryCandidate{std::move(chunks),148,610,runs};
 }
 }

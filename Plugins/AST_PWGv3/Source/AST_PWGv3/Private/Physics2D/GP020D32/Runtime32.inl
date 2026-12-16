@@ -1498,10 +1498,36 @@ struct FPWGv3DynamicWorld {
                 std::vector<F::Key>{{-2,0},{-1,0},{0,0},{1,0}},512);
             if(!Selected)return false;
         }
-        J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
-        Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         if(!Registry)return false;
+        std::optional<pwg::gp060::BoundedGeometryCandidate> GuidedTerrain;
+        if(bGP060Guided){
+            namespace G=pwg::gp060;
+            const auto shaped=G::BiomeConfig::create({1,11,12,100,{7}},
+                {2,21,22,400,{42}},1,180,90,540,0,true);
+            const auto window=shaped?G::buildGuidedWindow128(C,*Registry,*shaped,Epoch,1):std::nullopt;
+            int lift=0,reason=10;
+            if(window){
+                GuidedTerrain=G::admitGuided128(C,Registry,*window,*Selected,Epoch,1,lift,&reason);
+                if(!GuidedTerrain&&reason==100+int(F::PublishError::Budget)){
+                    // Keep the approved cell field intact. A smaller
+                    // presentation set leaves the southeast chunk outside
+                    // this local camera/physics witness, not out of the recipe.
+                    const auto reduced=F::a2::ActiveSet::create(C,{{-1,-1},{-1,0},{0,0}},Selected->maxRuns());
+                    if(reduced){
+                        GuidedTerrain=G::admitGuided128(C,Registry,*window,*reduced,Epoch,1,lift,&reason);
+                        if(GuidedTerrain)Selected=reduced;
+                    }
+                }
+            }
+            UE_LOG(LogGP020C,Display,TEXT("GP060_GUIDED_WORLD seed=%llu built=%d field=%016llx entry_choice=%d lift_cells=%d published=%d owners=%u runs=%u reason=%d"),
+                (unsigned long long)C.seed,int32(bool(window)),(unsigned long long)(window?window->fingerprint:0),
+                window?int32(window->entryChoice):-1,lift,int32(bool(GuidedTerrain)),unsigned(Selected->owners().size()),
+                GuidedTerrain?unsigned(GuidedTerrain->contourRuns):0U,reason);
+            if(!GuidedTerrain)return false;
+        }
+        J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
+        Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
         const bool R3Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP050R3Dormant="));
         if(APWGv3DynamicPlayground::R3PairRequested()&&!R3Requested)return false;
         if(R3Requested){
@@ -1802,16 +1828,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                         (unsigned long long)C.seed,unsigned(entry->variant),unsigned(C.side),arrival.capsuleCenter.x,arrival.capsuleCenter.z);
                 }
                 std::optional<G::BoundedGeometryCandidate> terrain;
-                if(bGP060Guided){
-                    const auto shaped=G::BiomeConfig::create({1,11,12,100,{7}},
-                        {2,21,22,400,{42}},1,180,90,540,0,true);
-                    const auto window=shaped?G::buildGuidedWindow128(C,*Registry,*shaped,Epoch,1):std::nullopt;
-                    int lift=0;
-                    if(window)terrain=G::admitGuided128(C,Registry,*window,J1Active,Epoch,1,lift);
-                    UE_LOG(LogGP020C,Display,TEXT("GP060_GUIDED_WORLD seed=%llu built=%d field=%016llx entry_choice=%d lift_cells=%d published=%d"),
-                        (unsigned long long)C.seed,int32(bool(window)),(unsigned long long)(window?window->fingerprint:0),
-                        window?int32(window->entryChoice):-1,lift,int32(bool(terrain)));
-                }else if(biome)terrain=G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active);
+                if(bGP060Guided)terrain=std::move(GuidedTerrain);
+                else if(biome)terrain=G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active);
                 if(!terrain)return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_FRESH_TERRAIN_READY seed=%llu side=%u chunks=%llu runs=%llu chamber_q=%u no_save=1"),
                     (unsigned long long)C.seed,unsigned(C.side),(unsigned long long)terrain->cells.size(),
