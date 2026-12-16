@@ -92,6 +92,41 @@ int main(){
     }
     std::cout<<" return_walk_geometry="<<(returns?"CANDIDATE":"NO_SAMPLED_STEP_ROUTE")
              <<" sampled="<<nodes.size()<<" reached="<<open.size()<<" highest_cm="<<highest;
+    // Optimistic, fixed-velocity horizontal arc on static supports. The
+    // PWG Box2D world is 981 cm/s^2; the accepted AST row reports 500 cm/s
+    // vertical and 300 cm/s horizontal. It is an offline geometry
+    // candidate check (no verification of run-up, drive or climbing).
+    constexpr double gravity=981.,up=500.,horiz=300.;
+    std::vector<uint8_t> jumpSeen(nodes.size());jumpSeen[0]=1;
+    std::vector<size_t> jobs{0};size_t arcs=0,clear=0;bool jumpReturn=false;
+    double jumpPeak=nodes[0].q.z;
+    for(size_t k=0;k<jobs.size()&&!jumpReturn;++k){
+      const auto a=nodes[jobs[k]].q;jumpPeak=std::max(jumpPeak,a.z);
+      if(nodes[jobs[k]].surface){jumpReturn=true;break;}
+      for(size_t j=1;j<nodes.size();++j){
+        if(jumpSeen[j])continue;
+        const auto b=nodes[j].q;const double dx=b.x-a.x,dz=b.z-a.z;
+        if(std::abs(dx)<=24.&&std::abs(dz)<=30.01){
+          const double at=std::max(a.z,b.z);
+          if(sweeps({{a,0.},{{a.x,at},0.},{{b.x,at},0.},{b,0.}})){
+            jumpSeen[j]=1;jobs.push_back(j);continue;
+          }
+        }
+        // Keep the search close to the entrance. Much lower chambers
+        // aren't a return witness and don't need to be traversed here.
+        if(dz< -150.||std::abs(dx)>360.||dz>up*up/(2.*gravity))continue;
+        const double t=(up+std::sqrt(up*up-2.*gravity*dz))/gravity;
+        if(std::abs(dx)>horiz*t)continue;
+        const int steps=std::max(2,int(std::ceil(t*60.)));
+        const double dt=t/steps,err=gravity*dt*dt/8.;
+        std::vector<T::PathPoint> arc;arc.reserve(size_t(steps)+1);
+        for(int i=0;i<steps;++i){const double u=i*dt;arc.push_back({{a.x+dx*u/t,a.z+up*u-gravity*u*u/2.},err});}
+        arc.push_back({b,0.});
+        ++arcs;if(sweeps(arc)){++clear;jumpSeen[j]=1;jobs.push_back(j);}
+      }
+    }
+    std::cout<<" return_jump_geometry="<<(jumpReturn?"CANDIDATE":"NO_SAMPLED_ARC_ROUTE")
+             <<" arcs="<<arcs<<" clear_arcs="<<clear<<" reached_with_jump="<<jobs.size()<<" highest_with_jump_cm="<<jumpPeak;
   }
   std::cout<<"\n";return 0;
  }
