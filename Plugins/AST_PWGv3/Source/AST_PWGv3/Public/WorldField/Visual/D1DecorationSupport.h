@@ -1,6 +1,7 @@
 #pragma once
 #include "WorldField/Visual/ShowcaseField.h"
 #include <tuple>
+#include <set>
 
 namespace pwg::field::visual::d1 {
 // The initial canonical field determines candidate identities. A later
@@ -28,10 +29,66 @@ class BaselineDecorations {
         }
         return true;
     }
+    // Same visual families, sizes and immutable support policy as the existing
+    // showcase. Expand coverage, not the authored palette or terrain shape.
+    static std::optional<std::vector<Anchor>> basinCandidates(const Snapshot& root){
+        auto out=showcase::decorations(root);
+        const auto& c=root.config();
+        if(!out||c.seed!=3367||c.side!=128||c.cellCmNumerator!=10||root.chunks().size()!=28)return {};
+        using KeyTuple=std::tuple<int64_t,int64_t,uint16_t,uint16_t,showcase::Kind>;
+        std::set<KeyTuple> seen;
+        auto id=[](const Anchor& a){return KeyTuple{a.cell.chunk.x,a.cell.chunk.z,a.cell.x,a.cell.z,a.kind};};
+        for(const auto& a:*out)seen.insert(id(a));
+        size_t ownerCount=0;
+        for(const auto& [key,chunk]:root.chunks()){
+            const auto contour=root.derived(key);
+            if(!contour)continue; // unowned halo never owns decoration
+            if(++ownerCount>10||key.x< -2||key.x>1||key.z< -2||key.z>0||
+               contour->owner!=chunk->stamp())return {};
+            size_t added=0;
+            uint8_t family[5]{};
+            for(const auto& run:contour->runs){
+                if(added>=24||out->size()>=320)break;
+                if(run.a.z!=run.b.z||(run.direction!=0&&run.direction!=2))continue;
+                const bool ceiling=run.direction==0;
+                const auto lo=std::min(run.a.x,run.b.x),hi=std::max(run.a.x,run.b.x);
+                if(int(hi)-int(lo)<3)continue;
+                const int globalX=int(key.x)*1280+int(lo)*10;
+                const int z=int(key.z)*1280+int(run.a.z)*10;
+                if(ceiling&&z>100)continue;
+                // Integer grid (world coordinate) preserves phase at owner seams.
+                const int spacing=ceiling?90:(z>0?30:150);
+                const int phase=ceiling?-1045:(z>0?-1045:-945);
+                const int rem=((globalX-phase)%spacing+spacing)%spacing;
+                for(int x=globalX+(rem?spacing-rem:0);x<globalX+int(hi-lo)*10&&added<24;x+=spacing){
+                    if(std::abs(x)<=1045&&z> -665)continue; // preserve the central pass verbatim
+                    const int col=(x-int(key.x)*1280)/10;
+                    const auto cell=offset(Address{key,0,0},col,int(run.a.z)-(ceiling?0:1),128);
+                    if(!cell||cell->chunk!=key)continue;
+                    const auto salt=showcase::stable(x,z,c.seed+(ceiling?1:z>0?0:2));
+                    const auto kind=ceiling?showcase::Kind::Root:(z>0?showcase::Kind::Grass:
+                        ((salt&1)?showcase::Kind::Stone:showcase::Kind::Fungi));
+                    const auto which=uint8_t(kind);
+                    if(family[which]>=8)continue;
+                    const double width=ceiling?9.+(salt&7):z>0?6.+(salt&7):45.;
+                    const double height=ceiling?45.+((salt>>5)&63):z>0?24.+(salt&31):42.;
+                    if(!ceiling&&z<=0){
+                        const auto high=showcase::solidAt(root,x,z+70);
+                        if(!high||*high)continue;
+                    }
+                    const Anchor a{kind,*cell,double(x),double(z),width,height,salt};
+                    if(!supported(root,a)||!seen.insert(id(a)).second)continue;
+                    out->push_back(a);++added;++family[which];
+                }
+            }
+        }
+        if(ownerCount!=10)return {};
+        return out;
+    }
 public:
-    static std::optional<BaselineDecorations> capture(const Snapshot& verifiedBase){
+    static std::optional<BaselineDecorations> capture(const Snapshot& verifiedBase,bool completeBasin=false){
         if(verifiedBase.transaction()!=1)return {};
-        auto list=showcase::decorations(verifiedBase);
+        auto list=completeBasin?basinCandidates(verifiedBase):showcase::decorations(verifiedBase);
         if(!list||list->size()>320)return {};
         BaselineDecorations result;result.identity_=verifiedBase.config();
         for(const auto& a:*list)if(supported(verifiedBase,a))result.candidates_.push_back(a);

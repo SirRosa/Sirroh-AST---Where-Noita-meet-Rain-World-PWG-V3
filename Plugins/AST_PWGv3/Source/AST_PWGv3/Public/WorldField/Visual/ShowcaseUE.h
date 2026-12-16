@@ -306,8 +306,12 @@ class FShowcaseScene final {
         if(GuidedDecorationScope()){
             const auto WorldEpoch=B->id.content.request.fieldEpoch;
             if(GuidedBaseline&&Epoch!=WorldEpoch)GuidedBaseline.reset();
-            if(!GuidedBaseline&&R.transaction()==1)
-                GuidedBaseline=pwg::field::visual::d1::BaselineDecorations::capture(R);
+            if(!GuidedBaseline&&R.transaction()==1){
+                const bool Complete=B->source->owners.size()==10&&
+                    FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CompleteBasin"));
+                GuidedBaseline=pwg::field::visual::d1::BaselineDecorations::capture(R,Complete);
+                if(Complete&&!GuidedBaseline)return false;
+            }
             // No initial canonical snapshot means no local vegetation.
             // Do not seed an already edited/recovered chunk as a new base.
             if(GuidedBaseline)Plan=GuidedBaseline->project(R);
