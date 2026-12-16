@@ -1,0 +1,71 @@
+#pragma once
+#include "WorldField/Plan/G6ValleySilhouette.h"
+
+namespace pwg::gp060::wide {
+inline constexpr uint64_t GeneratorHash=0x4750303630574944ULL;
+inline constexpr int CanonicalPitchQ=20;
+inline int32_t skyline(int32_t x) {
+    static constexpr std::array<valley::Knot,25> profile{{
+        {-3840,388},{-2610,445},{-2310,485},{-2200,419},{-1940,446},
+        {-1660,380},{-1350,303},{-1230,327},{-940,214},{-790,176},
+        {-540,55},{-452,11},{-345,11},{-179,39},{90,113},
+        {281,173},{438,336},{660,476},{914,510},{1215,486},
+        {1480,594},{1720,580},{1935,674},{2390,599},{3840,408}}};
+    return valley::profile(profile,x);
+}
+inline bool rooms(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
+    const auto warp=(valley::triangle(x+z*2+int32_t(seed%661),560)-140)*
+        std::min<int32_t>(detailQ,96)/420;
+    const auto lens=[&](int cx,int cz,int wx,int hz,int lean){
+        const int64_t dz=z-2*cz;
+        const int64_t dx=x-2*cx-lean*dz/6+warp;
+        const int64_t a=2*wx,b=2*hz;
+        if(std::abs(dx)>a||std::abs(dz)>b)return false;
+        return dx*dx*b*b+dz*dz*a*a<=a*a*b*b;
+    };
+    // Two chambers under the west shoulder. The lowest one widens where
+    // the exterior cut goes under the upper ridge.
+    const std::array<valley::Knot,6> west{{
+        {-2460,127},{-2020,110},{-1620,96},{-1280,106},{-960,142},{-765,169}}};
+    const int32_t westFloor=valley::profile(west,x);
+    const bool westPass=x>=-4160&&x<=-1530&&z>=westFloor&&z<westFloor+430;
+    const bool westRoom=(lens(-1910,259,489,116,-1)||lens(-1370,236,423,105,1))&&z>=westFloor;
+    // The eastern shoulder rises over the mouth and shelters a pair of rooms
+    // at two levels, joined by an oblique neck; no walls outside this body.
+    const std::array<valley::Knot,7> east{{
+        {310,182},{565,146},{868,103},{1180,70},{1460,72},{1850,105},{2290,128}}};
+    const int32_t eastFloor=valley::profile(east,x);
+    const bool eastPass=x>=620&&x<=4370&&z>=eastFloor&&z<eastFloor+432;
+    const bool eastRoom=(lens(1020,235,590,158,1)||lens(1825,256,498,139,-2))&&z>=eastFloor;
+    const bool upper=lens(2060,460,405,118,-1)||lens(1690,382,247,126,3);
+    return westPass||westRoom||eastPass||eastRoom||upper;
+}
+inline bool solid(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
+    return z<skyline(x)&&!rooms(x,z,seed,detailQ);
+}
+inline std::optional<std::shared_ptr<const field::Chunk>> buildChunk(
+        const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
+        field::Key key,uint64_t epoch,uint64_t revision,field::MaterialId upper,
+        field::MaterialId lower,uint16_t detailQ) {
+    if(key.x< -3||key.x>2||key.z< -1||key.z>1||!supportedBiomeField(f)||
+       !epoch||!revision||!registry.find(upper)||!registry.find(lower))return {};
+    const int32_t step=BiomeSpanQ/int32_t(f.side);
+    const int32_t x0=int32_t(key.x)*BiomeSpanQ,z0=int32_t(key.z)*BiomeSpanQ;
+    std::vector<field::MaterialId> cells(size_t(f.side)*f.side);
+    for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
+        const auto lx=uint16_t(x*step+step/2),lz=uint16_t(z*step+step/2);
+        // Share the physical topology between render densities. If the
+        // four-owner envelope is full, only simplify the contour sampling,
+        // never the reserved height of a passage.
+        const int32_t grid=detailQ?CanonicalPitchQ:2*CanonicalPitchQ;
+        const int32_t sx=lx/grid*grid+grid/2,sz=lz/grid*grid+grid/2;
+        if(!solid(x0+sx,z0+sz,f.seed,detailQ))continue;
+        const auto sample=sampleBiome(f,biome,key,lx,lz);
+        if(!sample)return {};
+        cells[size_t(z)*f.side+x]=sample->weightB>=32768?lower:upper;
+    }
+    auto chunk=field::Chunk::create({key,epoch,revision},f.side,std::move(cells),registry);
+    if(!chunk)return {};
+    return chunk;
+}
+}
