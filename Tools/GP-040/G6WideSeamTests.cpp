@@ -1,4 +1,5 @@
-#include "WorldField/Plan/G6WideSilhouette.h"
+#include "WorldField/Plan/G3BoundedCandidate.h"
+#include "WorldField/Plan/G6FreshWitness.h"
 #include <cstdio>
 namespace W=pwg::gp060::wide;
 int main(){
@@ -40,5 +41,17 @@ int main(){
             if(!matches||matches==side)return 9;
         }
     }
+    const F::Config renderField{601,1,W::GeneratorHash,847,1,10,1,128};
+    const auto active=F::a2::ActiveSet::create(renderField,{{-1,0},{0,0},{1,0},{2,0}},512);
+    if(!active)return 10;
+    const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900},7,42,1,1,96,0,false,true};
+    const auto terrain=G::prepareBoundedGeometry(renderField,registry,*biome,input,*active);
+    if(!terrain)return 11;
+    const auto store=F::FieldStore::create(renderField,registry,terrain->cells,active->fieldLimits());
+    if(!store)return 12;
+    const auto prepared=store->prepare(store->read(),1,1,{},active->owners());
+    if(prepared.error!=F::PublishError::None||!G::freshFixtureAnchors(prepared.prepared.preview()))return 13;
+    std::printf("GP-060: joined gameplay view has %zu/%zu contour runs, owners=%zu.\n",
+       terrain->contourRuns,active->maxRuns(),active->owners().size());
     std::puts("GP-060: 21 canonical borders + exact occupied-cell agreement on generated edge columns in both profiles and detail tiers.");
 }
