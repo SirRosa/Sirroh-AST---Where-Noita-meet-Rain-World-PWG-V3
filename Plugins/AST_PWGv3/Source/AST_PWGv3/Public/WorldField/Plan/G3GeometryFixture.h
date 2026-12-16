@@ -124,8 +124,19 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
                     if(vx*vx*zz+vz*vz*xx<=xx*zz) skirtAir[size_t(z)*f.side+x]=1;
                 }
         };
-        carveVault(pivot.x,pivot.z,a,b,skew);
-        carveVault(pivot.x+skew*a/2,pivot.z-b/2,a/2,2*b/3,-skew);
+        if(in.regions.generateNetwork){
+            for(const auto& item:plan->chambers){
+                const auto at=plan->nodes[item.node].point;
+                const auto height=std::min({b,int32_t(item.verticalQ),at.z-1,span-at.z-1});
+                const auto width=std::min({a,int32_t(item.horizontalQ),
+                    at.x-height/2-1,span-at.x-height/2-1});
+                carveVault(at.x,at.z,width,height,item.lean);
+                if(item.lean)carveVault(at.x+item.lean*width/3,at.z-height/3,width/2,height/2,-item.lean);
+            }
+        }else{
+            carveVault(pivot.x,pivot.z,a,b,skew);
+            carveVault(pivot.x+skew*a/2,pivot.z-b/2,a/2,2*b/3,-skew);
+        }
     }
     std::vector<field::MaterialId> cells(tags.size());
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
