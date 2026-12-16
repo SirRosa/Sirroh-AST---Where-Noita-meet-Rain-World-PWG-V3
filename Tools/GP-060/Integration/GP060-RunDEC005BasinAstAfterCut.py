@@ -38,7 +38,7 @@ args=[str(engine),str(root/'AST_V1_18.uproject'),'/AST_PWGv3/Maps/L_PWGv3_Sandbo
       '-PWGv3GP060FreshSlice','-PWGv3GP060GeneratedRegion','-PWGv3GP060Guided128','-PWGv3GP060CompleteBasin',
       '-PWGv3GP060GuidedEntranceTrial','-PWGv3GP060EntranceSteer',
       '-PWGv3GP040NativeAstVisual','-PWGv3GP060BasinAstQuery','-PWGv3GP060BasinAstLive',
-      '-PWGv3GP060BottomCatch','-PWGv3GP060EntranceAstAfterCut','-PWGv3GP060BasinMutationTrial','-PWGv3GP060V2Surface','-PWGv3GP060Decorations','-PWGv3GP040CatchIngress','-PWGv3GP040CatchMotor',
+      '-PWGv3GP060EntranceAstRoundTrip','-PWGv3GP060EntranceAstAfterCut','-PWGv3GP060BasinMutationTrial','-PWGv3GP060V2Surface','-PWGv3GP060Decorations','-PWGv3GP040CatchIngress','-PWGv3GP040CatchMotor',
       '-PWGv3GP040NativeAstInput','-PWGv3GP040CatchPresentation','-PWGv3GP040HangUp',
       '-PWGv3GP040NativeAstDrop','-PWGv3GP040CapabilityMetrics',
       '-PWGv3GP060MouthX=536','-PWGv3GP060ArrivalX=1040','-PWGv3GP060ArrivalZ=-694.','-PWGv3D4CostProbe',f'-PWGv3GP060RecipeSeed={recipe}',f'-PWGv3GP060RulesSide={side}','-PWGv3GP031Style','-SirrohDeveloperNoSave','-PWGv3ExpectedSavedDir='+str(run/'Saved'),
@@ -70,8 +70,7 @@ markers={
     'postCutOffer':bool(matching(r'GP060_BASIN_AST_ACTIVE_OFFER tx=2 sequence=[1-9]')),
     'actualAstInput':bool(matching(r'GP040_AST_AUTH_INPUT .*air=1 local=1')),
     'realMotor':bool(matching(r'GP040_CATCH_MOTOR player=[1-9]')),
-    'actualVisibleHang':bool(matching(r'GP060_BOTTOM_AST_HELD .*sequence=[1-9]')),
-    'jumpFromBottom':bool(matching(r'GP060_BOTTOM_AST_JUMP .*')),
+    'actualVisibleHang':bool(matching(r'GP060_BASIN_AST_POSTCUT_HELD .*sequence=[1-9]')),
     'noTerrainDenial':not bool(matching(r'GP020D32_DENY|GP060_BASIN_LOCAL_FRAME_DENIED|RequestExitWithStatus\(0, 43')),
     'protectedUnchanged':same,
 }

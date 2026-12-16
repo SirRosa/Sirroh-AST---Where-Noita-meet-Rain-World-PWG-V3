@@ -1468,7 +1468,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bBasinBottomCatch=bEntranceWalk&&bGuidedEntranceTrial&&!bBasinRoundTrip&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BottomCatch"));
-    const bool bBasinCutThenCatch=bBasinBottomCatch&&bBasinMutationTrial&&
+    const bool bBasinCutThenCatch=(bBasinRoundTrip||bBasinBottomCatch)&&bBasinMutationTrial&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EntranceAstAfterCut"));
     if(bBasinCutThenCatch&&W->J1Interactive()&&StepAutoPhase==2){
         if(Now-StepAutoSince<1.5||Speed>2.5||FMath::Abs(P->GetVelocity().Z)>2.5)return;
@@ -1554,7 +1554,13 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(bBasinRoundTrip){
             FPWGv3AstVisual Ast;
             if(W->NativeAstVisual(*P,Ast)&&Ast.bValid&&Ast.bAttached&&Ast.ParkourState==3){
-                StepCourseAutoRelease();Phase(5);
+                StepCourseAutoRelease();
+                if(bBasinCutThenCatch){
+                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BASIN_AST_POSTCUT_HELD x=%.3f z=%.3f sequence=%llu"),
+                        X,Pos.Z,(unsigned long long)Ast.WitnessSequence);
+                    StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060PostCutCatch"));return;
+                }
+                Phase(5);
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BASIN_AST_TEST_HELD x=%.3f z=%.3f sequence=%llu"),
                     X,Pos.Z,(unsigned long long)Ast.WitnessSequence);
                 Key(EKeys::SpaceBar,IE_Pressed);return;
