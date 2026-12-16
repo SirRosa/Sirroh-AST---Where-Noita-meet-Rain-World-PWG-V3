@@ -79,12 +79,12 @@ int main(int argc,char** argv) {
             spawn?spawn->capsuleCenter.x:0.,spawn?spawn->capsuleCenter.z:0.,int(sweep));
         if(!spawn||std::abs(spawn->capsuleCenter.x-start.x)>1.||spawn->capsuleCenter.z>start.z||sweep!=T::Availability::Valid)return 8;
         std::vector<T::PathPoint> descent;
-        for(int x=-210;x<=690;x+=10)descent.push_back({{double(x),G::valley::approach(2*x)*.5+98.},0});
-        const auto down=T::sweepCapsulePath(view,body,descent,*geom,128,65536).evidence.status;
+        for(int x=-210;x<=1050;x+=10)descent.push_back({{double(x),G::valley::approach(2*x)*.5+98.},0});
+        const auto down=T::sweepCapsulePath(view,body,descent,*geom,160,65536).evidence.status;
         std::reverse(descent.begin(),descent.end());
-        const auto up=T::sweepCapsulePath(view,body,descent,*geom,128,65536).evidence.status;
+        const auto up=T::sweepCapsulePath(view,body,descent,*geom,160,65536).evidence.status;
         std::printf("approach profile=%u drop=%.1f cm down=%d up=%d\n",unsigned(side),
-            G::valley::approach(-420)*.5-G::valley::approach(1380)*.5,int(down),int(up));
+            G::valley::approach(-420)*.5-G::valley::approach(2100)*.5,int(down),int(up));
         if(down!=T::Availability::Valid||up!=T::Availability::Valid)return 12;
     }
 }
