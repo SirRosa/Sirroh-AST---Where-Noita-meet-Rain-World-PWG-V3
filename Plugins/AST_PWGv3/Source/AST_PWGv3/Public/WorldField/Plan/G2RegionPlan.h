@@ -17,11 +17,16 @@ struct PlanVolume {
     field::MaterialId material; // 0 for Clearance
     uint32_t ownerRoute;
 };
+struct CaveSurfaceBoundary {
+    int64_t firstSkyRegionZ;
+    int64_t entranceRegionX;
+};
 struct RegionConfig {
     PortalConfig portals;
     // Explicit, synthetic thresholds supplied by the caller. No world authoring defaults.
     uint32_t standardCapability, dropCapability, returnCapability;
     int32_t branchOffsetQ;
+    std::optional<CaveSurfaceBoundary> surfaceBoundary={};
 };
 struct RegionPlan {
     RegionKey key;
@@ -31,6 +36,7 @@ struct RegionPlan {
     std::vector<PlanRoute> routes;
     std::vector<uint32_t> requiredRouteIds;
     std::vector<PlanVolume> volumes;
+    std::array<bool,4> portalEnabled{true,true,true,true};
 };
 
 inline std::optional<RegionPlan> planRegion(const field::Config& f,
@@ -48,7 +54,24 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         c.portals.version,c.portals.regionChunks,c.portals.widthQ,c.portals.clearanceQ,
         c.portals.surround,c.standardCapability,c.dropCapability,c.returnCapability,
         uint64_t(c.branchOffsetQ)}) field::hashWord(identity,word);
+    if(c.surfaceBoundary){
+        field::hashWord(identity,0x4341564553555246ULL);
+        field::hashWord(identity,uint64_t(c.surfaceBoundary->firstSkyRegionZ));
+        field::hashWord(identity,uint64_t(c.surfaceBoundary->entranceRegionX));
+    }
     RegionPlan p{key,identity,*ports,{},{},{},{}};
+    const bool sky=c.surfaceBoundary&&key.z>=c.surfaceBoundary->firstSkyRegionZ;
+    if(c.surfaceBoundary){
+        const auto boundary=c.surfaceBoundary->firstSkyRegionZ;
+        for(size_t i=0;i<ports->size();++i){
+            const auto& edge=(*ports)[i].edge;
+            const bool cross=edge.axis==1&&edge.lo.z<boundary&&edge.hi.z==boundary;
+            p.portalEnabled[i]=cross?(edge.lo.x==c.surfaceBoundary->entranceRegionX):!sky;
+        }
+        // The surface profile owns the open-air side. The selected entrance
+        // is the mouth of the underground route, not a second sky tunnel.
+        if(sky)return p;
+    }
     p.nodes.reserve(11); p.routes.reserve(24); p.requiredRouteIds.reserve(24); p.volumes.reserve(96);
     const auto node=[&](PointInRegionQ q) {
         const auto id=uint32_t(p.nodes.size());
@@ -77,7 +100,9 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         add(a,b,role,c.standardCapability,true); add(b,a,role,c.standardCapability,true);
     };
     const auto hub=node({mid,mid});
-    for(const auto& port:*ports) {
+    for(size_t i=0;i<ports->size();++i) {
+        if(!p.portalEnabled[i]) continue;
+        const auto& port=(*ports)[i];
         const bool atUpper=(port.edge.lo==key);
         const int32_t end=atUpper?span:0,u=port.centerQ;
         const auto outer=port.edge.axis==0?PointInRegionQ{end,u}:PointInRegionQ{u,end};
