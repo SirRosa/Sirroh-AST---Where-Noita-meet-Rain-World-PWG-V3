@@ -19,6 +19,14 @@ inline int32_t skyline(int32_t x) {
         {2100,240},{2440,310},{3840,235}}};
     return valley::profile(profile,x)+valley::profile(shoulders,x);
 }
+inline int32_t upperAscent(int32_t x) {
+    // Rock floor that rises into the existing high chamber, without filling
+    // either lower gallery or turning the narrow entry into a staircase actor.
+    static constexpr std::array<valley::Knot,9> ramp{{
+        {1510,77},{1595,90},{1700,125},{1820,181},{1955,244},
+        {2080,298},{2205,357},{2310,391},{2420,391}}};
+    return valley::profile(ramp,x);
+}
 inline bool rooms(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
     const auto warp=(valley::triangle(x+z*2+int32_t(seed%661),560)-140)*
         std::min<int32_t>(detailQ,96)/420;
@@ -45,6 +53,13 @@ inline bool rooms(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
     const bool eastRoom=(lens(1020,235,590,158,1)||lens(1825,256,498,139,-2))&&z>=eastFloor;
     const bool upper=lens(2060,460,405,118,-1)||lens(1690,382,247,126,3)||
         lens(2100,590,270,140,-2)||lens(1780,622,228,104,1);
+    // The ramp begins beyond the previously verified lower stopping point.
+    // Preserve the actual solid support while the same gallery opens above it.
+    if(x>=3020&&x<=4840){
+        const auto floor=upperAscent(x);
+        if(z<floor)return false;
+        if(z<floor+452)return true;
+    }
     return westPass||westRoom||eastPass||eastRoom||upper;
 }
 inline bool solid(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
