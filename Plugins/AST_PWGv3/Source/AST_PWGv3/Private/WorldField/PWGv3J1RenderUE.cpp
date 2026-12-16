@@ -86,7 +86,7 @@ class FJ1Backend final:public R::Backend {
     TStrongObjectPtr<UMaterialInterface> Material;
     double VisualY;
     const F::a2::ActiveSet Active;
-    const bool bStyled;
+    const bool bStyled,bGuidedV2;
     static FJ1Batch& As(R::Batch& b){return static_cast<FJ1Batch&>(b);}
     static bool Live(const FJ1Batch& b){
         if(b.bRemoved||b.ExpectedOwners<=0||b.Components.Num()!=b.ExpectedOwners||b.Textures.Num()!=b.ExpectedOwners)return false;
@@ -99,10 +99,10 @@ class FJ1Backend final:public R::Backend {
         return true;
     }
 public:
-    FJ1Backend(AActor& InOwner,UStaticMesh& InPlane,UMaterialInterface& InMaterial,double Y,F::a2::ActiveSet InActive,bool Styled):
-        Owner(&InOwner),Plane(&InPlane),Material(&InMaterial),VisualY(Y),Active(std::move(InActive)),bStyled(Styled){}
+    FJ1Backend(AActor& InOwner,UStaticMesh& InPlane,UMaterialInterface& InMaterial,double Y,F::a2::ActiveSet InActive,bool Styled,bool GuidedV2):
+        Owner(&InOwner),Plane(&InPlane),Material(&InMaterial),VisualY(Y),Active(std::move(InActive)),bStyled(Styled),bGuidedV2(GuidedV2){}
     J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::ResourcesReady;}
-    uint32_t styleVersion()const noexcept override{return !bStyled?0:
+    uint32_t styleVersion()const noexcept override{return !bStyled?0:bGuidedV2?F::visual::GuidedV2StyleVersion:
         (PWGv3Visual::ShowcaseScope()&&Active.side()==256?F::visual::ShowcaseFineStyleVersion:F::visual::StyleVersion);}
     std::optional<J::RenderTexel> sample(const R::Batch& b,double x,double z)const noexcept override{
         if(!IsInGameThread()||!bStyled)return {};
@@ -306,7 +306,7 @@ public:
         batch->Style=prep;
         // Maximum CPU upload evidence is 1 MiB per batch, 2 MiB over the
         // existing two occupied slots. Scratch is bounded by styledBatch.
-        UE::Tasks::Launch(UE_SOURCE_LOCATION,[prep](){prep->compute();});
+        UE::Tasks::Launch(UE_SOURCE_LOCATION,[prep,V2=bGuidedV2](){prep->compute(V2);});
         return {Code::Ok,std::move(batch)};
     }
     Code pollUpload(R::Batch& b)override{
@@ -428,9 +428,14 @@ std::unique_ptr<pwg::field::a2::J1RenderOwner> MakePWGv3J1Renderer(
     // Attached anchor fixtures and decorative backgrounds are excluded from
     // this first exact styled pixel gate.
     const bool Styled=PWGv3Visual::StyledSceneRequested();
+    const bool GuidedV2=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060V2Surface"));
+    if(GuidedV2&&(!Styled||Active.side()!=128||Owner.GetNetMode()!=NM_Standalone||
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"))||
+        !FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))||
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Panorama"))))return {};
     if(Styled&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot")))return {};
     return std::make_unique<pwg::field::a2::J1RenderOwner>(
-        std::make_unique<FJ1Backend>(Owner,Plane,Material,VisualY,Active,Styled),Active);
+        std::make_unique<FJ1Backend>(Owner,Plane,Material,VisualY,Active,Styled,GuidedV2),Active);
 }
 pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher()
 {

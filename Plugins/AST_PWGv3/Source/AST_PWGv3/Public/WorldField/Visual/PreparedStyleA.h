@@ -1,5 +1,7 @@
 #pragma once
 #include "WorldField/Visual/FieldStyle.h"
+#include "WorldField/Visual/V2RasterDelta.h"
+#include "WorldField/Biome/G1Biome.h"
 #include "Integration/GP020GP030J1.h"
 #include <atomic>
 
@@ -16,12 +18,29 @@ public:
     explicit PreparedStyle(j1::ContentLease c):content_(std::move(c)){}
     const j1::ContentLease& content()const noexcept{return content_;}
     bool done()const noexcept{return done_.load(std::memory_order_acquire);}
-    void compute()noexcept{
+    void compute(bool guidedV2=false)noexcept{
         if(started_.test_and_set(std::memory_order_relaxed))return;
         try{
             if(content_&&content_->unboundPreview){
                 const size_t count=size_t(content_->unboundPreview->config().side)*content_->unboundPreview->config().side;
                 if(count&&count<=256*256&&!content_->render.empty()&&content_->render.size()<=4){
+                    if(guidedV2){
+                        const auto& root=content_->unboundPreview;
+                        const auto& cfg=root->config();
+                        Pixels result;result.reserve(content_->render.size());
+                        bool valid=true;
+                        const auto weight=[&](Key key,uint16_t xQ,uint16_t){
+                            const auto w=pwg::gp060::regionalFamilyWeightB(cfg,key.x,xQ);
+                            valid=valid&&bool(w);return w.value_or(0);
+                        };
+                        for(const auto& packet:content_->render){
+                            auto r=v2::styledRasterV2(packet,root,count,weight);
+                            if(!r.value||!valid){valid=false;break;}
+                            result.push_back(std::move(*r.value));
+                        }
+                        if(valid)pixels_=std::move(result);
+                        done_.store(true,std::memory_order_release);return;
+                    }
                     auto r=styledBatch(content_->render,content_->unboundPreview,count*content_->render.size());
                     if(r.value)pixels_=std::move(r.value);
                 }

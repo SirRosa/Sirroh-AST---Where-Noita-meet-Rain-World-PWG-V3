@@ -225,6 +225,12 @@ Result validateVersionedPixels(const Target& target,const Plan& plan,const Layou
     switch(target.styleVersion){
     case 0:if(l.product)break;return validatePixels(plan,l.removed,pixels,l.anchorLost);
     case f::visual::StyleVersion:break;
+    case f::visual::GuidedV2StyleVersion:{
+        const auto& cfg=target.bound->finalRoot->config();
+        if(cfg.generatorHash!=pwg::gp060::GuidedWorldHash||cfg.side!=128||
+           cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1)return {};
+        break;
+    }
     case f::visual::ShowcaseFineStyleVersion:{
         const auto& cfg=target.bound->finalRoot->config();
         if(cfg.generatorHash!=f::visual::ShowcaseGeneratorHash||cfg.side!=256||
