@@ -2113,16 +2113,32 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Product"));
     if(!Requested||!HasAuthority()||!IsLocalController()||GetNetMode()!=NM_ListenServer||GP060ClimbPhase==3)return;
     auto Key=[&](FKey K,bool Down){InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
-    auto Move=[&](FKey K){if(K!=GP060ClimbMove){if(GP060ClimbMove.IsValid())Key(GP060ClimbMove,false);
-        GP060ClimbMove=K;if(GP060ClimbMove.IsValid())Key(GP060ClimbMove,true);}};
+    auto Move=[&](FKey K){
+        if(K==GP060ClimbMove)return;
+        auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+        const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
+        if(!Sub||!IMC||!Sub->HasMappingContext(IMC))return;
+        for(const auto& Mapping:IMC->GetMappings())if(Mapping.Action&&Mapping.Action->GetFName()==TEXT("IA_Move")&&
+            GP060ClimbMove.IsValid()&&Mapping.Key==GP060ClimbMove)Sub->StopContinuousInputInjectionForAction(Mapping.Action);
+        GP060ClimbMove=FKey();
+        if(!K.IsValid())return;
+        for(const auto& Mapping:IMC->GetMappings())if(Mapping.Action&&Mapping.Action->GetFName()==TEXT("IA_Move")&&Mapping.Key==K){
+            TArray<UInputModifier*> Mods;TArray<UInputTrigger*> Triggers;
+            for(const auto& M:Mapping.Modifiers)if(M)Mods.Add(M.Get());
+            for(const auto& T:Mapping.Triggers)if(T)Triggers.Add(T.Get());
+            Sub->StartContinuousInputInjectionForAction(Mapping.Action,FInputActionValue(Mapping.Action->ValueType,FVector(1.,0,0)),Mods,Triggers);
+            GP060ClimbMove=K;break;
+        }
+    };
     const auto* World=APWGv3DynamicPlayground::Find(GetWorld());
-    const auto* Pawn=GetPawn().Get();
+    const auto* Subject=GetPawn().Get();
     const double Now=FPlatformTime::Seconds();
     if(bGP060ClimbJumpDown){Key(EKeys::SpaceBar,false);bGP060ClimbJumpDown=false;}
-    if(bGamePaused||!World||!Pawn||!World->J1Interactive()||!World->NativeAstInputAdmitted(*Pawn)){
+    if(bGamePaused||!World||!Subject||bPanelOpen||IsMoveInputIgnored()||!bWriterObservationValid||
+       !World->J1Interactive()||!World->NativeAstInputAdmitted(*Subject)){
         Move(FKey());return;
     }
-    const auto P=Pawn->GetActorLocation(),V=Pawn->GetVelocity();
+    const auto P=Subject->GetActorLocation(),V=Subject->GetVelocity();
     if(!GP060ClimbPhase){
         if(FMath::Abs(P.X+400.)>2.||FMath::Abs(P.Z-96.)>6.)return;
         GP060ClimbStart=Now;GP060ClimbJumpAt=Now+1.5;GP060ClimbPhase=1;
