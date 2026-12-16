@@ -9,6 +9,7 @@ struct GuidedWindow128 {
     std::vector<uint8_t> voxels;
     int throatCells=0;
     uint8_t entryChoice=0;
+    int64_t entranceRegionX=0;
     uint64_t fingerprint=0;
 };
 inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& recipe,
@@ -51,7 +52,7 @@ inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& 
         RegionConfig region{{1,1,200,232,42},11,12,13,650,CaveSurfaceBoundary{0,entrance},true};
         region.carveApproach=true;region.entryChoice=choice;
         const GeometryFixtureInput input{region,7,42,epoch,rev,148,610,false,false};
-        GuidedWindow128 out;out.entryChoice=choice;
+        GuidedWindow128 out;out.entryChoice=choice;out.entranceRegionX=entrance;
         auto& cells=out.voxels;cells.resize(native.size());
         bool complete=true;
         for(int z=0;z<W::rows&&complete;++z)for(int x=0;x<W::columns;++x){
