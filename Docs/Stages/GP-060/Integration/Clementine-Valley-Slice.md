@@ -20,4 +20,12 @@ The old arrangement has been replaced for this development case, not coated with
 
 Offline with native capsule size: all 32,889 solid cells belong to one connected component at 128/10; all 131,556 belong to one at 256/5. Both prepare exactly 312 contour runs under the existing 512 limit. Continuous capsule clearance passes downhill and uphill across a 351.5 cm difference in the physical approach; that is geometric evidence, not actual walk results. `Tools/GP-040/G6ValleySilhouetteTests.cpp` reproduces it. No change to existing external ownership, renderer or normal production startup.
 
-Unreal compile corrected and succeeded in `GP060-Clementine-BuildSculptedValley2.log`; run `GP060-Sculpt-22978885` is active. Actual test uses existing controls to walk along the upper surface, stop inside the cave, return, and descend again; separate markers for real stops and final receipt. Old GP-050 endpoints are not acceptance criteria for this profile.
+Unreal compile corrected and succeeded in `GP060-Clementine-BuildSculptedValley2.log`; run `GP060-Sculpt-22978885` reached a real stop in the cave (x=982.268, z=-514.007 cm), but hit the return lip and failed phase 7 with native exit 44. Initial saved games remained unchanged. Old GP-050 endpoints are not acceptance criteria for this profile.
+
+## Full return, narrow physical section: 6a61aed
+
+After extending the usable cave floor past the observed landing, the real pawn descended twice and returned once. On profile 128/10: stopped at x=1108.071, z=-374.006 cm; walked back up to x=-646.187, z=165.756 cm; descended again to x=1089.885, z=-374.000 cm. `GP060_VALLEY_RESULT complete=1 descent=2 return=1`; native exit 0; exact rendered-pixel witness passed and original save hashes were unchanged. Full log: `Saved/ChatGPT/PWGv3/GP-010/GP060-Landing-d303c9c3/GP-010-B/roles/standalone/1/UE.log`. Offline capsule clearance also passes in both profiles. Do not equate this with a biome being ready, or repeat the unchanged narrow route.
+
+## Wider prototype: 8ebfdcdd1129aac0659f6d4b01c65cae4624db75
+
+New 51.2 m cross-section with a central valley, a western undercut and two joined levels under the eastern ridge. Offline 128/10: all 9,649 rock cells are connected; the lower eastern chamber joins the upper; 438/512 contour runs; four owners and 18 resident chunks. Existing owner budget unchanged. Wide Unreal presentation is a separate no-save proof through the normal owner and render gate; wider route, second profile runtime, destruction, multiplayer and final aesthetic acceptance are not implied.
