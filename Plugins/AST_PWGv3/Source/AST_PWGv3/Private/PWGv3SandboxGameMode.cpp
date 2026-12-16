@@ -2111,9 +2111,11 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
         FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualCave"))&&
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Product"));
-    // Start with the forward, autonomous pawn. Its partner remains at
-    // the real rear spawn; do not jump through either or turn collision off.
-    if(!Requested||HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||GP060ClimbPhase==3)return;
+    // Either authentic participant may drive from the forward seed seat.
+    // Host-only comparison separates the terrain query from AP input delivery.
+    static const bool HostProbe=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbHost"));
+    if(!Requested||HasAuthority()!=HostProbe||!IsLocalController()||
+       GetNetMode()!=(HostProbe?NM_ListenServer:NM_Client)||GP060ClimbPhase==3)return;
     auto Key=[&](FKey K,bool Down){InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
     auto Move=[&](FKey K){
         if(K==GP060ClimbMove)return;
@@ -3152,7 +3154,11 @@ bool APWGv3SandboxGameMode::ResolveIntegratedTerrainSpawn(const AController* Con
             UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_INTEGRATED_SPAWN_DENY source=%d"),int32(bool(Source)));
             return false;
         }
-        const auto At=(*Starts)[PC->IsLocalController()?0:1];
+        const auto* Cmd=FCommandLine::Get();
+        const bool bFrontHost=FParse::Param(Cmd,TEXT("PWGv3GP060ClimbHost"))&&FParse::Param(Cmd,TEXT("PWGv3GP060ClimbSmoke"))&&
+            FParse::Param(Cmd,TEXT("SirrohDeveloperNoSave"))&&!FParse::Param(Cmd,TEXT("PWGv3GP060ManualCave"))&&
+            !FParse::Param(Cmd,TEXT("PWGv3GP050Product"));
+        const auto At=(*Starts)[PC->IsLocalController()!=bFrontHost?0:1];
         SpawnTransform.SetLocation(FVector(At.x,0.,At.z));
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_INTEGRATED_SPAWN role=%s x=%.2f z=%.2f"),
             PC->IsLocalController()?TEXT("host"):TEXT("client"),At.x,At.z);
