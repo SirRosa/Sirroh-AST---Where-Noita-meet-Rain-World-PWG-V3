@@ -14,15 +14,22 @@ struct EdgeKey {
         return a.lo==b.lo&&a.hi==b.hi&&a.axis==b.axis;
     }
 };
+struct WorldPointQ {
+    field::Key chunk;
+    uint16_t xQ,zQ;
+    friend bool operator==(const WorldPointQ& a,const WorldPointQ& b) {
+        return a.chunk==b.chunk&&a.xQ==b.xQ&&a.zQ==b.zQ;
+    }
+};
 struct Portal {
     EdgeKey edge;
     uint32_t ordinal;
-    // Edge-local offset only; physical address is resolved by the owning region.
+    WorldPointQ center;
     uint16_t centerQ,widthQ,clearanceQ;
     uint8_t directionMask; // bit 0: lo -> hi; bit 1: hi -> lo
     field::MaterialId surround;
     friend bool operator==(const Portal& a,const Portal& b) {
-        return a.edge==b.edge&&a.ordinal==b.ordinal&&a.centerQ==b.centerQ&&
+        return a.edge==b.edge&&a.ordinal==b.ordinal&&a.center==b.center&&a.centerQ==b.centerQ&&
             a.widthQ==b.widthQ&&a.clearanceQ==b.clearanceQ&&
             a.directionMask==b.directionMask&&a.surround==b.surround;
     }
@@ -55,7 +62,19 @@ inline std::optional<Portal> planPortal(const field::Config& f,const PortalConfi
         uint64_t(edge.lo.z),edge.axis}) field::hashWord(h,word);
     h^=h>>30; h*=0xbf58476d1ce4e5b9ULL; h^=h>>27;
     h*=0x94d049bb133111ebULL; h^=h>>31;
-    return Portal{edge,ordinal,uint16_t(guard+h%(span-2*guard)),c.widthQ,c.clearanceQ,3,c.surround};
+    const auto offset=uint16_t(guard+h%(span-2*guard));
+    const auto size=int64_t(c.regionChunks);
+    const auto origin=[&](int64_t region,int64_t& chunk) {
+        if(region<INT64_MIN/size || region>INT64_MAX/size) return false;
+        chunk=region*size;
+        return true;
+    };
+    WorldPointQ center{};
+    if(!origin(edge.hi.x,center.chunk.x)||!origin(edge.hi.z,center.chunk.z)) return {};
+    auto& tangentChunk=edge.axis==0?center.chunk.z:center.chunk.x;
+    if(!field::add(tangentChunk,offset/2560,tangentChunk)) return {};
+    (edge.axis==0?center.zQ:center.xQ)=uint16_t(offset%2560);
+    return Portal{edge,ordinal,center,offset,c.widthQ,c.clearanceQ,3,c.surround};
 }
 inline std::optional<std::array<Portal,4>> regionPortals(const field::Config& f,
     const PortalConfig& c,RegionKey region) {
