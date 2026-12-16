@@ -1256,6 +1256,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bShapeTour=bUpperRoute&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ShapeTour"));
     const bool bSeamTour=bUpperRoute&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060JoinedWindow"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060SectorPassage"));
+    const bool bProceduralWalk=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedWalk"));
     auto Left=[&](){return bSeamTour?(StepAutoPhase==9):bShapeTour?(StepAutoPhase==3||StepAutoPhase==9):bUpperRoute?(StepAutoPhase==7):
                                 MP?(bMPClient?(StepAutoPhase==5||StepAutoPhase==9):(StepAutoPhase==3||StepAutoPhase==7)):
                                 (StepAutoPhase==3||StepAutoPhase==7);};
@@ -1439,7 +1441,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bWideRoute=bWideMode&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WideTraversal"));
     const bool bProceduralSmoke=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
-    if(StepAutoPhase==2&&((bWideMode&&!bWideRoute)||bProceduralSmoke)&&W->J1Interactive()){
+    if(StepAutoPhase==2&&((bWideMode&&!bWideRoute)||(bProceduralSmoke&&!bProceduralWalk))&&W->J1Interactive()){
         if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
         if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(bProceduralSmoke?TEXT("rule-generated-region"):TEXT("wide-landscape"));return;}
         if(FScreenshotRequest::IsScreenshotRequested())return;
@@ -1646,7 +1648,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bLeft=Left();
     const bool bValleyProbe=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060SculptedProbe"));
-    const double Target=bSeamTour?(StepAutoPhase==3?1430.:StepAutoPhase==7?2990.:2155.):
+    const double Target=bProceduralWalk?(bLeft?-900.:-170.):
+        bSeamTour?(StepAutoPhase==3?1430.:StepAutoPhase==7?2990.:2155.):
         bShapeTour?(bLeft?-1450.:(StepAutoPhase==7?2155.:1430.)):
         bUpperRoute?((StepAutoPhase==5||StepAutoPhase==9)?2155.:1430.):
         bWideRoute?(bLeft?-1450.:1430.):bValleyProbe?(bLeft?-655.:635.):
@@ -1676,7 +1679,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     if(bIdle){
         if(bStartupEvidence&&StepAutoPhase==2&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("startup-ready"));
         if(!bTemporal&&Now-StepAutoSince>.35&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("idle"));
-        if(Now-StepAutoSince<1.0||Speed>5.||((bValleyProbe||bWideRoute)&&FMath::Abs(P->GetVelocity().Z)>2.5)) {
+        if(Now-StepAutoSince<1.0||Speed>5.||((bValleyProbe||bWideRoute||bProceduralWalk)&&FMath::Abs(P->GetVelocity().Z)>2.5)) {
             if(Now-StepAutoSince>5.)Fail(TEXT("not_stopped"));
             return;
         }
@@ -1686,7 +1689,18 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             if((bBelow&&Height>=-205.)||(!bBelow&&Height<85.)){Fail(TEXT("valley_wrong_support_height"));return;}
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_STOP phase=%d underground=%d x=%.3f z=%.3f"),StepAutoPhase,int32(bBelow),X,Height);
         }
-        if(bSeamTour&&StepAutoPhase>=4){
+        if(bProceduralWalk&&StepAutoPhase>=4){
+            const double Height=P->GetActorLocation().Z;
+            const bool bFar=StepAutoPhase==4;
+            const bool bAtStop=bFar?(X< -850.&&X> -1220.):(X> -220.&&X< -25.);
+            if(!bAtStop||Height< -100.||Height>400.){Fail(TEXT("generated_surface_support"));return;}
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GENERATED_WALK_STOP phase=%d x=%.3f z=%.3f"),StepAutoPhase,X,Height);
+            if(StepAutoPhase==6){
+                StepAutoPhase=11;
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GENERATED_WALK_RESULT complete=1 routes=2"));
+                FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060GeneratedWalk"));return;
+            }
+        }else if(bSeamTour&&StepAutoPhase>=4){
             const double Height=P->GetActorLocation().Z;
             const bool bNeighbor=StepAutoPhase==8;
             const bool bAtStop=StepAutoPhase==4?(X>1350.&&X<1650.&&Height>120.&&Height<310.):
