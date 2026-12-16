@@ -3168,6 +3168,21 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         namespace T=pwg::traversal;
         namespace F=pwg::field::traversal32;
         using D=d32::terrain::j3::TerrainActionDependency;
+        // GP060 technical climb: observe authoritative input before the original gates.
+        if(!V.bLocal&&!Params.TimeStep.bIsResimulating&&
+           FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbSmoke"))){
+            const auto* Probe=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+            static int32 AirReports=0, SampleReports=0;
+            const bool Air=Probe&&Probe->AirCheck==1;
+            const bool Near=FMath::Abs(In.targetX)>.01&&!Ground.support.id;
+            if((Air&&AirReports<20)||(!Air&&Near&&SampleReports<12&&Params.TimeStep.ServerFrame%17==0)){
+                if(Air)++AirReports;else ++SampleReports;
+                UE_LOG(LogGP020C,Display,TEXT("GP060_AST_REMOTE_FRAME player=%d frame=%d present=%d air=%d drop=%d dirIntent=%d dir=%.3f target=%.3f grounded=%d offer=%d j3=%d interactive=%d native=%d"),
+                    V.PlayerId,Params.TimeStep.ServerFrame,int32(Probe!=nullptr),int32(Air),Probe?int32(Probe->DropCheck):0,
+                    int32(Params.ProposedMove.bHasDirIntent),Params.ProposedMove.DirectionIntent.X,In.targetX,
+                    int32(bool(Ground.support.id)),int32(bool(V.CatchOffer)),int32(bJ3),int32(JointInteractive()),int32(J3NativeMatches(V)));
+            }
+        }
         if(!bJ3||bAttached||(F5&&!F5->ProductMode())||!APWGv3DynamicPlayground::TraversalNPRequested()||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
            !JointInteractive()||!Joint||Joint->busy()||!J3Peer||!Solver||!Clock||
