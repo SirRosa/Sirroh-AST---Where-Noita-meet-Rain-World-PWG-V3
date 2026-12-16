@@ -1,5 +1,6 @@
 #pragma once
 #include "WorldField/Plan/G6ValleySilhouette.h"
+#include "WorldField/Plan/G6FracturedSector.h"
 
 namespace pwg::gp060::wide {
 inline constexpr uint64_t GeneratorHash=0x4750303630574944ULL;
@@ -120,9 +121,11 @@ inline int32_t edgeHeight(uint64_t seed,int64_t edge) {
     if(edge==1)return skyline( 2*int32_t(BiomeSpanQ),choose(seed));
     return 2*(500+int32_t(mix(seed^mix(uint64_t(edge)^0x5345414d3630ULL))%131));
 }
+inline bool contrastingSector(int64_t sector){return sector>0&&sector%2==1;}
 inline int32_t joinedSkyline(uint64_t seed,const SectorAddress& p) {
     constexpr int32_t half=2*BiomeSpanQ,join=640,flat=80;
-    const auto local=skyline(p.xQ,choose(sectorSeed(seed,p.sector)));
+    const auto v=choose(sectorSeed(seed,p.sector));
+    const auto local=contrastingSector(p.sector)?fracture::skyline(p.xQ,2*v.eastCrest):skyline(p.xQ,v);
     const int left=p.xQ+half,right=half-p.xQ;
     if(left>=join&&right>=join)return local;
     const bool west=left<join;
@@ -145,6 +148,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildChunk(
     if(!base)return {};
     const auto localSeed=sectorSeed(f.seed,base->sector);
     const auto variant=choose(localSeed);
+    const bool contrast=contrastingSector(base->sector);
     // Share the physical topology between render densities. Calculate each
     // column's joined skyline once; the cave masks are only sampled below it.
     const int32_t grid=detailQ?CanonicalPitchQ:2*CanonicalPitchQ;
@@ -162,9 +166,12 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildChunk(
         // The narrow edge collar remains solid below its shared skyline.
         // Elsewhere, bulk rock and cavity decisions use the local sector seed.
         constexpr int32_t edgeCollar=2*BiomeSpanQ-80;
-        if(depth>=heights[x]||
-           (std::abs(xQ)<edgeCollar&&!mineralRibs(xQ,depth,variant)&&
-               rooms(xQ,depth,localSeed,detailQ,variant)))continue;
+        if(depth>=heights[x])continue;
+        if(std::abs(xQ)<edgeCollar){
+            const auto open=contrast?fracture::passage(xQ,depth,localSeed):
+                !mineralRibs(xQ,depth,variant)&&rooms(xQ,depth,localSeed,detailQ,variant);
+            if(open)continue;
+        }
         const auto sample=sampleBiome(f,biome,key,lx,lz);
         if(!sample)return {};
         cells[size_t(z)*f.side+x]=sample->weightB>=32768?lower:upper;
