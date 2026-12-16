@@ -37,6 +37,12 @@ int main() {
             check(uint32_t(one->weightA)+one->weightB==65535,"normalized weights");
         }
     }
+    const auto shifted=BiomeConfig::create(A,B,1,200,40,320,-379);
+    check(shifted&&shifted->hash()!=uneven->hash(),"new offset changes canonical identity");
+    for(int64_t x=-12;x<=12;++x) for(uint16_t q:std::array<uint16_t,3>{0,1371,2559}) {
+        const auto before=baseSurface(a,*uneven,x,q),after=baseSurface(b,*shifted,x,q);
+        check(before&&after&&altitude(*after)==altitude(*before)-379,"offset preserves physical relief across profiles");
+    }
     const auto above=sampleBiome(a,*flat,{0,0},0,1);
     check(above&&above->depthQ==-1,"signed above surface");
     const auto shallow=sampleBiome(a,*flat,{0,-1},0,2400);
