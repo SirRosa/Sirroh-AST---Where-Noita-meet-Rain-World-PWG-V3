@@ -1253,7 +1253,9 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WideTraversal"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060UpperLink"));
-    auto Left=[&](){return bUpperRoute?(StepAutoPhase==7):MP?(bMPClient?(StepAutoPhase==5||StepAutoPhase==9):(StepAutoPhase==3||StepAutoPhase==7)):
+    const bool bShapeTour=bUpperRoute&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ShapeTour"));
+    auto Left=[&](){return bShapeTour?(StepAutoPhase==3||StepAutoPhase==9):bUpperRoute?(StepAutoPhase==7):
+                                MP?(bMPClient?(StepAutoPhase==5||StepAutoPhase==9):(StepAutoPhase==3||StepAutoPhase==7)):
                                 (StepAutoPhase==3||StepAutoPhase==7);};
     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
     const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
@@ -1636,7 +1638,8 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bLeft=Left();
     const bool bValleyProbe=!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060SculptedProbe"));
-    const double Target=bUpperRoute?((StepAutoPhase==5||StepAutoPhase==9)?2155.:1430.):
+    const double Target=bShapeTour?(bLeft?-1450.:(StepAutoPhase==7?2155.:1430.)):
+        bUpperRoute?((StepAutoPhase==5||StepAutoPhase==9)?2155.:1430.):
         bWideRoute?(bLeft?-1450.:1430.):bValleyProbe?(bLeft?-655.:635.):
         (MP?(bMPClient?(bLeft?-350.:1100.):(bLeft?-1100.:-550.)):(bLeft?-1100.:1100.));
     // The remote route label comes from observed endpoint crossings,
@@ -1674,7 +1677,17 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             if((bBelow&&Height>=-205.)||(!bBelow&&Height<85.)){Fail(TEXT("valley_wrong_support_height"));return;}
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_VALLEY_STOP phase=%d underground=%d x=%.3f z=%.3f"),StepAutoPhase,int32(bBelow),X,Height);
         }
-        if(bUpperRoute&&StepAutoPhase>=4){
+        if(bShapeTour&&StepAutoPhase>=4){
+            const double Height=P->GetActorLocation().Z;
+            const bool bWest=StepAutoPhase==4||StepAutoPhase==10;
+            const bool bUpper=StepAutoPhase==8;
+            const bool bAtStop=bWest?(X< -1390.&&X> -2150.&&Height>115.&&Height<340.):
+                bUpper?(X>2110.&&X<2410.&&Height>390.&&Height<580.):
+                       (X>1380.&&X<2150.&&Height>115.&&Height<340.);
+            if(!bAtStop){Fail(TEXT("shape_tour_support"));return;}
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_SHAPE_TOUR_STOP phase=%d west=%d upper=%d x=%.3f z=%.3f"),
+                StepAutoPhase,int32(bWest),int32(bUpper),X,Height);
+        }else if(bUpperRoute&&StepAutoPhase>=4){
             const double Height=P->GetActorLocation().Z;
             const bool bUpper=StepAutoPhase==6||StepAutoPhase==10;
             if(bUpper?(Height<390.||Height>580.||X<2110.||X>2410.):
@@ -1691,7 +1704,9 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_WIDE_ROUTE_STOP phase=%d east=%d x=%.3f z=%.3f"),StepAutoPhase,int32(bEast),X,Height);
         }
         if(StepAutoPhase==10){
-            if(bUpperRoute){
+            if(bShapeTour){
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_SHAPE_TOUR_RESULT complete=1 west=2 east_lower=1 east_upper=1 x=%.3f"),X);
+            }else if(bUpperRoute){
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_UPPER_RESULT complete=1 ascents=2 returns=1 x=%.3f"),X);
             }else if(bWideRoute){
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_WIDE_ROUTE_RESULT complete=1 west=2 east=2 x=%.3f"),X);
