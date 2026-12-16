@@ -1,6 +1,7 @@
 #pragma once
 #include "WorldField/Plan/G6ValleySilhouette.h"
 #include "WorldField/Plan/G6FracturedSector.h"
+#include "WorldField/Plan/G6SectorLink.h"
 
 namespace pwg::gp060::wide {
 inline constexpr uint64_t GeneratorHash=0x4750303630574944ULL;
@@ -152,22 +153,32 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildChunk(
     // Share the physical topology between render densities. Calculate each
     // column's joined skyline once; the cave masks are only sampled below it.
     const int32_t grid=detailQ?CanonicalPitchQ:2*CanonicalPitchQ;
-    std::array<int32_t,256> columnX{},heights{};
+    std::array<int32_t,256> columnX{},heights{},pitch{};
+    std::array<std::optional<LinkBand>,256> links{};
+    const auto westSky=edgeHeight(f.seed,base->sector);
+    const auto eastSky=edgeHeight(f.seed,base->sector+1);
     for(uint16_t x=0;x<f.side;++x){
         const auto lx=x*step+step/2;
-        columnX[x]=base->xQ+lx/grid*grid+grid/2;
+        // The socket's physical grid is identical even if neighboring interiors
+        // independently selected different detail tiers or render density.
+        const int32_t xGrid=std::abs(base->xQ+lx)>2*BiomeSpanQ-160?40:grid;
+        pitch[x]=xGrid;
+        columnX[x]=base->xQ+lx/xGrid*xGrid+xGrid/2;
         heights[x]=joinedSkyline(f.seed,{base->sector,columnX[x]});
+        links[x]=linkBand(base->sector,columnX[x],westSky,eastSky,upperAscent(4400),contrast);
     }
     std::vector<field::MaterialId> cells(size_t(f.side)*f.side);
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
         const auto lx=uint16_t(x*step+step/2),lz=uint16_t(z*step+step/2);
-        const auto depth=z0+lz/grid*grid+grid/2;
+        const auto depth=z0+lz/pitch[x]*pitch[x]+pitch[x]/2;
         const auto xQ=columnX[x];
         // The narrow edge collar remains solid below its shared skyline.
         // Elsewhere, bulk rock and cavity decisions use the local sector seed.
         constexpr int32_t edgeCollar=2*BiomeSpanQ-80;
         if(depth>=heights[x])continue;
-        if(std::abs(xQ)<edgeCollar){
+        const auto& link=links[x];
+        if(link&&depth>=link->floorQ&&depth<link->ceilingQ)continue;
+        if((!link||depth>=link->floorQ)&&std::abs(xQ)<edgeCollar){
             const auto open=contrast?fracture::passage(xQ,depth,localSeed):
                 !mineralRibs(xQ,depth,variant)&&rooms(xQ,depth,localSeed,detailQ,variant);
             if(open)continue;
