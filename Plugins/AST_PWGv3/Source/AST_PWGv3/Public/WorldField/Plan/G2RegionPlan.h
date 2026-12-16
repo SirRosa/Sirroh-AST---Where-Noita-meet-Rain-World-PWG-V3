@@ -106,8 +106,13 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         volume({x0,z0},{x1,z1},VolumeRole::Clearance,0,id);
         // Initial material bands are not permanent protection. Geometry subtracts the
         // union of all clearance from both other bands before deriving collision.
-        volume({x0,z0-1},{x1,z0},VolumeRole::Support,c.portals.surround,id);
-        volume({x0,z0-2},{x1,z0-1},VolumeRole::Material,c.portals.surround,id);
+        if(!c.generateNetwork){
+            volume({x0,z0-1},{x1,z0},VolumeRole::Support,c.portals.surround,id);
+            volume({x0,z0-2},{x1,z0-1},VolumeRole::Material,c.portals.surround,id);
+        }else if(a.z==b.z){
+            const int32_t footing=std::max(60,radius/3);
+            volume({x0,z0-footing},{x1,z0},VolumeRole::Support,c.portals.surround,id);
+        }
     };
     const auto pair=[&](uint32_t a,uint32_t b,RouteRole role) {
         add(a,b,role,c.standardCapability,true); add(b,a,role,c.standardCapability,true);
