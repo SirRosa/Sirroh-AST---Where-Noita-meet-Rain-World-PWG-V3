@@ -1468,6 +1468,21 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bBasinBottomCatch=bEntranceWalk&&bGuidedEntranceTrial&&!bBasinRoundTrip&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BottomCatch"));
+    const bool bBasinCutThenCatch=bBasinBottomCatch&&bBasinMutationTrial&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EntranceAstAfterCut"));
+    if(bBasinCutThenCatch&&W->J1Interactive()&&StepAutoPhase==2){
+        if(Now-StepAutoSince<1.5||Speed>2.5||FMath::Abs(P->GetVelocity().Z)>2.5)return;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BASIN_MUTATION_INPUT x=%.3f z=%.3f"),X,P->GetActorLocation().Z);
+        Phase(7);Key(EKeys::F10,IE_Pressed);Key(EKeys::F10,IE_Released);return;
+    }
+    if(bBasinCutThenCatch&&StepAutoPhase==7){
+        if(W->J1Interactive()&&Now-StepAutoSince>1.5&&Speed<2.5&&
+           FMath::Abs(P->GetVelocity().Z)<2.5&&FMath::Abs(P->GetActorLocation().Z-76.)<2.){
+            Phase(3);StepAutoMoveKey=MouthTarget<X?EKeys::A:EKeys::D;
+            if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.42))Fail(TEXT("postcut_entrance_move_mapping"));
+        }else if(Now-StepAutoSince>9.)Fail(TEXT("new_terrain_support_not_released"));
+        return;
+    }
     if(bBasinBottomCatch&&W->J1Interactive()&&StepAutoPhase>=8&&StepAutoPhase<=10){
         const auto Pos=P->GetActorLocation();
         const auto Vel=P->GetVelocity();

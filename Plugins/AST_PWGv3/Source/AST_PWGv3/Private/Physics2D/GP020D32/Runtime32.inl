@@ -2290,7 +2290,12 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            !(Offer.asset==94||Offer.asset==95||T::NativeAstHangUpAsset(Offer.asset))||
            std::any_of(Offer.targets.begin()+1,Offer.targets.end(),[](const auto& O){return bool(O);}))return false;
         const auto B=Joint->bundle();
-        return B&&B->bound&&B->bound->id.content.nextTx==1&&Offer.targets[0]->activation==B->bound->id&&
+        // The local owner has already attested the complete native frame on
+        // this bundle. Bind to the current immutable field revision, not the
+        // first transaction; stale offers still fail exact activation equality.
+        return B&&B->bound&&B->bound->finalRoot&&B->bound->id.content.nextTx!=0&&
+            B->bound->finalRoot->transaction()==B->bound->id.content.nextTx&&
+            Offer.targets[0]->activation==B->bound->id&&
             Offer.scope.world==B->bound->id.content.request.world&&Offer.scope.domainEpoch==Epoch&&
             Offer.scope.pawn==uint64(V.PlayerId)&&Offer.scope.pawnEpoch==uint64(V.PawnEpoch)&&
             Offer.sequence&&Offer.start<=Clock->tick()+1&&Offer.expires>Clock->tick()+1;
@@ -3767,6 +3772,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=queue"),V.PlayerId);return;
             }
             V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
+            if(LocalBasin)UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_AST_ACTIVE_OFFER tx=%llu sequence=%llu"),
+                (unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Offer.sequence);
             UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS player=%d sequence=%llu tick=%llu start=%llu style=%u x=%.3f z=%.3f pose_start=%.6f"),
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Style),LedgeAnchor.x,LedgeAnchor.z,Selection.StartTime);
             return;
