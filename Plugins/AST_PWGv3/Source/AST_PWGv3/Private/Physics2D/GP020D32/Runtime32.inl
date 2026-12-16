@@ -1746,8 +1746,15 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             if(bGP060Fresh){
                 namespace G=pwg::gp060;
+                const auto relief=G::BiomeConfig::create({1,11,12,100,{7}},
+                    {2,21,22,400,{42}},1,200,40,360);
+                // Keep the existing sandbox spawn at x=-400 without a teleport.
+                // Anchor one sample; retain all the generated slopes elsewhere.
+                const auto atSpawn=relief?G::baseSurface(C,*relief,-1,1760):std::nullopt;
+                if(!atSpawn)return false;
+                const int16_t offset=int16_t(20-(atSpawn->chunkZ*int64_t(G::BiomeSpanQ)+atSpawn->zQ));
                 const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},
-                    {2,21,22,400,{42}},1,200,40,40);
+                    {2,21,22,400,{42}},1,200,40,360,offset);
                 const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900},7,42,Epoch,1,240,1024};
                 auto terrain=biome?G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active):std::nullopt;
                 if(!terrain)return false;
@@ -1876,10 +1883,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             }
         }
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600,bStepCourse&&!bStepMP);
+            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600,bStepCourse&&!bStepMP&&!bGP060Fresh);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf,bStepCourse&&!bStepMP);
-        if(bStepCourse&&!bStepMP){UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_DISPLAY async=1 warm_draws=4 initial_timeout_s=60 pixel_gate=retained"));}
+        if(bStepCourse&&!bStepMP&&!bGP060Fresh){UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_DISPLAY async=1 warm_draws=4 initial_timeout_s=60 pixel_gate=retained"));}
         return bR4OpenPending||bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
@@ -5344,9 +5351,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                         [](const F::Material&){return uint64_t(0);},64,16384,1048576);
                     const T::CapsuleProfile Body{1,V.HX,V.HZ,0.};
                     const auto Spawn=Geometry?pwg::gp060::findStandingSpawn(View,Body,*Geometry,Start,140.):std::nullopt;
-                    if(!Spawn||std::abs(Spawn->capsuleCenter.x-Start.x)>1.||Spawn->capsuleCenter.z>Start.z||
-                       T::sweepCapsulePath(View,Body,{{Start,0.},{Spawn->capsuleCenter,0.}},*Geometry).evidence.status!=T::Availability::Valid)
+                    const auto Sweep=Spawn?T::sweepCapsulePath(View,Body,{{Start,0.},{Spawn->capsuleCenter,0.}},*Geometry).evidence.status:T::Availability::Unavailable;
+                    if(!Spawn||std::abs(Spawn->capsuleCenter.x-Start.x)>1.||Spawn->capsuleCenter.z>Start.z||Sweep!=T::Availability::Valid){
+                        UE_LOG(LogGP020C,Warning,TEXT("GP060_STANDING_REJECTED geometry=%d candidate=%d start_x=%.2f start_z=%.2f candidate_x=%.2f candidate_z=%.2f sweep=%d"),
+                            int32(bool(Geometry)),int32(bool(Spawn)),Start.x,Start.z,Spawn?Spawn->capsuleCenter.x:0.,Spawn?Spawn->capsuleCenter.z:0.,int32(Sweep));
                         return false;
+                    }
                     UE_LOG(LogGP020C,Display,TEXT("GP060_STANDING_SUPPORT floor=%.3f spawn_x=%.3f headroom_verified=1"),
                         Spawn->floor.a.z,Start.x);
                 }
