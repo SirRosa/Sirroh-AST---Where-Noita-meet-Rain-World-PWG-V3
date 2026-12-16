@@ -1739,7 +1739,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
             if(bGP060Preview){
-                if(!pwg::gp060::addGeneratedCourse(C,*Registry,Epoch,J1Active,Chunks))return false;
+                if(!pwg::gp060::addGeneratedCourse(C,*Registry,Epoch,J1Active,Chunks,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)))return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_GENERATED_COURSE_READY seed=%llu side=%u fixture=1 no_save=1"),
                     (unsigned long long)C.seed,unsigned(C.side));
             }
