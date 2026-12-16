@@ -29,16 +29,20 @@ public:
                     // The exact ten-owner, 128-cell local plan uses fewer
                     // pixels than the old four-owner, 256-cell worker cap.
                     // Keep all results private until the entire batch matches.
-                    if(!guidedV2&&count==128*128&&packets.size()==10){
+                    if(count==128*128&&packets.size()==10){
                         Pixels result;result.reserve(packets.size());bool valid=true;
+                        const auto weight=[&](Key key,uint16_t xQ,uint16_t){
+                            const auto w=pwg::gp060::regionalFamilyWeightB(root->config(),key.x,xQ);
+                            valid=valid&&bool(w);return w.value_or(0);
+                        };
                         size_t remaining=4u*256u*256u;
                         for(size_t i=0;i<packets.size();++i){
                             const auto& p=packets[i];
                             if(i&&(!(packets[i-1].version.owner<p.version.owner)||
                                 p.version.job!=packets[0].version.job||
                                 p.version.origin!=packets[0].version.origin)){valid=false;break;}
-                            auto r=styledRaster(p,root,remaining);
-                            if(!r.value){valid=false;break;}
+                            auto r=guidedV2?v2::styledRasterV2(p,root,remaining,weight):styledRaster(p,root,remaining);
+                            if(!r.value||!valid||r.value->size()!=count){valid=false;break;}
                             remaining-=r.value->size();result.push_back(std::move(*r.value));
                         }
                         if(valid)pixels_=std::move(result);

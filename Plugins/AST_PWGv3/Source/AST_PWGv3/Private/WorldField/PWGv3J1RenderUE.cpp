@@ -311,7 +311,7 @@ public:
         const bool Basin=Active.isGuidedBasinLocal();
         if(!Active.accepts(Config)||content->render.size()!=Active.owners().size()||
             !count||count>256*256||content->render.size()>(4u*256u*256u)/count||
-            (Basin?(bGuidedV2||count!=128u*128u||content->render.size()!=10):content->render.size()>4))
+            (Basin?(count!=128u*128u||content->render.size()!=10):content->render.size()>4))
             return {Code::Invalid,{}};
         auto prep=std::make_shared<F::visual::PreparedStyle>(content);
         batch->Style=prep;
