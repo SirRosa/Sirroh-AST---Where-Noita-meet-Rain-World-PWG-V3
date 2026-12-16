@@ -4,10 +4,13 @@
 #include "Traversal/FieldTraversalView.h"
 #include <cstdio>
 #include <fstream>
+#include <cstdlib>
 
 namespace F=pwg::field;namespace G=pwg::gp060;
 int main(int argc,char** argv){
-    const F::Config f{601,1,G::wide::GeneratorHash,847,1,10,1,128};
+    const uint64_t seed=argc>=2?std::strtoull(argv[1],nullptr,10):847;
+    const auto variant=G::wide::choose(seed);
+    const F::Config f{601,1,G::wide::GeneratorHash,seed,1,10,1,128};
     const auto registry=F::Registry::create({{0,0,0,0,0,0,0,false},
          {7,1,1,2000,1,0,0,true},{42,2,1,2200,1,0,0,true}});
     const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},{2,21,22,400,{42}},1,200,40,360,-157);
@@ -31,16 +34,21 @@ int main(int argc,char** argv){
         return std::pair{work.size(),std::move(visited)};
     };
     const auto [rock,d]=fill(0,0,[&](int x,int z){return mat(x,z)!=0;});
-    size_t cells=0;
-    for(int z=0;z<m;++z)for(int x=0;x<n;++x)if(mat(x,z))++cells;
+    size_t cells=0;uint64_t fingerprint=14695981039346656037ULL;
+    for(int z=0;z<m;++z)for(int x=0;x<n;++x){
+        const bool solid=mat(x,z)!=0;
+        if(solid)++cells;
+        fingerprint^=solid?1:0;fingerprint*=1099511628211ULL;
+    }
+    std::printf("seed=%llu shape=%016llx\n",(unsigned long long)seed,(unsigned long long)fingerprint);
     const auto [gallery,seen]=fill((1020+2560)/10,23,[&](int x,int z){
-        return mat(x,z)==0&&20*z+10<G::wide::skyline(20*x-5120+10);
+        return mat(x,z)==0&&20*z+10<G::wide::skyline(20*x-5120+10,variant);
     });
     const auto upper=(2060+2560)/10+46*n;
     std::printf("width=5120 cm; solid=%zu/%zu; owners=%zu halo=%zu contour=%zu detail=%u; gallery=%zu upper_joined=%u\n",
        rock,cells,active->owners().size(),active->resident().size(),candidate->contourRuns,unsigned(candidate->skirtQ),gallery,unsigned(seen[upper]));
-    if(argc==2){
-        std::ofstream out(argv[1],std::ios::binary);
+    if(argc==3){
+        std::ofstream out(argv[2],std::ios::binary);
         if(!out)return 3;
         out<<"P6\n"<<n<<" "<<m<<"\n255\n";
         for(int z=m-1;z>=0;--z)for(int x=0;x<n;++x){
