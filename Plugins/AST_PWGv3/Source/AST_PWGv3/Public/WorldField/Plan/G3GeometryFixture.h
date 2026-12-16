@@ -98,6 +98,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         for(uint16_t z=0;z<f.side;++z)for(uint16_t x=0;x<f.side;++x)
             beds[size_t(z)*f.side+x]=weathering::at(f.seed,key,x*step+step/2,z*step+step/2);
     }
+    std::vector<uint8_t> daylight(beds.empty()?0:tags.size());
     // Material=1, support=2, air path=3. Taking a max makes mask arbitration
     // order independent and ensures clearance always wins across region owners.
     const auto first=[&](int32_t q) {
@@ -161,7 +162,9 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         };
         for(auto z=z0;z<z1;++z) for(auto x=x0;x<x1;++x) {
             if(!inGrade(x*step+step/2,z*step+step/2,0))continue;
-            auto& current=tags[size_t(z)*f.side+x];
+            const auto idx=size_t(z)*f.side+x;
+            if(!daylight.empty()&&v.grade)daylight[idx]=1;
+            auto& current=tags[idx];
             current=std::max(current,tag);
         }
         if(!skirt.empty()&&v.role==VolumeRole::Clearance&&beds.empty()) {
@@ -264,17 +267,25 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
     std::vector<field::MaterialId> cells(tags.size());
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
         const auto i=size_t(z)*f.side+x;
+        if(beds.empty()){
+            // Preserve the usual fixture/running path unchanged.
+            if(tags[i]==3)continue;
+            if(tags[i]){cells[i]=in.regions.portals.surround;continue;}
+            if(!skirtAir.empty()&&skirtAir[i])continue;
+        }
         const auto form=beds.empty()?weathering::Form::Unchanged:
             weathering::openLandform(f.seed,key,x*step+step/2,z*step+step/2);
-        // Keep only native beds: below, the base surface still decides
-        // whether there was rock here at all. Never bridge pre-existing air.
-        if(form!=weathering::Form::PreserveNative){
-            if(tags[i]==3||form==weathering::Form::Cut) continue;
+        const auto sample=sampleBiome(f,biome,key,uint16_t(x*step+step/2),uint16_t(z*step+step/2));
+        if(!sample) return {};
+        // Preserve the actual, uneven cap rock over ordinary cavities.
+        // Through-openings and graded entrances remain genuine cuts.
+        const bool crown=!beds.empty()&&form!=weathering::Form::Daylight&&!daylight[i]&&
+            sample->depthQ>=0&&sample->depthQ<935+beds[i].ledge+beds[i].cleft/2;
+        if(!crown&&form!=weathering::Form::PreserveNative){
+            if(tags[i]==3||form==weathering::Form::Cut||form==weathering::Form::Daylight) continue;
             if(tags[i]) { cells[i]=in.regions.portals.surround; continue; }
             if(!skirtAir.empty()&&skirtAir[i]) continue;
         }
-        const auto sample=sampleBiome(f,biome,key,uint16_t(x*step+step/2),uint16_t(z*step+step/2));
-        if(!sample) return {};
         if(sample->depthQ>=0){
             if(in.regions.generateNetwork){
                 const auto family=regionalFamilyWeightB(f,key.x,uint16_t(x*step+step/2));

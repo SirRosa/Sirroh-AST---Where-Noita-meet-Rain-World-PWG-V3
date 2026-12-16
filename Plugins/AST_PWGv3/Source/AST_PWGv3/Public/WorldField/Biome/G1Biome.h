@@ -108,7 +108,10 @@ inline std::optional<SurfaceAddress> baseSurface(const field::Config& f,
         };
         const auto slot=xQ/quarter;
         const auto shoulder=smooth(fine(chunkX,slot),slot==3?fine(nextChunk,0):fine(chunkX,slot+1),xQ%quarter,quarter);
-        q=smooth(knot(band),knot(nextBand),rem*BiomeSpanQ+xQ,width)+shoulder;
+        constexpr int64_t small=BiomeSpanQ/16;
+        const auto ribSlot=xQ/small;
+        const auto rib=smooth(fine(chunkX,ribSlot+18),ribSlot==15?fine(nextChunk,18):fine(chunkX,ribSlot+19),xQ%small,small);
+        q=smooth(knot(band),knot(nextBand),rem*BiomeSpanQ+xQ,width)+shoulder*9/5+rib*2/5;
     }else if(xQ && biome.surfaceAmplitudeQ()) {
         int64_t next;
         if(!field::add(chunkX,1,next)) return {};

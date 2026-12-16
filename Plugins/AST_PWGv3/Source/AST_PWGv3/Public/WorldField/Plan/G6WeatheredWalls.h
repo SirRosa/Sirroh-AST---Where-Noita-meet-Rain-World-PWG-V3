@@ -36,7 +36,7 @@ inline Beds at(uint64_t seed,field::Key key,int32_t lx,int32_t lz){
 // Broad openings are a separate landform, not enlarged route apertures.
 // One chamber per wide valley band. Some bands also expose a ravine to
 // daylight. Both faces are independent beds, not a closed oval mask.
-enum class Form { Unchanged, Cut, PreserveNative };
+enum class Form { Unchanged, Cut, Daylight, PreserveNative };
 inline Form openLandform(uint64_t seed,field::Key key,int32_t lx,int32_t lz){
     constexpr int64_t cellSpan=2560,bandSpan=4*cellSpan;
     // Localize without multiplying the unbounded world chunk address.
@@ -79,21 +79,23 @@ inline Form openLandform(uint64_t seed,field::Key key,int32_t lx,int32_t lz){
     const auto low=lattice(seed^0x4c4f5742414e4bULL,wx,-2630,790,315);
     const auto tips=lattice(seed^0x42414e4b45444745ULL,wx,-1500,230,390);
     const int32_t rightTop=-1420+int32_t((dice>>40)%501)-250+std::max(0,rightIn)/5+high*3+tips/2;
-    const int32_t rightThickness=std::min(875,std::max(0,rightIn/2+215+high/2));
+    const int32_t rightThickness=std::min(1110,std::max(0,rightIn*2/3+270+high/2));
     const int32_t leftTop=-2690+int32_t((dice>>30)%681)-340+std::max(0,leftIn)/4+low*3+tips;
-    const int32_t leftThickness=std::min(800,std::max(0,leftIn/2+210-low/2));
+    const int32_t leftThickness=std::min(1040,std::max(0,leftIn*2/3+245-low/2));
     const bool ledgeFromRight=rightIn>tips&&z<rightTop&&z>rightTop-rightThickness;
     const bool ledgeFromLeft=leftIn>tips&&z<leftTop&&z>leftTop-leftThickness;
     if(ledgeFromRight||ledgeFromLeft)return Form::PreserveNative;
     const auto narrowing=std::max(0,rib-36)*5;
     const auto openEdge=std::min(1060,edge*2);
+    if((dice&3U)!=0){
+        const int32_t ravineCenter=int32_t(center)+((dice&4U)?1750:-1830);
+        const int32_t depth=std::max(0,-z);
+        const int32_t lip=int32_t(at)-ravineCenter+z/5+roofFold*3;
+        const int32_t half=std::max(0,1240-depth/3)+floorFold;
+        if(z>-2340+floorFold*3&&std::abs(lip)<half)return Form::Daylight;
+    }
     if(edge>0&&z>floor+(1060-openEdge)*3/4+narrowing&&
        z<roof-(1060-openEdge)*3/4) return Form::Cut;
-    if((dice&3U)==0)return Form::Unchanged;
-    const int32_t ravineCenter=int32_t(center)+((dice&4U)?1750:-1830);
-    const int32_t depth=std::max(0,-z);
-    const int32_t lip=int32_t(at)-ravineCenter+z/5+roofFold*3;
-    const int32_t half=std::max(0,1240-depth/3)+floorFold;
-    return z>-2340+floorFold*3&&std::abs(lip)<half?Form::Cut:Form::Unchanged;
+    return Form::Unchanged;
 }
 }

@@ -35,6 +35,17 @@ int main(int argc,char** argv){
     }
     if(!drawn){std::cout<<"No geometric proposal for seed "<<seed<<"\n";return 3;}
     G::discardEnclosedRockIslands(voxels,w,h);
+    std::vector<uint8_t> native(voxels.size());
+    for(int x=0;x<w;++x){
+        const auto top=G::baseSurface(cfg,*biome,left+x/side,uint16_t((x%side)*20+10));
+        if(!top)return 5;
+        const auto ztop=top->chunkZ*2560+top->zQ;
+        for(int y=0;y<h;++y)
+            native[size_t(y)*w+x]=bottom*2560+y*20+10<=ztop;
+    }
+    const auto anchors=G::retainNaturalAnchors(voxels,native,w,h,17);
+    std::cout<<"Natural bedrock retained near narrow necks: "<<anchors.restored
+        <<" cells; visually isolated thick cores after pass: "<<anchors.broadLobes<<"\n";
     const auto exists=[&](int x,int y){return x>=0&&x<w&&y>=0&&y<h&&voxels[y*w+x];};
     std::ofstream out(argv[2],std::ios::binary);
     out<<"P6\n"<<w<<" "<<shown<<"\n255\n";
