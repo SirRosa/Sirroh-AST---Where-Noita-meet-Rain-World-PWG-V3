@@ -1465,6 +1465,36 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     const bool bBasinRoundTrip=bEntranceWalk&&bGuidedEntranceTrial&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EntranceAstRoundTrip"));
+    const bool bBasinBottomCatch=bEntranceWalk&&bGuidedEntranceTrial&&!bBasinRoundTrip&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BottomCatch"));
+    if(bBasinBottomCatch&&W->J1Interactive()&&StepAutoPhase>=8&&StepAutoPhase<=10){
+        const auto Pos=P->GetActorLocation();
+        const auto Vel=P->GetVelocity();
+        if(StepAutoPhase==8){
+            if((Now-StepAutoSince>.13&&Vel.X< -80.)||Now-StepAutoSince>.23){
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BOTTOM_AST_JUMP x=%.3f z=%.3f vx=%.3f"),X,Pos.Z,Vel.X);
+                Phase(9);Key(EKeys::SpaceBar,IE_Pressed);
+            }
+            return;
+        }
+        FPWGv3AstVisual Ast;
+        if(W->NativeAstVisual(*P,Ast)&&Ast.bValid&&Ast.bAttached&&Ast.ParkourState==3){
+            Key(EKeys::SpaceBar,IE_Released);StepCourseAutoRelease();
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BOTTOM_AST_HELD x=%.3f z=%.3f sequence=%llu"),
+                X,Pos.Z,(unsigned long long)Ast.WitnessSequence);
+            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060BottomCatch"));return;
+        }
+        if(StepAutoPhase==9&&Now-StepAutoSince>.28){
+            Key(EKeys::SpaceBar,IE_Released);Phase(10);return;
+        }
+        if(StepAutoPhase==10&&Now-StepAutoSince>.42&&StepAutoMoveKey.IsValid())StepCourseAutoRelease();
+        if(StepAutoPhase==10&&Now-StepAutoSince>2.2){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BOTTOM_AST_MISS x=%.3f z=%.3f vx=%.3f vz=%.3f"),X,Pos.Z,Vel.X,Vel.Z);
+            Fail(TEXT("native_bottom_catch_not_observed"));
+        }
+        return;
+    }
     if(bBasinRoundTrip&&W->J1Interactive()&&StepAutoPhase==5){
         if(Now-StepAutoSince<.15)return;
         Key(EKeys::SpaceBar,IE_Released);Phase(6);return;
@@ -1531,6 +1561,11 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
            M&&M->GetMovementModeName()==TEXT("Walking")&&
            FMath::Abs(Pos.X-LandingTargetX)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.){
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_ENTRANCE_WALK_RESULT complete=1 x=%.3f z=%.3f predicted_z=%.3f"),Pos.X,Pos.Z,ArrivalTarget);
+            if(bBasinBottomCatch){
+                Phase(8);StepAutoMoveKey=EKeys::A;
+                if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move")))Fail(TEXT("bottom_ascent_move_mapping"));
+                return;
+            }
             StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060EntranceWalk"));return;
         }
         if(Now-StepAutoSince>8.){
