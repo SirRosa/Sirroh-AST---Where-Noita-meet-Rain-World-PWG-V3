@@ -1362,7 +1362,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     // Preserve the actual authored key mapping and action modifiers/triggers.
     // Unlike a one-shot press, the engine-owned continuous action survives
     // window focus changes. No desktop automation and no direct motor input.
-    auto StartMapped=[&](FKey K,FName Name){
+    auto StartMapped=[&](FKey K,FName Name,double Magnitude=1.){
         auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
         const auto* IMC=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
         if(!Sub||!IMC||!Sub->HasMappingContext(IMC)||!K.IsValid())return false;
@@ -1375,7 +1375,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         TArray<UInputModifier*> Mods;TArray<UInputTrigger*> Triggers;
         for(const auto& M:Chosen->Modifiers)if(M)Mods.Add(M.Get());
         for(const auto& T:Chosen->Triggers)if(T)Triggers.Add(T.Get());
-        Sub->StartContinuousInputInjectionForAction(Chosen->Action,FInputActionValue(Chosen->Action->ValueType,FVector(1,0,0)),Mods,Triggers);
+        Sub->StartContinuousInputInjectionForAction(Chosen->Action,FInputActionValue(Chosen->Action->ValueType,FVector(Magnitude,0,0)),Mods,Triggers);
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_AUTO_ACTION phase=%d key=%s action=%s mods=%d triggers=%d mode=continuous"),
             StepAutoPhase,*K.GetFName().ToString(),*Name.ToString(),Mods.Num(),Triggers.Num());
         return true;
@@ -1457,15 +1457,16 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(StepAutoPhase==2){
             if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(Vel.Z)>2.5)return;
             Phase(3);StepAutoMoveKey=MouthTarget<X?EKeys::A:EKeys::D;
-            if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move")))Fail(TEXT("entrance_move_mapping"));
+            if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.42))Fail(TEXT("entrance_move_mapping"));
             return;
         }
         if(StepAutoPhase==3){
             const double SignedDistance=(MouthTarget-X)*(MouthTarget<StepAutoStartX?-1.:1.);
-            if(SignedDistance<=4.|| (Vel.Z< -40.&&FMath::Abs(MouthTarget-X)<50.)){
+            if(SignedDistance<=5.|| (Vel.Z< -40.&&FMath::Abs(MouthTarget-X)<32.)){
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_ENTRANCE_INPUT_RELEASE x=%.2f z=%.2f vx=%.2f vz=%.2f"),X,Pos.Z,Vel.X,Vel.Z);
                 StepCourseAutoRelease();Phase(4);return;
             }
-            if(Now-StepAutoSince>9.){
+            if(Now-StepAutoSince>15.){
                 UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_ENTRANCE_APPROACH actual_x=%.2f target_x=%.2f actual_z=%.2f"),X,MouthTarget,Pos.Z);
                 Fail(TEXT("entrance_approach_timeout"));
             }

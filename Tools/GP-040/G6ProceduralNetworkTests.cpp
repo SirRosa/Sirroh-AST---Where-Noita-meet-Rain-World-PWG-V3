@@ -62,6 +62,9 @@ int main(int argc,char** argv){
                 const auto pick=G::chooseGeneratedEntrance(cfg,registry,*biome,input,body,active->owners(),512);
                 if(pick){
                     ++common;if(pick->variant)++corrected;
+                    std::printf("arrival seed=%llu coarse=(%.2f,%.2f) fine=(%.2f,%.2f)\n",
+                        (unsigned long long)seed,pick->coarse.capsuleCenter.x,pick->coarse.capsuleCenter.z,
+                        pick->fine.capsuleCenter.x,pick->fine.capsuleCenter.z);
                     const auto again=G::chooseGeneratedEntrance(cfg,registry,*biome,input,body,active->owners(),512);
                     if(!again||again->variant!=pick->variant||
                         again->coarse.capsuleCenter.x!=pick->coarse.capsuleCenter.x||
@@ -81,6 +84,8 @@ int main(int argc,char** argv){
             const auto east=G::planBiomeRegion(cfg,*biome,network,{0,-1});
             const auto repeat=G::planBiomeRegion(cfg,*biome,network,{0,-1});
             if(!west||!east||!repeat||!connected(*west)||!connected(*east)||signature(*east)!=signature(*repeat))return 3;
+            for(const auto* sector:{&*west,&*east})for(const auto& edit:sector->volumes)
+                if(edit.role!=G::VolumeRole::Clearance)return 26;
             if(west->structure!=G::RockStructure::Eroded||east->structure!=G::RockStructure::Fractured)return 14;
             const auto graph=signature(*west)^signature(*east)*0x9e3779b97f4a7c15ULL;
             if(side==128){
