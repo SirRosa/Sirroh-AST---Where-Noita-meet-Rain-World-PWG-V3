@@ -11,11 +11,18 @@ struct FieldFrame {
 };
 inline FieldFrame hostField(const FrameRequest& q,const d::terrain::JointRuntime& runtime,
                             d::Key pawn,T::Scope scope,const T::CapsuleProfile& profile,
-                            T::FeatureCoverage coverage,T::MaterialCapabilityMap materials){
+                            T::FeatureCoverage coverage,T::MaterialCapabilityMap materials,bool guidedBasinLocal=false){
     auto bundle=runtime.bundle();const auto* world=runtime.authorityWorld();
     if(!bundle||!world||!runtime.interactive()||!profile.valid()||
-       exactView(q,bundle->bound,world->tick())!=Status::Ready||
        pawn.epoch!=scope.domainEpoch||!world->bindingValid(pawn))return {};
+    // The historic exactView includes the ordinary whole-field wire size
+    // profile. The standalone projection instead validates the exact same
+    // live lease/frame/stamp here and its full inventory in buildView below.
+    const auto& lease=bundle->bound;
+    if(guidedBasinLocal){
+        if(!lease||!lease->source||q.expected!=lease||q.frame!=world->tick()||
+           q.frame<lease->id.activationTick||q.stamp!=stampOf(lease))return {};
+    }else if(exactView(q,lease,world->tick())!=Status::Ready)return {};
     const auto body=world->nativeBody(pawn);
     b2ShapeId shape{};
     if(!b2Body_IsValid(body)||b2Body_GetShapeCount(body)!=1||
@@ -26,8 +33,10 @@ inline FieldFrame hostField(const FrameRequest& q,const d::terrain::JointRuntime
                     {profile.radiusCm,profile.halfHeightCm}))return {};
     const auto pose=world->pose(pawn).p;
     const auto b=bundle->bound;
-    auto f=T::BoundFieldTraversal::build({scope,q.frame,profile.revision,b->id.content.job,true},
-        q.expected,b,world->tick(),coverage,std::move(materials));
+    const T::View view{scope,q.frame,profile.revision,b->id.content.job,true};
+    auto f=guidedBasinLocal?
+        T::BoundFieldTraversal::buildGuidedBasinLocal(view,q.expected,b,world->tick(),coverage,std::move(materials)):
+        T::BoundFieldTraversal::build(view,q.expected,b,world->tick(),coverage,std::move(materials));
     if(!f||runtime.bundle()!=bundle||world->tick()!=q.frame||!runtime.interactive())return {};
     return {std::move(f),{pose.x,pose.z}};
 }

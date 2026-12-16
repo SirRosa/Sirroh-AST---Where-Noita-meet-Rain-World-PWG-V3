@@ -3,6 +3,7 @@
 #pragma once
 #include "Integration/GP020GP030J1.h"
 #include "Traversal/FieldTraversalView.h"
+#include "WorldField/Plan/G6FreshWitness.h"
 #include "Traversal/ActionRuntime.h"
 
 namespace pwg::traversal {
@@ -69,8 +70,10 @@ class BoundFieldTraversal final {
     View view_;
     std::shared_ptr<const FieldTraversalView> field_;
     std::vector<j1::OwnerManifest> owners_; // complete sorted canonical inventory
+    std::array<bool,10> localOwners_{};
+    bool basinLocal_=false;
     BoundFieldTraversal()=default;
-    static bool validBinding(const View& v,const j1::BoundLease& b,uint64_t resolvedTick){
+    static bool validBinding(const View& v,const j1::BoundLease& b,uint64_t resolvedTick,bool basinLocal=false){
         if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview||
            !v.scope.valid()||!v.coherent||!v.profile||v.tick!=resolvedTick)return false;
         const auto& id=b->id.content;const auto& cfg=b->finalRoot->config();
@@ -83,7 +86,10 @@ class BoundFieldTraversal final {
             b->id.completedDomainTick==b->id.activationTick-1&&b->id.nativeOutputFrame>=0&&
             resolvedTick>=b->id.activationTick&&
             std::any_of(id.digest.begin(),id.digest.end(),[](auto n){return n!=0;})&&
-            !b->source->owners.empty()&&b->source->owners.size()<=4&&b->source->totalRuns<=512&&
+            (basinLocal?(cfg.generatorHash==gp060::GuidedWorldHash&&cfg.side==128&&
+                uint64_t(cfg.cellCmNumerator)==10ULL*cfg.cellCmDenominator&&b->source->owners.size()==10&&
+                b->source->totalRuns==2512&&b->finalRoot->chunks().size()==28&&id.origin.radius==3):
+                (!b->source->owners.empty()&&b->source->owners.size()<=4&&b->source->totalRuns<=512))&&
             ((cfg.side==128&&uint64_t(cfg.cellCmNumerator)==10ULL*cfg.cellCmDenominator)||
              (cfg.side==256&&uint64_t(cfg.cellCmNumerator)==5ULL*cfg.cellCmDenominator));
     }
@@ -154,28 +160,47 @@ class BoundFieldTraversal final {
             return used>=maxEdgeVisits?LedgeStatus::Incomplete:LedgeStatus::Unavailable;
         out={desc,*ref,a,hang,dist*dist};return LedgeStatus::Ready;
     }
-public:
-    // The existing history/current domain owner resolves the lease for exactly
-    // resolvedTick. No latest-root fallback. expected is the lease pinned by
-    // that caller's admitted frame, actual is the owner lookup result.
-    static std::shared_ptr<const BoundFieldTraversal> build(
+    // The existing history/current authority resolves the full immutable
+    // lease. The solo basin projects only the touched owners into the query;
+    // their tokens remain full-lease ordinals. Query budgets are unchanged.
+    static std::shared_ptr<const BoundFieldTraversal> buildView(
         View view,const j1::BoundLease& expected,const j1::BoundLease& actual,uint64_t resolvedTick,
         FeatureCoverage coverage,MaterialCapabilityMap materialCapabilities,
-        size_t maxRuns=512,size_t maxMaterialReads=65536){
-        if(!expected||expected!=actual||!validBinding(view,actual,resolvedTick)||
-           !materialCapabilities||!maxRuns||maxRuns>512||actual->source->totalRuns>maxRuns)return {};
+        size_t maxRuns,size_t maxMaterialReads,bool basinLocal){
+        if(!expected||expected!=actual||!validBinding(view,actual,resolvedTick,basinLocal)||
+           !materialCapabilities||!maxRuns||maxRuns>512||
+           (!basinLocal&&actual->source->totalRuns>maxRuns))return {};
+        if(!coverage.min.finite()||!coverage.max.finite()||
+           coverage.min.x>coverage.max.x||coverage.min.z>coverage.max.z)return {};
         auto out=std::shared_ptr<BoundFieldTraversal>(new BoundFieldTraversal);
-        out->bound_=actual;out->view_=view;out->owners_=actual->source->owners;
+        out->bound_=actual;out->view_=view;out->owners_=actual->source->owners;out->basinLocal_=basinLocal;
         const auto& id=actual->id.content;
-        std::vector<FieldOwnerBinding> bindings;size_t total=0;
+        std::vector<FieldOwnerBinding> bindings;size_t total=0,localTotal=0;
+        const auto& cfg=actual->finalRoot->config();
+        const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+        const auto address=[&](Vec2 p)->std::optional<field::Address>{
+            const double x=std::floor(p.x/cell),z=std::floor(p.z/cell);
+            if(x<INT32_MIN||x>INT32_MAX||z<INT32_MIN||z>INT32_MAX)return {};
+            return field::offset(field::Address{id.origin.chunk,0,0},int32_t(x),int32_t(z),cfg.side);
+        };
+        const auto lo=basinLocal?address(coverage.min):std::optional<field::Address>{};
+        const auto hi=basinLocal?address(coverage.max):std::optional<field::Address>{};
+        if(basinLocal&&(!lo||!hi))return {};
         for(size_t i=0;i<out->owners_.size();++i){
             const auto& o=out->owners_[i];
             if(i&&!(out->owners_[i-1].key<o.key))return {};
             const auto c=actual->finalRoot->derived(o.key);
             if(!c||o.owner!=c->owner||o.halo!=c->dependencies||o.owner.key!=o.key||
                o.owner.epoch!=id.request.fieldEpoch||!o.owner.revision||
-               c->runs.size()>maxRuns-total||c!=actual->source->unboundPreview->derived(o.key))return {};
+               c->runs.size()>actual->source->totalRuns-total||
+               c!=actual->source->unboundPreview->derived(o.key))return {};
             total+=c->runs.size();
+            const bool local=!basinLocal||(o.key.x>=lo->chunk.x&&o.key.x<=hi->chunk.x&&
+                                           o.key.z>=lo->chunk.z&&o.key.z<=hi->chunk.z);
+            if(!local)continue;
+            if(c->runs.size()>maxRuns-localTotal)return {};
+            localTotal+=c->runs.size();
+            if(basinLocal)out->localOwners_[i]=true;
             bindings.push_back({o.key,uint64_t(i+1),o.owner.revision,id.job,UINT64_MAX});
         }
         if(total!=actual->source->totalRuns)return {};
@@ -193,6 +218,20 @@ public:
         out->field_=FieldTraversalView::build(actual->finalRoot,view,id.origin,id.request.fieldEpoch,
             std::move(bindings),coverage,gate,std::move(materialCapabilities),4,maxRuns,maxMaterialReads);
         return out->field_?out:std::shared_ptr<const BoundFieldTraversal>{};
+    }
+public:
+    static std::shared_ptr<const BoundFieldTraversal> build(
+        View view,const j1::BoundLease& expected,const j1::BoundLease& actual,uint64_t resolvedTick,
+        FeatureCoverage coverage,MaterialCapabilityMap materialCapabilities,
+        size_t maxRuns=512,size_t maxMaterialReads=65536){
+        return buildView(view,expected,actual,resolvedTick,coverage,std::move(materialCapabilities),maxRuns,maxMaterialReads,false);
+    }
+    // Read-only. Only the exact already-admitted standalone full field may
+    // use this projection. No transport admission or stateless bootstrap.
+    static std::shared_ptr<const BoundFieldTraversal> buildGuidedBasinLocal(
+        View view,const j1::BoundLease& expected,const j1::BoundLease& actual,uint64_t resolvedTick,
+        FeatureCoverage coverage,MaterialCapabilityMap materialCapabilities){
+        return buildView(view,expected,actual,resolvedTick,coverage,std::move(materialCapabilities),512,65536,true);
     }
     // Caller has already admitted the exact current frame and is preparing
     // its next fixed command on the SAME pinned lease, before a cutover.
@@ -289,6 +328,7 @@ public:
             out.status=LedgeStatus::Unavailable;return out;
         }
         for(size_t i=0;i<owners_.size();++i){
+            if(basinLocal_&&!localOwners_[i])continue;
             const auto& o=owners_[i];const auto c=bound_->finalRoot->derived(o.key);
             for(size_t k=0;k<c->runs.size();++k){
                 if(out.visited==maxVisited){out.targets.clear();out.status=LedgeStatus::Incomplete;return out;}

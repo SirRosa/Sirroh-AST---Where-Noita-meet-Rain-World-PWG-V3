@@ -849,6 +849,9 @@ struct FPawn32{
     std::optional<pwg::gp050::ValidatedIntent> GP050LastAccepted;
     uint64 GP050AttemptWindow=0;
     uint64 GP060ObservedGripTx=0;
+    uint64 GP060LastBasinAstProbeTick=0;
+    int32 GP060BasinAstProbes=0;
+    bool bGP060BasinLandingProbe=false;
     uint8 GP050Attempts=0;
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
     std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
@@ -2379,6 +2382,88 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             V.PlayerId,(unsigned long long)X.Definition.id,(unsigned long long)X.Definition.revision,
             (unsigned long long)X.Definition.asset,(unsigned long long)X.Definition.assetRevision,
             X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
+    }
+    // Called after the complete standalone native frame has been attested.
+    // Reuse the authored catalogue, chooser, live geometry and exact support.
+    // A selector result is not a request, a held action, or a J3 receipt.
+    void TraceGuidedBasinAst(FPawn32& V){
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstWitness"))||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstQuery"))||
+           !Joint||!Clock||!Solver||!V.bLocal||V.PlayerId<=0||V.PawnEpoch<=0)return;
+        auto* Pawn=V.Pawn.Get();
+        if(!Pawn||Pawn->GetLocalRole()!=ROLE_Authority||!Pawn->IsLocallyControlled()||
+           Pawn->GetPlayerState()!=V.PlayerState.Get()||Pawn->GetController()!=V.Controller.Get())return;
+        namespace T=pwg::traversal;namespace F=pwg::field;namespace Q=pwg::field::traversal32;
+        const auto B=Joint->bundle();
+        if(!B||!B->bound)return;
+        if(!V.CatchCaptureAttempted){
+            const auto Status=T::CaptureNativeAstCatchCatalogue(*Pawn,V.HX,V.HZ,80,V.CatchCatalogue);
+            if(Status==T::EAstAirCapture::Busy)return;
+            V.CatchCaptureAttempted=true;
+            const bool Valid=T::NativeAstCatchCatalogueValid(V.CatchCatalogue);
+            UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_AST_CATALOGUE player=%d generation=%d status=%d valid=%d rows=%d"),
+                V.PlayerId,V.PawnEpoch,int32(Status),int32(Valid),V.CatchCatalogue.Num());
+            if(!Valid)return;
+            TraceGP040Capability32(*Pawn,uint64(V.PlayerId),uint64(V.PawnEpoch),V.CatchCatalogue);
+        }
+        if(!T::NativeAstCatchCatalogueValid(V.CatchCatalogue))return;
+        const auto Pose=Solver->pose(V.Key);
+        const auto Ground=Solver->ground(V.Key);
+        const auto Tick=Clock->tick();
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        if(!Center.finite()||Center.x<430.||Center.x>1170.||Center.z> -110.||Center.z< -760.)return;
+        const bool Landing=Ground.support.id&&Center.z< -620.&&std::hypot(Pose.v.x,Pose.v.z)<20.;
+        if(Ground.support.id&&!Landing)return;
+        if(Landing?V.bGP060BasinLandingProbe:(V.GP060BasinAstProbes>=24||
+             Tick-V.GP060LastBasinAstProbeTick<6))return;
+        if(Landing)V.bGP060BasinLandingProbe=true;
+        else {++V.GP060BasinAstProbes;V.GP060LastBasinAstProbeTick=Tick;}
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const auto Materials=[](const F::Material& M){return M.solid?uint64(M.traversal):0;};
+        for(int Side:{-1,1}){
+            const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                return X.OutwardSide==Side&&X.Candidate.ClimbStyle==0&&X.Candidate.ParkourType>=94;
+            });
+            if(!Profile)continue;
+            const T::CapsuleProfile Cap{Profile->Definition.profile,V.HX,V.HZ,.01};
+            const T::LedgeProfile Ledge{{Cap.revision,1,50,0,.99,{0,1}},Cap,
+                std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+            const T::Vec2 Hand{Center.x-70*Side,Center.z+20};
+            constexpr double Margin=100.;
+            const T::FeatureCoverage Area{{std::min(Center.x,Hand.x)-Margin,std::min(Center.z,Hand.z)-Margin},
+                {std::max(Center.x,Hand.x)+Margin,std::max(Center.z,Hand.z)+Margin}};
+            const auto Field=Q::hostField({B->bound,Q::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Area,Materials,true);
+            if(!Field.field){
+                UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_AST_FIELD tick=%llu side=%d x=%.3f z=%.3f ready=0"),
+                    (unsigned long long)Tick,Side,Center.x,Center.z);
+                continue;
+            }
+            const auto Targets=Field.field->ledges(Ledge,Hand,Field.capsuleCenter);
+            UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_AST_FIELD tick=%llu side=%d x=%.3f z=%.3f ready=1 landing=%d status=%d candidates=%d visited=%d edges=%d"),
+                (unsigned long long)Tick,Side,Center.x,Center.z,int32(Landing),int32(Targets.status),
+                int32(Targets.targets.size()),int32(Targets.visited),int32(Targets.edgeVisits));
+            for(const auto& Target:Targets.targets){
+                const auto Support=Q::hostFieldSupport(*Field.field,Target.descriptor,*Joint);
+                if(!Support||Joint->bundle()!=B||Clock->tick()!=Tick)continue;
+                const auto& A=Target.anchor;
+                const auto Interior=Field.field->geometry().interior({A.x-Side,A.z-Profile->HalfHeightCm},Field.field->view());
+                if(Interior==T::Interior::Unknown)continue;
+                const uint8 Style=Interior==T::Interior::Solid?0:1;
+                const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Candidate.ClimbStyle==Style&&X.Candidate.ParkourType>=94;
+                });
+                if(!Def||!d32::sameVec(Def->Definition.gripOffsets[1],Profile->Definition.gripOffsets[1]))continue;
+                T::FNativeAstAirSelection Selection;
+                const auto Capture=T::CaptureNativeAstCatchSelection(*Pawn,FVector(A.x,0,A.z),FVector(Side,0,0),Style,Selection);
+                const bool Matched=Capture==T::EAstAirCapture::Captured&&Selection.Montage==Def->Candidate.Montage&&
+                    Selection.ParkourType==Def->Candidate.ParkourType;
+                UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_AST_SELECTION tick=%llu tx=%llu support=%llu side=%d style=%u x=%.3f z=%.3f status=%d match=%d type=%u held=0"),
+                    (unsigned long long)Tick,(unsigned long long)B->bound->id.content.nextTx,
+                    (unsigned long long)Support->id,Side,unsigned(Style),A.x,A.z,int32(Capture),int32(Matched),
+                    unsigned(Selection.ParkourType));
+                if(Matched)break;
+            }
+        }
     }
     // Existing owner retains the original grip until the exact ACKed
     // successor frame. Never replace the active offer during selection.
@@ -8993,6 +9078,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 UE_LOG(LogGP020C,Error,TEXT("GP060_BASIN_LOCAL_FRAME_DENIED native=%d"),NativeFrame);
                 return false;
             }
+            TraceGuidedBasinAst(Pawns[0]);
             if(Next==1||Next%60==0)UE_LOG(LogGP020C,Display,
                 TEXT("GP060_BASIN_LOCAL_FRAME logical=%llu native=%d owners=10 contours=2512 network_packet=0"),
                 (unsigned long long)Next,NativeFrame);
