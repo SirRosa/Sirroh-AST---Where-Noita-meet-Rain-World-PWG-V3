@@ -44,6 +44,18 @@ int main() {
             if(plain[i]!=soft[i]) { check(plain[i]!=0&&soft[i]==0,"no existing air closed"); ++removed; }
         }
         check(removed!=0,"organic skirt changes geometry rather than a palette");
+        auto rooms=cfg; rooms.chamberRadiusQ=1024;
+        const auto closed=buildGeometryFixtureChunk(f,*registry,*biome,cfg,{0,-3});
+        const auto vault=buildGeometryFixtureChunk(f,*registry,*biome,rooms,{0,-3});
+        const auto repeat=buildGeometryFixtureChunk(f,*registry,*biome,rooms,{0,-3});
+        check(closed&&vault&&repeat&&(*vault)->contentHash()==(*repeat)->contentHash(),
+            "chamber deterministic");
+        const auto beforeRoom=(*closed)->copyCells(),afterRoom=(*vault)->copyCells();
+        size_t widened=0;
+        for(size_t i=0;i<beforeRoom.size();++i) if(beforeRoom[i]!=afterRoom[i]) {
+            check(beforeRoom[i]!=0&&afterRoom[i]==0,"no existing air closed by chambers"); ++widened;
+        }
+        check(widened>0,"asymmetric chamber widens actual geometry");
         auto bad=cfg; bad.upperSolid=65535;
         check(!buildGeometryFixtureChunk(f,*registry,*biome,bad,{0,-1}),"reject unknown material");
         check(!buildGeometryFixtureChunk(f,*registry,*biome,cfg,{INT64_MAX,-1}),"reject overflow");
