@@ -3,9 +3,12 @@
 #include "Traversal/FieldTraversalView.h"
 #include <iostream>
 #include <cstdlib>
+#include <string_view>
 namespace G=pwg::gp060; namespace F=pwg::field; namespace T=pwg::traversal;
 int main(int argc,char** argv){
- if(argc!=2)return 1;
+ if(argc<2||argc>3)return 1;
+ const bool keepEast=argc==3&&std::string_view(argv[2])=="east";
+ if(argc==3&&!keepEast)return 1;
  const auto seed=std::strtoull(argv[1],nullptr,10);
  if(!seed)return 1;
  F::Config cfg{601,2,0x52363047454e31ULL,seed,1,10,1,128};
@@ -17,7 +20,8 @@ int main(int argc,char** argv){
  int lift=0,reason=0;
  auto data=G::admitGuided128(cfg,registry,*shape,*active,1,1,lift,&reason);
  if(!data&&reason==100+int(F::PublishError::Budget)){
-  auto reduced=F::a2::ActiveSet::create(cfg,{{-1,-1},{-1,0},{0,0}},512);
+  auto reduced=keepEast?F::a2::ActiveSet::create(cfg,{{-1,0},{0,-1},{0,0}},512)
+                       :F::a2::ActiveSet::create(cfg,{{-1,-1},{-1,0},{0,0}},512);
   if(reduced){data=G::admitGuided128(cfg,registry,*shape,*reduced,1,1,lift,&reason);if(data)active=std::move(reduced);}
  }
  if(!data){std::cout<<"seed="<<seed<<" NOT_ADMITTED "<<reason<<"\n";return 3;}
@@ -31,11 +35,12 @@ int main(int argc,char** argv){
  F::a1::Origin origin{{0,0},1,2};
  std::vector<T::FieldOwnerBinding> bindings;
  for(auto k:active->owners()){auto c=root->derived(k);if(!c)return 6;bindings.push_back({k,bindings.size()+1,c->owner.revision,1,0});}
- // The reduced owner set omits the southeast chunk. Advertise only
- // the fully owned west rectangle; each capsule sweep separately checks
+ // A reduced owner set omits one southern chunk. Advertise only
+ // the fully owned side; each capsule sweep separately checks
  // its exact swept AABB against the retained owners and rejects holes.
  const T::FeatureCoverage advertised=active->owners().size()==4
-  ?T::FeatureCoverage{{-1279.,-1279.},{1279.,1279.}}:T::FeatureCoverage{{-1279.,-1279.},{-1.,1279.}};
+  ?T::FeatureCoverage{{-1279.,-1279.},{1279.,1279.}}:keepEast?T::FeatureCoverage{{1.,-1279.},{1279.,1279.}}
+           :T::FeatureCoverage{{-1279.,-1279.},{-1.,1279.}};
  auto geom=T::FieldTraversalView::build(root,view,origin,1,std::move(bindings),advertised,
   [&](const auto& r,const auto& o,const auto& v){return r==root&&o.chunk==origin.chunk&&o.revision==origin.revision&&v.receipt==view.receipt?T::Availability::Valid:T::Availability::Invalid;},
   [](const F::Material&){return uint64_t(0);},4,512,1048576);
