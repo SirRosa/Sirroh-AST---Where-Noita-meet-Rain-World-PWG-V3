@@ -45,20 +45,21 @@ int main() {
             return candidate==root&&o.chunk==origin.chunk&&o.revision==origin.revision&&
                 v.receipt==view.receipt&&v.tick==view.tick?T::Availability::Valid:T::Availability::Invalid;
         };
-        // This confirms geometry only. Local synthetic capsules are not authored pawn capabilities.
+        // Standing capsule dimensions observed in native admission on the exact diagnostic course (128/10).
+        // Applies the captured shape to both offline density profiles, not a gameplay claim for 256/5.
         const auto geom=T::FieldTraversalView::build(root,view,origin,1,std::move(bindings),
             {{-200,-200},{200,1500}},fixedPreview,[](const F::Material&){return uint64_t(0);},
             64,16384,1048576);
         check(bool(geom),"read exact contours and occupancy through existing adapter");
         const auto height=double(port->center.zQ)*0.5;
         const std::vector<T::PathPoint> path{{{-80,height},0},{{80,height},0}};
-        check(T::sweepCapsulePath(view,{1,22,45,0},path,*geom).evidence.status==T::Availability::Valid,
-            "small capsule passes shared tunnel without fake seam wall");
+        check(T::sweepCapsulePath(view,{1,30,86,0},path,*geom).evidence.status==T::Availability::Valid,
+            "captured standing capsule passes shared tunnel without a seam wall");
         check(T::sweepCapsulePath(view,{1,22,170,0},path,*geom).evidence.status==T::Availability::Removed,
             "oversize capsule hits actual tunnel boundary");
         auto stale=view; ++stale.receipt;
-        check(T::sweepCapsulePath(stale,{1,22,45,0},path,*geom).evidence.status==T::Availability::Unavailable,
+        check(T::sweepCapsulePath(stale,{1,30,86,0},path,*geom).evidence.status==T::Availability::Unavailable,
             "different terrain receipt fails closed");
     }
-    std::printf("GP-060 G4: %u checks PASS (real terrain contours; synthetic capsules; offline)\n",checks);
+    std::printf("GP-060 G4: %u checks PASS (real terrain contours; captured standing dimensions; offline)\n",checks);
 }
