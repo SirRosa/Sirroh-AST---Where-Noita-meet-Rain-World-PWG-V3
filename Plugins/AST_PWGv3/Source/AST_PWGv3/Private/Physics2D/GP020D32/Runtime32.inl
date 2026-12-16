@@ -5622,8 +5622,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             const double Top=double(*ownerZ+Found->descriptor.a.z)*cell;
             const double X0=double(*ownerX+Found->descriptor.b.x)*cell;
             const double X1=double(*ownerX+Found->descriptor.a.x)*cell;
-            const double Mid=(std::floor(Pose.p.x/cell)+.5)*cell;
-            if(Mid-45.<X0||Mid+45.>X1||std::abs(Ground.point.z-Top)>1.8)return false;
+            if(X1-X0<90.||std::abs(Ground.point.z-Top)>1.8)return false;
+            const double Desired=(std::floor(Pose.p.x/cell)+.5)*cell;
+            const double Mid=FMath::Clamp(Desired,X0+45.,X1-45.);
+            // Center on the verified flat run without excluding the real
+            // capsule that owns this request.
+            if(std::abs(Mid-Pose.p.x)+V->HX>45.1)return false;
             pwg::j1::Request Req;Req.key=Active->bound->id.content.request;Req.key.id=J1RequestId+1;
             Req.authorityPlayer=uint64_t(V->PlayerId);Req.intentTick=Clock->tick();Req.baseTransaction=Root->transaction();
             for(int Z=1;Z>=0;--Z)for(int X=-4;X<=4;++X){
@@ -5635,7 +5639,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 const auto* Mat=Root->registry().find(M);if(!Mat||!Mat->solid)return false;
                 Req.cells.push_back({*At,I->second->stamp(),M});
             }
-            if(Joint->submit(Req).code!=pwg::j1::Code::Pending)return false;
+            const auto Reply=Joint->submit(Req);
+            UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_MUTATION_ADMISSION code=%d x=%.3f x0=%.3f x1=%.3f mid=%.3f"),
+                int32(Reply.code),Pose.p.x,X0,X1,Mid);
+            if(Reply.code!=pwg::j1::Code::Pending)return false;
             J1RequestId=Req.key.id;
             GP060BasinMutationBeforeZ=Pose.p.z;
             GP060BasinMutationBeforeKey=Ground.support;
