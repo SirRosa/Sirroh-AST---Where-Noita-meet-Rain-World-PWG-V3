@@ -1438,7 +1438,17 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     }
     if(PS->PawnEpoch!=StepAutoPawnEpoch){Fail(TEXT("pawn_changed"));return;}
     if(StepAutoPhase==1){
-        if(W->J1Interactive()){Phase(2);return;}
+        if(W->J1Interactive()){
+            if(!MP&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualCave"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualReadyOnly"))&&
+               FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))){
+                // F9 only opened the existing fixture. Do not send movement,
+                // cut, screenshot input or any further auto-test commands.
+                StepAutoPhase=11;
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_MANUAL_HANDOFF control=player_only timeout=0"));
+            }else Phase(2);
+            return;
+        }
         if(bStartupEvidence&&!bStepAutoCaptureA)bStepAutoCaptureA=Capture(TEXT("startup-wait"));
         if(Now-StepAutoSince>(MP?300.:70.))Fail(TEXT("interactive_timeout"));
         return;

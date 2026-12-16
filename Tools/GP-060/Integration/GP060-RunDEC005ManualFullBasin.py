@@ -34,7 +34,7 @@ args=[str(engine),str(root/'AST_V1_18.uproject'),'/AST_PWGv3/Maps/L_PWGv3_Sandbo
       '-PWGv3D32FixedNP','-PWGv3D2WriterPilot','-PWGv3Scenario=GP010A_Control','-PWGv3Seed=847',
       '-PWGv3J1Terrain','-PWGv3J1WorldId=601','-PWGv3J1FloorBottom=2','-PWGv3J1FloorThickness=1',
       '-PWGv3J1RemovalHalfCells=12','-PWGv3GP050ContinuousStepSP','-PWGv3GP050ContinuousStepMode',
-      '-PWGv3GP050StepCourse','-PWGv3GP050FloorPose','-PWGv3GP060ManualCave',
+      '-PWGv3GP050StepCourse','-PWGv3GP050FloorPose','-PWGv3GP060ManualCave','-PWGv3GP060ManualReadyOnly','-PWGv3GP050StepCourseAuto',
       '-PWGv3GP060FreshSlice','-PWGv3GP060GeneratedRegion','-PWGv3GP060Guided128','-PWGv3GP060CompleteBasin',
       '-PWGv3GP060V2Surface','-PWGv3GP060Decorations','-PWGv3GP060BasinMutationTrial',
       '-PWGv3GP040NativeAstVisual','-PWGv3GP060BasinAstQuery','-PWGv3GP060BasinAstLive',
@@ -69,7 +69,7 @@ with (run/'stdout.log').open('wb') as out:
                     if not line.endswith(b'\n'): break
                     pos=f.tell()
                     line=line.decode('utf-8',errors='replace').strip()
-                    for key in ('GP060_STANDING_SUPPORT','GP060_GUIDED_WORLD','J2_VIEWPORT_OBSERVED result=1','GP060_MANUAL_READY','GP060_MANUAL_EXIT','J1_DENY','GP020_DENY','RequestExitWithStatus(0, 43','GP020D32_STANCE_BOUNDARY_DENY','GP060_JOINT_STANCE_APPLIED','GP031_SHOWCASE_DECOR','GP060_BASIN_MUTATION_LANDED','GP040_CATCH_INGRESS'):
+                    for key in ('GP060_STANDING_SUPPORT','GP060_GUIDED_WORLD','J2_VIEWPORT_OBSERVED result=1','GP060_MANUAL_READY','GP060_MANUAL_HANDOFF','GP060_MANUAL_EXIT','J1_DENY','GP020_DENY','RequestExitWithStatus(0, 43','GP020D32_STANCE_BOUNDARY_DENY','GP060_JOINT_STANCE_APPLIED','GP031_SHOWCASE_DECOR','GP060_BASIN_MUTATION_LANDED','GP040_CATCH_INGRESS'):
                         if key in line and key not in markers:
                             markers[key]=line
                             print(line,flush=True)
@@ -78,7 +78,7 @@ with (run/'stdout.log').open('wb') as out:
                         last_sample=tuple(map(float,m.groups()))
                         lowest=last_sample[2] if lowest is None else min(lowest,last_sample[2])
         exact='field=bad74e9eb43756ef' in markers.get('GP060_GUIDED_WORLD','') and 'owners=10 runs=2512' in markers.get('GP060_GUIDED_WORLD','')
-        if not announced and exact and all(k in markers for k in ('GP060_STANDING_SUPPORT','J2_VIEWPORT_OBSERVED result=1','GP060_MANUAL_READY','GP031_SHOWCASE_DECOR')):
+        if not announced and exact and all(k in markers for k in ('GP060_STANDING_SUPPORT','J2_VIEWPORT_OBSERVED result=1','GP060_MANUAL_READY','GP060_MANUAL_HANDOFF','GP031_SHOWCASE_DECOR')):
             announced=True
             print(f'GP060_MANUAL_CAN_PLAY pid={p.pid} ready=1 input=player_only',flush=True)
         if p.poll() is not None: break
