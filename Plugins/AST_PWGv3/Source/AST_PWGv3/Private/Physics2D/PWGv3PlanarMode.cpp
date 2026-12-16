@@ -733,13 +733,13 @@ bool FPWGv3AstInputCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess
     Ar.SerializeBits(&Bits,2);
     if(Ar.IsLoading()){AirCheck=Bits&1;DropCheck=(Bits>>1)&1;}
     // Opt-in reproduction only. Observe the existing wire without changing its layout.
-    if(AirCheck==1&&!Ar.IsError()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbSmoke"))){
-        static int32 Written=0,Read=0;
-        int32& Count=Ar.IsLoading()?Read:Written;
-        if(Count<12){
+    if(!Ar.IsError()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbSmoke"))){
+        static int32 Written[2]={},Read[2]={};
+        int32& Count=(Ar.IsLoading()?Read:Written)[AirCheck?1:0];
+        if(Count<(AirCheck?12:2)){
             ++Count;
-            UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP060_AST_REMOTE_CODEC reading=%d ordinal=%d engine=%llu"),
-                int32(Ar.IsLoading()),Count,(unsigned long long)GFrameCounter);
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP060_AST_REMOTE_CODEC reading=%d ordinal=%d air=%d engine=%llu"),
+                int32(Ar.IsLoading()),Count,int32(AirCheck),(unsigned long long)GFrameCounter);
         }
     }
     bOutSuccess=!Ar.IsError()&&AirCheck<=1&&DropCheck<=1;return bOutSuccess;
@@ -1060,6 +1060,23 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
 void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
     TGuardValue<bool> AstReplay(GAstReplay,GAstReplay||bool(Time.bIsResimulating));
     if(!Original)return;
+    if(!Time.bIsResimulating&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbSmoke"))){
+        const auto* M=GetMoverComponent();
+        const auto* P=M?Cast<APawn>(M->GetOwner()):nullptr;
+        if(P&&P->GetLocalRole()==ROLE_AutonomousProxy&&P->IsLocallyControlled()){
+            const auto* A=Start.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+            const auto* NativeInput=Start.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+            const bool Air=A&&A->AirCheck==1;
+            const double Move=NativeInput?NativeInput->GetMoveInput_WorldSpace().X:0.;
+            static int32 Samples[2]={};int32& N=Samples[Air?1:0];
+            if(N<(Air?12:8)&&(Air||(FMath::Abs(Move)>.01&&Time.ServerFrame%17==0))){
+                ++N;
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP060_AST_LOCAL_FINAL engine=%llu frame=%d present=%d air=%d move=%.3f producers=%d wrapperIndex=%d"),
+                    (unsigned long long)GFrameCounter,Time.ServerFrame,int32(A!=nullptr),int32(Air),Move,
+                    M->InputProducers.Num(),M->InputProducers.IndexOfByKey(LookupWrapper(*M,WrapperName)));
+            }
+        }
+    }
 #if PWGV3_WITH_BOX2D32
     if(auto* M=GetMoverComponent();M&&Dynamic()){
         if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigMover77(*M)){
