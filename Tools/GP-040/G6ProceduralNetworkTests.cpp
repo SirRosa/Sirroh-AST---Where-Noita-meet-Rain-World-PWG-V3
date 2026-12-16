@@ -1,4 +1,5 @@
 #include "WorldField/Plan/G3BoundedCandidate.h"
+#include "Traversal/FieldTraversalView.h"
 #include <cstdio>
 #include <set>
 
@@ -25,14 +26,20 @@ bool connected(const G::RegionPlan& p){
 int main(){
     const auto registry=F::Registry::create({{0,0,0,0,0,0,0,false},
         {7,1,1,2000,1,0,0,true},{42,2,1,2200,1,0,0,true}});
-    const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},{2,21,22,400,{42}},1,180,90,120,0);
-    if(!registry||!biome)return 1;
+    if(!registry)return 1;
+    namespace T=pwg::traversal;
     std::set<uint64_t> graphs,fields;
     std::set<size_t> roomCounts,edgeCounts;
-    for(uint64_t seed:{847ULL,251ULL,1415ULL,9341ULL,11ULL,721ULL,3367ULL,8029ULL}){
+    for(uint64_t seed:{847ULL,252ULL,1415ULL,9342ULL,11ULL,722ULL,3367ULL,8030ULL}){
         uint64_t profileSignature=0;
         for(uint16_t side:std::array<uint16_t,2>{128,256}){
             const F::Config cfg{601,2,0x52363047454e31ULL,seed,1,uint32_t(1280/side),1,side};
+            const auto nominal=G::BiomeConfig::create({1,11,12,100,{7}},{2,21,22,400,{42}},1,180,90,120);
+            const auto start=nominal?G::baseSurface(cfg,*nominal,-1,1760):std::nullopt;
+            if(!start)return 1;
+            const auto offset=int16_t(20-(start->chunkZ*int64_t(G::BiomeSpanQ)+start->zQ));
+            const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},{2,21,22,400,{42}},1,180,90,120,offset);
+            if(!biome)return 1;
             const auto entrance=int64_t(seed%2)-1;
             const G::RegionConfig network{{1,1,200,300,42},11,12,13,650,G::CaveSurfaceBoundary{0,entrance},true};
             const G::GeometryFixtureInput input{network,7,42,1,1,180,615,false,false};
@@ -47,19 +54,46 @@ int main(){
                 profileSignature=graph;
                 graphs.insert(graph);roomCounts.insert(east->chambers.size());edgeCounts.insert(west->routes.size()+east->routes.size());
             }else if(profileSignature!=graph)return 4;
-            int shared=0;
+            int shared=0;std::optional<G::Portal> matching;
             for(size_t i=0;i<4;++i)for(size_t j=0;j<4;++j)
                 if(west->portals[i].edge==east->portals[j].edge){
                     if(west->portals[i]!=east->portals[j]||!west->portalEnabled[i]||!east->portalEnabled[j])return 5;
-                    ++shared;
+                    ++shared;matching=west->portals[i];
                 }
-            if(shared!=1)return 6;
+            if(shared!=1||!matching)return 6;
             const auto terrain=G::prepareBoundedGeometry(cfg,registry,*biome,input,*active);
             if(!terrain){std::printf("seed=%llu side=%u rejected\n",(unsigned long long)seed,unsigned(side));return 7;}
             for(const auto* plan:{&*west,&*east})for(const auto& chamber:plan->chambers){
                 const auto p=plan->nodes[chamber.node].point;
                 const auto x=uint16_t(p.x*side/2560),z=uint16_t(p.z*side/2560);
                 if(terrain->cells.at({plan->key.x,-1})->at(x,z)!=0)return 8;
+            }
+            const auto raw=F::FieldStore::create(cfg,registry,terrain->cells,active->fieldLimits());
+            if(!raw)return 10;
+            const auto prepared=raw->prepare(raw->read(),1,1,{},active->owners());
+            if(prepared.error!=F::PublishError::None)return 11;
+            const auto root=prepared.prepared.preview();
+            const F::a1::Origin origin{{0,0},1,2};
+            const T::View view{{601,1,256,2},1,1,1,true};
+            std::vector<T::FieldOwnerBinding> bindings;
+            for(const auto key:active->owners()){
+                auto shape=root->derived(key);
+                if(!shape)return 12;
+                bindings.push_back({key,bindings.size()+1,shape->owner.revision,1,0});
+            }
+            const double seamZ=-1280.+matching->centerQ*.5;
+            const auto geom=T::FieldTraversalView::build(root,view,origin,1,std::move(bindings),
+                {{-160.,seamZ-120.},{160.,seamZ+120.}},
+                [&](const auto& r,const auto& o,const auto& v){
+                    return r==root&&o.chunk==origin.chunk&&o.revision==origin.revision&&v.receipt==view.receipt&&v.tick==view.tick?
+                        T::Availability::Valid:T::Availability::Invalid;
+                },[](const F::Material&){return uint64_t(0);},64,16384,1048576);
+            const std::vector<T::PathPoint> lr{{{-100.,seamZ},0},{{100.,seamZ},0}};
+            const std::vector<T::PathPoint> rl{{{100.,seamZ},0},{{-100.,seamZ},0}};
+            const T::CapsuleProfile body{1,30.,86.,0.};
+            if(!geom||T::sweepCapsulePath(view,body,lr,*geom).evidence.status!=T::Availability::Valid||
+               T::sweepCapsulePath(view,body,rl,*geom).evidence.status!=T::Availability::Valid){
+                std::printf("physical seam refused: seed=%llu side=%u z=%.2f\n",(unsigned long long)seed,unsigned(side),seamZ);return 13;
             }
             if(side==128){
                 // Fingerprint occupancy rather than the metadata containing the seed.
