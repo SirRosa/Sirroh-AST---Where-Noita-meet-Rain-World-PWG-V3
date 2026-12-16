@@ -101,24 +101,70 @@ inline bool mineralRibs(int32_t x,int32_t z,const Variation& v) {
 inline bool solid(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ,const Variation& v) {
     return z<skyline(x,v)&&(mineralRibs(x,z,v)||!rooms(x,z,seed,detailQ,v));
 }
+// 4 horizontal chunks per sketchable sector; windows can be requested
+// independently. The two sides of an edge use the same physical seam datum.
+struct SectorAddress {int64_t sector;int32_t xQ;};
+inline std::optional<SectorAddress> sectorAddress(int64_t chunkX,uint16_t localXQ) {
+    if(localXQ>=BiomeSpanQ)return {};
+    auto k=chunkX/4,r=chunkX%4;
+    if(r<0){--k;r+=4;}
+    if(r>=2){++k;r-=4;}
+    return SectorAddress{k,int32_t(r)*BiomeSpanQ+localXQ};
+}
+inline uint64_t sectorSeed(uint64_t seed,int64_t sector) {
+    return sector==0?seed:mix(seed^mix(uint64_t(sector)^0x534543544f523630ULL));
+}
+inline int32_t edgeHeight(uint64_t seed,int64_t edge) {
+    // centimetres in the shared Q scale; no per-profile or roof noise.
+    if(edge==0)return skyline(-2*int32_t(BiomeSpanQ),choose(seed));
+    if(edge==1)return skyline( 2*int32_t(BiomeSpanQ),choose(seed));
+    return 2*(500+int32_t(mix(seed^mix(uint64_t(edge)^0x5345414d3630ULL))%131));
+}
+inline int32_t joinedSkyline(uint64_t seed,const SectorAddress& p) {
+    constexpr int32_t half=2*BiomeSpanQ,join=640,flat=80;
+    const auto local=skyline(p.xQ,choose(sectorSeed(seed,p.sector)));
+    const int left=p.xQ+half,right=half-p.xQ;
+    if(left>=join&&right>=join)return local;
+    const bool west=left<join;
+    const auto shared=edgeHeight(seed,p.sector+int64_t(!west));
+    const auto q=std::max(0,(west?left:right)-flat);
+    constexpr int span=join-flat;
+    // Cubic with zero tangent at the edge, evaluated in bounded integer Q.
+    const int64_t w=int64_t(q)*q*(3*span-2*q);
+    return shared+int32_t(int64_t(local-shared)*w/(int64_t(span)*span*span));
+}
 inline std::optional<std::shared_ptr<const field::Chunk>> buildChunk(
         const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
         field::Key key,uint64_t epoch,uint64_t revision,field::MaterialId upper,
         field::MaterialId lower,uint16_t detailQ) {
-    if(key.x< -3||key.x>2||key.z< -1||key.z>1||!supportedBiomeField(f)||
+    if(key.z< -1||key.z>1||!supportedBiomeField(f)||
        !epoch||!revision||!registry.find(upper)||!registry.find(lower))return {};
     const int32_t step=BiomeSpanQ/int32_t(f.side);
-    const int32_t x0=int32_t(key.x)*BiomeSpanQ,z0=int32_t(key.z)*BiomeSpanQ;
-    const auto variant=choose(f.seed);
+    const int32_t z0=int32_t(key.z)*BiomeSpanQ;
+    const auto base=sectorAddress(key.x,0);
+    if(!base)return {};
+    const auto localSeed=sectorSeed(f.seed,base->sector);
+    const auto variant=choose(localSeed);
+    // Share the physical topology between render densities. Calculate each
+    // column's joined skyline once; the cave masks are only sampled below it.
+    const int32_t grid=detailQ?CanonicalPitchQ:2*CanonicalPitchQ;
+    std::array<int32_t,256> columnX{},heights{};
+    for(uint16_t x=0;x<f.side;++x){
+        const auto lx=x*step+step/2;
+        columnX[x]=base->xQ+lx/grid*grid+grid/2;
+        heights[x]=joinedSkyline(f.seed,{base->sector,columnX[x]});
+    }
     std::vector<field::MaterialId> cells(size_t(f.side)*f.side);
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
         const auto lx=uint16_t(x*step+step/2),lz=uint16_t(z*step+step/2);
-        // Share the physical topology between render densities. If the
-        // four-owner envelope is full, only simplify the contour sampling,
-        // never the reserved height of a passage.
-        const int32_t grid=detailQ?CanonicalPitchQ:2*CanonicalPitchQ;
-        const int32_t sx=lx/grid*grid+grid/2,sz=lz/grid*grid+grid/2;
-        if(!solid(x0+sx,z0+sz,f.seed,detailQ,variant))continue;
+        const auto depth=z0+lz/grid*grid+grid/2;
+        const auto xQ=columnX[x];
+        // The narrow edge collar remains solid below its shared skyline.
+        // Elsewhere, bulk rock and cavity decisions use the local sector seed.
+        constexpr int32_t edgeCollar=2*BiomeSpanQ-80;
+        if(depth>=heights[x]||
+           (std::abs(xQ)<edgeCollar&&!mineralRibs(xQ,depth,variant)&&
+               rooms(xQ,depth,localSeed,detailQ,variant)))continue;
         const auto sample=sampleBiome(f,biome,key,lx,lz);
         if(!sample)return {};
         cells[size_t(z)*f.side+x]=sample->weightB>=32768?lower:upper;
