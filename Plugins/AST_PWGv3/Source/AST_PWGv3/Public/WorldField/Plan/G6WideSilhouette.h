@@ -79,10 +79,27 @@ inline bool rooms(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ,const Varia
         if(z<floor)return false;
         if(z<floor+452)return true;
     }
-    return westPass||westRoom||eastPass||eastRoom||upper;
+    const bool westPocket=lens(-1990+v.westVaultX/2,415,202,97,-2)||
+        lens(-1880+v.westVaultX/2,365,136,82,2);
+    return westPass||westRoom||westPocket||eastPass||eastRoom||upper;
+}
+inline bool mineralRibs(int32_t x,int32_t z,const Variation& v) {
+    // Tall tapered roots of the rock volume, not sprites: broad at their
+    // roof attachment, thin toward a solid tip, and outside the walk belts.
+    const auto tongue=[&](int cx,int tip,int cz,int anchor,int width){
+        if(z<2*tip||z>2*anchor)return false;
+        const int span=anchor-tip, height=z-2*tip;
+        const int32_t center=2*cx+(anchor-cz)*height/span;
+        const int32_t half=36+width*height/span; // connected tip on the 20 cm worst-case grid
+        return std::abs(x-center)<=half;
+    };
+    return tongue(-1790+v.westVaultX/3,304,588,476,62)||
+           tongue(-1890+v.westVaultX/3,371,563,505,49)||
+           tongue(1790+v.eastVaultX/4,611,734,805,75)||
+           tongue(1900+v.eastVaultX/4,678,800,860,60);
 }
 inline bool solid(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ,const Variation& v) {
-    return z<skyline(x,v)&&!rooms(x,z,seed,detailQ,v);
+    return z<skyline(x,v)&&(mineralRibs(x,z,v)||!rooms(x,z,seed,detailQ,v));
 }
 inline std::optional<std::shared_ptr<const field::Chunk>> buildChunk(
         const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
