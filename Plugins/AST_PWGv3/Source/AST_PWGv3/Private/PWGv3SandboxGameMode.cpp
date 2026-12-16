@@ -2111,7 +2111,9 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
         FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualCave"))&&
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Product"));
-    if(!Requested||!HasAuthority()||!IsLocalController()||GetNetMode()!=NM_ListenServer||GP060ClimbPhase==3)return;
+    // Start with the forward, autonomous pawn. Its partner remains at
+    // the real rear spawn; do not jump through either or turn collision off.
+    if(!Requested||HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||GP060ClimbPhase==3)return;
     auto Key=[&](FKey K,bool Down){InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
     auto Move=[&](FKey K){
         if(K==GP060ClimbMove)return;
@@ -2140,7 +2142,7 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
     }
     const auto P=Subject->GetActorLocation(),V=Subject->GetVelocity();
     if(!GP060ClimbPhase){
-        if(FMath::Abs(P.X+400.)>2.||FMath::Abs(P.Z-96.)>6.)return;
+        if(FMath::Abs(P.X+220.)>2.||FMath::Abs(P.Z-126.)>6.)return;
         GP060ClimbStart=Now;GP060ClimbJumpAt=Now+1.5;GP060ClimbPhase=1;
         UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE begin x=%.3f z=%.3f"),P.X,P.Z);
     }
