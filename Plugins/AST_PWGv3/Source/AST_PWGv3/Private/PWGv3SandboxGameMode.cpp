@@ -1472,6 +1472,21 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             }
             return;
         }
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EntranceSteer"))&&Vel.Z< -40.){
+            // Ordinary player air steering only. No velocity write, snap,
+            // collision filter, or manufactured landing.
+            const double projected=X+Vel.X*.32;
+            const double miss=MouthTarget-projected;
+            const FKey correction=FMath::Abs(miss)>24.?(miss<0.?EKeys::A:EKeys::D):FKey{};
+            if(correction!=StepAutoMoveKey){
+                StepCourseAutoRelease();StepAutoMoveKey=correction;
+                if(correction.IsValid()&&!StartMapped(correction,TEXT("IA_Move"))){
+                    Fail(TEXT("entrance_air_move_mapping"));return;
+                }
+            }
+        }else if(StepAutoMoveKey.IsValid()){
+            StepCourseAutoRelease();
+        }
         if(Now-StepAutoSince>=1.2&&Speed<5.&&FMath::Abs(Vel.Z)<2.5&&
            M&&M->GetMovementModeName()==TEXT("Walking")&&
            FMath::Abs(Pos.X-MouthTarget)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.){

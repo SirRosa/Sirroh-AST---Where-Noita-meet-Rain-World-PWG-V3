@@ -132,6 +132,7 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         };
         const int32_t margin=radius*2+40,range=span-2*margin+1;
         const bool nearSky=sockets.protectSurfaceRoof&&key.z==sockets.topUndergroundRow;
+        const bool approachRegion=nearSky&&c.surfaceBoundary&&key.x==c.surfaceBoundary->entranceRegionX;
         const int32_t verticalRange=range-(nearSky?320:0);
         if(range<=0||verticalRange<=0)return {};
         const auto md=[](PointInRegionQ a,PointInRegionQ b){
@@ -142,13 +143,20 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         const size_t desired=3+mixed(0x4348414d424552ULL)%(fractured?2:3);
         for(uint64_t attempt=0;attempt<80&&p.chambers.size()<desired;++attempt){
             const auto v=mixed(0x5349544500000000ULL+attempt);
-            const PointInRegionQ at{margin+int32_t(v%uint64_t(range)),
-                margin+int32_t((v>>32)%uint64_t(verticalRange))};
+            // Carve one seed-positioned chamber above the deep network in
+            // the entrance region. Its floor is the original rock below
+            // the cut, not an added shelf. Shape streams stay sector-local.
+            const bool approach=approachRegion&&p.chambers.empty();
+            const auto variation=uint64_t(std::max(1,radius/3));
+            const auto z=approach?span-margin-int32_t((v>>32)%variation):
+                margin+int32_t((v>>32)%uint64_t(verticalRange));
+            const PointInRegionQ at{margin+int32_t(v%uint64_t(range)),z};
             if(std::any_of(p.nodes.begin(),p.nodes.end(),[&](const auto& n){return md(n.point,at)<radius*2;}))continue;
             const auto n=node(at);
             const auto r=mixed(0x5348415045000000ULL+n);
             const int32_t horizontal=radius+(eroded?radius/2:0)+int32_t(r%uint64_t(fractured?std::max(1,radius/2):radius));
-            const int32_t vertical=radius+(fractured?radius/3:0)+int32_t((r>>16)%uint64_t(fractured?radius:std::max(1,radius/2)));
+            const int32_t deepHeight=radius+(fractured?radius/3:0)+int32_t((r>>16)%uint64_t(fractured?radius:std::max(1,radius/2)));
+            const int32_t vertical=approach?std::min(deepHeight,span-at.z-radius):deepHeight;
             p.chambers.push_back({n,uint16_t(horizontal),uint16_t(vertical),int8_t(int((r>>32)%3)-1)});
         }
         if(p.chambers.size()<3)return {};
