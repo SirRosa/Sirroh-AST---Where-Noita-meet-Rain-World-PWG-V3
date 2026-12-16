@@ -2,6 +2,7 @@
 // Only actual capture adapter may supply real pixels; tests use synthetic images.
 #pragma once
 #include "Integration/GP020GP030J1.h"
+#include "WorldField/Plan/G6FreshWitness.h"
 #include "WorldField/Visual/SceneMode.h"
 #include <algorithm>
 #include <array>
@@ -142,6 +143,16 @@ inline std::optional<Layout> productLayout(const j::BoundLease& b,uint16_t botto
     return n==15?std::optional<Layout>(l):std::nullopt;
 }
 inline std::optional<Layout> layoutFor(const j::BoundLease& b,uint16_t bottom,uint16_t thickness,uint16_t half,bool product){
+    if(b&&b->finalRoot&&b->finalRoot->config().generatorHash==pwg::gp060::FreshFixtureGeneratorHash){
+        if(product||b->id.content.origin.chunk.x||b->id.content.origin.chunk.z) return {};
+        const auto anchors=pwg::gp060::freshFixtureAnchors(b->finalRoot);
+        if(!anchors) return {};
+        Layout l; l.product=true; // semantic occupancy + exact admitted texels, not a legacy slab palette
+        for(size_t i=0;i<anchors->size();++i){
+            const auto& p=(*anchors)[i];l.points[i]={p.x,p.z};l.occupied[i]=p.solid;
+        }
+        return l;
+    }
     return product?productLayout(b,bottom,thickness,half):layout(b,bottom,thickness,half);
 }
 inline Rgb median(std::array<Rgb,9> a){
