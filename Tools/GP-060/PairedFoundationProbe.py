@@ -13,6 +13,7 @@ args.add_argument("--tool",action="store_true",help="enable existing GP-050 tool
 args.add_argument("--manual",action="store_true",help="keep ready player session open until normal Esc or close")
 args.add_argument("--climb",action="store_true",help="technical native climb input only; exclusive with player handoff")
 args.add_argument("--climb-host",action="store_true",help="compare actual host input from the forward seat")
+args.add_argument("--hang-up",action="store_true",help="enable existing AST mantle on the integrated field")
 a=args.parse_args()
 assert len(a.commit)==40 and 0<a.seed<2**31 and not (a.manual and a.climb) and (not a.climb_host or a.climb)
 dll=p/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
@@ -92,6 +93,7 @@ def start(role):
     if a.manual:cmd.append("-PWGv3GP060ManualCave")
     if a.climb:cmd.append("-PWGv3GP060ClimbSmoke")
     if a.climb_host:cmd.append("-PWGv3GP060ClimbHost")
+    if a.hang_up:cmd.append("-PWGv3GP040HangUp")
     if role=="client":cmd.extend(["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"])
     (d/"args.json").write_text(json.dumps(cmd,indent=2),encoding="utf-8")
     with (d/"stdout.log").open("xb") as f: child=subprocess.Popen(cmd,cwd=p,stdout=f,stderr=subprocess.STDOUT)
