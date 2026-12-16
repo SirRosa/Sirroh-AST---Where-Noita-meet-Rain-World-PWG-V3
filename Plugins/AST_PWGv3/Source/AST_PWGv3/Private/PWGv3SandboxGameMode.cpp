@@ -2334,10 +2334,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             FPlatformMisc::RequestExit(false,TEXT("GP060ManualCave"));return;
         }
         const auto* World=APWGv3DynamicPlayground::Find(GetWorld());
-        const APawn* Pawn=GetPawn();
+        const APawn* ManualPawn=GetPawn();
         auto* Camera=Cast<ACameraActor>(GetViewTarget());
-        if(World&&World->J1Interactive()&&Pawn&&Camera&&Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))){
-            const auto P=Pawn->GetActorLocation();
+        if(World&&World->J1Interactive()&&ManualPawn&&Camera&&Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))){
+            const auto P=ManualPawn->GetActorLocation();
             const auto C=Camera->GetActorLocation();
             // The test changes camera only, after the canonical viewport gate.
             Camera->SetActorLocation(FVector(P.X,C.Y,P.Z+70.),false);
