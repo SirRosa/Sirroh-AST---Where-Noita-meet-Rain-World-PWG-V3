@@ -1,0 +1,10 @@
+undefined
+**********************************************************************
+** Visual Studio 2022 Developer Command Prompt v17.14.39
+** Copyright (c) 2025 Microsoft Corporation
+**********************************************************************
+[vcvarsall.bat] Environment initialized for: 'x64'
+V2SnapshotTests.cpp
+SNAPSHOT side=128 solid=26220 air=39316 occupancy/rebase PASS
+SNAPSHOT side=256 solid=104880 air=157264 occupancy/rebase PASS
+EXIT=0
