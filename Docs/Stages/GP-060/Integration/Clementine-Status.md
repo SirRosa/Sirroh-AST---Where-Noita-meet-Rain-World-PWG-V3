@@ -1,6 +1,6 @@
 # GP-060: status integracji jaskini z PWG
 
-Stan o 15:49 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
+Stan o 15:55 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
 
 ## Co da się ocenić
 
@@ -38,6 +38,12 @@ Build `c63f112c`, sesja `GP060-ManualCave-3367-128-08c2a6ab`, ta sama jaskinia. 
 - Na aktywnym polu natywny odczyt AST wykazał 59 punktów na rzeczywistych, związanych krawędziach terenowych pod ziemią (TX1); obie role zachowały te same 24 definicje animacji. Nie wywołano wspinania.
 - Nagranie ruchu ani odbiór grywalności nie były częścią próby. Naciśnięcie C **po** zgodnym starcie ujawniło osobny błąd MP: natywna kapsuła zmieniła się 86→60 cm, lecz stała deklaracja uczestnika nadal oczekiwała 86 cm. Silnik wybrał ochronne zamknięcie (kod 43, próba FAIL dla kucania MP). Tryb solo zaliczony osobno. Nie wyłączono walidacji ani nie oznaczono połączonej sesji jako bezwarunkowo stabilnej.
 - Ręczne sterowanie opcjonalnie używa istniejącej kamery śledzącej i Esc także w parze, po potwierdzeniu gotowości. Bez automatycznego limitu dla gracza. To przygotowanie do wskazanego przez Pawła zakresu, nie obejście błędu MP.
+
+## Próba destrukcji i ograniczenie zapisu
+
+- `c706b927`, ten sam native MP build `eed58ef5` z istniejącym narzędziem GP-050: prawdziwe F10 na dokładnym brzegu komórki odrzucone przez supercover (kontakt z sąsiednią pełną komórką). Po realnym drobnym ruchu, zwykłe F10 przyjęte przez niezmienioną ścieżkę: gracz 256, TX1, komórka 88,0 w sekcji -1,0. Walidacja właściciela, widoczności i pola rzeczywiście działa. Nie opublikowano mutacji, bo bez zapisu normalny produkt nie zatwierdza transakcji; wynik przyjęcia nie jest TX2 ani restartem.
+- Następne podłączenie świeżego, proceduralnego pola do **istniejącej** autoryzacji Developer i natywnego F5. Te same piny receptury, rzeczywiste uprawnienie sesji, odbiór zapisu w dozwolonej lokalizacji; żadne nowe obejście, usługa ani przeniesienie zwykłych zapisów. Brak wyniku uruchomienia trwałego produktu, powrotu do świata po restarcie i R4.
+- Bazowy CP233/816c0995 odrzucał zmianę kapsuły w każdym aktywnym `Joint`; błąd MP C nie jest nową regresją geometrii 060. Osobnego rozszerzenia protokołu postawy MP nie oznaczono jako dostarczonego.
 
 ## Jak zweryfikować
 

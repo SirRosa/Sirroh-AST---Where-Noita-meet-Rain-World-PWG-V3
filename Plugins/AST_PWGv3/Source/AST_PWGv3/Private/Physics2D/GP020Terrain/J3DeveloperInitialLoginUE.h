@@ -30,13 +30,21 @@ inline std::optional<Dev::Scope> InitialDeveloperScope(const APWGv3SandboxGameMo
     namespace F=pwg::field;
     F::Config Config;Config.world=uint64_t(WorldId);Config.generatorVersion=1;
     Config.generatorHash=0x4a314632;Config.seed=uint64_t(uint32(GS->EffectiveSeed));
-    const auto Active=SelectFixture(Config,*Side);if(!Active)return {};
+    auto Active=SelectFixture(Config,*Side);if(!Active)return {};
+    const auto Recipe=LocalIntegratedTerrainSeed();if(!Recipe)return {};
     if(PWGv3Visual::ShowcaseRequested()){
+        if(*Recipe)return {};
         if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active))return {};
         Config.generatorHash=F::visual::ShowcaseGeneratorHash;
     }
     const auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
     const uint64_t Epoch=uint64_t(GS->ReadyEpoch)+1;
+    if(*Recipe){
+        Config.seed=*Recipe;
+        const auto Source=pwg::gp060::prepareGuidedTerrainSource(Config,Registry,*Active,Epoch,1);
+        if(!Source)return {};
+        Config=Source->config;Active=Source->active;
+    }
     const F::a2::j3wire::Identity Identity{Config,Registry,Epoch,Epoch,{{0,0},1,2},*Active,true};
     const auto Profile=J3DevNative::gp050profile::make(Identity,APWGv3DynamicPlayground::TraversalNPProtocolRequested(),F::a2::f5::format(Identity));
     const FTCHARToUTF8 Session(*GS->SessionId);
@@ -187,9 +195,14 @@ public:
            Radius<=0||Half<Radius||FMath::Abs(Start.Y)>.01||FMath::Abs(Reference.Y)>.01||
            FMath::Abs(Start.X-Reference.X)<2*Radius+1||FMath::Abs(Start.X)+Radius>=1280||
            Reference.Z-Half<30||Reference.Z-Half>130)return {};
-        FTransform Target=Proposed;Target.SetLocation(FVector(Start.X,0,Reference.Z));
+        const auto Recipe=LocalIntegratedTerrainSeed();if(!Recipe)return {};
+        // Proposed came from the canonical GameMode resolver, after the
+        // same real reservation and host checks. Only the two seeded
+        // ground heights can differ in the integrated terrain.
+        if(*Recipe&&(Start.Z-Half<30||Start.Z-Half>130))return {};
+        FTransform Target=Proposed;Target.SetLocation(FVector(Start.X,0,*Recipe?Start.Z:Reference.Z));
         UE_LOG(LogTemp,Display,TEXT("GP050_DEV_INITIAL_SPAWN x=%.3f old_z=%.3f z=%.3f host_foot=%.3f"),
-            Start.X,Start.Z,Reference.Z,Reference.Z-Half);
+            Start.X,Start.Z,Target.GetLocation().Z,Reference.Z-Half);
         return Target;
     }
     bool Attach(APWGv3SandboxController& PC){

@@ -35,9 +35,22 @@ inline std::optional<uint64_t> LocalIntegratedTerrainSeed(){
        FParse::Param(Cmd,TEXT("PWGv3GP040TraversalOwnersNP"))||
        FParse::Param(Cmd,TEXT("PWGv3GP050StepCourse"))||
        FParse::Param(Cmd,TEXT("PWGv3GP060FreshSlice"))||
-       FParse::Param(Cmd,TEXT("PWGv3GP050Product"))||
-       FString(Cmd).Contains(TEXT("PWGv3GP031F5"))||
        !FParse::Value(Cmd,TEXT("PWGv3GP060RecipeSeed="),Seed)||Seed<=0)return {};
+    const FString Args(Cmd);
+    if(FParse::Param(Cmd,TEXT("PWGv3GP050Product"))){
+#if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
+        FString Role;
+        if(!FParse::Param(Cmd,TEXT("PWGv3DeveloperAdmission"))||!FParse::Param(Cmd,TEXT("PWGv3GP050Tool"))||
+           !FParse::Param(Cmd,TEXT("PWGv3GP031DiagnosticScene"))||!FParse::Param(Cmd,TEXT("SirrohDeveloperNoSave"))||
+           FParse::Param(Cmd,TEXT("PWGv3Persistence"))||FParse::Param(Cmd,TEXT("PWGv3GP050R4"))||
+           FParse::Param(Cmd,TEXT("PWGv3GP050R4Restore"))||Args.Contains(TEXT("PWGv3GP031F5Replay="))||
+           Args.Contains(TEXT("PWGv3GP050R3Dormant="))||FParse::Param(Cmd,TEXT("PWGv3GP031F5Resume"))||
+           !FParse::Value(Cmd,TEXT("PWGv3Role="),Role)||(Role!=TEXT("host")&&Role!=TEXT("client"))||
+           ((Role==TEXT("host"))!=Args.Contains(TEXT("PWGv3GP031F5Root="))))return {};
+#else
+        return {};
+#endif
+    }else if(Args.Contains(TEXT("PWGv3GP031F5")))return {};
     return uint64_t(Seed);
 }
 using pwg::field::a2::scaledfixture::SelectFixture;

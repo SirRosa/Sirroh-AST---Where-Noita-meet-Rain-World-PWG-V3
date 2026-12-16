@@ -3118,7 +3118,7 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
                 }
                 if(!P->J2LiveSpawnTransform(*DeveloperInitialLogin,*Mutable,*Default,Transform,SpawnTransform))return nullptr;
             }else{
-                const auto Approved=DeveloperInitialLogin->InitialSpawnTransform(*Mutable,Transform);
+                const auto Approved=DeveloperInitialLogin->InitialSpawnTransform(*Mutable,SpawnTransform);
                 if(!Approved)return nullptr;
                 SpawnTransform=*Approved;
             }

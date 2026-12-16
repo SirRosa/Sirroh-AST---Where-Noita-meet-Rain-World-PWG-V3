@@ -1936,7 +1936,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             FString Root;
             auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
             if(!GM||!bJ3||bAttached||!*Scaled||
-               (!Showcase&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style")))||
+               (!Showcase&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style"))&&!bGP060Integrated)||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Root="),Root)||Root.IsEmpty())return false;
@@ -9479,8 +9479,8 @@ struct FPWGv3J3Client {
         const auto IntegratedSeed=PWGv3J3UE::LocalIntegratedTerrainSeed();
         if(!IntegratedSeed)throw std::invalid_argument("GP060 local terrain recipe");
         if(*IntegratedSeed){
-            if(TraversalProtocol!=9||PreparedContract||Offer||Attached||Product||R3||J2||
-               PWGv3Visual::ShowcaseRequested())
+            if(TraversalProtocol!=9||PreparedContract||Offer||Attached||R3||J2||
+               bool(Product)!=APWGv3DynamicPlayground::GP050ProductRequested()||PWGv3Visual::ShowcaseRequested())
                 throw std::invalid_argument("GP060 paired terrain source scope");
             Config.seed=*IntegratedSeed;
             auto source=pwg::gp060::prepareGuidedTerrainSource(Config,Registry,*Active,uint64_t(Admission.Epoch),1);
