@@ -10,12 +10,13 @@ struct GeometryFixtureInput {
     field::MaterialId upperSolid, lowerSolid;
     uint64_t epoch,revision;
     uint16_t diagnosticSkirtQ=0; // 0 = exact mask witness; larger = explicit softer fixture
+    uint16_t chamberRadiusQ=0; // explicit test setting; not a world default
 };
 inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureChunk(
     const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
     const GeometryFixtureInput& in,field::Key key) {
     if(!supportedBiomeField(f)||!in.epoch||!in.revision||
-       !in.regions.portals.regionChunks||in.regions.portals.regionChunks>16||in.diagnosticSkirtQ>320||
+       !in.regions.portals.regionChunks||in.regions.portals.regionChunks>16||in.diagnosticSkirtQ>320||in.chamberRadiusQ>1024||
        !((f.side==128&&uint64_t(f.cellCmNumerator)==10ULL*f.cellCmDenominator)||
           (f.side==256&&uint64_t(f.cellCmNumerator)==5ULL*f.cellCmDenominator))) return {};
     for(auto id:{in.upperSolid,in.lowerSolid,in.regions.portals.surround}) {
@@ -34,9 +35,9 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
     std::vector<uint8_t> tags(size_t(f.side)*f.side,0);
     std::vector<uint16_t> skirt;
     std::vector<uint8_t> skirtAir;
+    if(in.diagnosticSkirtQ||in.chamberRadiusQ) skirtAir.resize(tags.size());
     if(in.diagnosticSkirtQ) {
         skirt.resize(tags.size());
-        skirtAir.resize(tags.size());
         // Compute on a wrapped physical lattice before chunk-local clipping.
         // Floor modulation is continuous across the same global grid.
         constexpr int32_t grain=320,period=32768;
@@ -60,12 +61,12 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
     }
     // Material=1, support=2, air path=3. Taking a max makes mask arbitration
     // order independent and ensures clearance always wins across region owners.
+    const auto first=[&](int32_t q) {
+        q-=step/2;
+        if(q<=0) return 0;
+        return std::min(int32_t(f.side),(q+step-1)/step);
+    };
     const auto mark=[&](const PlanVolume& v,int32_t ox,int32_t oz) {
-        const auto first=[&](int32_t q) {
-            q-=step/2;
-            if(q<=0) return 0;
-            return std::min(int32_t(f.side),(q+step-1)/step);
-        };
         const auto x0=first(v.min.x+ox),x1=first(v.maxExclusive.x+ox);
         const auto z0=first(v.min.z+oz),z1=first(v.maxExclusive.z+oz);
         const uint8_t tag=v.role==VolumeRole::Clearance?3:v.role==VolumeRole::Support?2:1;
@@ -97,6 +98,26 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         const auto plan=planRegion(f,in.regions,neighbor);
         if(!plan) return {};
         for(const auto& v:plan->volumes) mark(v,dx*span-chunkX,dz*span-chunkZ);
+        if(dx||dz||!in.chamberRadiusQ) continue;
+        // A broad main vault and a narrower offset lobe, placed on the existing
+        // graph rather than a random flood-fill. Skew produces undercuts instead
+        // of a round bubble; private bounds preserve the canonical portal.
+        const auto pivot=plan->nodes.front().point;
+        const int32_t a=in.chamberRadiusQ,b=3*a/4,skew=(plan->geometryInputsHash&1)?1:-1;
+        const auto carveVault=[&](int32_t cx,int32_t cz,int32_t rxQ,int32_t rzQ,int32_t lean) {
+            if(rxQ<=0||rzQ<=0) return;
+            const auto wx=rxQ+rzQ/2;
+            if(cx-wx<=0||cx+wx>=span||cz-rzQ<=0||cz+rzQ>=span) return;
+            const int64_t xx=int64_t(rxQ)*rxQ,zz=int64_t(rzQ)*rzQ;
+            for(auto z=first(cz-rzQ-chunkZ);z<first(cz+rzQ+1-chunkZ);++z)
+                for(auto x=first(cx-wx-chunkX);x<first(cx+wx+1-chunkX);++x) {
+                    const int64_t vz=chunkZ+z*step+step/2-cz;
+                    const int64_t vx=chunkX+x*step+step/2-cx-lean*vz/2;
+                    if(vx*vx*zz+vz*vz*xx<=xx*zz) skirtAir[size_t(z)*f.side+x]=1;
+                }
+        };
+        carveVault(pivot.x,pivot.z,a,b,skew);
+        carveVault(pivot.x+skew*a/2,pivot.z-b/2,a/2,2*b/3,-skew);
     }
     std::vector<field::MaterialId> cells(tags.size());
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
