@@ -1755,7 +1755,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const int16_t offset=int16_t(20-(atSpawn->chunkZ*int64_t(G::BiomeSpanQ)+atSpawn->zQ));
                 const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},
                     {2,21,22,400,{42}},1,200,40,360,offset);
-                const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900,G::CaveSurfaceBoundary{0,0}},7,42,Epoch,1,240,1024};
+                const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900,G::CaveSurfaceBoundary{0,0}},7,42,Epoch,1,96,0,true};
                 auto terrain=biome?G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active):std::nullopt;
                 if(!terrain)return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_FRESH_TERRAIN_READY seed=%llu side=%u chunks=%llu runs=%llu chamber_q=%u no_save=1"),
@@ -1772,7 +1772,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(!pwg::gp050::stepcourse::PrepareMutationLanding(C,*Registry,Chunks))return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_MUTATION_LANDING_READY width_cm=480 top_cm=10"));
             }
-            UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_READY side=%u cell_cm=%u floor=30 plateaus=10,20,30,40 dense=600..1040 mp=%d"),unsigned(C.side),unsigned(C.cellCmNumerator),int32(bStepMP));
+            if(!bGP060Fresh)UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_READY side=%u cell_cm=%u floor=30 plateaus=10,20,30,40 dense=600..1040 mp=%d"),unsigned(C.side),unsigned(C.cellCmNumerator),int32(bStepMP));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
