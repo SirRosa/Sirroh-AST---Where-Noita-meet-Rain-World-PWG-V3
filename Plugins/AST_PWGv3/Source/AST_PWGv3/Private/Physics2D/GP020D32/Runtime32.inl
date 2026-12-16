@@ -5476,9 +5476,17 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                         return R==Root&&Origin.chunk==LocalOrigin.chunk&&Origin.revision==LocalOrigin.revision&&
                             Seen.receipt==View.receipt&&Seen.tick==View.tick?T::Availability::Valid:T::Availability::Invalid;
                     };
+                    const auto Hash=Root->config().generatorHash;
+                    const bool bGuidedSurfaceOnlyAtSpawn=Hash==pwg::gp060::GuidedWorldHash&&
+                        LocalOrigin.chunk.x==0&&LocalOrigin.chunk.z==0&&Start.x-160.>=-1280.&&Start.x+160.<0.&&
+                        std::none_of(Bindings.begin(),Bindings.end(),[](const auto& B){return B.key.x==-1&&B.key.z==-1;});
+                    // Advertise only owned chunks. The capsule clearance
+                    // and its sweep still test their entire bounds, including
+                    // across the seam; no admission through unowned space.
+                    const double QueryBottom=Hash==pwg::gp060::FreshWideGeneratorHash?0.:
+                        bGuidedSurfaceOnlyAtSpawn?std::max(0.,Start.z-240.):Start.z-240.;
                     const auto Geometry=T::FieldTraversalView::build(Root,View,LocalOrigin,Epoch,std::move(Bindings),
-                        {{Start.x-160.,Root->config().generatorHash==pwg::gp060::FreshWideGeneratorHash?0.:Start.z-240.},
-                         {Start.x+160.,Start.z+160.}},Attest,
+                        {{Start.x-160.,QueryBottom},{Start.x+160.,Start.z+160.}},Attest,
                         [](const F::Material&){return uint64_t(0);},64,16384,1048576);
                     const T::CapsuleProfile Body{1,V.HX,V.HZ,0.};
                     const auto Spawn=Geometry?pwg::gp060::findStandingSpawn(View,Body,*Geometry,Start,140.):std::nullopt;
