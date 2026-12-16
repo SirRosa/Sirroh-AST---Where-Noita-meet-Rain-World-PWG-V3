@@ -1616,6 +1616,20 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }else if(Now-StepAutoSince>9.)Fail(TEXT("new_terrain_support_not_released"));
         return;
     }
+    const bool bShoulderTrial=bBasinBottomCatch&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060MantleShoulderProof"));
+    if(bShoulderTrial&&W->J1Interactive()&&StepAutoPhase>=5&&StepAutoPhase<=7){
+        if(StepAutoPhase==5){if(Now-StepAutoSince>.24){Phase(6);Key(EKeys::SpaceBar,IE_Pressed);}return;}
+        if(StepAutoPhase==6){if(Now-StepAutoSince>.15){Key(EKeys::SpaceBar,IE_Released);Phase(7);}return;}
+        const auto* M=P->FindComponentByClass<UCharacterMoverComponent>();
+        const double Z=P->GetActorLocation().Z;
+        // Do not close on the first grounded frame: allow the authored HangUp tail to finish.
+        if(Now-StepAutoSince>4.&&M&&M->GetMovementModeName()==TEXT("Walking")&&X>=816.&&X<=875.&&FMath::Abs(Z+464.)<=4.){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_MANTLE_SHOULDER_STANDING x=%.3f z=%.3f"),X,Z);
+            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060ShoulderNativePullUp"));return;
+        }
+        if(Now-StepAutoSince>6.)Fail(TEXT("shoulder_native_pullup_no_stand"));
+        return;
+    }
     if(bBasinBottomCatch&&W->J1Interactive()&&StepAutoPhase>=8&&StepAutoPhase<=10){
         const auto Pos=P->GetActorLocation();
         const auto Vel=P->GetVelocity();
@@ -1623,11 +1637,31 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             // Exact grounded window from the native run-up trace and G4
             // arc coverage. If a render tick skips it, don't press from air.
             const auto* M=P->FindComponentByClass<UCharacterMoverComponent>();
-            if(X<=1061.&&X>=1051.&&Vel.X<=-190.&&FMath::Abs(Vel.Z)<.25&&
-               FMath::Abs(Pos.Z+694.0066)<.08&&M&&M->GetMovementModeName()==TEXT("Walking")){
+            if(bShoulderTrial&&Pos.Z> -653.8){
+                // If native air steering came to rest on the neighbouring
+                // higher tread, walk down in short pulses. A long held key
+                // can carry this pawn clear past the lower standing tread.
+                const bool Grounded=M&&M->GetMovementModeName()==TEXT("Walking")&&FMath::Abs(Vel.Z)<3.;
+                if((!Grounded||Vel.X< -118.)&&StepAutoMoveKey.IsValid())StepCourseAutoRelease();
+                if(Grounded&&Vel.X> -83.&&!StepAutoMoveKey.IsValid()){
+                    StepAutoMoveKey=EKeys::A;
+                    if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.28))Fail(TEXT("shoulder_tread_approach_input"));
+                }
+                if(Now-StepAutoSince>6.||X<1027.)Fail(TEXT("shoulder_lower_tread_unreached"));
+                return;
+            }
+            if(bShoulderTrial&&!StepAutoMoveKey.IsValid()&&X>1027.){
+                StepAutoMoveKey=EKeys::A;
+                if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move"),.42)){Fail(TEXT("shoulder_native_runup_input"));return;}
+            }
+            const bool Launch=bShoulderTrial?
+                X<=1056.&&X>=1029.&&Vel.X<=-90.&&FMath::Abs(Pos.Z+654.)<.1:
+                X<=1061.&&X>=1051.&&Vel.X<=-190.&&FMath::Abs(Pos.Z+694.0066)<.08;
+            if(Launch&&FMath::Abs(Vel.Z)<.25&&M&&M->GetMovementModeName()==TEXT("Walking")){
                 UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BOTTOM_AST_JUMP x=%.3f z=%.3f vx=%.3f grounded=1"),X,Pos.Z,Vel.X);
                 Phase(9);Key(EKeys::SpaceBar,IE_Pressed);
-            }else if(Now-StepAutoSince>2.||X<1050.||Pos.Z< -695.)Fail(TEXT("bottom_grounded_window_not_observed"));
+            }else if(Now-StepAutoSince>(bShoulderTrial?7.:2.)||X<(bShoulderTrial?1027.:1050.)||
+                     Pos.Z<(bShoulderTrial?-655.:-695.))Fail(TEXT("bottom_grounded_window_not_observed"));
             return;
         }
         FPWGv3AstVisual Ast;
@@ -1635,6 +1669,7 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             Key(EKeys::SpaceBar,IE_Released);StepCourseAutoRelease();
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BOTTOM_AST_HELD x=%.3f z=%.3f sequence=%llu"),
                 X,Pos.Z,(unsigned long long)Ast.WitnessSequence);
+            if(bShoulderTrial){Phase(5);return;}
             StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060BottomCatch"));return;
         }
         if(StepAutoPhase==9&&Now-StepAutoSince>.28){
@@ -1715,14 +1750,18 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }else if(StepAutoMoveKey.IsValid()){
             StepCourseAutoRelease();
         }
+        const bool reachedRequestedFloor=FMath::Abs(Pos.X-LandingTargetX)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.;
+        const bool onAdjacentShoulderTread=bShoulderTrial&&X>=1150.&&X<=1218.&&FMath::Abs(Pos.Z+584.)<.15;
         if(Now-StepAutoSince>=1.2&&Speed<5.&&FMath::Abs(Vel.Z)<2.5&&
-           M&&M->GetMovementModeName()==TEXT("Walking")&&
-           FMath::Abs(Pos.X-LandingTargetX)<=75.&&FMath::Abs(Pos.Z-ArrivalTarget)<=24.){
+           M&&M->GetMovementModeName()==TEXT("Walking")&&(reachedRequestedFloor||onAdjacentShoulderTread)){
             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_ENTRANCE_WALK_RESULT complete=1 x=%.3f z=%.3f predicted_z=%.3f"),Pos.X,Pos.Z,ArrivalTarget);
             if(bGeneratedEgressWalk){Phase(8);return;}
             if(bBasinBottomCatch){
-                Phase(8);StepAutoMoveKey=EKeys::A;
-                if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move")))Fail(TEXT("bottom_ascent_move_mapping"));
+                Phase(8);
+                if(!onAdjacentShoulderTread){
+                    StepAutoMoveKey=EKeys::A;
+                    if(!StartMapped(StepAutoMoveKey,TEXT("IA_Move")))Fail(TEXT("bottom_ascent_move_mapping"));
+                }
                 return;
             }
             StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060EntranceWalk"));return;

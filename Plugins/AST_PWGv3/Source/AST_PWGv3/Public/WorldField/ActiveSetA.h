@@ -42,9 +42,9 @@ public:
     }
     // Full generated window with its exact halo and the same physical cap; the initial count
     // must come from the deterministic G4 witness for this generated layout.
-    static std::optional<ActiveSet> createGuidedEgressLocal(const Config& config,size_t certifiedRuns){
+    static std::optional<ActiveSet> createGuidedEgressLocal(const Config& config,size_t certifiedRuns,bool localShoulderPrototype=false){
         if(!config.valid()||config.side!=128||config.cellCmNumerator!=10||config.cellCmDenominator!=1||
-           config.generatorVersion!=2||config.generatorHash!=pwg::gp060::GuidedEgressWorldHash||
+           config.generatorVersion!=(localShoulderPrototype?3u:2u)||config.generatorHash!=pwg::gp060::GuidedEgressWorldHash||
            !certifiedRuns||certifiedRuns>2559)return {};
         auto out=compose(config,{{-2,-2},{-2,-1},{-2,0},{-1,-2},{-1,-1},{-1,0},
             {0,-2},{0,-1},{0,0},{1,-2},{1,-1},{1,0}},2559,true);

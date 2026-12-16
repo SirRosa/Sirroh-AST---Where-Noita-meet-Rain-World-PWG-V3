@@ -1532,7 +1532,11 @@ struct FPWGv3DynamicWorld {
         const bool bGP060EastOwners=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EastOwners"));
         const bool bGP060CompleteBasin=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CompleteBasin"));
         const bool bGP060Egress=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedEgress"));
-        if(bGP060Egress&&!bGP060CompleteBasin)return false;
+        const bool bGP060MantleShoulder=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060MantleShoulderProof"));
+        if((bGP060Egress&&!bGP060CompleteBasin)||
+           (bGP060MantleShoulder&&(!bGP060Egress||
+             !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))||
+             !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto")))))return false;
         if((bGP060Rules&&bGP060Wide)||(bGP060SafeEntrance&&!bGP060Rules)||
            (bGP060Guided&&(!bGP060Rules||bGP060SafeEntrance))||
            ((bGP060EastOwners||bGP060CompleteBasin)&&(!bGP060Guided||!bGP060Fresh||bGP060Integrated||bJ3||
@@ -1580,13 +1584,15 @@ struct FPWGv3DynamicWorld {
         if(bGP060Guided||bGP060Integrated){
             namespace G=pwg::gp060;
             int reason=10;
-            auto source=G::prepareGuidedTerrainSource(C,Registry,*Selected,Epoch,1,&reason,bGP060EastOwners,bGP060CompleteBasin,bGP060Egress);
+            auto source=G::prepareGuidedTerrainSource(C,Registry,*Selected,Epoch,1,&reason,bGP060EastOwners,bGP060CompleteBasin,bGP060Egress,bGP060MantleShoulder);
             if(!source){
                 UE_LOG(LogGP020C,Warning,TEXT("GP060_TERRAIN_SOURCE_REJECTED seed=%llu role=host paired=%d reason=%d"),
                     (unsigned long long)C.seed,int32(bGP060Integrated),reason);
                 return false;
             }
             C=source->config;Selected=source->active;
+            if(source->mantleAnchor)UE_LOG(LogGP020C,Display,TEXT("GP060_MANTLE_SHOULDER_CANDIDATE x=%.3f z=%.3f side=%d cells=%d"),
+                source->mantleAnchor->x,source->mantleAnchor->z,source->mantleSide,source->mantleCells);
             if(source->egress)UE_LOG(LogGP020C,Display,TEXT("GP060_GENERATED_EGRESS_CERTIFIED seed=%llu up=%d down=%d span=%d runs=%u"),
                 (unsigned long long)C.seed,source->egress->up,source->egress->down,source->egress->span,unsigned(source->terrain.contourRuns));
             UE_LOG(LogGP020C,Display,TEXT("GP060_GUIDED_WORLD seed=%llu built=1 field=%016llx entry_choice=%d lift_cells=%d published=1 owners=%u runs=%u reason=0"),
