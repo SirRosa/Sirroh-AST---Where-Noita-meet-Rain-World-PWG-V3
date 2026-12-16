@@ -68,3 +68,9 @@ Build `c03e1065` (29.40 s), prawdziwy Unreal MP `f2a9b646`. Zwykłe sterowanie z
 1. Obie strony przyjmują dokładnie ten sam teren i istniejące mechaniki AST. Faktyczną grywalność i wspinaczkę ocenia Paweł.
 2. Poprawić kucanie na wspólnej ścieżce fizyki, bez wyłączania kontroli postawy.
 3. Natywna mutacja i zapis/odczyt jaskini w dotychczasowym formacie. Ponowne dołączanie odłożone do 070 nie jest zaliczone przez te próby.
+
+### 16:45 CET — multiplayer client catch isolated to missing input at authority
+
+Native run `GP060-PairedFoundation-3367-04564edf` (source `14bd0f44c46d7cefc282d630776443af98b2510f`, Development build 87.80 s): client produced genuine `GP040_AST_MOVER_INPUT air=1`; host handled player 257 with direction, airborne state and otherwise eligible ownership. Twelve bounded authority samples, including the turn toward the ledge, lacked the entire AST command (`present=0`), not just an inactive flag. No positive air command, catch request or catch for player 257. This isolates what is missing at authority, not the exact stage that removes it. Seed/hash and both catalogues matched; session ended normally and protected saves were unchanged. No new geometry test.
+
+A second build adds a bounded, opt-in observation in the existing serializer (same two wire bits, unchanged gameplay). It distinguishes no serialization, serialization without receiver, and receipt followed by removal before catch dispatch. Hang-to-mantle and MP crouch still open.

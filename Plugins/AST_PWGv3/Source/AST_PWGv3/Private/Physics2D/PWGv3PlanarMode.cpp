@@ -724,6 +724,16 @@ bool FPWGv3AstInputCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess
     uint8 Bits=uint8(AirCheck|(DropCheck<<1));
     Ar.SerializeBits(&Bits,2);
     if(Ar.IsLoading()){AirCheck=Bits&1;DropCheck=(Bits>>1)&1;}
+    // Opt-in reproduction only. Observe the existing wire without changing its layout.
+    if(AirCheck==1&&!Ar.IsError()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbSmoke"))){
+        static int32 Written=0,Read=0;
+        int32& Count=Ar.IsLoading()?Read:Written;
+        if(Count<12){
+            ++Count;
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP060_AST_REMOTE_CODEC reading=%d ordinal=%d engine=%llu"),
+                int32(Ar.IsLoading()),Count,(unsigned long long)GFrameCounter);
+        }
+    }
     bOutSuccess=!Ar.IsError()&&AirCheck<=1&&DropCheck<=1;return bOutSuccess;
 }
 bool FPWGv3AstGroundCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
