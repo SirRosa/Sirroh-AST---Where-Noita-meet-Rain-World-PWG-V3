@@ -3,6 +3,45 @@
 #include "Misc/AutomationTest.h"
 #include "WorldField/Plan/G3GeometryFixture.h"
 #include "WorldField/Visual/V1ArtGrid.h"
+#include "WorldField/Plan/G6CandidateSpawn.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP060LocalSpawnBudget,"PWGv3.GP060.LocalSpawnBudget",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP060LocalSpawnBudget::RunTest(const FString&) {
+    namespace g=pwg::gp060;
+    namespace t=pwg::traversal;
+    struct Terrain final:t::ClearanceGeometry {
+        bool published=true;
+        std::vector<t::CollisionEdge> contour{{{100.,0.},{-100.,0.}}};
+        t::Availability coverage(const t::Bounds2&,const t::View&)const override{
+            return published?t::Availability::Valid:t::Availability::Unavailable;
+        }
+        t::Interior interior(t::Vec2 p,const t::View&)const override{
+            return published?(p.z<0.?t::Interior::Solid:t::Interior::Air):t::Interior::Unknown;
+        }
+        const std::vector<t::CollisionEdge>& edges()const override{return contour;}
+    } small;
+    auto large=small;
+    for(int i=0;i<1300;++i){
+        const double x=2000.+i*10.;large.contour.push_back({{x+5.,0.},{x,0.}});
+    }
+    const t::View view{{601,1,256,2},1,1,1,true};
+    const t::CapsuleProfile body{1,30.,86.,0.};
+    const auto old=g::findStandingSpawn(view,body,small,{0.,86.05},25.);
+    const auto wide=g::findStandingSpawn(view,body,large,{0.,86.05},25.);
+    TestTrue(TEXT("Far contours do not change the witnessed standing location"),
+        old&&wide&&old->capsuleCenter.x==wide->capsuleCenter.x&&old->capsuleCenter.z==wide->capsuleCenter.z);
+    const auto drop=g::findDescentArrival(view,body,large,{0.,250.},75.,100.,200.);
+    TestTrue(TEXT("Local descent retains full capsule validation"),bool(drop));
+    large.published=false;
+    TestTrue(TEXT("Unpublished occupancy still rejects a spawn"),
+        !g::findStandingSpawn(view,body,large,{0.,86.05},25.));
+    large.published=true;
+    for(int i=0;i<1024;++i)large.contour.push_back({{60.,-20.},{-60.,-20.}});
+    TestTrue(TEXT("Local edge limit is still enforced"),
+        !g::findStandingSpawn(view,body,large,{0.,86.05},25.));
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP060SignedChunkBoundary,"PWGv3.GP060.SignedChunkBoundary",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
