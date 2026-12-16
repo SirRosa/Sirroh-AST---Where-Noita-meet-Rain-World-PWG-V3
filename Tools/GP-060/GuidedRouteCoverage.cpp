@@ -59,6 +59,140 @@ int main(int argc,char** argv){
   auto arrival=G::findDescentArrival(view,body,*geom,mouth,p.clearanceQ*.5,80.,850.);
   std::cout<<"seed="<<seed<<" owners="<<active->owners().size()<<" field="<<std::hex<<shape->fingerprint<<std::dec<<" runs="<<data->contourRuns<<" mouth_x="<<mouth.x<<" mouth_z="<<mouth.z
     <<" clearance=geometry_only profile=AST_30_86 descent="<<(arrival?"CANDIDATE":covered?"NO_STRAIGHT_DROP":"WINDOW_NOT_FULLY_PUBLISHED")<<" return_climb=NOT_TESTED";
+  // Entrance-only reachability, not an engine input or climbing trial.
+  // Start on the original surface bank and take small swept steps or
+  // gravity-only walk-off arcs into roofed terrain. All clearance checks
+  // use the installed owners; the generated mask is only used to label
+  // surface and roofed destinations, never to substitute for collision.
+  struct RouteStand {T::Vec2 q;bool surface,inside;};
+  std::vector<RouteStand> stands;
+  using W=G::GuidedWindow128;
+  const auto sweep=[&](const std::vector<T::PathPoint>& path){
+      return T::sweepCapsulePath(view,body,path,*geom).evidence.status==T::Availability::Valid;
+  };
+  for (const auto& e:geom->edges()){
+      if(e.a.z!=e.b.z||e.a.x<=e.b.x)continue;
+      double lo=std::max(e.b.x+1.,mouth.x-700.),hi=std::min(e.a.x-1.,mouth.x+1000.);
+      if(lo>hi||e.a.z<mouth.z-1200.||e.a.z>mouth.z+380.)continue;
+      const int n=std::max(1,int(std::ceil((hi-lo)/10.)));
+      for(int k=0;k<=n;++k){
+          const T::Vec2 at{lo+(hi-lo)*k/n,e.a.z+body.halfHeightCm+.05};
+          if(!sweep({{at,0.}}))continue;
+          const auto wc=int64_t(std::floor(at.x/10.));
+          const auto index=wc-W::left*W::side;
+          if(index<0||index>=W::w)continue;
+          const auto pos=F::split(wc,128);
+          const auto orig=G::baseSurface(recipe,*biome,pos.first,uint16_t(pos.second*20+10));
+          if(!orig)continue;
+          const double nativeTop=(orig->chunkZ*2560+orig->zQ)*.5+lift*10.;
+          int roof=0;
+          for(int row=0;row<W::h;++row){
+              const double z=(W::bottom*W::side+row+lift)*10.;
+              if(z<at.z+body.halfHeightCm+12.||!shape->voxels[size_t(row)*W::w+size_t(index)])continue;
+              ++roof;
+          }
+          stands.push_back({at,roof==0&&e.a.z>=nativeTop-40.&&std::abs(at.x-mouth.x)>=body.radiusCm,
+                           roof>=4&&e.a.z<=nativeTop-180.});
+      }
+  }
+  std::vector<int> parent(stands.size(),-2),queue;
+  for(size_t k=0;k<stands.size();++k)if(stands[k].surface){parent[k]=-1;queue.push_back(int(k));}
+  const size_t starts=queue.size();
+  int goal=-1; size_t stepCount=0,fallCount=0;
+  for(size_t k=0;k<queue.size();++k){
+      const int u=queue[k];const auto a=stands[u].q;
+      if(stands[u].inside){goal=u;break;}
+      for(size_t j=0;j<stands.size();++j){
+          if(parent[j]!=-2)continue;
+          const auto b=stands[j].q;const double dx=b.x-a.x,down=a.z-b.z;
+          bool clear=false;
+          if(std::abs(dx)<=22.&&std::abs(down)<=30.01){
+              const double height=std::max(a.z,b.z);
+              clear=sweep({{a,0.},{{a.x,height},0.},{{b.x,height},0.},{b,0.}});
+              stepCount+=clear;
+          }
+          if(!clear&&down>24.&&down<=850.){
+              constexpr double g=981.,vx=300.;
+              const double t=std::sqrt(2.*down/g);
+              if(std::abs(dx)>vx*t)continue;
+              const int n=std::max(2,int(std::ceil(t*60.)));
+              const double err=g*(t/n)*(t/n)/8.;
+              std::vector<T::PathPoint> path;path.reserve(size_t(n)+1);
+              for(int i=0;i<n;++i){const double f=double(i)/n;path.push_back({{a.x+dx*f,a.z-down*f*f},err});}
+              path.push_back({b,0.});
+              clear=sweep(path);fallCount+=clear;
+          }
+          if(clear){parent[j]=u;queue.push_back(int(j));}
+      }
+  }
+  std::cout<<" slope_descent="<<(goal>=0?"GEOMETRIC_CANDIDATE":!covered?"COVERAGE_INCOMPLETE":starts==0?"NO_SURFACE_START":"NO_WALK_OFF_WITNESS")
+           <<" stand_samples="<<stands.size()<<" surface_starts="<<starts<<" descent_seen="<<queue.size()
+           <<" step_edges="<<stepCount<<" walk_off_edges="<<fallCount
+           <<" roofed_stands="<<std::count_if(stands.begin(),stands.end(),[](auto p){return p.inside;});
+  if(goal>=0){
+      std::vector<int> path;for(int u=goal;u>=0;u=parent[u])path.push_back(u);
+      std::cout<<" witness=";
+      for(auto it=path.rbegin();it!=path.rend();++it){const auto q=stands[*it].q;std::cout<<q.x<<','<<q.z<<';';}
+  }
+
+  // A second search deliberately ignores locomotion. If even the capsule
+  // cannot fit through the entrance in this bounded grid, tuning the walk
+  // or jump cannot turn this particular sampled passage into a witness.
+  // A positive here is only connected air, not a playable route.
+  if(goal<0&&covered&&starts>0){
+    { const auto& probeBody=body;
+      const auto probeSweep=[&](const std::vector<T::PathPoint>& path){return T::sweepCapsulePath(view,probeBody,path,*geom).evidence.status==T::Availability::Valid;};
+      const auto underRoof=[&](T::Vec2 q){
+          const int col=int(std::floor(q.x/10.))-W::left*W::side;
+          if(col<0||col>=W::w)return false;
+          const auto wc=int64_t(std::floor(q.x/10.));const auto at=F::split(wc,128);
+          const auto orig=G::baseSurface(recipe,*biome,at.first,uint16_t(at.second*20+10));
+          if(!orig)return false;
+          const double nativeTop=(orig->chunkZ*2560+orig->zQ)*.5+lift*10.;
+          if(q.z-probeBody.halfHeightCm>nativeTop-150.)return false;
+          int above=0;for(int z=0;z<W::h;++z)if((W::bottom*W::side+z+lift)*10.>=q.z+probeBody.halfHeightCm+12.&&shape->voxels[size_t(z)*W::w+col])++above;
+          return above>=4;
+      };
+      constexpr int nx=86,nz=81;constexpr double grid=20.;
+      const double x0=mouth.x-700.,z0=mouth.z-1200.;
+      const auto point=[&](int i){return T::Vec2{x0+(i%nx)*grid,z0+(i/nx)*grid};};
+      std::vector<int8_t> states(nx*nz,0); // 0 unknown, -1 blocked, 1 open, 2 reached
+      std::vector<int> air,from(nx*nz,-2);
+      const auto canStandNear=[&](T::Vec2 p,int u){
+          const auto q=point(u);
+          return std::abs(p.x-q.x)<=grid&&std::abs(p.z-q.z)<=grid&&probeSweep({{p,0.},{q,0.}});
+      };
+      for(int u=0;u<nx*nz;++u){
+          const auto q=point(u);
+          if(q.z<mouth.z-140.||q.z>mouth.z+400.)continue;
+          for(size_t j=0;j<stands.size();++j)if(stands[j].surface&&canStandNear(stands[j].q,u)){
+              from[u]=-1;states[u]=2;air.push_back(u);break;
+          }
+      }
+      const size_t airStart=air.size();int reached=-1;double lowZ=mouth.z;
+      for(size_t k=0;k<air.size()&&reached<0;++k){
+          const int u=air[k]; const auto p=point(u);lowZ=std::min(lowZ,p.z);
+          if(underRoof(p)){reached=u;break;}
+          for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx){
+              if(!dx&&!dz)continue;
+              const int x=u%nx+dx,z=u/nx+dz;
+              if(x<0||x>=nx||z<0||z>=nz)continue;
+              const int v=z*nx+x; if(states[v]<0||states[v]==2)continue;
+              const auto q=point(v);
+              if(states[v]==0)states[v]=probeSweep({{q,0.}})?1:-1;
+              if(states[v]>0&&probeSweep({{p,0.},{q,0.}})){states[v]=2;from[v]=u;air.push_back(v);}
+          }
+      }
+      std::cout<<" clearance_body="<<probeBody.radiusCm<<"/"<<probeBody.halfHeightCm<<" airborne_clearance="<<(reached>=0?"GEOMETRIC_AIR_PATH":"NO_SAMPLED_CONNECTION")
+               <<" air_starts="<<airStart<<" air_reached="<<air.size()<<" air_lowest_z="<<lowZ;
+      if(reached>=0){
+          const auto q=point(reached);std::cout<<" air_target="<<q.x<<","<<q.z;
+          std::vector<int> proof;for(int u=reached;u>=0;u=from[u])proof.push_back(u);
+          std::cout<<" air_witness_points="<<proof.size()<<" air_witness=";
+          for(auto it=proof.rbegin();it!=proof.rend();++it){const auto p=point(*it);std::cout<<p.x<<","<<p.z<<";";}
+      }
+    }
+  }
   if(arrival){
     std::cout<<" landing_x="<<arrival->capsuleCenter.x<<" landing_z="<<arrival->capsuleCenter.z;
     // Conservative geometric walk/step witness, not a Mover or climbing test.
