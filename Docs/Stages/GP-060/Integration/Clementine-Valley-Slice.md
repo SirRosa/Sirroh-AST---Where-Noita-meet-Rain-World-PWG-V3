@@ -29,3 +29,9 @@ After extending the usable cave floor past the observed landing, the real pawn d
 ## Wider prototype: 8ebfdcdd1129aac0659f6d4b01c65cae4624db75
 
 New 51.2 m cross-section with a central valley, a western undercut and two joined levels under the eastern ridge. Offline 128/10: all 9,649 rock cells are connected; the lower eastern chamber joins the upper; 438/512 contour runs; four owners and 18 resident chunks. Existing owner budget unchanged. Wide Unreal presentation is a separate no-save proof through the normal owner and render gate; wider route, second profile runtime, destruction, multiplayer and final aesthetic acceptance are not implied.
+
+## Full wide view, deeper shoulders: bb860ff
+
+The improved 51.2 m layout is an actual 1280×340 Unreal view, not a rescaled narrow test. The greater shoulder height preserves the central low spawn and makes the western undercut and linked eastern galleries readable. On profile 128/10: single rock mass (15,704/15,704 in the offline material check), 270/512 real contours after the existing detail fallback, real field standing floor at +20 cm, pawn z=105.993 cm, J2 rendered witness passed, native exit 0, original save hashes unchanged. Run GP060-DeepWide-b066c390, `Saved/ChatGPT/PWGv3/GP-010/GP060-DeepWide-b066c390/GP-010-B/roles/standalone/1/UE.log`; exact screenshot under the same run in `Saved/ChatGPT/StepCourseAuto/phase-02-wide-landscape.png`. Report and frame sent at about 10:53 CET. This is not a new art criterion, not proof of wide traversability and not a complete biome.
+
+Wide-lower route candidate d6bdb471f7b089e018e4fb6df93466d57a40a16c uses actual input to stop in the west and east lower galleries, with physical X/Z and velocity requirements, no teleport or production edits. It is not a test of climbing between the lower and upper galleries. Build succeeded; active run GP060-WideWalk-8836b296.
