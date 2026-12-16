@@ -1552,10 +1552,12 @@ struct FPWGv3DynamicWorld {
             if(window){
                 GuidedTerrain=G::admitGuided128(C,Registry,*window,*Selected,Epoch,1,lift,&reason);
                 if(!GuidedTerrain&&reason==100+int(F::PublishError::Budget)){
-                    // Keep the approved cell field intact. A smaller
-                    // presentation set leaves the southeast chunk outside
-                    // this local camera/physics witness, not out of the recipe.
-                    const auto reduced=F::a2::ActiveSet::create(C,{{-1,-1},{-1,0},{0,0}},Selected->maxRuns());
+                    // Keep both surface owners and the ground beneath the
+                    // chosen entrance. A render-only neighbour cannot be a
+                    // traversal witness. Keep the approved field and run cap.
+                    const auto reduced=window->entranceRegionX==0
+                        ?F::a2::ActiveSet::create(C,{{-1,0},{0,-1},{0,0}},Selected->maxRuns())
+                        :F::a2::ActiveSet::create(C,{{-1,-1},{-1,0},{0,0}},Selected->maxRuns());
                     if(reduced){
                         GuidedTerrain=G::admitGuided128(C,Registry,*window,*reduced,Epoch,1,lift,&reason);
                         if(GuidedTerrain)Selected=reduced;
