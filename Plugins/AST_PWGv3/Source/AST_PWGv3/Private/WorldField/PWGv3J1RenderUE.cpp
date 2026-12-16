@@ -300,13 +300,16 @@ public:
         }
         const auto& Config=content->unboundPreview->config();
         const size_t count=size_t(Config.side)*Config.side;
+        const bool Basin=Active.isGuidedBasinLocal();
         if(!Active.accepts(Config)||content->render.size()!=Active.owners().size()||
-            !count||content->render.size()>4||count>256*256)return {Code::Invalid,{}};
+            !count||count>256*256||content->render.size()>(4u*256u*256u)/count||
+            (Basin?(bGuidedV2||count!=128u*128u||content->render.size()!=10):content->render.size()>4))
+            return {Code::Invalid,{}};
         auto prep=std::make_shared<F::visual::PreparedStyle>(content);
         batch->Style=prep;
         // Maximum CPU upload evidence is 1 MiB per batch, 2 MiB over the
         // existing two occupied slots. Scratch is bounded by styledBatch.
-        UE::Tasks::Launch(UE_SOURCE_LOCATION,[prep,V2=bGuidedV2](){prep->compute(V2);});
+        UE::Tasks::Launch(UE_SOURCE_LOCATION,[prep,V2=bGuidedV2,Basin](){prep->compute(V2,Basin);});
         return {Code::Ok,std::move(batch)};
     }
     Code pollUpload(R::Batch& b)override{

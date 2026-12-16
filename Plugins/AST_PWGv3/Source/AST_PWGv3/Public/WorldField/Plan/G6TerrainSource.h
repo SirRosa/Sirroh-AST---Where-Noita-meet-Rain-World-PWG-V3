@@ -15,18 +15,23 @@ struct GuidedTerrainSource {
 inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
     field::Config base,std::shared_ptr<const field::Registry> registry,
     const field::a2::ActiveSet& normal,uint64_t epoch,uint64_t revision,
-    int* why=nullptr,bool publishEastReturn=false){
+    int* why=nullptr,bool publishEastReturn=false,bool publishCompleteBasin=false){
     if(why)*why=10;
     base.generatorVersion=2;
     base.generatorHash=GuidedWorldHash;
-    if(!base.valid()||!registry||!normal.accepts(base)||!epoch||!revision||
+    if((publishEastReturn&&publishCompleteBasin)||!base.valid()||!registry||!normal.accepts(base)||!epoch||!revision||
        base.side!=128||base.cellCmNumerator!=10||base.cellCmDenominator!=1)return {};
     const auto biome=BiomeConfig::create({1,11,12,100,{7}},
         {2,21,22,400,{42}},1,180,90,540,0,true);
     auto window=biome?buildGuidedWindow128(base,*registry,*biome,epoch,revision):std::nullopt;
     if(!window)return {};
     auto active=normal;
-    if(publishEastReturn){
+    if(publishCompleteBasin){
+        if(base.seed!=3367||window->fingerprint!=0xbad74e9eb43756efULL||window->entranceRegionX!=0)return {};
+        auto basin=field::a2::ActiveSet::createGuidedBasinLocal(base);
+        if(!basin)return {};
+        active=std::move(*basin);
+    }else if(publishEastReturn){
         // Publish the added, already-generated eastern cave owner with
         // the original three, atomically in the existing active-set budget.
         // Never present a fallback hole as a complete return corridor.
@@ -37,7 +42,7 @@ inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
     }
     int lift=0,reason=10;
     auto terrain=admitGuided128(base,registry,*window,active,epoch,revision,lift,&reason);
-    if(!publishEastReturn&&!terrain&&reason==100+int(field::PublishError::Budget)){
+    if(!publishCompleteBasin&&!publishEastReturn&&!terrain&&reason==100+int(field::PublishError::Budget)){
         // Keep both surface owners and the owner below the entrance;
         // never increase the existing contour budget or amend the mask.
         const auto reduced=window->entranceRegionX==0
@@ -49,7 +54,7 @@ inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
         }
     }
     if(why)*why=reason;
-    if(!terrain)return {};
+    if(!terrain||(publishCompleteBasin&&terrain->contourRuns!=active.maxRuns()))return {};
     return GuidedTerrainSource{base,std::move(active),std::move(*terrain),std::move(*window),lift};
 }
 } // namespace pwg::gp060

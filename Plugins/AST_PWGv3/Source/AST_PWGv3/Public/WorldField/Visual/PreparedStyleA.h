@@ -18,12 +18,32 @@ public:
     explicit PreparedStyle(j1::ContentLease c):content_(std::move(c)){}
     const j1::ContentLease& content()const noexcept{return content_;}
     bool done()const noexcept{return done_.load(std::memory_order_acquire);}
-    void compute(bool guidedV2=false)noexcept{
+    void compute(bool guidedV2=false,bool completeBasin=false)noexcept{
         if(started_.test_and_set(std::memory_order_relaxed))return;
         try{
             if(content_&&content_->unboundPreview){
                 const size_t count=size_t(content_->unboundPreview->config().side)*content_->unboundPreview->config().side;
-                if(count&&count<=256*256&&!content_->render.empty()&&content_->render.size()<=4){
+                if(completeBasin){
+                    const auto& root=content_->unboundPreview;
+                    const auto& packets=content_->render;
+                    // The exact ten-owner, 128-cell local plan uses fewer
+                    // pixels than the old four-owner, 256-cell worker cap.
+                    // Keep all results private until the entire batch matches.
+                    if(!guidedV2&&count==128*128&&packets.size()==10){
+                        Pixels result;result.reserve(packets.size());bool valid=true;
+                        size_t remaining=4u*256u*256u;
+                        for(size_t i=0;i<packets.size();++i){
+                            const auto& p=packets[i];
+                            if(i&&(!(packets[i-1].version.owner<p.version.owner)||
+                                p.version.job!=packets[0].version.job||
+                                p.version.origin!=packets[0].version.origin)){valid=false;break;}
+                            auto r=styledRaster(p,root,remaining);
+                            if(!r.value){valid=false;break;}
+                            remaining-=r.value->size();result.push_back(std::move(*r.value));
+                        }
+                        if(valid)pixels_=std::move(result);
+                    }
+                }else if(count&&count<=256*256&&!content_->render.empty()&&content_->render.size()<=4){
                     if(guidedV2){
                         const auto& root=content_->unboundPreview;
                         const auto& cfg=root->config();

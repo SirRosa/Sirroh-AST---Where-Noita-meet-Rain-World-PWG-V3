@@ -13,6 +13,7 @@ class ActiveSet final {
     std::vector<Key> owners_{{-1,0},{0,0}};
     std::vector<Key> resident_;
     bool legacy_=true;
+    bool guidedBasinLocal_=false;
     ActiveSet(){
         for(int x=-2;x<=1;++x)for(int z=-1;z<=1;++z)resident_.push_back({x,z});
     }
@@ -25,7 +26,20 @@ public:
            owners.empty()||owners.size()>4||!runs||runs>512||
            !std::is_sorted(owners.begin(),owners.end())||
            std::adjacent_find(owners.begin(),owners.end())!=owners.end())return {};
-        ActiveSet out;out.legacy_=false;out.side_=config.side;
+        return compose(config,std::move(owners),runs,false);
+    }
+    // A single, measured standalone terrain publication. This does not
+    // change the original active set or declare a larger wire/save profile.
+    static std::optional<ActiveSet> createGuidedBasinLocal(const Config& config){
+        if(!config.valid()||config.side!=128||config.cellCmNumerator!=10||
+           config.cellCmDenominator!=1||config.seed!=3367||config.generatorVersion!=2)return {};
+        return compose(config,{{-2,-2},{-2,-1},{-1,-2},{-1,-1},{-1,0},
+            {0,-2},{0,-1},{0,0},{1,-2},{1,-1}},2512,true);
+    }
+private:
+    static std::optional<ActiveSet> compose(const Config& config,std::vector<Key> owners,
+        size_t runs,bool localBasin){
+        ActiveSet out;out.legacy_=false;out.guidedBasinLocal_=localBasin;out.side_=config.side;
         out.numerator_=config.cellCmNumerator;out.denominator_=config.cellCmDenominator;
         out.runs_=runs;out.owners_=std::move(owners);out.resident_.clear();
         for(auto key:out.owners_)for(int x=-1;x<=1;++x)for(int z=-1;z<=1;++z){
@@ -37,7 +51,9 @@ public:
         if(out.resident_.size()>36||out.cells()>1024*1024)return {};
         return out;
     }
+public:
     bool isLegacy()const noexcept{return legacy_;}
+    bool isGuidedBasinLocal()const noexcept{return guidedBasinLocal_;}
     uint16_t side()const noexcept{return side_;}
     size_t maxRuns()const noexcept{return runs_;}
     size_t cells()const noexcept{return resident_.size()*size_t(side_)*side_;}
@@ -53,6 +69,7 @@ public:
     bool accepts(a1::Origin o)const noexcept{
         if(!o.revision||o.radius<0||o.radius>8)return false;
         if(legacy_&&(o.chunk!=Key{0,0}||o.radius!=2))return false;
+        if(guidedBasinLocal_&&(o.chunk!=Key{0,0}||o.radius!=3))return false;
         for(auto k:resident_)
             if(!relativeAxis(k.x,o.chunk.x,0,side_,o.radius)||
                !relativeAxis(k.z,o.chunk.z,0,side_,o.radius))return false;

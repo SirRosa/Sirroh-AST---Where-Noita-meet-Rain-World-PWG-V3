@@ -1518,10 +1518,11 @@ struct FPWGv3DynamicWorld {
            Owner.GetNetMode()!=NM_ListenServer||PWGv3Visual::ShowcaseRequested()||
            APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9))return false;
         const bool bGP060EastOwners=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EastOwners"));
+        const bool bGP060CompleteBasin=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060CompleteBasin"));
         if((bGP060Rules&&bGP060Wide)||(bGP060SafeEntrance&&!bGP060Rules)||
            (bGP060Guided&&(!bGP060Rules||bGP060SafeEntrance))||
-           (bGP060EastOwners&&(!bGP060Guided||!bGP060Fresh||bGP060Integrated||bJ3||
-             Owner.GetNetMode()!=NM_Standalone)))return false;
+           ((bGP060EastOwners||bGP060CompleteBasin)&&(!bGP060Guided||!bGP060Fresh||bGP060Integrated||bJ3||
+             Owner.GetNetMode()!=NM_Standalone))||(bGP060EastOwners&&bGP060CompleteBasin))return false;
         if(bGP060Preview||bGP060Fresh){
 #if UE_BUILD_DEVELOPMENT
             if((bGP060Preview&&bGP060Fresh)||
@@ -1565,7 +1566,7 @@ struct FPWGv3DynamicWorld {
         if(bGP060Guided||bGP060Integrated){
             namespace G=pwg::gp060;
             int reason=10;
-            auto source=G::prepareGuidedTerrainSource(C,Registry,*Selected,Epoch,1,&reason,bGP060EastOwners);
+            auto source=G::prepareGuidedTerrainSource(C,Registry,*Selected,Epoch,1,&reason,bGP060EastOwners,bGP060CompleteBasin);
             if(!source){
                 UE_LOG(LogGP020C,Warning,TEXT("GP060_TERRAIN_SOURCE_REJECTED seed=%llu role=host paired=%d reason=%d"),
                     (unsigned long long)C.seed,int32(bGP060Integrated),reason);
@@ -2025,7 +2026,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf,bStepCourse&&!bStepMP);
         if(bStepCourse&&!bStepMP&&!bGP060Fresh){UE_LOG(LogGP020C,Display,TEXT("GP050_STEP_COURSE_DISPLAY async=1 warm_draws=4 initial_timeout_s=60 pixel_gate=retained"));}
-        return bR4OpenPending||bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,bGP060Wide?4:2});
+        return bR4OpenPending||bR3OpenPending||bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,bGP060Wide?4:J1Active.isGuidedBasinLocal()?3:2});
 
     }
     bool PumpJoint(){
@@ -5530,7 +5531,12 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
            FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"))||
            (bStepMP?(!bJ3||Owner.GetNetMode()!=NM_ListenServer):
                     (bJ3||Owner.GetNetMode()!=NM_Standalone))))return false;
-        Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121,bContinuous);
+        // Only the admitted 10-owner Developer/no-save scene needs more
+        // physical records (2512 exact contours plus its local pawn).
+        // Keep legacy/gameplay/prediction wire and the history caps intact.
+        const auto Records=J1Active.isGuidedBasinLocal()?d32::World::RecordProfile::GuidedBasinStandalone:
+            d32::World::RecordProfile::Existing;
+        Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121,bContinuous,Records);
         if(Joint){
             if((R4RestoreHead?!bR4StagePrepared:(R3Spec?!bR3StagePrepared:!Joint->initialReady()))||GS.bPersistenceEnabled||
                (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1)))return false;
@@ -8975,6 +8981,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             // Same Joint->step above, same Session/Coordinator/world. Do not
             // use the two-member Attached wire encoder on the local roster.
             if(!PresentAttachedHostOnly()){Joint->stop();return false;}
+        }else if(Joint&&J1Active.isGuidedBasinLocal()){
+            if(bJ3||bAttached||F5||J3Peer||GS.GetNetMode()!=NM_Standalone||GS.bPersistenceEnabled||
+               Pawns.Num()!=1||!Pawns[0].bLocal||!Joint->verifyGuidedBasinFrame(*Clock,NativeFrame,Pawns[0].Key)){
+                UE_LOG(LogGP020C,Error,TEXT("GP060_BASIN_LOCAL_FRAME_DENIED native=%d"),NativeFrame);
+                return false;
+            }
+            if(Next==1||Next%60==0)UE_LOG(LogGP020C,Display,
+                TEXT("GP060_BASIN_LOCAL_FRAME logical=%llu native=%d owners=10 contours=2512 network_packet=0"),
+                (unsigned long long)Next,NativeFrame);
         }else if(Joint&&(!bAttached||!Clock->attachedPending())){
             bool bTwo=bJ3&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS

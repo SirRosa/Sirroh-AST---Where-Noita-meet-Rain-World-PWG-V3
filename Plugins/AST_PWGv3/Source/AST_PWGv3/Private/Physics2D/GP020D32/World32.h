@@ -374,6 +374,7 @@ class World{
     b2WorldId w=b2_nullWorldId;uint64_t epoch,frame=0,revision=0,high=0,confirmed=0;
     bool poisoned=false;int refresh;
     const bool continuousSteps;
+    const size_t recordCapacity_;
     std::vector<Record> records;std::vector<Event> pending;
     Key ridePlatform{};
     std::vector<Intent> intents;
@@ -385,7 +386,7 @@ class World{
     std::deque<Entry> history;size_t bytes=0,limit,maxFrames;
     Record* find(Key k){if(k.epoch!=epoch||!k.id)return nullptr;auto it=std::find_if(records.begin(),records.end(),[&](const Record& r){return r.key==k;});return it==records.end()?nullptr:&*it;}
     const Record* find(Key k)const{return const_cast<World*>(this)->find(k);}
-    bool newKey(Key k)const{return k.epoch==epoch&&k.id>high&&records.size()<maxRecords;}
+    bool newKey(Key k)const{return k.epoch==epoch&&k.id>high&&records.size()<recordCapacity_;}
     void rebind(){
         for(auto& r:records){
             if(B2_IS_NON_NULL(r.body)){if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape))throw std::runtime_error("invalid restored body/shape");b2Body_SetUserData(r.body,&r);b2Shape_SetUserData(r.shape,&r);}
@@ -1071,10 +1072,14 @@ class World{
         if(j>0){b2Body_ApplyLinearImpulse(b,{0,j},s.point,true);if(b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,{0,-j},s.point,true);i.jumpThisFrame=true;}
     }
 public:
-    explicit World(uint64_t e,int r=4,size_t cap=16*1024*1024,size_t frames=121,bool experimentalContinuousSteps=false):epoch(e),refresh(r),continuousSteps(experimentalContinuousSteps),limit(cap),maxFrames(frames){
+    enum class RecordProfile {Existing, GuidedBasinStandalone};
+    explicit World(uint64_t e,int r=4,size_t cap=16*1024*1024,size_t frames=121,bool experimentalContinuousSteps=false,
+                   RecordProfile profile=RecordProfile::Existing):
+        epoch(e),refresh(r),continuousSteps(experimentalContinuousSteps),
+        recordCapacity_(profile==RecordProfile::GuidedBasinStandalone?2560:maxRecords),limit(cap),maxFrames(frames){
         if(!e||(r!=1&&r!=2&&r!=4)||!cap||!frames||frames>240)throw std::invalid_argument("world config");
         auto d=b2DefaultWorldDef();d.gravity={0,-9.81f};d.workerCount=1;w=b2CreateWorld(&d);
-        records.reserve(maxRecords);pending.reserve(maxPending);
+        records.reserve(recordCapacity_);pending.reserve(maxPending);
     }
     ~World(){if(B2_IS_NON_NULL(w))b2DestroyWorld(w);}
     World(const World&)=delete;World& operator=(const World&)=delete;
@@ -1335,8 +1340,8 @@ public:
             else if(c.type==Command::Remove){if(!valid(c.key)||intentFor(c.key)||std::find(removed.begin(),removed.end(),c.key)!=removed.end())return false;
                 // reject removing a joint and its endpoint in one batch; avoid partial application
                 auto* rr=find(c.key);for(auto q:removed){auto* qr=find(q);if(rr->a==q||rr->b==q||qr->a==c.key||qr->b==c.key)return false;}removed.push_back(c.key);}
-            else if(c.type==Command::StaticBox){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!validGeom(c.p,c.half,0)||c.half.x<1||c.half.z<1)return false;h=c.key.id;}
-            else if(c.type==Command::DynamicCircle){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!finite(c.p)||!finite(c.velocity)||!std::isfinite(c.value)||c.value<1||!std::isfinite(c.mass)||c.mass<=0||!std::isfinite(c.gravity))return false;h=c.key.id;}
+            else if(c.type==Command::StaticBox){if(c.key.epoch!=epoch||c.key.id<=h||++num>recordCapacity_||!validGeom(c.p,c.half,0)||c.half.x<1||c.half.z<1)return false;h=c.key.id;}
+            else if(c.type==Command::DynamicCircle){if(c.key.epoch!=epoch||c.key.id<=h||++num>recordCapacity_||!finite(c.p)||!finite(c.velocity)||!std::isfinite(c.value)||c.value<1||!std::isfinite(c.mass)||c.mass<=0||!std::isfinite(c.gravity))return false;h=c.key.id;}
             else return false;
         }
         for(const auto& c:commands)if(c.type==Command::Traversal&&c.traversal.support.id&&

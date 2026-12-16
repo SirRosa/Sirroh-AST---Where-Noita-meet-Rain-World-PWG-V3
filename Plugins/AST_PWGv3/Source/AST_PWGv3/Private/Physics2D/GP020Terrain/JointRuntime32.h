@@ -606,6 +606,11 @@ private:
         return p;
     }
 public:
+    bool verifyGuidedBasinFrame(const Coordinator& owner,int64_t native,Key pawn)const{
+        return activeSet_.isGuidedBasinLocal()&&healthy()&&clock_==&owner&&boundary_&&
+            !durability_&&!checkpoint_&&!compactedReceipt_&&!attachedProfile_&&!pendingAttached_&&
+            boundary_->verifyGuidedBasinFrame(native,pawn);
+    }
     std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player,
              wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         if(pendingAttached_||attachedProfile_)return {};

@@ -302,7 +302,7 @@ class JointBoundary final {
         for(auto& r:w.records)if(B2_IS_NON_NULL(r.joint)&&
             (std::find(retired.begin(),retired.end(),r.a)!=retired.end()||std::find(retired.begin(),retired.end(),r.b)!=retired.end()))return false;
         size_t added=std::count_if(out.begin(),out.end(),[](const auto& p){return !p.binding.key.id;});
-        if(w.records.size()-retired.size()+added>World::maxRecords||w.high>UINT64_MAX-added||w.revision>UINT64_MAX-added-retired.size())return false;
+        if(w.records.size()-retired.size()+added>w.recordCapacity_||w.high>UINT64_MAX-added||w.revision>UINT64_MAX-added-retired.size())return false;
         return true;
     }
     bool installNative(std::vector<Planned>& plan,const std::vector<Key>& retired,bool failAfterRemove){
@@ -803,6 +803,32 @@ public:
         field::Run r;
         if(it==lease->features.end()||!fieldOwner.resolveFeature(lease->bound->finalRoot,feature,r)||!eqRun(it->descriptor,r)||!w.valid(it->key))return {};
         return it->key;
+    }
+    // The local basin has no replica or network packet. Verify the same
+    // committed native inventory directly, including owner identity and
+    // the original ordered contour bindings. This does not open the
+    // presentation gate or create anything that could be sent to a peer.
+    bool verifyGuidedBasinFrame(int64_t native,Key pawn)const{
+        const auto lease=committed();
+        if(!activeSet.isGuidedBasinLocal()||!healthy()||durability||reserved_||!lease||!lease->bound||
+           !lease->bound->source||lease->bound->id.content.nextTx!=1||
+           lease->keys.size()!=activeSet.maxRuns()||lease->features.size()!=lease->keys.size()||
+           lease->bound->source->totalRuns!=lease->keys.size()||session.members().size()!=1||
+           session.members().front()!=pawn||pawn.epoch!=w.epoch||w.frame!=clock.tick()||
+           native!=clock.nextNative()-1||w.records.size()!=lease->keys.size()+1)return false;
+        const auto counts=b2World_GetCounters(w.w);
+        if(counts.bodyCount!=int(w.records.size())||counts.shapeCount!=counts.bodyCount||counts.jointCount)return false;
+        for(size_t i=0;i<w.records.size();++i){
+            const auto& r=w.records[i];
+            const bool local=i==0;
+            const auto expected=local?pawn:lease->keys[i-1];
+            if(r.key!=expected||r.key.epoch!=w.epoch||B2_IS_NON_NULL(r.joint)||
+               !b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||
+               b2Body_GetUserData(r.body)!=&r||b2Shape_GetUserData(r.shape)!=&r||
+               b2Body_GetType(r.body)!=(local?b2_dynamicBody:b2_staticBody)||
+               b2Shape_GetType(r.shape)!=(local?b2_capsuleShape:b2_chainSegmentShape))return false;
+        }
+        return true;
     }
     std::optional<wire::GeometryStamp> geometryStamp()const{
         if(!committed())return {};
