@@ -1,5 +1,7 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Instrumentation/ManualR3Witness.h"
+#include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
+#include "WorldField/Plan/G6PairedSpawn.h"
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h"
@@ -3052,6 +3054,36 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
 {
     if (!bGateOpen || FMath::Abs(Transform.GetLocation().Y) > 0.01 || !DefaultPawnClass) return nullptr;
     FTransform SpawnTransform=Transform;
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    const auto IntegratedSeed=PWGv3J3UE::LocalIntegratedTerrainSeed();
+    if(!IntegratedSeed)return nullptr;
+    if(*IntegratedSeed){
+        namespace F=pwg::field;namespace G=pwg::gp060;
+        const auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
+        const auto* Default=DefaultPawnClass->GetDefaultObject<APawn>();
+        const auto* Capsule=Default?Default->FindComponentByClass<UCapsuleComponent>():nullptr;
+        int32 WorldId=0;
+        if(!PC||!Capsule||GetNetMode()!=NM_ListenServer||
+           APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0)return nullptr;
+        const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        const uint64_t Epoch=GS&&GS->ReadyEpoch>=0?uint64_t(GS->ReadyEpoch)+1:1;
+        F::Config Config{uint64_t(WorldId),1,0x4a314632,*IntegratedSeed,1,10,1,128};
+        const auto Active=PWGv3J3UE::SelectFixture(Config,128);
+        const auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        const auto Source=Active&&Registry?G::prepareGuidedTerrainSource(Config,Registry,*Active,Epoch,1):std::nullopt;
+        const pwg::traversal::CapsuleProfile Body{1,Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight(),0.};
+        const auto Starts=Source?G::guidedPairSpawns(*Source,Registry,Epoch,Body):std::nullopt;
+        if(!Starts){
+            UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP060_INTEGRATED_SPAWN_DENY source=%d"),int32(bool(Source)));
+            return nullptr;
+        }
+        const auto At=(*Starts)[PC->IsLocalController()?0:1];
+        SpawnTransform.SetLocation(FVector(At.x,0.,At.z));
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_INTEGRATED_SPAWN role=%s x=%.2f z=%.2f"),
+            PC->IsLocalController()?TEXT("host"):TEXT("client"),At.x,At.z);
+    }
+#endif
     if(GP050DeveloperRequested()){
         const auto* PC=Cast<APWGv3SandboxController>(NewPlayer);
         if(!PC||!PC->IsLocalController()){
