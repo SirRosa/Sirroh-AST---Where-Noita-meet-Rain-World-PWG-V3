@@ -77,5 +77,20 @@ int main(int argc,char** argv){
     const auto spawn=G::findStandingSpawn(view,body,*geom,start,140.);
     if(!spawn||std::abs(spawn->capsuleCenter.x-start.x)>1.||spawn->capsuleCenter.z>start.z||
         T::sweepCapsulePath(view,body,{{start,0.},{spawn->capsuleCenter,0.}},*geom).evidence.status!=T::Availability::Valid)return 10;
+    std::vector<T::PathPoint> climb;
+    for(int x=1510;x<=2220;x+=10)climb.push_back({{double(x),G::wide::upperAscent(2*x)*.5+114.},0});
+    const auto up=T::sweepCapsulePath(view,body,climb,*geom,128,65536).evidence.status;
+    std::reverse(climb.begin(),climb.end());
+    const auto down=T::sweepCapsulePath(view,body,climb,*geom,128,65536).evidence.status;
+    std::printf("upper access: +%.1f cm, up=%d down=%d\n",
+       .5*(G::wide::upperAscent(4440)-G::wide::upperAscent(3020)),int(up),int(down));
+    if(up!=T::Availability::Valid||down!=T::Availability::Valid){
+        for(size_t i=1;i<climb.size();++i){
+            const auto one=T::sweepCapsulePath(view,body,{climb[i-1],climb[i]},*geom,2,2048).evidence.status;
+            if(one!=T::Availability::Valid)std::printf("pinch x=%.1f z=%.1f to x=%.1f z=%.1f status=%d\n",
+               climb[i-1].center.x,climb[i-1].center.z,climb[i].center.x,climb[i].center.z,int(one));
+        }
+        return 11;
+    }
     std::printf("15 real candidate controls; floor=%.2f spawn=(%.2f,%.2f)\n",spawn->floor.a.z,spawn->capsuleCenter.x,spawn->capsuleCenter.z);
 }
