@@ -2168,6 +2168,7 @@ void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
 void APWGv3SandboxController::PreProcessInput(const float DeltaTime,const bool bGamePaused)
 {
     Super::PreProcessInput(DeltaTime,bGamePaused);
+    PWGv3PhysicsRuntime::PlaceIntegratedAstProducerLast(GetPawn());
     TickStepCourseAuto(bGamePaused);
     TickR3PassageAuto(bGamePaused);
     TickGP060ClimbSmoke(bGamePaused);

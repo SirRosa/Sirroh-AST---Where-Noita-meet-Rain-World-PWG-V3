@@ -269,6 +269,7 @@ namespace PWGv3PhysicsRuntime {
 bool InstallAstInputHooks(const void* Module);
 void RemoveAstInputHooks(const void* Module);
 bool NativeAstInputRequested();
+void PlaceIntegratedAstProducerLast(APawn* Pawn);
 bool IsRequested();
 bool IsProbeRequested();
 void Observe(APawn* Pawn,UMoverComponent& Mover,FJsonObject& State,double FrameMs);

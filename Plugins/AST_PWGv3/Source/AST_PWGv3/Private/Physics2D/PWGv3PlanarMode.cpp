@@ -1473,6 +1473,25 @@ bool PWGv3PhysicsRuntime::IsProbeRequested(){return Probe();}
 bool PWGv3PhysicsRuntime::IsInstalled(const UMoverComponent& Mover){
     return LookupWrapper(Mover,WrapperName)&&LookupWrapper(Mover,Key(Fall))&&LookupWrapper(Mover,Key(Slide));
 }
+void PWGv3PhysicsRuntime::PlaceIntegratedAstProducerLast(APawn* Pawn){
+    // Blueprint possession may append its full-context movement producer
+    // after our initial install. Order only our extension, once if needed,
+    // before native NP input production. Never mutate the list inside ProduceInput.
+    static const bool Integrated=PWGv3ManualR3::IntegratedTerrainRequested()&&NativeAstInputRequested();
+    if(!Integrated||!IsInGameThread()||!Pawn||!Pawn->IsLocallyControlled()||
+       Pawn->GetLocalRole()!=ROLE_AutonomousProxy)return;
+    auto* M=Pawn->FindComponentByClass<UMoverComponent>();
+    if(!M||M->IsBackendAsync()||M->InputProducers.Num()<2)return;
+    auto* D=LookupWrapper(*M,WrapperName);
+    if(!D)return;
+    const int32 At=M->InputProducers.IndexOfByKey(D);
+    if(At==INDEX_NONE||At==M->InputProducers.Num()-1)return;
+    const auto Adapter=M->InputProducers[At];
+    M->InputProducers.RemoveAt(At,1,EAllowShrinking::No);
+    M->InputProducers.Add(Adapter);
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP060_AST_PRODUCER_ORDER pawn=%s prior=%d final=%d count=%d"),
+        *GetNameSafe(Pawn),At,M->InputProducers.Num()-1,M->InputProducers.Num());
+}
 bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
     if(!OptIn())return true;
     if(!SelectBackend())return false;
