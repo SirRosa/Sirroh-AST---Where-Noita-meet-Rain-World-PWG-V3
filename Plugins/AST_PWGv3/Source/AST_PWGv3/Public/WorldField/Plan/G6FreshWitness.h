@@ -3,6 +3,7 @@
 
 namespace pwg::gp060 {
 inline constexpr uint64_t FreshFixtureGeneratorHash=0x4750303630465245ULL;
+inline constexpr uint64_t FreshWideGeneratorHash=0x4750303630574944ULL;
 
 struct SemanticPixelAnchor {
     double x,z;
@@ -15,7 +16,9 @@ struct SemanticPixelAnchor {
 // comparison belong to the existing viewport witness.
 inline std::optional<std::array<SemanticPixelAnchor,15>> freshFixtureAnchors(
     const std::shared_ptr<const field::Snapshot>& snapshot) {
-    if(!snapshot||snapshot->config().generatorHash!=FreshFixtureGeneratorHash) return {};
+    if(!snapshot)return {};
+    const auto identity=snapshot->config().generatorHash;
+    if(identity!=FreshFixtureGeneratorHash&&identity!=FreshWideGeneratorHash) return {};
     const auto& c=snapshot->config();
     if(!c.valid()||c.cellCmDenominator!=1||
        !((c.side==128&&c.cellCmNumerator==10)||(c.side==256&&c.cellCmNumerator==5))) return {};
@@ -31,7 +34,9 @@ inline std::optional<std::array<SemanticPixelAnchor,15>> freshFixtureAnchors(
     };
     // Sweep evenly across the visible core in world centimeters. Each sample
     // tracks a 3x3 material-uniform neighborhood, independent of profile.
-    for(int32_t z=400;z>=-760;z-=80) for(int32_t x=-960;x<=960;x+=112) {
+    const int32_t width=identity==FreshWideGeneratorHash?2150:960;
+    const int32_t stride=identity==FreshWideGeneratorHash?190:112;
+    for(int32_t z=400;z>=-760;z-=80) for(int32_t x=-width;x<=width;x+=stride) {
         const auto px=x/pitch,pz=z/pitch;
         const auto id=materialAt(px,pz);
         const auto* def=id?snapshot->registry().find(*id):nullptr;
