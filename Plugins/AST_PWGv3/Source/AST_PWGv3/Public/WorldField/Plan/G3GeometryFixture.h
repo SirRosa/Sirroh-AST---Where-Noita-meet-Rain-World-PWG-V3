@@ -169,6 +169,32 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             }else cells[i]=sample->weightB>=32768?in.lowerSolid:in.upperSolid;
         }
     }
+    if(in.regions.generateNetwork){
+        // A component contained entirely in this chunk cannot be anchored
+        // in a neighbor. Preserve every edge-touching component so the
+        // result is independent of which surrounding window is active.
+        const auto side=size_t(f.side);
+        std::vector<uint8_t> seen(cells.size());
+        std::vector<size_t> component;
+        for(size_t start=0;start<cells.size();++start){
+            if(seen[start]||!cells[start])continue;
+            component.clear();component.push_back(start);seen[start]=1;
+            bool hooked=false;
+            const auto markConnected=[&](size_t i){
+                if(seen[i]||!cells[i])return;
+                seen[i]=1;component.push_back(i);
+            };
+            for(size_t i=0;i<component.size();++i){
+                const auto at=component[i],x=at%side,z=at/side;
+                hooked|=x==0||x+1==side||z==0||z+1==side;
+                if(x)markConnected(at-1);
+                if(x+1<side)markConnected(at+1);
+                if(z)markConnected(at-side);
+                if(z+1<side)markConnected(at+side);
+            }
+            if(!hooked)for(const auto i:component)cells[i]=0;
+        }
+    }
     auto chunk=field::Chunk::create({key,in.epoch,in.revision},f.side,std::move(cells),registry);
     if(!chunk) return {};
     return chunk;
