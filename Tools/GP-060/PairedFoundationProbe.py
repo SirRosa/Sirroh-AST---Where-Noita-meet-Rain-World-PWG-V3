@@ -16,7 +16,9 @@ args.add_argument("--climb-host",action="store_true",help="compare actual host i
 args.add_argument("--hang-up",action="store_true",help="enable existing AST mantle on the integrated field")
 args.add_argument("--catch-only",action="store_true",help="verify catch on the loaded cave wall without jump")
 args.add_argument("--catch-early",action="store_true",help="earlier brake under the same bounded catch-only route")
+args.add_argument("--short-catch-lead",action="store_true",help="compare an earlier start with unchanged ACK and clearance")
 a=args.parse_args()
+if a.short_catch_lead and not a.catch_only:args.error("--short-catch-lead requires --catch-only")
 if a.catch_early and not a.catch_only:args.error("--catch-early requires --catch-only")
 assert len(a.commit)==40 and 0<a.seed<2**31 and not (a.manual and a.climb) and (not a.climb_host or a.climb)
 dll=p/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
@@ -99,6 +101,7 @@ def start(role):
     if a.hang_up:cmd.append("-PWGv3GP040HangUp")
     if a.catch_only:cmd.append("-PWGv3GP060CatchOnly")
     if a.catch_early:cmd.append("-PWGv3GP060CatchEarly")
+    if a.short_catch_lead:cmd.append("-PWGv3GP060CatchLead6")
     if role=="client":cmd.extend(["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"])
     (d/"args.json").write_text(json.dumps(cmd,indent=2),encoding="utf-8")
     with (d/"stdout.log").open("xb") as f: child=subprocess.Popen(cmd,cwd=p,stdout=f,stderr=subprocess.STDOUT)

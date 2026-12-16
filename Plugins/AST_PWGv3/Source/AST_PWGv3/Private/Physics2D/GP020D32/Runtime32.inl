@@ -3588,8 +3588,13 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                Selection.ParkourType!=Def->Candidate.ParkourType)continue;
             if(V.CatchSequence==MAX_uint64)return;
             D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;
-            // Pilot start lead; fail closed if ACK/clearance misses it.
-            Offer.start=Tick+(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))?12:60);
+            // Compare a shorter presentation lead only in a local,
+            // explicitly opted-in no-save test. Exact ACK and all
+            // authority/per-step clearance still gate activation.
+            const auto* CmdLine=FCommandLine::Get();
+            const bool ShortLead=FParse::Param(CmdLine,TEXT("PWGv3GP060CatchLead6"))&&
+                FParse::Param(CmdLine,TEXT("PWGv3GP060ClimbSmoke"))&&PWGv3ManualR3::IntegratedTerrainRequested();
+            Offer.start=Tick+(FParse::Param(CmdLine,TEXT("PWGv3GP040CatchMotor"))?(ShortLead?6:12):60);
             Offer.expires=Offer.start+300;
             Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
             Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
