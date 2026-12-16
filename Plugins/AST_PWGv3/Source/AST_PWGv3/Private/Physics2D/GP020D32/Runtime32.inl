@@ -1782,12 +1782,13 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(bGP060Wide)UE_LOG(LogGP020C,Display,TEXT("GP060_WIDE_READY width_cm=5120 owners=4 no_save=1"));
                 if(bGP060Joined)UE_LOG(LogGP020C,Display,TEXT("GP060_JOINED_WINDOW seam_x=2560 home_region=0 next_region=1"));
                 if(bGP060Rules){
-                    const auto west=G::planRegion(C,input.regions,{-1,-1});
-                    const auto east=G::planRegion(C,input.regions,{0,-1});
+                    const auto west=G::planBiomeRegion(C,*biome,input.regions,{-1,-1});
+                    const auto east=G::planBiomeRegion(C,*biome,input.regions,{0,-1});
                     if(!west||!east)return false;
-                    UE_LOG(LogGP020C,Display,TEXT("GP060_PROCEDURAL_TERRAIN rooms_w=%llu rooms_e=%llu links_w=%llu links_e=%llu seed=%llu"),
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_PROCEDURAL_TERRAIN rooms_w=%llu rooms_e=%llu links_w=%llu links_e=%llu seed=%llu structure_w=%d structure_e=%d"),
                         (unsigned long long)west->chambers.size(),(unsigned long long)east->chambers.size(),
-                        (unsigned long long)west->routes.size(),(unsigned long long)east->routes.size(),(unsigned long long)C.seed);
+                        (unsigned long long)west->routes.size(),(unsigned long long)east->routes.size(),(unsigned long long)C.seed,
+                        int32(west->structure),int32(east->structure));
                 }
                 Chunks=std::move(terrain->cells);
             }else if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
