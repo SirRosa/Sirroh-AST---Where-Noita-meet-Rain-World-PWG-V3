@@ -72,7 +72,7 @@ int main(int argc,char** argv){
   };
   for (const auto& e:geom->edges()){
       if(e.a.z!=e.b.z||e.a.x<=e.b.x)continue;
-      double lo=std::max(e.b.x+1.,mouth.x-700.),hi=std::min(e.a.x-1.,mouth.x+1000.);
+      double lo=std::max(e.b.x+body.radiusCm,mouth.x-700.),hi=std::min(e.a.x-body.radiusCm,mouth.x+1000.);
       if(lo>hi||e.a.z<mouth.z-1200.||e.a.z>mouth.z+380.)continue;
       const int n=std::max(1,int(std::ceil((hi-lo)/10.)));
       for(int k=0;k<=n;++k){
