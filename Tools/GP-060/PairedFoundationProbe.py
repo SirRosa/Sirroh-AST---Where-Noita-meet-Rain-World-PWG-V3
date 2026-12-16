@@ -30,7 +30,7 @@ name=f"GP060-PairedFoundation-{a.seed}-{uuid.uuid4().hex[:8]}"
 root=p/"Saved/ChatGPT/PWGv3/GP-010"/name/"GP-010-B"/"roles"
 procs={}; paths={}; offsets={}; found={"host":set(),"client":set()}
 markers=("D2_INITIALIZED enabled=0","PWGv3_C_INPUT_READY","D2_WRITER_OBSERVATION accepted=1",
-         "GP060_GUIDED_WORLD","GP060_INTEGRATED_SOURCE role=client","GP060_STANDING_SUPPORT",
+         "GP060_INTEGRATED_NATIVE_WRITER","GP060_GUIDED_WORLD","GP060_INTEGRATED_SOURCE role=client","GP060_STANDING_SUPPORT",
          "J2_VIEWPORT_OBSERVED result=1","J1_DENY","GP020_DENY","J3_READINESS_GATE",
          "GP040_NATIVE_MODEL","GP040_NATIVE_CATCH_CATALOG","J3_ACTIVATE")
 def tick(role):
@@ -57,7 +57,7 @@ def start(role):
         "-DisablePlugins=LudusAI",f"-MULTIHOME=127.0.0.1",f"-Port={port}",
         "-ResX=960","-ResY=540","-WinY=40","-WinX="+("10" if role=="host" else "990"),
         "-PWGv3Harness","-PWGv3Sandbox","-PWGv3Physics2DDynamic","-PWGv3D32","-PWGv3D32Diagnostics","-PWGv3D32FixedNP","-PWGv3D2WriterPilot",
-        "-PWGv3Scenario=GP010A_Control","-PWGv3Seed=0",
+        "-PWGv3Scenario=GP010A_Control","-PWGv3Seed=847",
         "-SirrohDeveloperNoSave","-PWGv3GP040FieldPerf","-PWGv3GP040CapabilityMetrics","-PWGv3GP040GroundWitness","-PWGv3GP040GroundMotor",
         "-PWGv3GP040CatchMotor","-PWGv3GP040CatchPresentation","-PWGv3GP040Capture","-PWGv3GP040CatchIngress","-PWGv3GP040NativeAstInput","-PWGv3GP040NativeAstVisual","-PWGv3GP040NativeAstDrop",
         "-PWGv3GP040TraversalNP","-PWGv3GP040NP9NativeTest","-PWGv3GP060IntegratedTerrain",f"-PWGv3GP060RecipeSeed={a.seed}",
@@ -81,6 +81,8 @@ try:
     start("client")
     end=start_at+490.
     wait_role("client","PWGv3_C_INPUT_READY",end)
+    wait_role("host","GP060_INTEGRATED_NATIVE_WRITER",end)
+    wait_role("client","GP060_INTEGRATED_NATIVE_WRITER",end)
     print("GP060_PAIR_INPUT_READY host=",procs["host"].pid,"client=",procs["client"].pid,flush=True)
     ready=False
     while time.monotonic()<end and all(c.poll() is None for c in procs.values()):

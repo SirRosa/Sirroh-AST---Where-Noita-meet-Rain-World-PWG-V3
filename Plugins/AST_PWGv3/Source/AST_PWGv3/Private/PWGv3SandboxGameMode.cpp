@@ -2435,7 +2435,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     if(bEnabled&&bProbe&&M&&C&&GS&&PS&&GS->bFixtureReady)
     {
         const bool bManualStepCourse=PWGv3ManualR3::StepCourseRequested();
-        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3"))||bManualStepCourse)
+        const bool bIntegratedTerrain=PWGv3ManualR3::IntegratedTerrainRequested();
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ManualR3"))||bManualStepCourse||bIntegratedTerrain)
         {
             // Real same-epoch save/load/delete in the isolated native process.
             // No private command, external assertion or permission modification.
@@ -2448,7 +2449,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
                  (APWGv3DynamicPlayground::TraversalNPProtocolRequested()==11&&GS->PlayerArray.Num()==2&&
                   ((ManualRole==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
                    (ManualRole==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client))));
-            if((bManualR3||bManualSP)&&!bWriterObservationValid&&
+            const bool bIntegratedPair=bIntegratedTerrain&&GS->PlayerArray.Num()==2&&
+                ((ManualRole==TEXT("host")&&HasAuthority()&&GetNetMode()==NM_ListenServer)||
+                 (ManualRole==TEXT("client")&&!HasAuthority()&&GetNetMode()==NM_Client));
+            if((bManualR3||bManualSP||bIntegratedPair)&&!bWriterObservationValid&&
                Now>=NextWriterPoll&&PWGv3ManualR3::LegacySuppressionObserved()&&
                !GS->bPersistenceEnabled&&
                GS->EffectiveSeed==847&&GS->EffectiveScenario==TEXT("GP010A_Control")&&
@@ -2474,7 +2478,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
                     {
                         ObservedWriterPawnEpoch=PS->PawnEpoch;
                         ObservedWriterReadyEpoch=GS->ReadyEpoch;
-                        if(bManualSP) {
+                        if(bIntegratedPair){
+                            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_INTEGRATED_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
+                                FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
+                        }else if(bManualSP) {
                             UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP050_STEP_COURSE_NATIVE_WRITER pid=%u role=%s pawn_epoch=%d ready_epoch=%d"),
                                 FPlatformProcess::GetCurrentProcessId(),*ManualRole,PS->PawnEpoch,GS->ReadyEpoch);
                         } else {

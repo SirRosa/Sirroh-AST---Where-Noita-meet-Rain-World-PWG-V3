@@ -2,6 +2,7 @@
 #include "WorldField/ScaledFixtureA.h"
 #include "WorldField/Plan/G6FreshWitness.h"
 #include "WorldField/Persistence/F5Journal.h"
+#include "Traversal/BoundFieldTraversal.h"
 #include <iostream>
 namespace G=pwg::gp060;namespace F=pwg::field;namespace Q=F::a2::f5;namespace W=F::a2::j3wire;
 namespace P=F::a2::j1prep;namespace J=pwg::j1;
@@ -46,6 +47,33 @@ int main(){
  if(!p.content)return 5;
  auto b=witness(*p.content,id);auto bytes=Q::encode(b,id);
  if(!bytes||field->commit(p.content->prepared,1)!=F::PublishError::None)return 6;
+ namespace T=pwg::traversal;
+ const auto resolveGrip=[&](const J::BoundLease& lease){
+   T::View v{{id.config.world,id.domainEpoch,256,2},lease->finalRoot->tick(),1,lease->id.content.job,true};
+   const auto frame=T::BoundFieldTraversal::build(v,lease,lease,v.tick,
+      {{1.,-1279.},{1279.,1279.}},[](const F::Material& m){return m.solid?uint64_t(m.traversal):0;});
+   std::vector<std::pair<int,int>> below;
+   if(!frame)return below;
+   const auto& manifest=lease->source->owners;
+   for(const auto& owner:manifest){
+     if(owner.key!=F::Key{0,-1})continue;
+     const auto terrain=lease->finalRoot->derived(owner.key);if(!terrain)continue;
+     for(const auto& run:terrain->runs){
+       if(run.direction!=2)continue;
+       for(uint64_t u:{uint64_t(0),T::ParameterOne}){
+         const T::TerrainTargetDescriptor ref{lease->id,{id.fieldEpoch,owner.key,owner.halo,run.a,run.direction,id.origin.revision},run,u};
+         for(int side:{-1,1})if(frame->convexGripCorner(ref,side)==T::LedgeStatus::Ready){
+           const auto ev=frame->resolve(ref);
+           if(ev.anchor.z< -200.)below.push_back({int(ev.anchor.x),int(ev.anchor.z)});
+         }
+       }
+     }
+   }
+   std::sort(below.begin(),below.end()); below.erase(std::unique(below.begin(),below.end()),below.end());
+   return below;
+ };
+ const auto originalGripCorners=resolveGrip(b);
+ if(originalGripCorners.empty())return 16;
  auto root=field->read();
  const auto maybe=F::address(-40,0,host->config.side);
  if(!maybe)return 7;
@@ -72,6 +100,7 @@ int main(){
     return 10;
  }
  auto initial=Q::decode(*bytes,id,fresh->read());if(!initial)return 11;
+ if(resolveGrip(initial->bound)!=originalGripCorners)return 17;
  auto restored=Q::decode(*delta,id,initial->bound->finalRoot,priorRecord);
  if(!restored||W::rootHash(*restored->bound->finalRoot)!=W::rootHash(*field->read()))return 12;
  if(restored->bound->finalRoot->chunks().at(a.chunk)->at(a.x,a.z)!=0||
@@ -80,6 +109,6 @@ int main(){
  auto damaged=*delta;damaged.back()^=1;
  if(Q::decode(*delta,wrong,initial->bound->finalRoot,priorRecord)||Q::decode(damaged,id,initial->bound->finalRoot,priorRecord))return 14;
  std::cout<<"field="<<std::hex<<host->window.fingerprint<<std::dec<<" tx="<<restored->bound->finalRoot->transaction()
-    <<" initial_bytes="<<bytes->size()<<" delta_bytes="<<delta->size()<<" root_match=1 preserved_delta=1 wrong_seed_rejected=1 corrupt_delta_rejected=1\n";
+    <<" compared_geom_grip_corners="<<originalGripCorners.size()<<" initial_bytes="<<bytes->size()<<" delta_bytes="<<delta->size()<<" root_match=1 preserved_delta=1 wrong_seed_rejected=1 corrupt_delta_rejected=1\n";
  return 0;
 }

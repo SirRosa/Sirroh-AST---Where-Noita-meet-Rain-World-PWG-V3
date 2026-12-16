@@ -5,6 +5,7 @@
 namespace PWGv3ManualR3 {
 bool Requested();
 bool StepCourseRequested();
+bool IntegratedTerrainRequested();
 void Install();
 void Shutdown();
 bool LegacySuppressionObserved();
