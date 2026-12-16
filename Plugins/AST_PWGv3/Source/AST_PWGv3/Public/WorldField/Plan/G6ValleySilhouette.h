@@ -21,9 +21,10 @@ inline int32_t surface(int32_t xQ) {
     return profile(k,xQ);
 }
 inline int32_t approach(int32_t xQ) {
-    static constexpr std::array<Knot,10> k{{
+    static constexpr std::array<Knot,15> k{{
         {-240,-35},{-145,-58},{-45,-105},{75,-165},{190,-224},
-        {328,-274},{455,-307},{578,-347},{675,-387},{758,-423}}};
+        {328,-274},{455,-307},{578,-347},{675,-387},{758,-423},
+        {842,-447},{924,-461},{1002,-469},{1085,-465},{1150,-460}}};
     return profile(k,xQ);
 }
 inline int32_t triangle(int32_t q,int32_t cycle) {
@@ -47,7 +48,7 @@ inline bool cavern(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
 }
 inline bool solid(int32_t xQ,int32_t zQ,uint64_t seed,uint16_t detailQ) {
     if(zQ>=surface(xQ))return false;
-    const bool entry=xQ>=-480&&xQ<=1516;
+    const bool entry=xQ>=-480&&xQ<=2300;
     if(entry){
         const auto foot=approach(xQ);
         // Keep a connected mineral floor for the whole approach; the same
