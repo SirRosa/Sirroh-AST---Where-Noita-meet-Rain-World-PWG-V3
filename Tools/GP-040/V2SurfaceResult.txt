@@ -5,10 +5,5 @@ undefined
 **********************************************************************
 [vcvarsall.bat] Environment initialized for: 'x64'
 V2SurfaceTests.cpp
-V2SurfaceTests.cpp(15): warning C4244: "inicjowanie": konwersja z "const _Elem" do "pwg::field::MaterialId", mo�liwa utrata danych
-        with
-        [
-            _Elem=int
-        ]
-checks=40322 failed=0 cache_bytes=18432
+checks=50690 failed=0 cache_bytes=18432
 EXIT=0
