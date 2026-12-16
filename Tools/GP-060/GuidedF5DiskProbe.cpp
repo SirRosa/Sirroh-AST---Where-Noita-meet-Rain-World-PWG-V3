@@ -28,7 +28,9 @@ bool equal(const S::Anchor& a,const S::Anchor& b){
    a.x==b.x&&a.z==b.z&&a.width==b.width&&a.height==b.height&&a.salt==b.salt;
 }
 int main(int argc,char** argv){
- if(argc!=3)return 20;
+ if(argc!=4)return 20;
+ const std::string kind=argv[3];
+ const bool product=kind=="product";if(!product&&kind!="legacy")return 20;
  const std::string mode=argv[1],tag=argv[2];
  if((mode!="write"&&mode!="read")||tag.empty()||tag.size()>40||
     tag.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=std::string::npos)return 21;
@@ -48,7 +50,7 @@ int main(int argc,char** argv){
  auto shape=G::buildGuidedWindow128(cfg,*registry,*biome,1,1);if(!shape)return 1;
  int lift=0,reason=0;
  auto data=G::admitGuided128(cfg,registry,*shape,*active,1,1,lift,&reason);if(!data)return 2;
- W::Identity id{cfg,registry,1,1,{{0,0},1,2},*active,false};
+ W::Identity id{cfg,registry,1,1,{{0,0},1,2},*active,product};
  if(!id.valid())return 3;
  auto field=F::FieldStore::create(cfg,registry,data->cells,active->fieldLimits());
  auto fresh=F::FieldStore::create(cfg,registry,data->cells,active->fieldLimits());
@@ -65,7 +67,19 @@ int main(int argc,char** argv){
  const auto chunk=root->chunks().at(a.chunk);
  auto p2=P::prepareRemoval(*field,root,1,1,{{a,chunk->stamp(),chunk->at(a.x,a.z)}},id.origin,2,memory,*active);
  if(!p2.content)return 9;
- auto b2=witness(*p2.content,id);auto delta=Q::encode(b2,id);
+ auto b2=witness(*p2.content,id);
+ std::optional<Q::RequestMetadata> meta;
+ if(product){
+   // Fixture-only owner metadata from a canonical serialized tool intent.
+   struct Tool {uint32_t id,revision,rangeMm,radiusMm,cooldownTicks,maxCells,cost;};
+   struct Target {F::Address cell;uint16_t offsetXmm,offsetZmm;};
+   struct Intent {Target target;Tool tool;};
+   const Intent testIntent{{a,50,50},{1,1,1000,49,1,1,1}};
+   meta=Q::RequestMetadata{{{1,pwg::gp050::ExactIdentity("gp060-probe-peer"),1,pwg::gp050::ExactIdentity("gp060-probe-session"),1},1},
+       b2->id.content.request,pwg::gp050::canonicalPayload(testIntent),1,1};
+ }
+ const auto priorRecord=product?W::hash(*bytes):J::Digest{};
+ auto delta=Q::encode(b2,id,meta,priorRecord);
  if(!delta||field->commit(p2.content->prepared,2)!=F::PublishError::None)return 10;
  if(mode=="write"){
    std::error_code ec;
@@ -74,7 +88,7 @@ int main(int argc,char** argv){
    if(writer.recover(Q::P::Access::Client).status!=Q::Status::Denied)return 24;
    Q::Receipt initialAck,cutAck;
    const auto a1=writer.append(Q::P::Access::ServerInternal,b->source->base,b,initialAck);
-   const auto a2=writer.append(Q::P::Access::ServerInternal,root,b2,cutAck);
+   const auto a2=writer.append(Q::P::Access::ServerInternal,root,b2,cutAck,Q::Fault::None,{},meta);
    if(a1!=Q::Status::Ok||a2!=Q::Status::Ok||cutAck.root!=W::rootHash(*field->read())){
      std::cout<<"writer_status "<<int(a1)<<"/"<<int(a2)<<"\n";return 25;
    }
@@ -83,11 +97,12 @@ int main(int argc,char** argv){
  Q::Journal reader(saved,physical,id,fresh->read(),true);
  const auto disk=reader.recover(Q::P::Access::ServerInternal);
  if(disk.status!=Q::Status::Ok||!disk.root||disk.root->transaction()!=2||
-    W::rootHash(*disk.root)!=W::rootHash(*field->read())){
+    W::rootHash(*disk.root)!=W::rootHash(*field->read())||
+    (product&&(disk.requests.size()!=1||!disk.find(meta->key)||disk.find(meta->key)->metadata!=*meta))){
    std::cout<<"reader_status "<<int(disk.status)<<"\n";return 26;
  }
  auto initial=Q::decode(*bytes,id,fresh->read());if(!initial)return 11;
- auto restored=Q::decode(*delta,id,initial->bound->finalRoot);
+ auto restored=Q::decode(*delta,id,initial->bound->finalRoot,priorRecord);
  if(!restored||W::rootHash(*restored->bound->finalRoot)!=W::rootHash(*field->read()))return 12;
  const auto here=model->project(*field->read());
  const auto freshDecor=D::BaselineDecorations::capture(*initial->bound->finalRoot);
@@ -97,7 +112,7 @@ int main(int argc,char** argv){
     std::any_of(there->begin(),there->end(),[&](const auto& x){return equal(x,*gone);}))return 13;
  auto wrong=id;wrong.config.seed=847;
  auto damaged=*delta;damaged.back()^=1;
- if(Q::decode(*delta,wrong,initial->bound->finalRoot)||Q::decode(damaged,id,initial->bound->finalRoot))return 14;
+ if(Q::decode(*delta,wrong,initial->bound->finalRoot,priorRecord)||Q::decode(damaged,id,initial->bound->finalRoot,priorRecord))return 14;
  std::cout<<"field="<<std::hex<<shape->fingerprint<<std::dec<<" separate_process_disk_read_tx="<<disk.root->transaction()
     <<" initial_bytes="<<bytes->size()<<" delta_bytes="<<delta->size()<<" root_match=1 decor_match=1 removed_root=1 wrong_seed_rejected=1 corrupt_delta_rejected=1\n";
  return 0;
