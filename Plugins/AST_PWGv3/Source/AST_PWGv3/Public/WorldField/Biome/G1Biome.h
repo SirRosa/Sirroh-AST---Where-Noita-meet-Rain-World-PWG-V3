@@ -22,14 +22,15 @@ class BiomeConfig {
     uint32_t version_;
     int64_t transitionDepthQ_;
     uint16_t transitionHalfQ_,surfaceAmplitudeQ_;
+    int16_t surfaceOffsetQ_;
     uint64_t hash_;
     BiomeConfig(BiomeProfile a,BiomeProfile b,uint32_t v,int64_t center,uint16_t half,
-                uint16_t amplitude,uint64_t hash)
+                uint16_t amplitude,int16_t surfaceOffset,uint64_t hash)
         :upper_(std::move(a)),lower_(std::move(b)),version_(v),transitionDepthQ_(center),
-         transitionHalfQ_(half),surfaceAmplitudeQ_(amplitude),hash_(hash){}
+         transitionHalfQ_(half),surfaceAmplitudeQ_(amplitude),surfaceOffsetQ_(surfaceOffset),hash_(hash){}
 public:
     static std::optional<BiomeConfig> create(BiomeProfile a,BiomeProfile b,
-        uint32_t version,int64_t center,uint16_t half,uint16_t amplitude) {
+        uint32_t version,int64_t center,uint16_t half,uint16_t amplitude,int16_t surfaceOffset=0) {
         const auto normalize=[](BiomeProfile& p) {
             if(!p.familyId || !p.surfaceVariant || !p.deepVariant ||
                p.materials.empty() || p.materials.size()>64) return false;
@@ -37,7 +38,8 @@ public:
             return p.materials.front()!=0 &&
                 std::adjacent_find(p.materials.begin(),p.materials.end())==p.materials.end();
         };
-        if(!version || !half || amplitude>BiomeSpanQ || a.familyId==b.familyId ||
+        if(!version || !half || amplitude>BiomeSpanQ || surfaceOffset < -int(BiomeSpanQ) ||
+           surfaceOffset > int(BiomeSpanQ) || a.familyId==b.familyId ||
            center<INT64_MIN+half || center>INT64_MAX-half ||
            !normalize(a) || !normalize(b)) return {};
         uint64_t h=14695981039346656037ULL;
@@ -49,7 +51,11 @@ public:
                 field::hashWord(h,word);
             for(auto material:p->materials) field::hashWord(h,material);
         }
-        return BiomeConfig{std::move(a),std::move(b),version,center,half,amplitude,h};
+        if(surfaceOffset){ // Preserve existing zero-offset identities.
+            field::hashWord(h,0x535552464f464653ULL);
+            field::hashWord(h,uint64_t(int64_t(surfaceOffset)));
+        }
+        return BiomeConfig{std::move(a),std::move(b),version,center,half,amplitude,surfaceOffset,h};
     }
     const BiomeProfile& upper() const { return upper_; }
     const BiomeProfile& lower() const { return lower_; }
@@ -57,6 +63,7 @@ public:
     int64_t transitionDepthQ() const { return transitionDepthQ_; }
     uint16_t transitionHalfQ() const { return transitionHalfQ_; }
     uint16_t surfaceAmplitudeQ() const { return surfaceAmplitudeQ_; }
+    int16_t surfaceOffsetQ() const { return surfaceOffsetQ_; }
     uint64_t hash() const { return hash_; }
 };
 inline bool supportedBiomeField(const field::Config& f) {
@@ -81,6 +88,7 @@ inline std::optional<SurfaceAddress> baseSurface(const field::Config& f,
         if(!field::add(chunkX,1,next)) return {};
         q+=(knot(next)-q)*xQ/BiomeSpanQ;
     }
+    q+=biome.surfaceOffsetQ();
     int64_t z=q/BiomeSpanQ, local=q%BiomeSpanQ;
     if(local<0) { --z; local+=BiomeSpanQ; }
     return SurfaceAddress{z,uint16_t(local)};
