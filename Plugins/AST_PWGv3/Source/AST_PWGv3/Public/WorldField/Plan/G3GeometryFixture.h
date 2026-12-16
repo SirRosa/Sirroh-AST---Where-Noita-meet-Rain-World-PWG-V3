@@ -98,7 +98,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         const auto plan=planRegion(f,in.regions,neighbor);
         if(!plan) return {};
         for(const auto& v:plan->volumes) mark(v,dx*span-chunkX,dz*span-chunkZ);
-        if(dx||dz||!in.chamberRadiusQ) continue;
+        if(dx||dz||!in.chamberRadiusQ||plan->nodes.empty()) continue;
         // A broad main vault and a narrower offset lobe, placed on the existing
         // graph rather than a random flood-fill. Skew produces undercuts instead
         // of a round bubble; private bounds preserve the canonical portal.
