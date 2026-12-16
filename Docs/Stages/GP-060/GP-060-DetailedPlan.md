@@ -70,6 +70,14 @@ Zanim stroić gęstość, każdy pakiet deklaruje liczbowy cap: kandydaci na m²
 
 Ryzyka i reakcje: za dużo porów → przekroczenie konturów/runów → ograniczyć fizyczną mikrogeometrię, pozostawić shading; gęste pnącza → zasłanianie trasy → maska czytelności i budżet siluet; szwy → sprawdzić halo/owner keys przed retuszem; czarne kadry → rozdzielić kontrast planów od ekspozycji; shader zależny od czasu/kamery → nie używać do gameplayu; różnice float → kanoniczna baza serwera i test hash, nie obietnica deterministyczności wszystkich GPU.
 
+## 6.1. Częściowa integracja istniejącego nieba do odbioru GP-060 (decyzja 2026-12-16)
+
+Po zrealizowaniu podstawowych założeń GP-060, tuż przed końcową oceną wizualną, podłączyć wybrane elementy istniejącej oprawy nieba w referencyjnej scenie GP-060. Cel: ocenić powierzchnię, czytelność postaci i przejście do podziemi w możliwie reprezentatywnym kontekście wizualnym. To rozwiązanie przejściowe i wymienialne; nie traktować go jako docelowej architektury oświetlenia ani tła.
+
+- Kolejność: nie wyprzedza generatora i podstawowej oprawy, grywalności, destrukcji, zapisu ani pozostałych podstawowych prac GP-060. Nie zaczynać tej integracji w trakcie domykania podstaw.
+- Zakres: wyłącznie warstwa prezentacji. Bez migracji pełnego cyklu dnia i nocy, pogody ani ich logiki rozgrywki. Nie zmieniać materii, kolizji, generatora, zapisów ani synchronizacji.
+- Docelowo zbudować nowy system oświetlenia i tła; częściową integrację w 060 można później zastąpić bez zmiany mechanik świata. Nie implementować docelowego systemu w GP-060.
+
 ## 7. Odbiór i handoff
 
 Osobne wyniki: G topology/traversability; V stylistyka zatwierdzona przez użytkownika; D destruction/decor response; N MP/join/restart reuse; P performance. Żaden render nie zastępuje G/N, żaden hash nie zastępuje V. Próbki i przyszłe testy w Tasks. Nie zmieniać statusów CP890/C22 ani przyznawać pełnego PASS 040.
