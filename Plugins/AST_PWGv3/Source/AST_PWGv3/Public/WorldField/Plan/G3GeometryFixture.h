@@ -3,6 +3,7 @@
 #include "WorldField/Plan/G2RegionPlan.h"
 #include "WorldField/Plan/G6ValleySilhouette.h"
 #include "WorldField/Plan/G6WideSilhouette.h"
+#include "WorldField/Plan/G6WeatheredWalls.h"
 
 namespace pwg::gp060 {
 // Computes fresh candidate cells only. Does not publish a root, touch a save,
@@ -91,6 +92,12 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             skirt[size_t(z)*f.side+x]=uint16_t(in.diagnosticSkirtQ*(64+sample)/319);
         }
     }
+    std::vector<weathering::Beds> beds;
+    if(in.regions.carveApproach){
+        beds.resize(tags.size());
+        for(uint16_t z=0;z<f.side;++z)for(uint16_t x=0;x<f.side;++x)
+            beds[size_t(z)*f.side+x]=weathering::at(f.seed,key,x*step+step/2,z*step+step/2);
+    }
     // Material=1, support=2, air path=3. Taking a max makes mask arbitration
     // order independent and ensures clearance always wins across region owners.
     const auto first=[&](int32_t q) {
@@ -99,8 +106,9 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         return std::min(int32_t(f.side),(q+step-1)/step);
     };
     const auto mark=[&](const PlanVolume& v,int32_t ox,int32_t oz) {
-        const auto x0=first(v.min.x+ox),x1=first(v.maxExclusive.x+ox);
-        const auto z0=first(v.min.z+oz),z1=first(v.maxExclusive.z+oz);
+        const int32_t weatherDepth=!beds.empty()&&v.rounded?250:0;
+        const auto x0=first(v.min.x+ox-weatherDepth),x1=first(v.maxExclusive.x+ox+weatherDepth);
+        const auto z0=first(v.min.z+oz-weatherDepth),z1=first(v.maxExclusive.z+oz+weatherDepth);
         const uint8_t tag=v.role==VolumeRole::Clearance?3:v.role==VolumeRole::Support?2:1;
         const auto inGrade=[&](int32_t x,int32_t z,int32_t pad){
             if(v.rounded){
@@ -108,7 +116,29 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
                 const int64_t px=x-ox-p.from.x,pz=z-oz-p.from.z;
                 const int64_t ex=p.to.x-p.from.x,ez=p.to.z-p.from.z;
                 const int64_t len=ex*ex+ez*ez;
-                const auto proj=std::clamp(px*ex+pz*ez,int64_t(0),len);
+                const auto raw=px*ex+pz*ez;
+                const auto proj=std::clamp(raw,int64_t(0),len);
+                if(len&&!beds.empty()){
+                    // The connector is a drainage trace, not a round cutter:
+                    // a weak bed opens above it; hard beds leave asymmetric
+                    // shelves of original rock underneath. Cleavage cuts
+                    // deeper locally. Shared throats keep their aperture.
+                    const int64_t longest=std::max(std::abs(ex),std::abs(ez));
+                    const int64_t overshoot=(raw<0?-raw:(raw>len?raw-len:0))/longest;
+                    const auto endWeight=std::min<int64_t>(100,std::min(proj,len-proj)*600/len);
+                    const auto& b=beds[size_t((z-step/2)/step)*f.side+(x-step/2)/step];
+                    const int64_t tangent=(px*ez-pz*ex)/longest;
+                    const auto across=std::abs(ex)>=std::abs(ez)?(ex<0?tangent:-tangent):(ez<0?-tangent:tangent);
+                    const auto soft=b.open*endWeight/100;
+                    const auto bite=b.ledge*endWeight/100;
+                    const auto fracture=std::max(0,b.cleft-15)*endWeight/100;
+                    if(overshoot>p.radius/2+pad)return false;
+                    const auto cap=overshoot*2;
+                    const auto roof=std::clamp<int64_t>(p.radius+soft+fracture,125,490)+pad-cap;
+                    const auto floor=std::clamp<int64_t>(p.radius+soft/3-bite/2,115,300)+pad-cap;
+                    const auto bend=(b.cleft-b.ledge/2)*endWeight/115;
+                    return across-bend<=roof&&across-bend>=-floor;
+                }
                 const auto dx=len?px-ex*proj/len:px,dz=len?pz-ez*proj/len:pz;
                 // Seeded irregularity over the rock, but retain the portal's
                 // exact radius at both ends and do not create new solids.
@@ -130,7 +160,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             auto& current=tags[size_t(z)*f.side+x];
             current=std::max(current,tag);
         }
-        if(!skirt.empty()&&v.role==VolumeRole::Clearance) {
+        if(!skirt.empty()&&v.role==VolumeRole::Clearance&&beds.empty()) {
             const int32_t pad=in.diagnosticSkirtQ;
             const auto loX=v.min.x+ox,hiX=v.maxExclusive.x+ox;
             const auto loZ=v.min.z+oz,hiZ=v.maxExclusive.z+oz;
@@ -177,7 +207,34 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
                     if((vx*vx*zz+vz*vz*xx)*100<=xx*zz*grain) skirtAir[cell]=1;
                 }
         };
-        if(in.regions.generateNetwork){
+        if(in.regions.carveApproach&&!beds.empty()){
+            // Chambers follow bedding and fracture planes. Width, roof and
+            // floor are independent; none is a circle or ellipse stamp.
+            for(const auto& item:plan->chambers){
+                const auto at=plan->nodes[item.node].point;
+                const auto reach=std::min({a+125,at.x-1,span-at.x-1});
+                const auto height=std::min({b+30,at.z-1,span-at.z-1});
+                if(reach<=0||height<=0)continue;
+                for(auto z=first(at.z-height-chunkZ);z<first(at.z+height+1-chunkZ);++z)
+                    for(auto x=first(at.x-reach-chunkX);x<first(at.x+reach+1-chunkX);++x){
+                        const auto i=size_t(z)*f.side+x;
+                        const auto& m=beds[i];
+                        const int32_t dx=chunkX+x*step+step/2-at.x,dz=chunkZ+z*step+step/2-at.z;
+                        const auto drift=item.lean*dx/5;
+                        const auto window=std::max(0,reach-std::abs(dx+m.ledge));
+                        // Broad vaults stay open across weak bedding; only
+                        // their ends pinch into individual fractures.
+                        const int32_t t=std::min(100,window*160/std::max(1,reach));
+                        const int32_t ease=t*t*(300-2*t)/10000;
+                        const auto opening=height*ease/100;
+                        const auto roof=std::min(height,opening+m.open/2+m.cleft/3-38);
+                        const auto floor=std::min(height,opening*5/8-m.ledge/2);
+                        const int32_t fissure=std::abs((dx-item.lean*dz/2)+m.cleft*2);
+                        const bool shaft=m.cleft>43&&fissure<68&&dz>0&&dz<height-55;
+                        if(shaft||(window>45&&dz-drift<roof&&dz-drift>-floor))skirtAir[i]=1;
+                    }
+            }
+        }else if(in.regions.generateNetwork){
             size_t index=0;
             for(const auto& item:plan->chambers){
                 const auto at=plan->nodes[item.node].point;

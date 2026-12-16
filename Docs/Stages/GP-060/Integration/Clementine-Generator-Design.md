@@ -12,3 +12,9 @@ Rules under consideration:
 - opt-in proposal only, not plugged into default runtime; tests unresolved. Next after approval: 128/10 natural entry, shared border geometry, and continued traversal after landing. No change to other projects or saved campaigns.
 
 Source artifact: `Tools/GP-060/DesignPreview.cpp` uses PWG's actual G1/G2/G3 geometry to write a PPM; the paired Python converter only writes a nearest-neighbor PNG. The image is a shape study, not final colour, decoration or a gameplay guarantee.
+
+## Revision after silhouette feedback
+
+Paweł rejected the 12:08 CET shapes because cavern geometry visibly resembled round stamps. The 128/10 design proposal now derives cross-sections from continuous rock susceptibility, angled bedding and fracture fields. Passage axes retain only the structural itinerary. Floor, ceiling, and lateral swing respond separately to the field; chambers open along rock bedding and pinch at their ends. The experimental design mode skips the previous ellipse/lobe stamps. No rock supports or decorations are added. Discrete profiles, old directions on active branches and default runtime are unchanged.
+
+Same three recipe seeds 11, 722 and 3367 rendered at the same scale for direct shape comparison. The preview compiled and generated its images; terrain and gameplay were not tested. No default Unreal integration or aesthetic approval asserted. 
