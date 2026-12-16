@@ -1501,7 +1501,29 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
     }
     if(StepAutoPhase==2&&((bWideMode&&!bWideRoute)||(bProceduralSmoke&&!bProceduralWalk&&!bEntranceWalk))&&W->J1Interactive()){
         if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
-        if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(bProceduralSmoke?TEXT("rule-generated-region"):TEXT("wide-landscape"));return;}
+        const bool bPanorama=bProceduralSmoke&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Panorama"));
+        if(bPanorama&&!bStepAutoCaptureA){
+            auto* Cam=Cast<ACameraActor>(GetViewTarget());
+            auto* Optics=Cam?Cam->GetCameraComponent():nullptr;
+            UActorComponent* Layer=nullptr;
+            for(auto* Component:W->GetComponents())if(Component&&Component->ComponentHasTag(TEXT("PWGv3GuidedPanorama"))){Layer=Component;break;}
+            auto* Plane=Cast<USceneComponent>(Layer);
+            if(!Plane||!Optics||!Cam->ActorHasTag(TEXT("PWGv3FixtureCamera"))){Fail(TEXT("guided_panorama_camera"));return;}
+            const double TargetZ=Plane->GetComponentLocation().Z-315.;
+            const bool bPrime=!Plane->IsVisible();
+            Plane->SetHiddenInGame(false);Plane->SetVisibility(true);
+            Cam->SetActorLocationAndRotation(FVector(0,2000,TargetZ),FRotator(0,-90,0));
+            // The sandbox uses a vertically constrained orthographic view.
+            // 2870 cm vertically yields about 5102 cm across a 16:9 frame.
+            Optics->SetOrthoWidth(2870.f);
+            if(bPrime){
+                StepAutoSince=Now;
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_GUIDED_PANORAMA width_cm=5100 center_z=%.2f collision_unchanged=1"),TargetZ);
+                return;
+            }
+        }
+        if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(bPanorama?TEXT("guided-panorama"):bProceduralSmoke?TEXT("rule-generated-region"):TEXT("wide-landscape"));return;}
         if(FScreenshotRequest::IsScreenshotRequested())return;
         StepAutoPhase=11;
         if(bProceduralSmoke){

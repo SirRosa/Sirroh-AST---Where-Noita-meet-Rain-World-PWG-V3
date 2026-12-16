@@ -86,6 +86,48 @@
 #include "UObject/StructOnScope.h"
 #include "Components/PrimitiveComponent.h"
 namespace {
+// The panorama uses the complete generated cell mask, including cells outside
+// the gameplay lease. It is hidden until after J2 and has no collision.
+bool PrepareGuidedPanorama(AActor& Owner,const pwg::gp060::GuidedWindow128& Shape,int Lift){
+    using W=pwg::gp060::GuidedWindow128;
+    auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
+    auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/AST_PWGv3/GP030A3/M_TerrainA3.M_TerrainA3"));
+    if(!Plane||!Mat||Shape.voxels.size()!=size_t(W::w)*W::h)return false;
+    auto* Texture=UTexture2D::CreateTransient(W::w,W::h,PF_B8G8R8A8);
+    auto* Data=Texture?Texture->GetPlatformData():nullptr;
+    if(!Data||Data->Mips.Num()!=1)return false;
+    auto& Bulk=Data->Mips[0].BulkData;
+    if(Bulk.GetBulkDataSize()!=int64(W::w)*W::h*sizeof(FColor))return false;
+    auto* Dest=static_cast<FColor*>(Bulk.Lock(LOCK_READ_WRITE));
+    if(!Dest){Bulk.Unlock();return false;}
+    auto Solid=[&](int32 X,int32 Z){
+        return X<0||X>=W::w||Z<0||(Z<W::h&&Shape.voxels[size_t(Z)*W::w+X]!=0);
+    };
+    for(int32 Row=0;Row<W::h;++Row)for(int32 X=0;X<W::w;++X){
+        const int32 Z=W::h-1-Row;
+        const bool Stone=Solid(X,Z);
+        const bool Lip=Stone&&(!Solid(X,Z+1)||!Solid(X-1,Z)||!Solid(X+1,Z)||!Solid(X,Z-1));
+        Dest[Row*W::w+X]=!Stone?FColor(25,34,41):Lip?FColor(181,138,88):FColor(120,87,56);
+    }
+    Bulk.Unlock();
+    Texture->NeverStream=true;Texture->SRGB=true;Texture->Filter=TF_Nearest;
+    Texture->AddressX=TA_Clamp;Texture->AddressY=TA_Clamp;Texture->UpdateResource();
+    auto* Comp=NewObject<UStaticMeshComponent>(&Owner,NAME_None,RF_Transient);
+    auto* MID=Comp?UMaterialInstanceDynamic::Create(Mat,Comp):nullptr;
+    if(!MID)return false;
+    MID->SetTextureParameterValue(TEXT("TerrainColor"),Texture);
+    const auto Bounds=Plane->GetBounds();
+    Comp->ComponentTags.Add(TEXT("PWGv3GuidedPanorama"));
+    Comp->SetupAttachment(Owner.GetRootComponent());Comp->SetMobility(EComponentMobility::Movable);
+    Comp->SetStaticMesh(Plane);Comp->SetMaterial(0,MID);Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Comp->SetGenerateOverlapEvents(false);Comp->SetCanEverAffectNavigation(false);Comp->SetCastShadow(false);
+    Comp->SetHiddenInGame(true);Comp->SetVisibility(false);
+    Comp->SetRelativeLocation(FVector((W::left*W::side+W::w*.5)*10.,1.,(W::bottom*W::side+W::h*.5+Lift)*10.));
+    Comp->SetRelativeRotation(FRotator(0,0,90));
+    Comp->SetRelativeScale3D(FVector(W::w*10./(2*Bounds.BoxExtent.X),W::h*10./(2*Bounds.BoxExtent.Y),1.));
+    Owner.AddInstanceComponent(Comp);Comp->RegisterComponent();
+    return Comp->IsRegistered();
+}
 // Opt-in evidence from the admitted pawn's actual Mover settings and
 // captured catalogue, never from defaults or terrain resolution. No state
 // is written, no profile ID is minted here, no persistent graph is retained.
@@ -1525,6 +1567,8 @@ struct FPWGv3DynamicWorld {
                 window?int32(window->entryChoice):-1,lift,int32(bool(GuidedTerrain)),unsigned(Selected->owners().size()),
                 GuidedTerrain?unsigned(GuidedTerrain->contourRuns):0U,reason);
             if(!GuidedTerrain)return false;
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Panorama"))&&
+               (!window||!PrepareGuidedPanorama(Owner,*window,lift)))return false;
         }
         J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
         Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
