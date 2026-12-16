@@ -114,7 +114,7 @@ private:
     // J1 render quads have no collision: expose the exact already-admitted
     // contour runs, extruded only in presentation Y. Preserve original rig,
     // native physical owner and all other channels. Built once per J1 batch.
-    static bool BuildAstQuery(FJ1Batch& Batch,AActor& A,const J::ContentLease& Content){
+    static bool BuildAstQuery(FJ1Batch& Batch,AActor& A,const J::ContentLease& Content,const F::a2::ActiveSet& Active){
         const bool ExplicitNative=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"));
         // NP11 already has a closed development/role/profile admission policy.
         // Auto-enable only its two verified field sizes, not NP9 product,
@@ -131,14 +131,19 @@ private:
         const bool DefaultProductCook=VerifiedProfile&&ExplicitNative&&
             APWGv3DynamicPlayground::GP050ProductRequested()&&APWGv3DynamicPlayground::TraversalNPProtocolRequested()==9;
         if(!ExplicitNative&&!DefaultNP11)return true;
-        if(!Content||Content->totalRuns>512||Content->geometry.size()!=Content->owners.size())return false;
+        const bool BasinAst=Active.isGuidedBasinLocal()&&ExplicitNative&&A.GetNetMode()==NM_Standalone&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstQuery"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"));
+        if(!Content||Content->geometry.size()!=Content->owners.size()||
+           (Active.isGuidedBasinLocal()?(!BasinAst||Content->id.nextTx!=1||
+                Content->totalRuns!=Active.maxRuns()||Content->owners.size()!=10):Content->totalRuns>512))return false;
         if(!Content->totalRuns)return true;
         const double Start=FPlatformTime::Seconds();
         constexpr double HalfDepth=128.; // presentation-only extrusion; hand width fits within this slab
         FMeshDescription Desc;FStaticMeshAttributes Attrs(Desc);Attrs.Register();
         FMeshDescriptionBuilder Builder;Builder.SetMeshDescription(&Desc);Builder.SetNumUVLayers(1);
         const auto Group=Builder.AppendPolygonGroup(TEXT("PWGAstQuery"));
-        const bool WorldCook=DefaultNP11||DefaultProductCook||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"));
+        const bool WorldCook=DefaultNP11||DefaultProductCook||BasinAst||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"));
         if(DefaultNP11||DefaultProductCook)UE_LOG(LogTemp,Display,TEXT("GP050_CONTOUR_DEFAULT tx=%llu np=%d explicit_native=%d explicit_cook=%d"),
             (unsigned long long)Content->id.nextTx,DefaultNP11?11:9,int32(ExplicitNative),int32(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050ContourWorldCook"))));
         size_t Count=0;
@@ -281,7 +286,7 @@ private:
             C->SetMaterial(0,MID);C->RegisterComponent();
             if(!C->IsRegistered())return reject(Code::Invalid);
         }
-        if(!BuildAstQuery(batch,*A,content))return reject(Code::Invalid);
+        if(!BuildAstQuery(batch,*A,content,Active))return reject(Code::Invalid);
         // Render-thread fence for submitted resource initialization, not
         // GPU scanout or proof of actual pixels. Poll on later owner ticks.
         batch.Fence.BeginFence();
