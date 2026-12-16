@@ -11,7 +11,7 @@ inline Palette palette(MaterialId id,bool variant){
 struct Geology {double mass,layer,pore,grain;};
 inline Geology geology(double x,double z,uint64_t seed){
     const double warp=(noise(x,z,160,seed^11)-.5)*80;
-    return {noise(x,z,320,seed^21),noise(x+warp,z*.5,80,seed^31),
+    return {noise(x,z,320,seed^21),noise(x+warp,z,80,seed^31),
         noise(x,z,20,seed^41),noise(x,z,40,seed^51)};
 }
 // Caller provides canonical occupancy and continuous biome weight, not a chunk-local random value.
