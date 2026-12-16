@@ -11,8 +11,9 @@ args.add_argument("commit")
 args.add_argument("--seed",type=int,default=3367)
 args.add_argument("--tool",action="store_true",help="enable existing GP-050 tool; does not send input")
 args.add_argument("--manual",action="store_true",help="keep ready player session open until normal Esc or close")
+args.add_argument("--climb",action="store_true",help="technical native climb input only; exclusive with player handoff")
 a=args.parse_args()
-assert len(a.commit)==40 and 0<a.seed<2**31
+assert len(a.commit)==40 and 0<a.seed<2**31 and not (a.manual and a.climb)
 dll=p/"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 with dll.open("rb") as fp: build=digest(fp)
 rp=subprocess.check_output(["tasklist.exe","/FO","CSV","/NH"],text=True,errors="replace")
@@ -85,6 +86,7 @@ def start(role):
         f"-PWGv3Nonce={uuid.uuid4().hex}",f"-PWGv3Commit={a.commit}",f"-PWGv3Build={build}"]
     if a.tool:cmd.append("-PWGv3GP050Tool")
     if a.manual:cmd.append("-PWGv3GP060ManualCave")
+    if a.climb:cmd.append("-PWGv3GP060ClimbSmoke")
     if role=="client":cmd.extend(["-PWGv3CombatRigSlicedStartup","-PWGv3CombatPrewarmPilot"])
     (d/"args.json").write_text(json.dumps(cmd,indent=2),encoding="utf-8")
     with (d/"stdout.log").open("xb") as f: child=subprocess.Popen(cmd,cwd=p,stdout=f,stderr=subprocess.STDOUT)

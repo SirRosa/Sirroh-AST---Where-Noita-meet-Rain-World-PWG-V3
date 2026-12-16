@@ -2103,11 +2103,54 @@ void APWGv3SandboxController::TickR3PassageAuto(bool bGamePaused)
     }
 #endif
 }
+void APWGv3SandboxController::TickGP060ClimbSmoke(bool bGamePaused)
+{
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32 && PLATFORM_WINDOWS
+    static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ClimbSmoke"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060IntegratedTerrain"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualCave"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050Product"));
+    if(!Requested||!HasAuthority()||!IsLocalController()||GetNetMode()!=NM_ListenServer||GP060ClimbPhase==3)return;
+    auto Key=[&](FKey K,bool Down){InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
+    auto Move=[&](FKey K){if(K!=GP060ClimbMove){if(GP060ClimbMove.IsValid())Key(GP060ClimbMove,false);
+        GP060ClimbMove=K;if(GP060ClimbMove.IsValid())Key(GP060ClimbMove,true);}};
+    const auto* World=APWGv3DynamicPlayground::Find(GetWorld());
+    const auto* Pawn=GetPawn().Get();
+    const double Now=FPlatformTime::Seconds();
+    if(bGP060ClimbJumpDown){Key(EKeys::SpaceBar,false);bGP060ClimbJumpDown=false;}
+    if(bGamePaused||!World||!Pawn||!World->J1Interactive()||!World->NativeAstInputAdmitted(*Pawn)){
+        Move(FKey());return;
+    }
+    const auto P=Pawn->GetActorLocation(),V=Pawn->GetVelocity();
+    if(!GP060ClimbPhase){
+        if(FMath::Abs(P.X+400.)>2.||FMath::Abs(P.Z-96.)>6.)return;
+        GP060ClimbStart=Now;GP060ClimbJumpAt=Now+1.5;GP060ClimbPhase=1;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE begin x=%.3f z=%.3f"),P.X,P.Z);
+    }
+    if(Now-GP060ClimbStart>24.||P.Z< -780.||
+       (GP060ClimbPhase==2&&P.X<495.&&P.Z> -116.)){
+        Move(FKey());GP060ClimbPhase=3;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE end x=%.3f z=%.3f elapsed=%.3f"),P.X,P.Z,Now-GP060ClimbStart);return;
+    }
+    if(GP060ClimbPhase==1&&(P.X>=655.||(P.X>590.&&P.Z< -130.))){
+        GP060ClimbPhase=2;GP060ClimbJumpAt=Now+.25;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE reverse x=%.3f z=%.3f"),P.X,P.Z);
+    }
+    Move(GP060ClimbPhase==1?EKeys::D:EKeys::A);
+    if(Now>=GP060ClimbJumpAt&&FMath::Abs(V.Z)<30.&&
+       (GP060ClimbPhase==2||FMath::Abs(V.X)<55.)){
+        Key(EKeys::SpaceBar,true);bGP060ClimbJumpDown=true;GP060ClimbJumpAt=Now+.95;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_CLIMB_SMOKE jump x=%.3f z=%.3f phase=%d"),P.X,P.Z,GP060ClimbPhase);
+    }
+#endif
+}
 void APWGv3SandboxController::PreProcessInput(const float DeltaTime,const bool bGamePaused)
 {
     Super::PreProcessInput(DeltaTime,bGamePaused);
     TickStepCourseAuto(bGamePaused);
     TickR3PassageAuto(bGamePaused);
+    TickGP060ClimbSmoke(bGamePaused);
 }
 void APWGv3SandboxController::PostProcessInput(const float DeltaTime,const bool bGamePaused)
 {

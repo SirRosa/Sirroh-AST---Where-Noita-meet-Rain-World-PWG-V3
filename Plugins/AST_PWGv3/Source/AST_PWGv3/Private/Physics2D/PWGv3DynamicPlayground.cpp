@@ -1433,8 +1433,13 @@ bool APWGv3DynamicPlayground::GP050BuildToolRequest(const APWGv3SandboxControlle
     Request.World=int64(Id.request.world);Request.FieldEpoch=int64(Id.request.fieldEpoch);Request.DomainEpoch=int64(*Domain);
     Request.PawnGeneration=PS->PawnEpoch;Request.ChunkX=Target->chunk.x;Request.ChunkZ=Target->chunk.z;
     Request.CellX=Target->x;Request.CellZ=Target->z;
-    Request.OffsetXmm=FMath::Clamp(FMath::FloorToInt((X-double(*RX)*Cell)*10.),0,int32(Cell*10)-1);
-    Request.OffsetZmm=FMath::Clamp(FMath::FloorToInt((Z-double(*RZ)*Cell)*10.),0,int32(Cell*10)-1);
+    // In the integrated cave, the native foothold can be exactly on a
+    // cell boundary. Aim one millimetre inside the selected cell instead
+    // of rounding onto that boundary. The server still performs its
+    // strict supercover, range and other-body checks against this point.
+    const int32 Inset=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060IntegratedTerrain"))?1:0;
+    Request.OffsetXmm=FMath::Clamp(FMath::FloorToInt((X-double(*RX)*Cell)*10.),Inset,int32(Cell*10)-1);
+    Request.OffsetZmm=FMath::Clamp(FMath::FloorToInt((Z-double(*RZ)*Cell)*10.),Inset,int32(Cell*10)-1);
     return true;
 #else
     return false;

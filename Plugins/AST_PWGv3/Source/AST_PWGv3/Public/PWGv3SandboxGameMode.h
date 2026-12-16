@@ -277,6 +277,12 @@ private:
     void StepCourseAutoRelease();
     // Separate R3 passage-only driver; archive/admission/mutation gates unchanged.
     void TickR3PassageAuto(bool bGamePaused);
+    // Opt-in non-mutating technical input route on the admitted GP060 field.
+    void TickGP060ClimbSmoke(bool bGamePaused);
+    int32 GP060ClimbPhase=0;
+    double GP060ClimbStart=0.,GP060ClimbJumpAt=0.;
+    FKey GP060ClimbMove;
+    bool bGP060ClimbJumpDown=false;
     int32 R3AutoPhase=0,R3AutoPawnEpoch=INDEX_NONE;
     double R3AutoSince=0.,R3AutoStableSince=0.;
     bool bR3AutoToolAck=false;
