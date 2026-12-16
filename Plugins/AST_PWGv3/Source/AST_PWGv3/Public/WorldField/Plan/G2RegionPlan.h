@@ -21,6 +21,7 @@ struct CaveSurfaceBoundary {
     int64_t firstSkyRegionZ;
     int64_t entranceRegionX;
 };
+enum class RockStructure : uint8_t { Neutral, Eroded, Fractured };
 struct RegionConfig {
     PortalConfig portals;
     // Explicit, synthetic thresholds supplied by the caller. No world authoring defaults.
@@ -28,6 +29,7 @@ struct RegionConfig {
     int32_t branchOffsetQ;
     std::optional<CaveSurfaceBoundary> surfaceBoundary={};
     bool generateNetwork=false; // opt-in seeded graph, not the migration fixtures
+    RockStructure structure=RockStructure::Neutral;
 };
 struct PlannedChamber { uint32_t node;uint16_t horizontalQ,verticalQ;int8_t lean; };
 struct RegionPlan {
@@ -40,11 +42,18 @@ struct RegionPlan {
     std::vector<PlanVolume> volumes;
     std::array<bool,4> portalEnabled{true,true,true,true};
     std::vector<PlannedChamber> chambers={};
+    RockStructure structure=RockStructure::Neutral;
 };
 
 inline std::optional<RegionPlan> planRegion(const field::Config& f,
     const RegionConfig& c,RegionKey key) {
-    const auto ports=regionPortals(f,c.portals,key);
+    auto sockets=c.portals;
+    if(c.generateNetwork&&c.surfaceBoundary){
+        if(!field::add(c.surfaceBoundary->firstSkyRegionZ,-1,sockets.topUndergroundRow))return {};
+        sockets.protectSurfaceRoof=true;
+        sockets.topRoofQ=440;
+    }
+    const auto ports=regionPortals(f,sockets,key);
     if(!ports||!c.standardCapability||!c.dropCapability||!c.returnCapability||
        c.branchOffsetQ<=0) return {};
     const int32_t span=2560*int32_t(c.portals.regionChunks);
@@ -63,6 +72,7 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         field::hashWord(identity,uint64_t(c.surfaceBoundary->entranceRegionX));
     }
     RegionPlan p{key,identity,*ports,{},{},{},{}};
+    p.structure=c.structure;
     const bool sky=c.surfaceBoundary&&key.z>=c.surfaceBoundary->firstSkyRegionZ;
     if(c.surfaceBoundary){
         const auto boundary=c.surfaceBoundary->firstSkyRegionZ;
@@ -108,27 +118,32 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
         field::hashWord(p.geometryInputsHash,0x5236304e45545731ULL);
         field::hashWord(p.geometryInputsHash,uint64_t(key.x));
         field::hashWord(p.geometryInputsHash,uint64_t(key.z));
+        field::hashWord(p.geometryInputsHash,uint64_t(c.structure));
         const auto mixed=[&](uint64_t role){
             auto u=p.geometryInputsHash^role;
             u^=u>>30;u*=0xbf58476d1ce4e5b9ULL;u^=u>>27;
             u*=0x94d049bb133111ebULL;return u^(u>>31);
         };
         const int32_t margin=radius*2+40,range=span-2*margin+1;
-        if(range<=0)return {};
+        const bool nearSky=sockets.protectSurfaceRoof&&key.z==sockets.topUndergroundRow;
+        const int32_t verticalRange=range-(nearSky?320:0);
+        if(range<=0||verticalRange<=0)return {};
         const auto md=[](PointInRegionQ a,PointInRegionQ b){
             return std::abs(a.x-b.x)+std::abs(a.z-b.z);
         };
-        const size_t desired=3+mixed(0x4348414d424552ULL)%3;
+        const bool fractured=c.structure==RockStructure::Fractured;
+        const bool eroded=c.structure==RockStructure::Eroded;
+        const size_t desired=3+mixed(0x4348414d424552ULL)%(fractured?2:3);
         for(uint64_t attempt=0;attempt<80&&p.chambers.size()<desired;++attempt){
             const auto v=mixed(0x5349544500000000ULL+attempt);
             const PointInRegionQ at{margin+int32_t(v%uint64_t(range)),
-                margin+int32_t((v>>32)%uint64_t(range))};
+                margin+int32_t((v>>32)%uint64_t(verticalRange))};
             if(std::any_of(p.nodes.begin(),p.nodes.end(),[&](const auto& n){return md(n.point,at)<radius*2;}))continue;
             const auto n=node(at);
             const auto r=mixed(0x5348415045000000ULL+n);
-            p.chambers.push_back({n,uint16_t(radius+(r%uint64_t(radius))),
-                uint16_t(radius+((r>>16)%uint64_t(std::max(1,radius/2)))),
-                int8_t(int((r>>32)%3)-1)});
+            const int32_t horizontal=radius+(eroded?radius/2:0)+int32_t(r%uint64_t(fractured?std::max(1,radius/2):radius));
+            const int32_t vertical=radius+(fractured?radius/3:0)+int32_t((r>>16)%uint64_t(fractured?radius:std::max(1,radius/2)));
+            p.chambers.push_back({n,uint16_t(horizontal),uint16_t(vertical),int8_t(int((r>>32)%3)-1)});
         }
         if(p.chambers.size()<3)return {};
         std::vector<std::pair<uint32_t,uint32_t>> links;
@@ -152,7 +167,7 @@ inline std::optional<RegionPlan> planRegion(const field::Config& f,
                 if(md(p.nodes[n].point,p.nodes[j].point)<md(p.nodes[n].point,p.nodes[nearest].point))nearest=j;
             links.emplace_back(nearest,n);
             const auto v=mixed(0x4c494e4b00000000ULL+n);
-            connect(nearest,n,(v&4)&&std::abs(p.nodes[n].point.z-p.nodes[nearest].point.z)>radius,
+            connect(nearest,n,(fractured||(v&4))&&std::abs(p.nodes[n].point.z-p.nodes[nearest].point.z)>radius,
                 false,(v&1)!=0);
         }
         // A seed chooses an actual graph chord, not a decorative variation.
