@@ -265,7 +265,8 @@ public:
         constexpr double WidePixelsPerCm=.218;
         const double WideHeight=(FMath::Max(200,ViewHeight)*.5-5.)/WidePixelsPerCm;
         const float Ortho=bWide?float(FMath::Max(200,ViewHeight)/WidePixelsPerCm):2680.f;
-        Camera->SetActorLocationAndRotation(FVector(0,2000,bWide?WideHeight:(bFreshSlice?0.:440.)),FRotator(0,-90,0));
+        const bool bJoined=bWide&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060JoinedWindow"));
+        Camera->SetActorLocationAndRotation(FVector(bJoined?1280.:0.,2000,bWide?WideHeight:(bFreshSlice?0.:440.)),FRotator(0,-90,0));
         C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(Ortho);
         C->SetAspectRatio(16.f/9.f);C->bConstrainAspectRatio=false;
         C->PostProcessBlendWeight=0.f;
