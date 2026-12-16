@@ -2322,6 +2322,32 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         SetControlRotation(FRotator(0,-90,0));
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
+#if UE_BUILD_DEVELOPMENT && PWGV3_WITH_BOX2D32
+    static const bool bGP060ManualCave=
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ManualCave"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP050StepCourseAuto"));
+    if(bGP060ManualCave&&HasAuthority()&&GetNetMode()==NM_Standalone){
+        if(WasInputKeyJustPressed(EKeys::Escape)){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_MANUAL_EXIT escape=1"));
+            FPlatformMisc::RequestExit(false,TEXT("GP060ManualCave"));return;
+        }
+        const auto* World=APWGv3DynamicPlayground::Find(GetWorld());
+        const auto* Pawn=GetPawn();
+        auto* Camera=Cast<ACameraActor>(GetViewTarget());
+        if(World&&World->J1Interactive()&&Pawn&&Camera&&Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))){
+            const auto P=Pawn->GetActorLocation();
+            const auto C=Camera->GetActorLocation();
+            // The test changes camera only, after the canonical viewport gate.
+            Camera->SetActorLocation(FVector(P.X,C.Y,P.Z+70.),false);
+            if(!Camera->ActorHasTag(TEXT("GP060ManualCameraReady"))){
+                Camera->Tags.Add(TEXT("GP060ManualCameraReady"));
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_MANUAL_READY x=%.2f z=%.2f player_input_only=1"),P.X,P.Z);
+            }
+        }
+    }
+#endif
     if(APWGv3DynamicPlayground::R3PairRequested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
        CanRunController(GetWorld())&&J3PendingR3Offer.IsSet()&&!bJ3R3AdmissionAccepted){
         if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3R3Offer(*this,J3PendingR3Offer.GetValue())){
