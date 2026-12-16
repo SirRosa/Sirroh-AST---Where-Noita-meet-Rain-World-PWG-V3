@@ -1,0 +1,14 @@
+undefined
+**********************************************************************
+** Visual Studio 2022 Developer Command Prompt v17.14.39
+** Copyright (c) 2025 Microsoft Corporation
+**********************************************************************
+[vcvarsall.bat] Environment initialized for: 'x64'
+V2SurfaceTests.cpp
+V2SurfaceTests.cpp(15): warning C4244: "inicjowanie": konwersja z "const _Elem" do "pwg::field::MaterialId", mo�liwa utrata danych
+        with
+        [
+            _Elem=int
+        ]
+checks=40322 failed=0 cache_bytes=18432
+EXIT=0
