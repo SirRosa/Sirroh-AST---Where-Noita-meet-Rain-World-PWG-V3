@@ -18,47 +18,69 @@ inline std::optional<GuidedWindow128> buildGuidedWindow128(const field::Config& 
     // Renderer identity must not feed back into the approved recipe.
     f.generatorHash=0x52363047454e31ULL;
     if(f.side!=128||f.cellCmNumerator!=10||f.cellCmDenominator!=1)return {};
-    GuidedWindow128 out;
-    auto& cells=out.voxels;cells.resize(W::w*W::h);
-    RegionConfig region{{1,1,200,232,42},11,12,13,650,CaveSurfaceBoundary{0,int64_t(f.seed%2)-1},true};
-    region.carveApproach=true;
-    bool complete=false;
-    for(uint8_t choice=0;choice<8&&!complete;++choice){
-        region.entryChoice=choice;
+    std::vector<uint8_t> native(size_t(W::w)*W::h);
+    for(int x=0;x<W::w;++x){
+        const auto top=baseSurface(f,biome,W::left+x/W::side,uint16_t((x%W::side)*20+10));
+        if(!top)return {};
+        const auto ztop=top->chunkZ*2560+top->zQ;
+        for(int z=0;z<W::h;++z)native[size_t(z)*W::w+x]=W::bottom*2560+z*20+10<=ztop;
+    }
+    const auto hasUnderground=[&](const std::vector<uint8_t>& cells){
+        // This is a cave preview. A surface ravine alone must not count
+        // as a cave. Count substantial open space underneath a roof, not
+        // whether a pawn can traverse it or whether it has a specific style.
+        int area=0,columns=0;
+        for(int x=5;x<W::w-5;++x){
+            int rockAbove=0,run=0,under=0;
+            for(int z=W::h-1;z>=4;--z){
+                const auto p=size_t(z)*W::w+x;
+                if(cells[p]){++rockAbove;run=0;continue;}
+                if(rockAbove<12||!native[p]||cells[p-5]||cells[p+5]){run=0;continue;}
+                if(++run==10)under+=10;else if(run>10)++under;
+            }
+            area+=under;columns+=under>0;
+        }
+        return area>=1500&&columns>=48;
+    };
+    const int64_t first=int64_t(f.seed%2)-1;
+    // Keep an already successful primary layout exactly as generated.
+    // Retry entrances on the same seed only where the cave does not survive
+    // the existing reachability and wall-shape passes.
+    const std::array<int64_t,4> regions{first,first==-1?0:-1,-2,1};
+    for(const auto entrance:regions)for(uint8_t choice=0;choice<8;++choice){
+        RegionConfig region{{1,1,200,232,42},11,12,13,650,CaveSurfaceBoundary{0,entrance},true};
+        region.carveApproach=true;region.entryChoice=choice;
         const GeometryFixtureInput input{region,7,42,epoch,rev,148,610,false,false};
-        complete=true;
+        GuidedWindow128 out;out.entryChoice=choice;
+        auto& cells=out.voxels;cells.resize(native.size());
+        bool complete=true;
         for(int z=0;z<W::rows&&complete;++z)for(int x=0;x<W::columns;++x){
             const auto part=buildGeometryFixtureChunk(f,registry,biome,input,{W::left+x,W::bottom+z});
             if(!part){complete=false;break;}
             for(int j=0;j<W::side;++j)for(int i=0;i<W::side;++i)
                 cells[(z*W::side+j)*W::w+x*W::side+i]=(*part)->at(uint16_t(i),uint16_t(j))?1:0;
         }
-        if(complete)out.entryChoice=choice;
+        if(!complete)continue;
+        guided::prepareGuide(cells,native,W::w,W::h);
+        if(!hasUnderground(cells))continue;
+        out.throatCells=guided::relaxExistingThroats(cells,W::w,W::h,7);
+        guided::keepReadableEntrances(cells,native,W::w,W::h,6);
+        guided::prepareGuide(cells,native,W::w,W::h);
+        guided::contourField(cells,native,W::w,W::h,W::left*2560,W::bottom*2560,20,f.seed);
+        out.throatCells+=guided::relaxExistingThroats(cells,W::w,W::h,7);
+        guided::keepReadableEntrances(cells,native,W::w,W::h,6);
+        guided::prepareGuide(cells,native,W::w,W::h);
+        if(!hasUnderground(cells))continue;
+        const auto sky=guided::boundaryReach(cells,W::w,W::h,false);
+        const auto rock=guided::boundaryReach(cells,W::w,W::h,true);
+        out.fingerprint=14695981039346656037ULL;
+        for(size_t p=0;p<cells.size();++p){
+            if((!cells[p]&&!sky[p])||(cells[p]&&!rock[p])){complete=false;break;}
+            out.fingerprint=(out.fingerprint^cells[p])*1099511628211ULL;
+        }
+        if(complete)return out;
     }
-    if(!complete)return {};
-    std::vector<uint8_t> native(cells.size());
-    for(int x=0;x<W::w;++x){
-        const auto top=baseSurface(f,biome,W::left+x/W::side,uint16_t((x%W::side)*20+10));
-        if(!top)return {};
-        const auto ztop=top->chunkZ*2560+top->zQ;
-        for(int y=0;y<W::h;++y)native[size_t(y)*W::w+x]=W::bottom*2560+y*20+10<=ztop;
-    }
-    guided::prepareGuide(cells,native,W::w,W::h);
-    out.throatCells=guided::relaxExistingThroats(cells,W::w,W::h,7);
-    guided::keepReadableEntrances(cells,native,W::w,W::h,6);
-    guided::prepareGuide(cells,native,W::w,W::h);
-    guided::contourField(cells,native,W::w,W::h,W::left*2560,W::bottom*2560,20,f.seed);
-    out.throatCells+=guided::relaxExistingThroats(cells,W::w,W::h,7);
-    guided::keepReadableEntrances(cells,native,W::w,W::h,6);
-    guided::prepareGuide(cells,native,W::w,W::h);
-    const auto sky=guided::boundaryReach(cells,W::w,W::h,false);
-    const auto rock=guided::boundaryReach(cells,W::w,W::h,true);
-    out.fingerprint=14695981039346656037ULL;
-    for(size_t p=0;p<cells.size();++p){
-        if((!cells[p]&&!sky[p])||(cells[p]&&!rock[p]))return {};
-        out.fingerprint=(out.fingerprint^cells[p])*1099511628211ULL;
-    }
-    return out;
+    return {};
 }
 inline std::optional<BoundedGeometryCandidate> admitGuided128(const field::Config& f,
     std::shared_ptr<const field::Registry> registry,const GuidedWindow128& shape,
