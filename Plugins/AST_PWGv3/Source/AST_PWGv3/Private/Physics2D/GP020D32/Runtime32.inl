@@ -1456,6 +1456,8 @@ struct FPWGv3DynamicWorld {
         const bool bGP060Fresh=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"));
         const bool bGP060Wide=bGP060Fresh&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"));
         const bool bGP060Joined=bGP060Wide&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060JoinedWindow"));
+        const bool bGP060Rules=bGP060Fresh&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
+        if(bGP060Rules&&bGP060Wide)return false;
         if(bGP060Preview||bGP060Fresh){
 #if UE_BUILD_DEVELOPMENT
             if((bGP060Preview&&bGP060Fresh)||
@@ -1472,7 +1474,9 @@ struct FPWGv3DynamicWorld {
         Epoch=uint64_t(GS.ReadyEpoch)+1;
         F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
         auto Selected=PWGv3J3UE::SelectFixture(C,bGP060Fresh?uint16_t(128):*Scaled);if(!Selected)return false;
-        if(bGP060Fresh)C.generatorHash=bGP060Wide?pwg::gp060::FreshWideGeneratorHash:pwg::gp060::FreshFixtureGeneratorHash;
+        if(bGP060Fresh)C.generatorHash=bGP060Rules?pwg::gp060::RuleGeneratedHash:
+            bGP060Wide?pwg::gp060::FreshWideGeneratorHash:pwg::gp060::FreshFixtureGeneratorHash;
+        if(bGP060Rules)C.generatorVersion=2;
         if(bGP060Wide){
             Selected=F::a2::ActiveSet::create(C,bGP060Joined?
                 std::vector<F::Key>{{-1,0},{0,0},{1,0},{2,0}}:
@@ -1754,16 +1758,22 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             if(bGP060Fresh){
                 namespace G=pwg::gp060;
+                const int32_t biomeCenter=bGP060Rules?180:200;
+                const uint16_t blend=bGP060Rules?90:40,amplitude=bGP060Rules?120:360;
                 const auto relief=G::BiomeConfig::create({1,11,12,100,{7}},
-                    {2,21,22,400,{42}},1,200,40,360);
+                    {2,21,22,400,{42}},1,biomeCenter,blend,amplitude);
                 // Keep the existing sandbox spawn at x=-400 without a teleport.
                 // Anchor one sample; retain all the generated slopes elsewhere.
                 const auto atSpawn=relief?G::baseSurface(C,*relief,-1,1760):std::nullopt;
                 if(!atSpawn)return false;
                 const int16_t offset=int16_t(20-(atSpawn->chunkZ*int64_t(G::BiomeSpanQ)+atSpawn->zQ));
                 const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},
-                    {2,21,22,400,{42}},1,200,40,360,offset);
-                const G::GeometryFixtureInput input{{{1,2,200,300,42},11,12,13,900,G::CaveSurfaceBoundary{0,0}},7,42,Epoch,1,96,0,!bGP060Wide,bGP060Wide};
+                    {2,21,22,400,{42}},1,biomeCenter,blend,amplitude,offset);
+                const G::GeometryFixtureInput rules{{{1,1,200,300,42},11,12,13,650,
+                    G::CaveSurfaceBoundary{0,int64_t(C.seed%2)-1},true},7,42,Epoch,1,180,615,false,false};
+                const G::GeometryFixtureInput prototype{{{1,2,200,300,42},11,12,13,900,
+                    G::CaveSurfaceBoundary{0,0}},7,42,Epoch,1,96,0,!bGP060Wide,bGP060Wide};
+                const auto& input=bGP060Rules?rules:prototype;
                 auto terrain=biome?G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active):std::nullopt;
                 if(!terrain)return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_FRESH_TERRAIN_READY seed=%llu side=%u chunks=%llu runs=%llu chamber_q=%u no_save=1"),
@@ -1771,6 +1781,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     (unsigned long long)terrain->contourRuns,unsigned(terrain->chamberRadiusQ));
                 if(bGP060Wide)UE_LOG(LogGP020C,Display,TEXT("GP060_WIDE_READY width_cm=5120 owners=4 no_save=1"));
                 if(bGP060Joined)UE_LOG(LogGP020C,Display,TEXT("GP060_JOINED_WINDOW seam_x=2560 home_region=0 next_region=1"));
+                if(bGP060Rules){
+                    const auto west=G::planRegion(C,input.regions,{-1,-1});
+                    const auto east=G::planRegion(C,input.regions,{0,-1});
+                    if(!west||!east)return false;
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_PROCEDURAL_TERRAIN rooms_w=%llu rooms_e=%llu links_w=%llu links_e=%llu seed=%llu"),
+                        (unsigned long long)west->chambers.size(),(unsigned long long)east->chambers.size(),
+                        (unsigned long long)west->routes.size(),(unsigned long long)east->routes.size(),(unsigned long long)C.seed);
+                }
                 Chunks=std::move(terrain->cells);
             }else if(!pwg::gp050::stepcourse::Prepare(C,*Registry,Chunks))return false;
             if(bGP060Preview){
@@ -5339,8 +5357,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(double(J1RemovalHalf)*10./J1Scale<=V.HX+1.||Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
                 if(const auto Content=Joint->initialContent();Content&&Content->unboundPreview&&
-                   (Content->unboundPreview->config().generatorHash==pwg::gp060::FreshFixtureGeneratorHash||
-                    Content->unboundPreview->config().generatorHash==pwg::gp060::FreshWideGeneratorHash)){
+                   pwg::gp060::isGeneratedWitnessHash(Content->unboundPreview->config().generatorHash)){
                     namespace F=pwg::field;namespace T=pwg::traversal;
                     const auto& Root=Content->unboundPreview;const auto& O=Content->id.origin;
                     const F::a1::Origin LocalOrigin{{O.chunk.x,O.chunk.z},O.revision,O.radius};
