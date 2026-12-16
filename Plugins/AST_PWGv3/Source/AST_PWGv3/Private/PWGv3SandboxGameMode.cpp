@@ -1426,6 +1426,16 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         if(Now-StepAutoSince>(MP?300.:70.))Fail(TEXT("interactive_timeout"));
         return;
     }
+    if(StepAutoPhase==2&&!MP&&W->J1Interactive()&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"))){
+        if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
+        if(!bStepAutoCaptureA){bStepAutoCaptureA=Capture(TEXT("wide-landscape"));return;}
+        if(FScreenshotRequest::IsScreenshotRequested())return;
+        StepAutoPhase=11;
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_WIDE_NATIVE complete=1 x=%.3f z=%.3f"),X,P->GetActorLocation().Z);
+        FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060WidePanorama"));return;
+    }
     if(bMutationOnly&&StepAutoPhase==2&&W->J1Interactive()){
         // CP229 visual witness only: packaged diagnostic terrain is unlit,
         // but the authored skeletal materials need a real local light.
