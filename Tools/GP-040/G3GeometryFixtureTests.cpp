@@ -34,6 +34,16 @@ int main() {
             check(std::any_of(cells.begin(),cells.end(),[](auto id){return id!=0;}),
                 "surrounding solid terrain remains");
         }
+        auto sculpted=cfg; sculpted.diagnosticSkirtQ=240;
+        const auto baseline=buildGeometryFixtureChunk(f,*registry,*biome,cfg,{0,-3});
+        const auto carved=buildGeometryFixtureChunk(f,*registry,*biome,sculpted,{0,-3});
+        check(baseline&&carved,"bounded sculpting");
+        const auto plain=(*baseline)->copyCells(),soft=(*carved)->copyCells();
+        size_t removed=0;
+        for(size_t i=0;i<plain.size();++i) {
+            if(plain[i]!=soft[i]) { check(plain[i]!=0&&soft[i]==0,"no existing air closed"); ++removed; }
+        }
+        check(removed!=0,"organic skirt changes geometry rather than a palette");
         auto bad=cfg; bad.upperSolid=65535;
         check(!buildGeometryFixtureChunk(f,*registry,*biome,bad,{0,-1}),"reject unknown material");
         check(!buildGeometryFixtureChunk(f,*registry,*biome,cfg,{INT64_MAX,-1}),"reject overflow");
