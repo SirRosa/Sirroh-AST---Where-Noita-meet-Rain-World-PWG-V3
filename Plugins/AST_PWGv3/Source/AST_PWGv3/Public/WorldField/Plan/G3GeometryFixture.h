@@ -2,6 +2,7 @@
 #include "WorldField/Biome/G1Biome.h"
 #include "WorldField/Plan/G2RegionPlan.h"
 #include "WorldField/Plan/G6ValleySilhouette.h"
+#include "WorldField/Plan/G6WideSilhouette.h"
 
 namespace pwg::gp060 {
 // Computes fresh candidate cells only. Does not publish a root, touch a save,
@@ -13,6 +14,7 @@ struct GeometryFixtureInput {
     uint16_t diagnosticSkirtQ=0; // 0 = exact mask witness; larger = explicit softer fixture
     uint16_t chamberRadiusQ=0; // explicit test setting; not a world default
     bool sculptedValley=false; // bounded development cross-section, no graph change outside it
+    bool wideValley=false; // four horizontal owners, same admission budget
 };
 inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureChunk(
     const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
@@ -25,6 +27,8 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         const auto* m=registry.find(id);
         if(!m||!m->solid) return {};
     }
+    if(in.wideValley)return wide::buildChunk(f,registry,biome,key,in.epoch,in.revision,
+        in.upperSolid,in.lowerSolid,in.diagnosticSkirtQ);
     if(in.sculptedValley)return valley::buildChunk(f,registry,biome,key,in.epoch,in.revision,
         in.upperSolid,in.lowerSolid,in.diagnosticSkirtQ);
     const auto regionSize=int64_t(in.regions.portals.regionChunks);
