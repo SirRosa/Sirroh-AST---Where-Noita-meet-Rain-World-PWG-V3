@@ -15,7 +15,7 @@ struct GuidedTerrainSource {
 inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
     field::Config base,std::shared_ptr<const field::Registry> registry,
     const field::a2::ActiveSet& normal,uint64_t epoch,uint64_t revision,
-    int* why=nullptr){
+    int* why=nullptr,bool publishEastReturn=false){
     if(why)*why=10;
     base.generatorVersion=2;
     base.generatorHash=GuidedWorldHash;
@@ -26,9 +26,18 @@ inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
     auto window=biome?buildGuidedWindow128(base,*registry,*biome,epoch,revision):std::nullopt;
     if(!window)return {};
     auto active=normal;
+    if(publishEastReturn){
+        // Publish the added, already-generated eastern cave owner with
+        // the original three, atomically in the existing active-set budget.
+        // Never present a fallback hole as a complete return corridor.
+        if(base.seed!=3367||window->fingerprint!=0xbad74e9eb43756efULL||window->entranceRegionX!=0)return {};
+        auto east=field::a2::ActiveSet::create(base,{{-1,0},{0,-1},{0,0},{1,-1}},normal.maxRuns());
+        if(!east)return {};
+        active=std::move(*east);
+    }
     int lift=0,reason=10;
     auto terrain=admitGuided128(base,registry,*window,active,epoch,revision,lift,&reason);
-    if(!terrain&&reason==100+int(field::PublishError::Budget)){
+    if(!publishEastReturn&&!terrain&&reason==100+int(field::PublishError::Budget)){
         // Keep both surface owners and the owner below the entrance;
         // never increase the existing contour budget or amend the mask.
         const auto reduced=window->entranceRegionX==0

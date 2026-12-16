@@ -1517,8 +1517,11 @@ struct FPWGv3DynamicWorld {
         if(bGP060Integrated&&(!bJ3||bAttached||!*Scaled||bGP060Fresh||bGP060Preview||
            Owner.GetNetMode()!=NM_ListenServer||PWGv3Visual::ShowcaseRequested()||
            APWGv3DynamicPlayground::TraversalNPProtocolRequested()!=9))return false;
+        const bool bGP060EastOwners=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EastOwners"));
         if((bGP060Rules&&bGP060Wide)||(bGP060SafeEntrance&&!bGP060Rules)||
-           (bGP060Guided&&(!bGP060Rules||bGP060SafeEntrance)))return false;
+           (bGP060Guided&&(!bGP060Rules||bGP060SafeEntrance))||
+           (bGP060EastOwners&&(!bGP060Guided||!bGP060Fresh||bGP060Integrated||bJ3||
+             Owner.GetNetMode()!=NM_Standalone)))return false;
         if(bGP060Preview||bGP060Fresh){
 #if UE_BUILD_DEVELOPMENT
             if((bGP060Preview&&bGP060Fresh)||
@@ -1562,7 +1565,7 @@ struct FPWGv3DynamicWorld {
         if(bGP060Guided||bGP060Integrated){
             namespace G=pwg::gp060;
             int reason=10;
-            auto source=G::prepareGuidedTerrainSource(C,Registry,*Selected,Epoch,1,&reason);
+            auto source=G::prepareGuidedTerrainSource(C,Registry,*Selected,Epoch,1,&reason,bGP060EastOwners);
             if(!source){
                 UE_LOG(LogGP020C,Warning,TEXT("GP060_TERRAIN_SOURCE_REJECTED seed=%llu role=host paired=%d reason=%d"),
                     (unsigned long long)C.seed,int32(bGP060Integrated),reason);
