@@ -1,7 +1,9 @@
 #include "WorldField/Plan/G3BoundedCandidate.h"
 #include "Traversal/FieldTraversalView.h"
+#include "WorldField/Plan/G6CandidateSpawn.h"
 #include <cstdio>
 #include <set>
+#include <string_view>
 
 namespace F=pwg::field;namespace G=pwg::gp060;
 namespace {
@@ -23,14 +25,23 @@ bool connected(const G::RegionPlan& p){
     return todo.size()==p.nodes.size();
 }
 }
-int main(){
+int main(int argc,char** argv){
+    const bool extended=argc==2&&std::string_view(argv[1])=="--extended";
+    if(argc>1&&!extended)return 17;
     const auto registry=F::Registry::create({{0,0,0,0,0,0,0,false},
         {7,1,1,2000,1,0,0,true},{42,2,1,2200,1,0,0,true}});
     if(!registry)return 1;
     namespace T=pwg::traversal;
     std::set<uint64_t> graphs,fields;
     std::set<size_t> roomCounts,edgeCounts;
-    for(uint64_t seed:{847ULL,252ULL,1415ULL,9342ULL,11ULL,722ULL,3367ULL,8030ULL}){
+    std::vector<uint64_t> seeds{847,252,1415,9342,11,722,3367,8030};
+    uint64_t state=0x41554449543630ULL;
+    for(int i=0;i<(extended?32:0);++i){
+        state+=0x9e3779b97f4a7c15ULL;
+        auto v=state;v^=v>>30;v*=0xbf58476d1ce4e5b9ULL;v^=v>>27;v*=0x94d049bb133111ebULL;v^=v>>31;
+        seeds.push_back(1+v%2147483646ULL);
+    }
+    for(uint64_t seed:seeds){
         uint64_t profileSignature=0;
         for(uint16_t side:std::array<uint16_t,2>{128,256}){
             const F::Config cfg{601,2,0x52363047454e31ULL,seed,1,uint32_t(1280/side),1,side};
@@ -111,6 +122,13 @@ int main(){
                T::sweepCapsulePath(view,body,rl,*geom).evidence.status!=T::Availability::Valid){
                 std::printf("physical seam refused: seed=%llu side=%u z=%.2f\n",(unsigned long long)seed,unsigned(side),seamZ);return 13;
             }
+            // Prefer the shoulder opposite the seeded entrance, then derive
+            // an actual supported candidate from the field (not a guessed Z).
+            const T::Vec2 near{entrance==0?-400.:400.,126.};
+            const auto startCandidate=G::findStandingSpawn(view,body,*geom,near,220.);
+            if(!startCandidate||std::abs(startCandidate->capsuleCenter.x-near.x)>180.){
+                std::printf("spawn candidate rejected: seed=%llu side=%u\n",(unsigned long long)seed,unsigned(side));return 18;
+            }
             if(side==128){
                 // Fingerprint occupancy rather than the metadata containing the seed.
                 uint64_t material=14695981039346656037ULL;
@@ -125,7 +143,7 @@ int main(){
                west->routes.size(),east->routes.size(),terrain->contourRuns);
         }
     }
-    if(graphs.size()!=8||fields.size()!=8||roomCounts.size()<2||edgeCounts.size()<2)return 9;
+    if(graphs.size()!=seeds.size()||fields.size()!=seeds.size()||roomCounts.size()<2||edgeCounts.size()<2)return 9;
     std::printf("GP-060: distinct plans=%zu distinct matter fields=%zu room counts=%zu route counts=%zu\n",
         graphs.size(),fields.size(),roomCounts.size(),edgeCounts.size());
 }
