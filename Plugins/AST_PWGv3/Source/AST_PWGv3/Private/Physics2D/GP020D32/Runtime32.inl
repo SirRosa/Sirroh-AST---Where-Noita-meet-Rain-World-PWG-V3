@@ -27,6 +27,7 @@
 #include "WorldField/Plan/G3BoundedCandidate.h"
 #include "WorldField/Plan/G6FreshWitness.h"
 #include "WorldField/Plan/G6EntranceSelection.h"
+#include "WorldField/Plan/G6GuidedWindow.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -1458,7 +1459,9 @@ struct FPWGv3DynamicWorld {
         const bool bGP060Joined=bGP060Wide&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060JoinedWindow"));
         const bool bGP060Rules=bGP060Fresh&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060GeneratedRegion"));
         const bool bGP060SafeEntrance=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060ValidateEntrance"));
-        if((bGP060Rules&&bGP060Wide)||(bGP060SafeEntrance&&!bGP060Rules))return false;
+        const bool bGP060Guided=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"));
+        if((bGP060Rules&&bGP060Wide)||(bGP060SafeEntrance&&!bGP060Rules)||
+           (bGP060Guided&&(!bGP060Rules||bGP060SafeEntrance)))return false;
         if(bGP060Preview||bGP060Fresh){
 #if UE_BUILD_DEVELOPMENT
             if((bGP060Preview&&bGP060Fresh)||
@@ -1479,14 +1482,14 @@ struct FPWGv3DynamicWorld {
             // Vary only the material recipe in the Developer no-save fixture.
             // The sandbox session's seed, observation and writer contract stay unchanged.
             (void)FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060RulesSide="),RulesSide);
-            if(RulesSide!=128&&RulesSide!=256)return false;
+            if((RulesSide!=128&&RulesSide!=256)||(bGP060Guided&&RulesSide!=128))return false;
             if(FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP060RecipeSeed="),RecipeSeed)){
                 if(RecipeSeed<=0)return false;
                 C.seed=uint64_t(RecipeSeed);
             }
         }
         auto Selected=PWGv3J3UE::SelectFixture(C,bGP060Fresh?uint16_t(RulesSide):*Scaled);if(!Selected)return false;
-        if(bGP060Fresh)C.generatorHash=bGP060Rules?pwg::gp060::RuleGeneratedHash:
+        if(bGP060Fresh)C.generatorHash=bGP060Guided?pwg::gp060::GuidedWorldHash:bGP060Rules?pwg::gp060::RuleGeneratedHash:
             bGP060Wide?pwg::gp060::FreshWideGeneratorHash:pwg::gp060::FreshFixtureGeneratorHash;
         if(bGP060Rules)C.generatorVersion=2;
         if(bGP060Wide){
@@ -1798,14 +1801,24 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                     UE_LOG(LogGP020C,Display,TEXT("GP060_ENTRANCE_SELECTED seed=%llu variant=%u profile=%u arrival_x_local=%.2f arrival_z=%.2f"),
                         (unsigned long long)C.seed,unsigned(entry->variant),unsigned(C.side),arrival.capsuleCenter.x,arrival.capsuleCenter.z);
                 }
-                auto terrain=biome?G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active):std::nullopt;
+                std::optional<G::BoundedGeometryCandidate> terrain;
+                if(bGP060Guided){
+                    const auto shaped=G::BiomeConfig::create({1,11,12,100,{7}},
+                        {2,21,22,400,{42}},1,180,90,540,0,true);
+                    const auto window=shaped?G::buildGuidedWindow128(C,*Registry,*shaped,Epoch,1):std::nullopt;
+                    int lift=0;
+                    if(window)terrain=G::admitGuided128(C,Registry,*window,J1Active,Epoch,1,lift);
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_GUIDED_WORLD seed=%llu built=%d field=%016llx entry_choice=%d lift_cells=%d published=%d"),
+                        (unsigned long long)C.seed,int32(bool(window)),(unsigned long long)(window?window->fingerprint:0),
+                        window?int32(window->entryChoice):-1,lift,int32(bool(terrain)));
+                }else if(biome)terrain=G::prepareBoundedGeometry(C,Registry,*biome,input,J1Active);
                 if(!terrain)return false;
                 UE_LOG(LogGP020C,Display,TEXT("GP060_FRESH_TERRAIN_READY seed=%llu side=%u chunks=%llu runs=%llu chamber_q=%u no_save=1"),
                     (unsigned long long)C.seed,unsigned(C.side),(unsigned long long)terrain->cells.size(),
                     (unsigned long long)terrain->contourRuns,unsigned(terrain->chamberRadiusQ));
                 if(bGP060Wide)UE_LOG(LogGP020C,Display,TEXT("GP060_WIDE_READY width_cm=5120 owners=4 no_save=1"));
                 if(bGP060Joined)UE_LOG(LogGP020C,Display,TEXT("GP060_JOINED_WINDOW seam_x=2560 home_region=0 next_region=1"));
-                if(bGP060Rules){
+                if(bGP060Rules&&!bGP060Guided){
                     const auto west=G::planBiomeRegion(C,*biome,input.regions,{-1,-1});
                     const auto east=G::planBiomeRegion(C,*biome,input.regions,{0,-1});
                     if(!west||!east)return false;

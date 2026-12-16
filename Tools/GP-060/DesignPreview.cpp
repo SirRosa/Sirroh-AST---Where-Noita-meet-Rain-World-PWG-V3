@@ -1,5 +1,4 @@
-#include "WorldField/Plan/G3GeometryFixture.h"
-#include "WorldField/Plan/G6GuidedCave.h"
+#include "WorldField/Plan/G6GuidedWindow.h"
 #include <fstream>
 #include <cstdlib>
 #include <iostream>
@@ -18,48 +17,10 @@ int main(int argc,char** argv){
         {7,1,1,2000,1,0,0,true},{42,2,1,2200,1,0,0,true}});
     const auto biome=G::BiomeConfig::create({1,11,12,100,{7}},{2,21,22,400,{42}},1,180,90,540,0,true);
     if(!registry||!biome)return 2;
-    auto region=G::RegionConfig{{1,1,200,232,42},11,12,13,650,G::CaveSurfaceBoundary{0,int64_t(seed%2)-1},true};
-    region.carveApproach=true;
-    std::vector<uint8_t> voxels(w*h);
-    bool drawn=false;
-    for(uint8_t choice=0;choice<8&&!drawn;++choice){
-        region.entryChoice=choice;
-        const G::GeometryFixtureInput input{region,7,42,1,1,148,610,false,false};
-        drawn=true;
-        for(int z=0;z<rows&&drawn;++z)for(int x=0;x<columns;++x){
-            const auto part=G::buildGeometryFixtureChunk(cfg,*registry,*biome,input,{left+x,bottom+z});
-            if(!part){drawn=false;break;}
-            for(int j=0;j<side;++j)for(int i=0;i<side;++i)
-                voxels[(z*side+j)*w+x*side+i]=(*part)->at(uint16_t(i),uint16_t(j))?1:0;
-        }
-    }
-    if(!drawn){std::cout<<"No geometric proposal for seed "<<seed<<"\n";return 3;}
-    std::vector<uint8_t> native(voxels.size());
-    for(int x=0;x<w;++x){
-        const auto top=G::baseSurface(cfg,*biome,left+x/side,uint16_t((x%side)*20+10));
-        if(!top)return 5;
-        const auto ztop=top->chunkZ*2560+top->zQ;
-        for(int y=0;y<h;++y)
-            native[size_t(y)*w+x]=bottom*2560+y*20+10<=ztop;
-    }
-    G::guided::prepareGuide(voxels,native,w,h);
-    const auto relieved=G::guided::relaxExistingThroats(voxels,w,h,7);
-    G::guided::keepReadableEntrances(voxels,native,w,h,6);
-    G::guided::prepareGuide(voxels,native,w,h);
-    G::guided::contourField(voxels,native,w,h,left*2560,bottom*2560,20,seed);
-    const auto shaped=G::guided::relaxExistingThroats(voxels,w,h,7);
-    G::guided::keepReadableEntrances(voxels,native,w,h,6);
-    std::cout<<"Neck geometry adjusted across "<<relieved+shaped<<" cells\n";
-    G::guided::prepareGuide(voxels,native,w,h);
-    const auto sky=G::guided::boundaryReach(voxels,w,h,false);
-    const auto rock=G::guided::boundaryReach(voxels,w,h,true);
-    size_t closed=0,isolated=0;
-    for(size_t p=0;p<voxels.size();++p){
-        if(!voxels[p]&&!sky[p])++closed;
-        if(voxels[p]&&!rock[p])++isolated;
-    }
-    std::cout<<"Visible geometry: "<<closed<<" closed air cells, "<<isolated<<" unrooted rock cells\n";
-    if(closed||isolated)return 6;
+    const auto field=G::buildGuidedWindow128(cfg,*registry,*biome,1,1);
+    if(!field)return 3;
+    const auto& voxels=field->voxels;
+    std::cout<<"field="<<std::hex<<field->fingerprint<<std::dec<<" entry="<<int(field->entryChoice)<<"\n";
     const auto exists=[&](int x,int y){return x>=0&&x<w&&y>=0&&y<h&&voxels[y*w+x];};
     std::ofstream out(argv[2],std::ios::binary);
     out<<"P6\n"<<w<<" "<<shown<<"\n255\n";

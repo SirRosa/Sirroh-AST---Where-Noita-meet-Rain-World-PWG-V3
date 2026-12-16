@@ -226,9 +226,9 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
                     for(auto x=first(at.x-reach-chunkX);x<first(at.x+reach+1-chunkX);++x){
                         const auto i=size_t(z)*f.side+x;
                         const auto& m=beds[i];
-                        const int32_t dx=chunkX+x*step+step/2-at.x,dz=chunkZ+z*step+step/2-at.z;
-                        const auto drift=item.lean*dx/5;
-                        const auto window=std::max(0,reach-std::abs(dx+m.ledge));
+                        const int32_t px=chunkX+x*step+step/2-at.x,pz=chunkZ+z*step+step/2-at.z;
+                        const auto drift=item.lean*px/5;
+                        const auto window=std::max(0,reach-std::abs(px+m.ledge));
                         // Broad vaults stay open across weak bedding; only
                         // their ends pinch into individual fractures.
                         const int32_t t=std::min(100,window*160/std::max(1,reach));
@@ -236,9 +236,9 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
                         const auto opening=height*ease/100;
                         const auto roof=std::min(height,opening+m.open/2+m.cleft/3-38);
                         const auto floor=std::min(height,opening*5/8-m.ledge/2);
-                        const int32_t fissure=std::abs((dx-item.lean*dz/2)+m.cleft*2);
-                        const bool shaft=m.cleft>43&&fissure<68&&dz>0&&dz<height-55;
-                        if(shaft||(window>45&&dz-drift<roof&&dz-drift>-floor))skirtAir[i]=1;
+                        const int32_t fissure=std::abs((px-item.lean*pz/2)+m.cleft*2);
+                        const bool shaft=m.cleft>43&&fissure<68&&pz>0&&pz<height-55;
+                        if(shaft||(window>45&&pz-drift<roof&&pz-drift>-floor))skirtAir[i]=1;
                     }
             }
         }else if(in.regions.generateNetwork){
