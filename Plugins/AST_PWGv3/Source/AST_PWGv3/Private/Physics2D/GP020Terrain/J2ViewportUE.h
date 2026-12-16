@@ -261,15 +261,19 @@ public:
         auto* C=Camera->GetCameraComponent();
         const bool bFreshSlice=StepCourse&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060FreshSlice"));
         const bool bWide=bFreshSlice&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060WidePanorama"));
-        Camera->SetActorLocationAndRotation(FVector(0,2000,bWide?320.:(bFreshSlice?0.:440.)),FRotator(0,-90,0));
-        C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(bWide?3300.f:2680.f);
+        const int32 ViewHeight=GEngine->GameViewport->Viewport?GEngine->GameViewport->Viewport->GetSizeXY().Y:340;
+        constexpr double WidePixelsPerCm=.218;
+        const double WideHeight=(FMath::Max(200,ViewHeight)*.5-5.)/WidePixelsPerCm;
+        const float Ortho=bWide?float(FMath::Max(200,ViewHeight)/WidePixelsPerCm):2680.f;
+        Camera->SetActorLocationAndRotation(FVector(0,2000,bWide?WideHeight:(bFreshSlice?0.:440.)),FRotator(0,-90,0));
+        C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(Ortho);
         C->SetAspectRatio(16.f/9.f);C->bConstrainAspectRatio=false;
         C->PostProcessBlendWeight=0.f;
         auto& Flags=GEngine->GameViewport->EngineShowFlags;
         Flags.SetPostProcessing(false);Flags.SetTonemapper(false);Flags.SetEyeAdaptation(false);
         Flags.SetFog(false);Flags.SetAtmosphere(false);Flags.SetBloom(false);
         PC->SetViewTarget(Camera);
-        UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=2680 postprocess=0"),Hidden,Blocks);
+        UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=%.1f postprocess=0"),Hidden,Blocks,double(Ortho));
         return true;
     }
     TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H,bool StepCourse=false):Owner(&A),Bottom(B),Thickness(T),Half(H),bStepCourse(StepCourse){}
