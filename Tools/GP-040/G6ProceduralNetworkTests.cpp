@@ -80,6 +80,28 @@ int main(int argc,char** argv){
                 const auto x=uint16_t(p.x*side/2560),z=uint16_t(p.z*side/2560);
                 if(terrain->cells.at({plan->key.x,-1})->at(x,z)!=0)return 8;
             }
+            // Flood inward from the chunk frame: no isolated islands on
+            // any interior sample, without assumptions about remote edges.
+            for(const auto& key:active->owners()){
+                const auto& rock=*terrain->cells.at(key);
+                const auto edge=size_t(side),len=edge*edge;
+                std::vector<uint8_t> seen(len);
+                std::vector<size_t> pending;
+                const auto enqueue=[&](size_t x,size_t z){
+                    const auto i=z*edge+x;
+                    if(!seen[i]&&rock.at(uint16_t(x),uint16_t(z))){seen[i]=1;pending.push_back(i);}
+                };
+                for(size_t a=0;a<edge;++a){
+                    enqueue(a,0);enqueue(a,edge-1);enqueue(0,a);enqueue(edge-1,a);
+                }
+                for(size_t i=0;i<pending.size();++i){
+                    const auto x=pending[i]%edge,z=pending[i]/edge;
+                    if(x>0)enqueue(x-1,z);if(x+1<edge)enqueue(x+1,z);
+                    if(z>0)enqueue(x,z-1);if(z+1<edge)enqueue(x,z+1);
+                }
+                for(size_t z=0;z<edge;++z)for(size_t x=0;x<edge;++x)
+                    if(rock.at(uint16_t(x),uint16_t(z))&&!seen[z*edge+x])return 19;
+            }
             // The sector without the chosen entrance must have a real
             // roof, not a row of floating remnants over a shallow portal.
             const auto roofX=entrance==0?-1:0;
