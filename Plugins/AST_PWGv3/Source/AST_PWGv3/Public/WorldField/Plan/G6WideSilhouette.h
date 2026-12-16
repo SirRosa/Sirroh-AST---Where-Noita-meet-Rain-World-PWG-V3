@@ -11,7 +11,13 @@ inline int32_t skyline(int32_t x) {
         {-540,55},{-452,11},{-345,11},{-179,39},{90,113},
         {281,173},{438,336},{660,476},{914,510},{1215,486},
         {1480,594},{1720,580},{1935,674},{2390,599},{3840,408}}};
-    return valley::profile(profile,x);
+    // Thicker shoulders read as enclosing masses rather than thin ledges.
+    // The valley bottom and the two mouths are not lifted.
+    static constexpr std::array<valley::Knot,13> shoulders{{
+        {-3840,290},{-2470,265},{-1600,180},{-1120,0},{-680,0},
+        {160,0},{380,0},{640,130},{1030,210},{1570,260},
+        {2100,240},{2440,310},{3840,235}}};
+    return valley::profile(profile,x)+valley::profile(shoulders,x);
 }
 inline bool rooms(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
     const auto warp=(valley::triangle(x+z*2+int32_t(seed%661),560)-140)*
@@ -37,7 +43,8 @@ inline bool rooms(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
     const int32_t eastFloor=valley::profile(east,x);
     const bool eastPass=x>=620&&x<=4370&&z>=eastFloor&&z<eastFloor+432;
     const bool eastRoom=(lens(1020,235,590,158,1)||lens(1825,256,498,139,-2))&&z>=eastFloor;
-    const bool upper=lens(2060,460,405,118,-1)||lens(1690,382,247,126,3);
+    const bool upper=lens(2060,460,405,118,-1)||lens(1690,382,247,126,3)||
+        lens(2100,590,270,140,-2)||lens(1780,622,228,104,1);
     return westPass||westRoom||eastPass||eastRoom||upper;
 }
 inline bool solid(int32_t x,int32_t z,uint64_t seed,uint16_t detailQ) {
