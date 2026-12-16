@@ -34,9 +34,11 @@ inline std::optional<std::array<SemanticPixelAnchor,15>> freshFixtureAnchors(
     };
     // Sweep evenly across the visible core in world centimeters. Each sample
     // tracks a 3x3 material-uniform neighborhood, independent of profile.
-    const int32_t width=identity==FreshWideGeneratorHash?2150:960;
+    const bool joined=identity==FreshWideGeneratorHash&&snapshot->derived({2,0});
+    const int32_t minX=joined?-1000:identity==FreshWideGeneratorHash?-2150:-960;
+    const int32_t maxX=joined?3450:identity==FreshWideGeneratorHash?2150:960;
     const int32_t stride=identity==FreshWideGeneratorHash?190:112;
-    for(int32_t z=400;z>=-760;z-=80) for(int32_t x=-width;x<=width;x+=stride) {
+    for(int32_t z=400;z>=-760;z-=80) for(int32_t x=minX;x<=maxX;x+=stride) {
         const auto px=x/pitch,pz=z/pitch;
         const auto id=materialAt(px,pz);
         const auto* def=id?snapshot->registry().find(*id):nullptr;
