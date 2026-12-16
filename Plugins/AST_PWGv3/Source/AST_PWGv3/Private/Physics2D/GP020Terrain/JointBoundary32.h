@@ -811,8 +811,9 @@ public:
     bool verifyGuidedBasinFrame(int64_t native,Key pawn)const{
         const auto lease=committed();
         if(!activeSet.isGuidedBasinLocal()||!healthy()||durability||reserved_||!lease||!lease->bound||
-           !lease->bound->source||lease->bound->id.content.nextTx!=1||
-           lease->keys.size()!=activeSet.maxRuns()||lease->features.size()!=lease->keys.size()||
+           !lease->bound->source||!lease->bound->id.content.nextTx||lease->bound->id.content.nextTx>2||
+           (lease->bound->id.content.nextTx==1&&lease->keys.size()!=2512)||
+           lease->keys.empty()||lease->keys.size()>activeSet.maxRuns()||lease->features.size()!=lease->keys.size()||
            lease->bound->source->totalRuns!=lease->keys.size()||session.members().size()!=1||
            session.members().front()!=pawn||pawn.epoch!=w.epoch||w.frame!=clock.tick()||
            native!=clock.nextNative()-1||w.records.size()!=lease->keys.size()+1)return false;

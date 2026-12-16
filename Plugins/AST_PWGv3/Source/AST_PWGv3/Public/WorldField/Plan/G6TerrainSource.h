@@ -54,7 +54,9 @@ inline std::optional<GuidedTerrainSource> prepareGuidedTerrainSource(
         }
     }
     if(why)*why=reason;
-    if(!terrain||(publishCompleteBasin&&terrain->contourRuns!=active.maxRuns()))return {};
+    // Initial geometry remains the exact approved field; the difference
+    // between this count and the local cap is only transient cut capacity.
+    if(!terrain||(publishCompleteBasin&&terrain->contourRuns!=2512))return {};
     return GuidedTerrainSource{base,std::move(active),std::move(*terrain),std::move(*window),lift};
 }
 } // namespace pwg::gp060

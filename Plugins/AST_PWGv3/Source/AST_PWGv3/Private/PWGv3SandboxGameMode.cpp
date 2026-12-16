@@ -1535,6 +1535,19 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         }
         return;
     }
+    // Bounded authority-only gameplay cut sample on the exact basin.
+    // The test presses the original F10 and observes actual physics/Tx2.
+    if(bProceduralSmoke&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinMutationTrial"))){
+        if(StepAutoPhase==2&&W->J1Interactive()){
+            if(Now-StepAutoSince<1.5||Speed>2.5||FMath::Abs(P->GetVelocity().Z)>2.5)return;
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BASIN_MUTATION_INPUT x=%.3f z=%.3f"),X,P->GetActorLocation().Z);
+            Phase(81);Key(EKeys::F10,IE_Pressed);Key(EKeys::F10,IE_Released);return;
+        }
+        if(StepAutoPhase==81&&Now-StepAutoSince>6.){
+            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060BasinMutationObserve"));return;
+        }
+        return;
+    }
     if(StepAutoPhase==2&&((bWideMode&&!bWideRoute)||(bProceduralSmoke&&!bProceduralWalk&&!bEntranceWalk))&&W->J1Interactive()){
         if(Now-StepAutoSince<1.5||Speed>5.||FMath::Abs(P->GetVelocity().Z)>2.5)return;
         const bool bPanorama=bProceduralSmoke&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060Guided128"))&&

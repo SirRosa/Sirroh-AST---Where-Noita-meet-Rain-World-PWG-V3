@@ -34,7 +34,7 @@ public:
         if(!config.valid()||config.side!=128||config.cellCmNumerator!=10||
            config.cellCmDenominator!=1||config.seed!=3367||config.generatorVersion!=2)return {};
         return compose(config,{{-2,-2},{-2,-1},{-1,-2},{-1,-1},{-1,0},
-            {0,-2},{0,-1},{0,0},{1,-2},{1,-1}},2512,true);
+            {0,-2},{0,-1},{0,0},{1,-2},{1,-1}},2559,true);
     }
 private:
     static std::optional<ActiveSet> compose(const Config& config,std::vector<Key> owners,

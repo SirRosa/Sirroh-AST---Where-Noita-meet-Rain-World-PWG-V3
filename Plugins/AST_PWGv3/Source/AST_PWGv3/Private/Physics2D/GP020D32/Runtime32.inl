@@ -5588,12 +5588,61 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         }
         return Reply.status==Status::Pending||Reply.status==Status::Committed;
     }
+    double GP060BasinMutationBeforeZ=0.;
+    d32::Key GP060BasinMutationBeforeKey{};
+    bool bGP060BasinMutationLanded=false;
     bool RequestJointRemoval(AController* Controller){
         if(bJ3||!Joint||!Joint->interactive()||!Controller||!Clock||!Clock->healthy()||Joint->busy()||J1RequestId==UINT64_MAX)return false;
         const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Controller&&X.bLocal;});
         auto Active=Joint->bundle();if(!V||V->PlayerId<=0||!Active)return false;
         auto Root=Active->bound->finalRoot;
         auto Pose=Solver->pose(V->Key);auto Ground=Solver->ground(V->Key);
+        if(J1Active.isGuidedBasinLocal()){
+            // Same existing F10, owner submission, dirty closure and game
+            // collision. Choose the cells directly below the real native
+            // support; the historic authored seam is not this terrain.
+            namespace F=pwg::field;
+            const auto* W=Controller->GetWorld();
+            const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinMutationTrial"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("SirrohDeveloperNoSave"))||!GS||GS->bPersistenceEnabled||
+               W->GetNetMode()!=NM_Standalone||Pawns.Num()!=1||!Solver->bindingValid(V->Key)||
+               Root->transaction()!=1||!Ground.support.id||Ground.nz<.95f||
+               !F::traversal32::groundContact(Ground)||std::hypot(Pose.v.x,Pose.v.z)>3.||V->CatchOffer)return false;
+            const auto Found=std::find_if(Active->features.begin(),Active->features.end(),
+                [&](const auto& Binding){return Binding.key==Ground.support;});
+            if(Found==Active->features.end()||Found->descriptor.direction!=2||
+               Joint->support(Found->feature,Active)!=std::optional<d32::Key>{Ground.support})return false;
+            const auto origin=Active->bound->id.content.origin;
+            const auto cell=double(Root->config().cellCmNumerator)/Root->config().cellCmDenominator;
+            if(cell!=10.)return false;
+            const auto ownerX=F::relativeAxis(Found->feature.owner.x,origin.chunk.x,0,Root->config().side,origin.radius);
+            const auto ownerZ=F::relativeAxis(Found->feature.owner.z,origin.chunk.z,0,Root->config().side,origin.radius);
+            if(!ownerX||!ownerZ)return false;
+            const double Top=double(*ownerZ+Found->descriptor.a.z)*cell;
+            const double X0=double(*ownerX+Found->descriptor.b.x)*cell;
+            const double X1=double(*ownerX+Found->descriptor.a.x)*cell;
+            const double Mid=(std::floor(Pose.p.x/cell)+.5)*cell;
+            if(Mid-45.<X0||Mid+45.>X1||std::abs(Ground.point.z-Top)>1.8)return false;
+            pwg::j1::Request Req;Req.key=Active->bound->id.content.request;Req.key.id=J1RequestId+1;
+            Req.authorityPlayer=uint64_t(V->PlayerId);Req.intentTick=Clock->tick();Req.baseTransaction=Root->transaction();
+            for(int Z=1;Z>=0;--Z)for(int X=-4;X<=4;++X){
+                const auto At=F::a2::addressFromLocalCm(Root->config(),origin,Mid+X*cell,Top-(Z+.5)*cell);
+                if(!At||At->chunk.x!=Found->feature.owner.x||!J1Active.owns(At->chunk))return false;
+                const auto I=Root->chunks().find(At->chunk);
+                if(I==Root->chunks().end()||!I->second)return false;
+                const auto M=I->second->at(At->x,At->z);
+                const auto* Mat=Root->registry().find(M);if(!Mat||!Mat->solid)return false;
+                Req.cells.push_back({*At,I->second->stamp(),M});
+            }
+            if(Joint->submit(Req).code!=pwg::j1::Code::Pending)return false;
+            J1RequestId=Req.key.id;
+            GP060BasinMutationBeforeZ=Pose.p.z;
+            GP060BasinMutationBeforeKey=Ground.support;
+            UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_MUTATION_REQUEST tx=1 count=%d support=%llu x=%.3f z=%.3f top=%.3f"),
+                int32(Req.cells.size()),(unsigned long long)Ground.support.id,Pose.p.x,Pose.p.z,Top);
+            return true;
+        }
         // Test removal only from actual support centered inside declared gap.
         if(!Ground.support.id||std::abs(Pose.p.x)+V->HX+1.>=double(J1RemovalHalf)*10.||std::abs(Pose.v.x)>3.)return false;
         pwg::j1::Request Req;Req.key=Active->bound->id.content.request;Req.key.id=J1RequestId+1;
@@ -9155,9 +9204,25 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             }
             Pawns[0].GP060BasinAstAttestedTick=Clock->tick();
             TraceGuidedBasinAst(Pawns[0]);
-            if(Next==1||Next%60==0)UE_LOG(LogGP020C,Display,
-                TEXT("GP060_BASIN_LOCAL_FRAME logical=%llu native=%d owners=10 contours=2512 network_packet=0"),
-                (unsigned long long)Next,NativeFrame);
+            if(GP060BasinMutationBeforeKey.id&&!bGP060BasinMutationLanded){
+                const auto B=Joint->bundle();
+                const auto P=Solver->pose(Pawns[0].Key);
+                const auto G=Solver->ground(Pawns[0].Key);
+                if(B&&B->bound->id.content.nextTx==2&&!Solver->bindingValid(GP060BasinMutationBeforeKey)&&
+                   G.support.id&&G.support!=GP060BasinMutationBeforeKey&&Solver->bindingValid(G.support)&&
+                   std::abs(P.p.z-(GP060BasinMutationBeforeZ-20.))<1.5&&std::hypot(P.v.x,P.v.z)<3.){
+                    bGP060BasinMutationLanded=true;
+                    UE_LOG(LogGP020C,Display,TEXT("GP060_BASIN_MUTATION_LANDED tx=2 old_support=%llu new_support=%llu before=%.3f after=%.3f"),
+                        (unsigned long long)GP060BasinMutationBeforeKey.id,(unsigned long long)G.support.id,
+                        GP060BasinMutationBeforeZ,P.p.z);
+                }
+            }
+            if(Next==1||Next%60==0){
+                const auto Current=Joint->bundle();
+                if(Current&&Current->bound&&Current->bound->source)UE_LOG(LogGP020C,Display,
+                    TEXT("GP060_BASIN_LOCAL_FRAME logical=%llu native=%d owners=10 contours=%d network_packet=0"),
+                    (unsigned long long)Next,NativeFrame,int32(Current->bound->source->totalRuns));
+            }
         }else if(Joint&&(!bAttached||!Clock->attachedPending())){
             bool bTwo=bJ3&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair;
 #if UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
