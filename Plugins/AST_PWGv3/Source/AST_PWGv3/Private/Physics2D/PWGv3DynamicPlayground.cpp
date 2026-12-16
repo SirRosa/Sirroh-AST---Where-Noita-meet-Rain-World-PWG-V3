@@ -408,6 +408,12 @@ bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Re
     auto Result=[&](int32 Gate){if(Reason)*Reason=Gate;return Gate==0;};
 #if PWGV3_WITH_BOX2D32
     const uint8 Protocol=TraversalNPProtocolRequested();
+    if(!Protocol&&HasAuthority()&&GetNetMode()==NM_Standalone&&Physics&&IsInGameThread()&&
+       Pawn.GetWorld()==GetWorld()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))){
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn;});
+        return Result(V&&Physics->GuidedBasinAstOwnerMatches32(*V)&&
+            pwg::traversal::NativeAstCatchCatalogueValid(V->CatchCatalogue)?0:11);
+    }
     if(!IsInGameThread()||!Protocol||Protocol==11||!Pawn.IsLocallyControlled()||
        Pawn.GetWorld()!=GetWorld())return Result(1);
     if(!J1Interactive())return Result(2);
@@ -733,7 +739,9 @@ bool APWGv3DynamicPlayground::ReadContinuousStaticFloor(const APawn& Pawn,uint64
 bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out,bool bPresentationOnly)const{
     Out={};
 #if PWGV3_WITH_BOX2D32
-    if(!IsInGameThread()||!TraversalNPRequested()||Pawn.GetWorld()!=GetWorld()||
+    const bool LocalBasin=!TraversalNPRequested()&&HasAuthority()&&GetNetMode()==NM_Standalone&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"));
+    if(!IsInGameThread()||(!TraversalNPRequested()&&!LocalBasin)||Pawn.GetWorld()!=GetWorld()||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return false;
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
@@ -743,7 +751,7 @@ bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual&
     if(HasAuthority()){
         if(!Physics)return false;
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
-        if(!V||!Physics->J3NativeMatches(*V))return false;
+        if(!V||(LocalBasin?!Physics->GuidedBasinAstOwnerMatches32(*V):!Physics->J3NativeMatches(*V)))return false;
         Consumer=V->CatchVisual.Get();
         bRetainedPresentation=bPresentationOnly&&!bInteractive&&bActive&&!J3ResetBlocked()&&
             Physics->RetainedNativeGripVisual(*V);

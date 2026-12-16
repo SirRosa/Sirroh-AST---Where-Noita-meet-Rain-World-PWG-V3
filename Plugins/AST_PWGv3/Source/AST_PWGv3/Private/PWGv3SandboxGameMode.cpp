@@ -4,6 +4,7 @@
 #include "WorldField/Plan/G6PairedSpawn.h"
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
 #include "Physics2D/GP020Terrain/J3DeveloperInitialLoginUE.h"
 #include "HAL/IConsoleManager.h"
 #include "Persistence/PWGv3D2Runtime.h"
@@ -1457,6 +1458,24 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
         FMath::IsFinite(MouthTarget)&&FMath::IsFinite(ArrivalTarget)&&FMath::IsFinite(LandingTargetX)&&
         FMath::Abs(MouthTarget)<1200.&&FMath::Abs(LandingTargetX)<1200.&&ArrivalTarget>-900.&&ArrivalTarget<55.;
     if(!bGuidedEntranceTrial)LandingTargetX=MouthTarget;
+    const bool bBasinRoundTrip=bEntranceWalk&&bGuidedEntranceTrial&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EntranceAstRoundTrip"));
+    if(bBasinRoundTrip&&W->J1Interactive()&&StepAutoPhase==5){
+        if(Now-StepAutoSince<.15)return;
+        Key(EKeys::SpaceBar,IE_Released);Phase(6);return;
+    }
+    if(bBasinRoundTrip&&W->J1Interactive()&&StepAutoPhase==6){
+        const auto* M=P->FindComponentByClass<UCharacterMoverComponent>();
+        const auto Z=P->GetActorLocation().Z;
+        if(Now-StepAutoSince>.4&&M&&M->GetMovementModeName()==TEXT("Walking")&&
+           X>=375.&&X<=565.&&Z>=-65.&&Z<=150.){
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BASIN_AST_ROUNDTRIP shelf=1 x=%.3f z=%.3f"),X,Z);
+            StepAutoPhase=11;FPlatformMisc::RequestExitWithStatus(false,0,TEXT("GP060BasinAstRoundTrip"));return;
+        }
+        if(Now-StepAutoSince>6.)Fail(TEXT("ast_roundtrip_shelf_not_reached"));
+        return;
+    }
     if(bEntranceWalk&&W->J1Interactive()&&StepAutoPhase>=2&&StepAutoPhase<=4){
         const auto Pos=P->GetActorLocation();
         const auto Vel=P->GetVelocity();
@@ -1479,12 +1498,22 @@ void APWGv3SandboxController::TickStepCourseAuto(bool bGamePaused)
             }
             return;
         }
+        if(bBasinRoundTrip){
+            FPWGv3AstVisual Ast;
+            if(W->NativeAstVisual(*P,Ast)&&Ast.bValid&&Ast.bAttached&&Ast.ParkourState==3){
+                StepCourseAutoRelease();Phase(5);
+                UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP060_BASIN_AST_TEST_HELD x=%.3f z=%.3f sequence=%llu"),
+                    X,Pos.Z,(unsigned long long)Ast.WitnessSequence);
+                Key(EKeys::SpaceBar,IE_Pressed);return;
+            }
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060EntranceSteer"))&&Vel.Z< -40.){
             // Ordinary player air steering only. No velocity write, snap,
             // collision filter, or manufactured landing.
             const double projected=X+Vel.X*.32;
             const double miss=LandingTargetX-projected;
-            const FKey correction=FMath::Abs(miss)>24.?(miss<0.?EKeys::A:EKeys::D):FKey{};
+            const FKey correction=bBasinRoundTrip?(Pos.Z< -95.?EKeys::A:EKeys::D):
+                (FMath::Abs(miss)>24.?(miss<0.?EKeys::A:EKeys::D):FKey{});
             if(correction!=StepAutoMoveKey){
                 StepCourseAutoRelease();StepAutoMoveKey=correction;
                 if(correction.IsValid()&&!StartMapped(correction,TEXT("IA_Move"))){

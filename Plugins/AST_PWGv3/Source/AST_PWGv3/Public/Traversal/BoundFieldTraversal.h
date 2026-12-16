@@ -243,7 +243,7 @@ public:
         if(!field_||!expected||expected!=actual||actual!=bound_||
            view_.tick==UINT64_MAX||resolvedTick!=view_.tick+1)return {};
         auto next=view_;next.tick=resolvedTick;
-        if(!validBinding(view_,actual,view_.tick)||!validBinding(next,actual,resolvedTick))return {};
+        if(!validBinding(view_,actual,view_.tick,basinLocal_)||!validBinding(next,actual,resolvedTick,basinLocal_))return {};
         auto field=field_->nextStaticView(next);if(!field)return {};
         std::shared_ptr<BoundFieldTraversal> out(new BoundFieldTraversal(*this));
         out->view_=next;out->field_=std::move(field);

@@ -137,6 +137,7 @@ UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
 bool AstHangVisual(const APawn& Pawn,FPWGv3AstVisual& V){
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
        (!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive"))&&
         !PWGv3ManualR3::IntegratedTerrainRequested()))return false;
     auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
     return W&&W->NativeAstVisual(Pawn,V)&&V.bValid;
@@ -780,7 +781,11 @@ bool FPWGv3AstBackHopCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOut
     bOutSuccess=!Ar.IsError()&&Intent<=2;return bOutSuccess;
 }
 bool PWGv3PhysicsRuntime::NativeAstInputRequested(){
-    return Dynamic()&&APWGv3DynamicPlayground::TraversalNPRequested()&&
+    const auto* Args=FCommandLine::Get();
+    const bool Local=FParse::Param(Args,TEXT("PWGv3GP060CompleteBasin"))&&
+        FParse::Param(Args,TEXT("PWGv3GP060BasinAstLive"))&&
+        FParse::Param(Args,TEXT("SirrohDeveloperNoSave"))&&!APWGv3DynamicPlayground::J3Requested();
+    return Dynamic()&&(APWGv3DynamicPlayground::TraversalNPRequested()||Local)&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"));
@@ -830,7 +835,8 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             // input command even when ordinary ground witness is off.
             auto* GroundCmd=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
                 (FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))&&
-                 FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))))?
+                 (FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
+                  FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP060BasinAstLive")))))?
                 &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstGroundCheckCmd>():nullptr;
             if(GroundCmd)GroundCmd->GroundCheck=0;
             auto* HopCmd=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))?
