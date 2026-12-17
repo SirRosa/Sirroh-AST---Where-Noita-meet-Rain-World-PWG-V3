@@ -255,3 +255,8 @@ Jedno okno generatora pamięta maksymalnie 12 tablic zależnych wyłącznie od z
 Trzy przebiegi porównawcze dały identyczne 196 608 komórek w każdym ziarnie, z tym samym wejściem. Mediany części generatora (oryginał → poprzednia poprawka → obecny wynik): 3367 294→216→220 ms, 11 488→338→230 ms, 42 285→208→220 ms, 5150 4257→2807→789 ms. Koszt dla ziaren przechodzących szybko bywa o kilka ms wyższy niż przy samym cache kolumn; największy zysk jest podczas kolejnych podejść. Nie oznacza to 5× krótszego startu gry i nie dowodzi drogi powrotnej 5150.
 
 Próba natywna `38f6b359` (build `60647281`) zachowała dokładny 3367 `bad74e9eb43756ef`, 10 ownerów, 2512 konturów, rzeczywiste podparcie postaci, obraz 1600×900, 111 dekoracji i nietknięte zapisy. Automatyczny powrót do ręcznego buildu `dc04aad4` zweryfikowany. Nie włączono opt-in próbki podciągania.
+
+
+## 17.12.2026 03:05 CET — zapis i odczyt dokładnego cięcia w 3367, próba przenośna F5
+
+`Tools/GP-060/GuidedExactGrassF5Probe.cpp`: dwa odrębne procesy użyły dotychczasowego dziennika F5 w katalogu testowym, poza zapisami gracza. Zapisano przyjętą geometrię 3367 (`bad74e9eb43756ef`) i te same 18 komórek co w próbie natywnej podpory trawy, a następnie odczytano Tx2. Kanoniczny stan identyczny, trawa 36→27 bez odrastania, pozostałe dekoracje identyczne; zły seed, uszkodzony rekord i odczyt klienta przez interfejs serwera odrzucone. Z odtworzonego stanu wynikało 655 360 identycznych bajtów RGBA i przezroczysta próbka w miejscu usuniętej skały. To odtworzenie zapisu testowego przez istniejący format i odtworzenie obrazu na CPU, nie gameplayowy zapis/restart ani multiplayer.
