@@ -54,7 +54,8 @@ inline std::optional<NaturalGuidedChoice> selectNaturalGuidedBasin(
         const auto spawn=findStandingSpawn(view,body,*local,{-400.,126.},140.);
         if(!spawn||std::abs(spawn->capsuleCenter.x+400.)>1.)return reject(95);
         auto start=spawn->capsuleCenter;start.z+=.02;
-        auto route=findNaturalBasinRoute(*local,view,body,start,{{-2440.,-2200.},{2440.,400.}},300.,&seen.route);
+        auto route=findNaturalBasinRoute(*local,view,body,start,{{-2440.,-2200.},{2440.,400.}},300.,&seen.route,
+            nullptr,{},nullptr,true);
         if(!route)return reject(96);
         attempts.push_back(seen);
         chosen=NaturalGuidedChoice{std::move(w),std::move(*route),p->contourRuns,attempts.size()};

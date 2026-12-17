@@ -2,6 +2,7 @@
 #include <optional>
 #include "WorldField/Plan/G6CandidateSpawn.h"
 #include "WorldField/Plan/G6BasinAuthoredClimb.h"
+#include "WorldField/Plan/G6NearbyRoundedStand.h"
 #include <queue>
 
 namespace pwg::gp060 {
@@ -20,7 +21,7 @@ inline std::optional<NaturalBasinRoute> findNaturalBasinRoute(
     double minimumDepth,NaturalBasinRouteStats* stats=nullptr,
     const traversal::BoundFieldTraversal* bound=nullptr,
     const std::vector<BasinAuthoredClimb>& authored={},
-    const traversal::FieldTraversalView* completeField=nullptr){
+    const traversal::FieldTraversalView* completeField=nullptr,bool considerRoundedStands=false){
     namespace T=pwg::traversal;
     if(stats)*stats={};
     if(!view.coherent||!body.valid()||!spawn.finite()||!area.min.finite()||!area.max.finite()||
@@ -48,8 +49,13 @@ inline std::optional<NaturalBasinRoute> findNaturalBasinRoute(
         if(edge.a.z!=edge.b.z||edge.a.x<=edge.b.x||edge.a.z<area.min.z||edge.a.z>area.max.z)continue;
         const auto lo=std::max(area.min.x,edge.b.x+1.),hi=std::min(area.max.x,edge.a.x-1.);
         for(auto x=lo;x<=hi;x+=20.){
-            const T::Vec2 p{x,edge.a.z+body.halfHeightCm+.05};
-            if(!pathClear({{p,0.}}))continue;
+            T::Vec2 p{x,edge.a.z+body.halfHeightCm+.05};
+            if(!pathClear({{p,0.}})){
+                if(!considerRoundedStands)continue;
+                const auto supported=nearbyRoundedStand(geometry,view,body,x,edge.a.z);
+                if(!supported)continue;
+                p=supported->capsuleCenter;
+            }
             if(nodes.size()>=512)return {};
             nodes.push_back(p);
         }
