@@ -246,3 +246,12 @@ Geometria nadal pochodzi z tej samej receptury. W obrębie jednego chunka wynik 
 - Porównanie całej tablicy 196 608 komórek na przypadek: 3367, 11, 42 i 5150 identyczne bitowo, także wybór wejścia. Mediany części generatora na tym samym komputerze: 297→220 ms, 490→333 ms, 287→213 ms, 4276→2799 ms. To odpowiednio 26–35% na tym etapie, nie deklaracja czasu pełnego uruchomienia.
 - Unreal `b5381766`, build `5363c385`: ten sam 3367 / `bad74e9eb43756ef`, 10 ownerów, 2512 konturów kolizji, potwierdzona rzeczywista podpora i gotowy obraz 1600×900, 111 dekoracji, brak przeliczenia zapisów. Próba gotowości bez sterowania, zatrzymana po potwierdzeniu. Zabezpieczono build i automatycznie przywrócono ręczne `dc04aad4` (rollback exit 0).
 - Mała optymalizacja samych kolorów (24,28→24,01 ms) została cofnięta: ten commit nie zmienia rasteryzacji. Wynik nie zamyka jeszcze podciągnięcia i drogi powrotnej.
+
+
+## 17.12.2026 03:02 CET — ponowne próby korzystają z tych samych wyliczeń geologii
+
+Jedno okno generatora pamięta maksymalnie 12 tablic zależnych wyłącznie od ziarna i współrzędnych, bez ponownego liczenia ich po odrzuceniu wejścia. Bufor jest lokalny (~3 MiB), nie jest drugim światem i znika po zakończeniu wyboru. Nie zmieniono właścicieli, budżetu publikacji, terenu ani przeznaczenia wejść.
+
+Trzy przebiegi porównawcze dały identyczne 196 608 komórek w każdym ziarnie, z tym samym wejściem. Mediany części generatora (oryginał → poprzednia poprawka → obecny wynik): 3367 294→216→220 ms, 11 488→338→230 ms, 42 285→208→220 ms, 5150 4257→2807→789 ms. Koszt dla ziaren przechodzących szybko bywa o kilka ms wyższy niż przy samym cache kolumn; największy zysk jest podczas kolejnych podejść. Nie oznacza to 5× krótszego startu gry i nie dowodzi drogi powrotnej 5150.
+
+Próba natywna `38f6b359` (build `60647281`) zachowała dokładny 3367 `bad74e9eb43756ef`, 10 ownerów, 2512 konturów, rzeczywiste podparcie postaci, obraz 1600×900, 111 dekoracji i nietknięte zapisy. Automatyczny powrót do ręcznego buildu `dc04aad4` zweryfikowany. Nie włączono opt-in próbki podciągania.

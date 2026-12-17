@@ -4,6 +4,7 @@
 #include "WorldField/Plan/G6ValleySilhouette.h"
 #include "WorldField/Plan/G6WideSilhouette.h"
 #include "WorldField/Plan/G6WeatheredWalls.h"
+#include <map>
 
 namespace pwg::gp060 {
 // Computes fresh candidate cells only. Does not publish a root, touch a save,
@@ -41,9 +42,48 @@ inline std::optional<RegionPlan> planBiomeRegion(const field::Config& f,const Bi
     }
     return planRegion(f,cfg,key);
 }
+struct GeometryWeatherGrid {
+    std::vector<weathering::Beds> beds;
+    std::vector<weathering::Form> landforms;
+};
+inline GeometryWeatherGrid geometryWeatherGrid(const field::Config& f,field::Key key){
+    GeometryWeatherGrid out;
+    if(f.side!=128&&f.side!=256)return out;
+    const auto step=2560/int32_t(f.side);
+    out.beds.reserve(size_t(f.side)*f.side);
+    const bool land=key.z>=-3&&key.z<=0;
+    std::vector<weathering::LandformColumn> columns;
+    if(land){
+        columns.reserve(f.side);out.landforms.reserve(size_t(f.side)*f.side);
+        for(uint16_t x=0;x<f.side;++x)
+            columns.push_back(weathering::landformColumn(f.seed,key.x,x*step+step/2));
+    }
+    for(uint16_t z=0;z<f.side;++z)for(uint16_t x=0;x<f.side;++x){
+        const auto sx=x*step+step/2,sz=z*step+step/2;
+        out.beds.push_back(weathering::at(f.seed,key,sx,sz));
+        if(land)out.landforms.push_back(weathering::openLandform(f.seed,columns[x],int32_t(key.z)*2560+sz));
+    }
+    return out;
+}
+// Geology is independent of the chosen entrance. A single guided window
+// may try more than one layout: retain the same analytic cells only within
+// that local call, not across seeds, jobs, edits, profiles or sessions.
+class GeometryWeatherScratch final {
+    const field::Config* recipe_;
+    std::map<field::Key,GeometryWeatherGrid> grids_;
+public:
+    explicit GeometryWeatherScratch(const field::Config& recipe):recipe_(&recipe){}
+    const GeometryWeatherGrid* get(const field::Config& recipe,field::Key key){
+        if(&recipe!=recipe_||recipe.side!=128||recipe.cellCmNumerator!=10||recipe.cellCmDenominator!=1)return nullptr;
+        const auto it=grids_.find(key);
+        if(it!=grids_.end())return &it->second;
+        if(grids_.size()>=12)return nullptr;
+        return &grids_.emplace(key,geometryWeatherGrid(recipe,key)).first->second;
+    }
+};
 inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureChunk(
     const field::Config& f,const field::Registry& registry,const BiomeConfig& biome,
-    const GeometryFixtureInput& in,field::Key key) {
+    const GeometryFixtureInput& in,field::Key key,GeometryWeatherScratch* weatherScratch=nullptr) {
     if(!supportedBiomeField(f)||!in.epoch||!in.revision||
        !in.regions.portals.regionChunks||in.regions.portals.regionChunks>16||in.diagnosticSkirtQ>320||in.chamberRadiusQ>1024||
        !((f.side==128&&uint64_t(f.cellCmNumerator)==10ULL*f.cellCmDenominator)||
@@ -92,12 +132,13 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             skirt[size_t(z)*f.side+x]=uint16_t(in.diagnosticSkirtQ*(64+sample)/319);
         }
     }
-    std::vector<weathering::Beds> beds;
+    GeometryWeatherGrid localWeather;
+    const GeometryWeatherGrid* weather=&localWeather;
     if(in.regions.carveApproach){
-        beds.resize(tags.size());
-        for(uint16_t z=0;z<f.side;++z)for(uint16_t x=0;x<f.side;++x)
-            beds[size_t(z)*f.side+x]=weathering::at(f.seed,key,x*step+step/2,z*step+step/2);
+        if(auto cached=weatherScratch?weatherScratch->get(f,key):nullptr)weather=cached;
+        else localWeather=geometryWeatherGrid(f,key);
     }
+    const auto& beds=weather->beds;
     std::vector<uint8_t> daylight(beds.empty()?0:tags.size());
     // Material=1, support=2, air path=3. Taking a max makes mask arbitration
     // order independent and ensures clearance always wins across region owners.
@@ -268,15 +309,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
     // support, chemistry and publication still use their original masks.
     std::vector<std::optional<SurfaceAddress>> surfaceColumns;
     std::vector<std::optional<uint16_t>> biomeColumns;
-    std::vector<weathering::LandformColumn> landformColumns;
-    if(in.regions.carveApproach){
-        surfaceColumns.resize(f.side);biomeColumns.resize(f.side);
-        if(key.z>=-3&&key.z<=0){
-            landformColumns.reserve(f.side);
-            for(uint16_t x=0;x<f.side;++x)
-                landformColumns.push_back(weathering::landformColumn(f.seed,key.x,x*step+step/2));
-        }
-    }
+    if(in.regions.carveApproach){surfaceColumns.resize(f.side);biomeColumns.resize(f.side);}
     std::vector<field::MaterialId> cells(tags.size());
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
         const auto i=size_t(z)*f.side+x;
@@ -286,8 +319,7 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             if(tags[i]){cells[i]=in.regions.portals.surround;continue;}
             if(!skirtAir.empty()&&skirtAir[i])continue;
         }
-        const auto form=landformColumns.empty()?weathering::Form::Unchanged:
-            weathering::openLandform(f.seed,landformColumns[x],int32_t(key.z)*2560+z*step+step/2);
+        const auto form=weather->landforms.empty()?weathering::Form::Unchanged:weather->landforms[i];
         const auto xQ=uint16_t(x*step+step/2),zQ=uint16_t(z*step+step/2);
         std::optional<BiomeSample> sample;
         if(!surfaceColumns.empty()){

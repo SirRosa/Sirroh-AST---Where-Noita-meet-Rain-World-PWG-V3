@@ -54,6 +54,7 @@ inline std::optional<GuidedWindow128> buildGuidedWindow128With(const field::Conf
     // Retry entrances on the same seed only where the cave does not survive
     // the existing reachability and wall-shape passes.
     const std::array<int64_t,4> regions{first,first==-1?0:-1,-2,1};
+    GeometryWeatherScratch weather(f);
     for(const auto entrance:regions)for(uint8_t choice=0;choice<8;++choice){
         if(completed==maxCompletedLayouts)return {};
         RegionConfig region{{1,1,200,232,42},11,12,13,650,CaveSurfaceBoundary{0,entrance},true};
@@ -63,7 +64,7 @@ inline std::optional<GuidedWindow128> buildGuidedWindow128With(const field::Conf
         auto& cells=out.voxels;cells.resize(native.size());
         bool complete=true;
         for(int z=0;z<W::rows&&complete;++z)for(int x=0;x<W::columns;++x){
-            const auto part=buildGeometryFixtureChunk(f,registry,biome,input,{W::left+x,W::bottom+z});
+            const auto part=buildGeometryFixtureChunk(f,registry,biome,input,{W::left+x,W::bottom+z},&weather);
             if(!part){complete=false;break;}
             for(int j=0;j<W::side;++j)for(int i=0;i<W::side;++i)
                 cells[(z*W::side+j)*W::w+x*W::side+i]=(*part)->at(uint16_t(i),uint16_t(j))?1:0;
