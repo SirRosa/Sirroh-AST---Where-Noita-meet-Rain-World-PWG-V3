@@ -224,3 +224,7 @@ Próba standalone bez zapisu `9bf5d74d`, build `a02102e6`, 11/11 markerów. W za
 Próba `6a8b519d`, build `eed7b9fb`: Tx1 tworzy wszystkie 5 partii dekoracji; po usunięciu tej samej rzeczywistej podpory Tx2 przebudowuje wyłącznie partię trawy (`mask=1`), nie pozostałe cztery. Zachowano odświeżenie geometrii i podglądu, spadek o 9 kępek, zrzuty, przywróconą wersję ręczną i nietknięte zapisy. Oddzielny test porównuje dokładne cechy i pozycje, nie tylko liczbę ozdób. Nie jest to pomiar FPS.
 
 Rozpoznanie zaokrąglonego oparcia poza osią kapsuły działa jawnie w ocenie generatora; dotychczasowe wiązanie końcowej stopy przez oryginalny HangUp nie dostaje takiego kandydata bez jawnego wyboru profilu. Próba porównawcza zachowała dotychczasowe wybory punktu końcowego bez tego profilu. Pozostaje rozliczyć rzeczywisty authored HangUp na naturalnym polu, zamiast wnioskować z geometrii.
+
+## 17.12.2026 02:41 CET — 5150 nie jest trasą odebraną
+
+Po odzyskaniu połączenia odczytano próbę `ab084367`. Gra wczytała dokładną samą geometrię 5150 (`2cbfbde43a7dc4a5`), oryginalną kolizję i obraz. Potwierdzono pierwszy fizyczny przystanek przy wejściu (x −1373,138, podłoże 79,993 cm), następnie częściowe zejście do x −1627,549, podłoże 9,897 cm. Nie osiągnięto dolnego przystanku ani powrotu; obserwator zakończył tę próbę bez zaliczenia na drugiej podporze po drodze. Nie próbować kolejny raz zmieniać tylko momentu wejścia. Przerwa łączności nie była przyczyną końca próby. Zapisy nietknięte; eksperymentalna biblioteka zabezpieczona, ręczny build 3367 przywrócony.
