@@ -121,8 +121,25 @@ int main(){
  G::NaturalBasinRouteStats rejected;
  if(G::findNaturalBasinRoute(*similar,view,body,stand.center,area,300.,&rejected,&*frame,{*joined},similar.get())||
     rejected.authoredClimbs!=0||rejected.standing!=0)return 26;
+ // The actual gameplay witness landed at x=-173.270 on z=240.
+ // Remove its canonical supporting cell through the existing field transaction.
+ if(field->commit(staged.prepared,1)!=F::PublishError::None)return 27;
+ const auto under=F::a2::addressFromLocalCm(b->config,c->id.origin,foot.x,235.);
+ if(!under)return 28;
+ const auto old=snapshot->chunks().find(under->chunk);
+ if(old==snapshot->chunks().end()||old->second->at(under->x,under->z)!=7)return 29;
+ F::Edit edit;edit.expected=old->second->stamp();edit.cells.push_back({under->x,under->z,0});
+ auto cut=field->prepare(snapshot,2,2,{edit});
+ if(cut.error!=F::PublishError::None||field->commit(cut.prepared,2)!=F::PublishError::None)return 30;
+ const auto interrupted=field->read();
+ if(interrupted->transaction()!=2||interrupted->chunks().at(under->chunk)->at(under->x,under->z)!=0)return 31;
+ const auto changed=buildField(interrupted);
+ if(!changed||changed->sameImmutableField(*full))return 32;
+ G::NaturalBasinRouteStats afterCut;
+ if(G::findNaturalBasinRoute(*changed,view,body,stand.center,area,300.,&afterCut,&*frame,{*joined},changed.get())||
+    afterCut.authoredClimbs!=0||afterCut.standing!=0)return 33;
  std::cout<<"native_trace_source=0b3097e6 older_1415_only frames="<<observed.size()
   <<" verified_directed_takeoff_to_foot=1 invented_floor_rejected=1 sequence_rejected=1 trace_gap_rejected=1 profile_rejected=1"
-  <<" route_graph_authored_edges="<<stats.authoredClimbs<<" full_basin_route="<<bool(route)<<'\n';
+  <<" old_climb_rejected_after_cut=1 route_graph_authored_edges="<<stats.authoredClimbs<<" full_basin_route="<<bool(route)<<'\n';
  return 0;
 }
