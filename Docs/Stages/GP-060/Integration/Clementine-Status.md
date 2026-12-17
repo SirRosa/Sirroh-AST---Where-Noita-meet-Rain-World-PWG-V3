@@ -214,3 +214,7 @@ Source `6db07b2b0d425619c713faede9ffda031177b8d1`, actual case `4ebd06b8`. Origi
 - D1 `8d02ad52`: postać nie dotarła na wskazaną podporę; nie wykonano mutacji ani testu usunięcia trawy w silniku. Zostaje osobno wynik poza silnikiem.
 
 - Natywne podejście `e4e7f274`, build `7c01be36`: istniejący ruch D32 i zwykłe mapowanie wejścia. Kontrola x −400 potwierdziła oparcie; następnie postać utrzymała się na naturalnej półce x −440,962 (normalna podparcia 0,93091 przy wymaganym 0,71). Geometria 3367 i zapisy bez zmian. Wynik dotyczy dojścia i utrzymania postaci, nie podciągnięcia, pełnej trasy ani innych seedów. Przywrócono ręczny build `dc04aad4`.
+
+## 17.12.2026 02:21 CET — roślinność po rzeczywistej destrukcji w 3367
+
+Próba standalone bez zapisu `9bf5d74d`, build `a02102e6`, 11/11 markerów. W zatwierdzonym terenie `bad74e9eb43756ef` właściciel terenu przyjął 18 komórek na faktycznej podporze roślinności (x −105, wierzch 40 cm). Ta sama próba opublikowała Tx2, odświeżyła podgląd, kolizję i warstwę wizualną. Trawa 36→27; korzenie 36, kamienie 22, grzyby 17 bez zmian. Zachowane zrzuty przed/po i surowy log, brak zmian zapisów. Próba wykonała cięcie poza pozycją gracza przez dotychczasową transakcję; nie zastępuje wcześniej potwierdzonego upadku na zmienioną podporę ani osobnego odbioru multiplayer i zapisu. Ręczny build `dc04aad4` przywrócony.
