@@ -260,3 +260,7 @@ Próba natywna `38f6b359` (build `60647281`) zachowała dokładny 3367 `bad74e9e
 ## 17.12.2026 03:05 CET — zapis i odczyt dokładnego cięcia w 3367, próba przenośna F5
 
 `Tools/GP-060/GuidedExactGrassF5Probe.cpp`: dwa odrębne procesy użyły dotychczasowego dziennika F5 w katalogu testowym, poza zapisami gracza. Zapisano przyjętą geometrię 3367 (`bad74e9eb43756ef`) i te same 18 komórek co w próbie natywnej podpory trawy, a następnie odczytano Tx2. Kanoniczny stan identyczny, trawa 36→27 bez odrastania, pozostałe dekoracje identyczne; zły seed, uszkodzony rekord i odczyt klienta przez interfejs serwera odrzucone. Z odtworzonego stanu wynikało 655 360 identycznych bajtów RGBA i przezroczysta próbka w miejscu usuniętej skały. To odtworzenie zapisu testowego przez istniejący format i odtworzenie obrazu na CPU, nie gameplayowy zapis/restart ani multiplayer.
+
+## Podgląd dla Pawła — 03:07 CET
+
+Dotychczasowy skrót w `D:/PWG/Saved/GP060-DEC007-PlayRaw3367.cmd` wskazuje teraz build `60647281` z natywnej próby gotowości `38f6b359`. Ten sam zaakceptowany 3367, wejście ręczne i ESC bez zapisu. `--check` zweryfikował kopię i przywracany build `dc04aad4` bez uruchamiania gry. Podgląd nie włącza doświadczalnego podciągania na zaokrąglonym kontakcie ani innego układu jaskini. Nadal potrzebna oddzielna decyzja Pawła o kształcie ewentualnego bocznego powrotu.
