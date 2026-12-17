@@ -1,6 +1,6 @@
 #pragma once
 #include <optional>
-#include "WorldField/Plan/G6CandidateSpawn.h"
+#include "WorldField/Plan/G6NearbyRoundedStand.h"
 
 namespace pwg::gp060 {
 // Geometry evidence for an existing segmented shelf, not an AST action
@@ -8,11 +8,12 @@ namespace pwg::gp060 {
 struct UnevenFootprint {double depth=0,relief=0;CandidateSpawn stand;};
 inline std::optional<UnevenFootprint> findUnevenFootprint(
     const traversal::View& v,const traversal::CapsuleProfile& body,const traversal::ClearanceGeometry& terrain,
-    traversal::Vec2 front,int inward,double authoredDistance,double cell){
+    traversal::Vec2 front,int inward,double authoredDistance,double cell,double minimumNormalZ=.9){
     using namespace traversal;
     if(!v.coherent||!v.scope.valid()||!v.receipt||v.profile!=body.revision||!body.valid()||!front.finite()||
        (inward!=1&&inward!=-1)||!std::isfinite(authoredDistance)||authoredDistance<=0.||authoredDistance>150.||
        !std::isfinite(cell)||cell<=0.||cell>10.)return {};
+    if(!std::isfinite(minimumNormalZ)||minimumNormalZ<=0.||minimumNormalZ>1.)return {};
     constexpr double eps=0.001,limit=150.,heightBudget=30.,supportMargin=6.,gap=.05;
     const auto minWidth=2.*body.radiusCm+cell;
     if(minWidth>limit)return {};
@@ -67,8 +68,21 @@ inline std::optional<UnevenFootprint> findUnevenFootprint(
         if(floor==strips.end())continue;
         const Vec2 p{xAt(t),floor->z+body.halfHeightCm+gap};
         if(clipped->interior({p.x,floor->z-gap},v)!=Interior::Solid)continue;
-        if(sweepCapsulePath(v,body,{{{p.x,p.z+2.},0.},{p,0.}},*clipped,1,1024).evidence.status!=Availability::Valid)continue;
-        return UnevenFootprint{cursor,hi-lo,{p,floor->edge}};
+        if(sweepCapsulePath(v,body,{{{p.x,p.z+2.},0.},{p,0.}},*clipped,1,1024).evidence.status==Availability::Valid)
+            return UnevenFootprint{cursor,hi-lo,{p,floor->edge}};
+        // A higher adjacent facet may support the rounding of the same
+        // capsule. Never count unrelated or disconnected geometry.
+        const auto rounded=nearbyRoundedStand(terrain,v,body,p.x,floor->z,minimumNormalZ);
+        if(!rounded)continue;
+        const auto& edge=rounded->floor;
+        const auto part=std::find_if(strips.begin(),strips.end(),[&](const Strip& strip){
+            const auto& q=strip.edge;
+            return q.a.x==edge.a.x&&q.b.x==edge.b.x&&q.a.z==edge.a.z&&q.b.z==edge.b.z;
+        });
+        if(part==strips.end())continue;
+        const auto center=rounded->capsuleCenter;
+        if(sweepCapsulePath(v,body,{{{center.x,center.z+2.},0.},{center,0.}},*clipped,1,1024).evidence.status==Availability::Valid)
+            return UnevenFootprint{cursor,hi-lo,*rounded};
     }
     return {};
 }

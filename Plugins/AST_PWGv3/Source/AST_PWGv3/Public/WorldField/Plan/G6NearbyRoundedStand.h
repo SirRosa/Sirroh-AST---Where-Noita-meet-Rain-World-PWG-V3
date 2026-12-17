@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "WorldField/Plan/G6CandidateSpawn.h"
 
 namespace pwg::gp060 {
@@ -7,13 +8,13 @@ namespace pwg::gp060 {
 // fallback is not used to pretend an open gap is a standing surface.
 inline std::optional<CandidateSpawn> nearbyRoundedStand(
     const traversal::ClearanceGeometry& terrain,const traversal::View& view,
-    const traversal::CapsuleProfile& body,double x,double originalFloor){
+    const traversal::CapsuleProfile& body,double x,double originalFloor,double minimumNormalZ=.9){
     using namespace traversal;
     if(!view.coherent||!view.scope.valid()||!view.receipt||view.profile!=body.revision||
-       !body.valid()||!std::isfinite(x)||!std::isfinite(originalFloor)||
+       !body.valid()||!std::isfinite(minimumNormalZ)||minimumNormalZ<=0.||minimumNormalZ>1.||!std::isfinite(x)||!std::isfinite(originalFloor)||
        terrain.interior({x,originalFloor-.05},view)!=Interior::Solid)return {};
-    constexpr double normal=.9,relief=30.,gap=.05;
-    const double r=body.radiusCm,maxDx=r*std::sqrt(1.-normal*normal);
+    constexpr double relief=30.,gap=.05;
+    const double r=body.radiusCm,maxDx=r*std::sqrt(1.-minimumNormalZ*minimumNormalZ);
     const auto window=CandidateClearanceWindow::build(terrain,
         {{x-r-1.,originalFloor-1.},{x+r+1.,originalFloor+relief+2.*body.halfHeightCm+2.}});
     if(!window)return {};
@@ -23,7 +24,21 @@ inline std::optional<CandidateSpawn> nearbyRoundedStand(
         const double closest=std::clamp(x,e.b.x,e.a.x),dx=std::abs(closest-x);
         if(dx>maxDx)continue;
         const auto inside=std::clamp(closest,e.b.x+.01,e.a.x-.01);
-        if(window->interior({inside,originalFloor-gap},view)!=Interior::Solid||
+        // Split at every contour crossing of the baseline. Both ends being
+        // solid alone would let the capsule borrow support over a shallow gap.
+        const double lo=std::min(x,inside),hi=std::max(x,inside),base=originalFloor-gap;
+        std::vector<double> cuts{lo,hi};
+        for(const auto& boundary:window->edges()){
+            const auto a=boundary.a,b=boundary.b;
+            if(a.z==b.z||base<std::min(a.z,b.z)||base>std::max(a.z,b.z))continue;
+            const double hit=a.x+(b.x-a.x)*(base-a.z)/(b.z-a.z);
+            if(hit>lo&&hit<hi)cuts.push_back(hit);
+        }
+        std::sort(cuts.begin(),cuts.end());
+        bool connected=true;
+        for(size_t i=1;i<cuts.size();++i)
+            if(window->interior({(cuts[i-1]+cuts[i])*.5,base},view)!=Interior::Solid){connected=false;break;}
+        if(!connected||window->interior({inside,base},view)!=Interior::Solid||
            window->interior({inside,e.a.z-gap},view)!=Interior::Solid||
            window->interior({inside,e.a.z+gap},view)!=Interior::Air)continue;
         const double cap=std::sqrt(r*r-dx*dx);
