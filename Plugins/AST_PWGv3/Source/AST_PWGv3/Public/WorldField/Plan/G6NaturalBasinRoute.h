@@ -1,27 +1,35 @@
 #pragma once
 #include <optional>
 #include "WorldField/Plan/G6CandidateSpawn.h"
+#include "WorldField/Plan/G6BasinAuthoredClimb.h"
 #include <queue>
 
 namespace pwg::gp060 {
-enum class BasinMove : unsigned char { Walk, Jump, Drop };
+enum class BasinMove : unsigned char { Walk, Jump, Drop, AuthoredClimb };
 struct BasinLeg {traversal::Vec2 from,to;BasinMove move;};
 struct NaturalBasinRoute {
     std::vector<BasinLeg> descent,returnLeg;
     traversal::Vec2 cave;
 };
-struct NaturalBasinRouteStats {size_t standing=0,reachableFromStart=0,returnsToStart=0;double greatestReversibleRoofedDepth=0.;};
+struct NaturalBasinRouteStats {size_t standing=0,reachableFromStart=0,returnsToStart=0;double greatestReversibleRoofedDepth=0.;size_t authoredClimbs=0;};
 // Uses only existing owned collision. Returns a two-way geometric witness,
 // never a native PASS, authored AST command or reason to edit the mask.
 inline std::optional<NaturalBasinRoute> findNaturalBasinRoute(
     const traversal::ClearanceGeometry& geometry,const traversal::View& view,
     const traversal::CapsuleProfile& body,traversal::Vec2 spawn,traversal::Bounds2 area,
-    double minimumDepth,NaturalBasinRouteStats* stats=nullptr){
+    double minimumDepth,NaturalBasinRouteStats* stats=nullptr,
+    const traversal::BoundFieldTraversal* bound=nullptr,
+    const std::vector<BasinAuthoredClimb>& authored={},
+    const traversal::FieldTraversalView* completeField=nullptr){
     namespace T=pwg::traversal;
     if(stats)*stats={};
     if(!view.coherent||!body.valid()||!spawn.finite()||!area.min.finite()||!area.max.finite()||
        area.min.x>=area.max.x||area.min.z>=area.max.z||
-       !std::isfinite(minimumDepth)||minimumDepth<=0.||geometry.edges().size()>2559)return {};
+       !std::isfinite(minimumDepth)||minimumDepth<=0.||geometry.edges().size()>2559||authored.size()>32||
+       (!authored.empty()&&(!bound||bound->view().scope!=view.scope||
+           bound->view().tick!=view.tick||bound->view().receipt!=view.receipt||bound->view().profile!=view.profile||
+           (&bound->geometry()!=&geometry&&(!completeField||completeField!=&geometry||
+             !completeField->sameImmutableField(bound->geometry()))))))return {};
     const auto pathClear=[&](const std::vector<T::PathPoint>& path){
         if(path.empty())return false;
         auto lo=path.front().center,hi=lo;double err=0.;
@@ -45,6 +53,20 @@ inline std::optional<NaturalBasinRoute> findNaturalBasinRoute(
             if(nodes.size()>=512)return {};
             nodes.push_back(p);
         }
+    }
+    std::vector<std::pair<size_t,size_t>> admissibleClimbs;
+    const auto insert=[&](T::Vec2 p)->std::optional<size_t>{
+        if(!p.finite()||p.x<area.min.x||p.x>area.max.x||p.z<area.min.z||p.z>area.max.z||
+           !pathClear({{p,0.}}))return {};
+        for(size_t i=0;i<nodes.size();++i)
+            if(std::hypot(nodes[i].x-p.x,nodes[i].z-p.z)<.001)return i;
+        if(nodes.size()>=512)return {};
+        nodes.push_back(p);return nodes.size()-1;
+    };
+    for(const auto& climb:authored){
+        if(!climb.usable(*bound,body))continue;
+        const auto from=insert(climb.from()),to=insert(climb.to());
+        if(from&&to&&*from!=*to)admissibleClimbs.emplace_back(*from,*to);
     }
     const auto segment=[&](T::Vec2 a,T::Vec2 b)->std::optional<BasinMove>{
         constexpr double gravity=981.,up=500.,speed=260.;
@@ -79,6 +101,10 @@ inline std::optional<NaturalBasinRoute> findNaturalBasinRoute(
             forward[a].push_back({b,*m});reverse[b].push_back({a,*m});
         }
     }
+    for(const auto& [a,b]:admissibleClimbs){
+        forward[a].push_back({b,BasinMove::AuthoredClimb});
+        reverse[b].push_back({a,BasinMove::AuthoredClimb});
+    }
     const auto search=[&](const auto& links){
         std::vector<std::optional<Link>> parent(nodes.size());
         parent[0]=Link{0,BasinMove::Walk};
@@ -92,6 +118,7 @@ inline std::optional<NaturalBasinRoute> findNaturalBasinRoute(
     const auto outward=search(forward),inward=search(reverse);
     if(stats){
         stats->standing=nodes.size();
+        stats->authoredClimbs=admissibleClimbs.size();
         stats->reachableFromStart=std::count_if(outward.begin(),outward.end(),[](const auto& x){return bool(x);});
         stats->returnsToStart=std::count_if(inward.begin(),inward.end(),[](const auto& x){return bool(x);});
     }

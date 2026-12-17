@@ -108,6 +108,12 @@ public:
         out->features_=FeatureSnapshot::build(view,root,std::move(records),true,queryCoverage,std::move(inventory),maxRuns);
         return out->features_?out:std::shared_ptr<const FieldTraversalView>{};
     }
+    // A clipped G4 action window can be joined to a wider route view only
+    // if both came from the exact same published occupancy and view. This
+    // never certifies coverage outside either adapter's retained owners.
+    bool sameImmutableField(const FieldTraversalView& v)const{
+        return root_&&root_==v.root_&&origin_==v.origin_&&fieldEpoch_==v.fieldEpoch_&&matches(v.view_);
+    }
     const std::shared_ptr<const FeatureSnapshot>& features()const{return features_;}
     const std::vector<CollisionEdge>& edges()const override{return edges_;}
     Availability coverage(const Bounds2& box,const View& v)const override{
