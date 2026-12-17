@@ -103,6 +103,7 @@ class FShowcaseScene final {
     bool bOriginalLighting=false,bReady=false,bVisible=false,bFailed=false;
     uint64_t Epoch=0,Tx=0,CapturedTx=0;
     std::optional<pwg::field::visual::d1::BaselineDecorations> GuidedBaseline;
+    std::optional<pwg::field::visual::d1::DecorationBatches> GuidedInstalled;
     double ShownSince=0.;
     uint64_t CapturedEpoch=0,CaptureEpoch=0,CaptureTx=0,RequestedDraw=0,AttemptEpoch=0,AttemptTx=0;
     int32 CaptureAttempts=0;
@@ -319,16 +320,35 @@ class FShowcaseScene final {
             else Plan=std::vector<S::Anchor>{};
         }else Plan=S::decorations(R);
         if(!Plan)return false;
-        for(auto P:{Grass,Roots,Stones,Fungi}){if(!P.IsValid())return false;P->ClearInstances();}
+        const bool Guided=GuidedDecorationScope();
+        auto Next=Guided?pwg::field::visual::d1::DecorationBatches::partition(*Plan):std::nullopt;
+        if(Guided&&!Next)return false;
+        const uint8 Dirty=Next?Next->dirtyAgainst(GuidedInstalled&&Epoch==B->id.content.request.fieldEpoch?&*GuidedInstalled:nullptr):31;
+        int32 Bucket=0;
+        for(auto P:{Grass,Roots,Stones,Fungi}){
+            if(!P.IsValid())return false;
+            if(Dirty&(1u<<Bucket))P->ClearInstances();
+            ++Bucket;
+        }
         int32 FireCount=0;int32 Count[5]{};
         for(const auto& A:*Plan){
             if(!S::validAnchor(R,A))return false;
-            ++Count[int32(A.kind)];
+            const auto Kind=uint8(A.kind);
+            if(Kind>=5)return false;
+            ++Count[Kind];
             if(A.kind==S::Kind::Fire){
                 if(FireCount>=Flames.Num()||!Flames[FireCount].IsValid()||!FireLights[FireCount].IsValid())return false;
-                Flames[FireCount]->SetWorldLocation(FVector(A.x,-3,A.z+18));
-                FireLights[FireCount]->SetWorldLocation(FVector(A.x,110,A.z+75));++FireCount;
-            }else if(!Add(A))return false;
+                if(Dirty&(1u<<Kind)){
+                    Flames[FireCount]->SetWorldLocation(FVector(A.x,-3,A.z+18));
+                    FireLights[FireCount]->SetWorldLocation(FVector(A.x,110,A.z+75));
+                }
+                ++FireCount;
+            }else if((Dirty&(1u<<Kind))&&!Add(A))return false;
+        }
+        if(Guided){
+            GuidedInstalled=std::move(Next);
+            UE_LOG(LogTemp,Display,TEXT("GP060_DECOR_DIRTY_BATCH tx=%llu mask=%u anchors=%u"),
+                (unsigned long long)R.transaction(),unsigned(Dirty),unsigned(Plan->size()));
         }
         // Missing fire anchors must remain hidden; there are at most two.
         for(int32 I=0;I<Flames.Num();++I){
@@ -371,7 +391,7 @@ public:
             if(auto* A=C->GetOwner())A->RemoveInstanceComponent(C);C->DestroyComponent();
         }
         Components.Reset();Flames.Reset();FireLights.Reset();Objects.Reset();
-        Owner.Reset();Camera.Reset();Viewport.Reset();GuidedBaseline.reset();bReady=false;bVisible=false;
+        Owner.Reset();Camera.Reset();Viewport.Reset();GuidedBaseline.reset();GuidedInstalled.reset();bReady=false;bVisible=false;
     }
     bool Pump(AActor& A,const J::BoundLease& B,ACameraActor& Cam,UGameViewportClient& VC,APawn& Pawn){
         if(!IsInGameThread()||bFailed||!B||!B->finalRoot||(!ShowcaseScope()&&!GuidedDecorationScope())||Pawn.GetWorld()!=A.GetWorld())return false;

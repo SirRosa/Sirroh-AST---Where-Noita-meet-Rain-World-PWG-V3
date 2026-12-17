@@ -2,8 +2,37 @@
 #include "WorldField/Visual/ShowcaseField.h"
 #include <tuple>
 #include <set>
+#include <array>
 
 namespace pwg::field::visual::d1 {
+// Stable, bounded render batches. Equality includes placement and visual
+// seed, not just count: swapping one plant for another must refresh it.
+struct DecorationBatches {
+    std::array<std::vector<showcase::Anchor>,5> groups;
+    static std::optional<DecorationBatches> partition(const std::vector<showcase::Anchor>& anchors){
+        if(anchors.size()>320)return {};
+        DecorationBatches out;
+        for(const auto& a:anchors){
+            const auto group=size_t(a.kind);
+            if(group>=out.groups.size())return {};
+            out.groups[group].push_back(a);
+        }
+        return out;
+    }
+    uint8_t dirtyAgainst(const DecorationBatches* before)const {
+        if(!before)return 31;
+        uint8_t dirty=0;
+        for(size_t i=0;i<groups.size();++i){
+            const auto& a=groups[i];const auto& b=before->groups[i];
+            if(a.size()!=b.size()||!std::equal(a.begin(),a.end(),b.begin(),
+                [](const auto& p,const auto& q){
+                    return p.cell.chunk==q.cell.chunk&&p.cell.x==q.cell.x&&p.cell.z==q.cell.z&&
+                        p.x==q.x&&p.z==q.z&&p.width==q.width&&p.height==q.height&&p.salt==q.salt;
+                }))dirty|=uint8_t(1u<<i);
+        }
+        return dirty;
+    }
+};
 // The initial canonical field determines candidate identities. A later
 // committed root can only remove them. Never use a recovered live root
 // as its own baseline: restore the verified TX1 base from the same world.

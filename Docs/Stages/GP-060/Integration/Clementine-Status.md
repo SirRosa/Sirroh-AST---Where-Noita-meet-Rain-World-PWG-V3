@@ -218,3 +218,9 @@ Source `6db07b2b0d425619c713faede9ffda031177b8d1`, actual case `4ebd06b8`. Origi
 ## 17.12.2026 02:21 CET — roślinność po rzeczywistej destrukcji w 3367
 
 Próba standalone bez zapisu `9bf5d74d`, build `a02102e6`, 11/11 markerów. W zatwierdzonym terenie `bad74e9eb43756ef` właściciel terenu przyjął 18 komórek na faktycznej podporze roślinności (x −105, wierzch 40 cm). Ta sama próba opublikowała Tx2, odświeżyła podgląd, kolizję i warstwę wizualną. Trawa 36→27; korzenie 36, kamienie 22, grzyby 17 bez zmian. Zachowane zrzuty przed/po i surowy log, brak zmian zapisów. Próba wykonała cięcie poza pozycją gracza przez dotychczasową transakcję; nie zastępuje wcześniej potwierdzonego upadku na zmienioną podporę ani osobnego odbioru multiplayer i zapisu. Ręczny build `dc04aad4` przywrócony.
+
+## 17.12.2026 02:27 CET — selektywna aktualizacja roślinności
+
+Próba `6a8b519d`, build `eed7b9fb`: Tx1 tworzy wszystkie 5 partii dekoracji; po usunięciu tej samej rzeczywistej podpory Tx2 przebudowuje wyłącznie partię trawy (`mask=1`), nie pozostałe cztery. Zachowano odświeżenie geometrii i podglądu, spadek o 9 kępek, zrzuty, przywróconą wersję ręczną i nietknięte zapisy. Oddzielny test porównuje dokładne cechy i pozycje, nie tylko liczbę ozdób. Nie jest to pomiar FPS.
+
+Rozpoznanie zaokrąglonego oparcia poza osią kapsuły działa jawnie w ocenie generatora; dotychczasowe wiązanie końcowej stopy przez oryginalny HangUp nie dostaje takiego kandydata bez jawnego wyboru profilu. Próba porównawcza zachowała dotychczasowe wybory punktu końcowego bez tego profilu. Pozostaje rozliczyć rzeczywisty authored HangUp na naturalnym polu, zamiast wnioskować z geometrii.

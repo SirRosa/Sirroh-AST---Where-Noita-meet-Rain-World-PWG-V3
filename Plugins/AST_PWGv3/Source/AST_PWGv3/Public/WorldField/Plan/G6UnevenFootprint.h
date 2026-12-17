@@ -8,12 +8,12 @@ namespace pwg::gp060 {
 struct UnevenFootprint {double depth=0,relief=0;CandidateSpawn stand;};
 inline std::optional<UnevenFootprint> findUnevenFootprint(
     const traversal::View& v,const traversal::CapsuleProfile& body,const traversal::ClearanceGeometry& terrain,
-    traversal::Vec2 front,int inward,double authoredDistance,double cell,double minimumNormalZ=.9){
+    traversal::Vec2 front,int inward,double authoredDistance,double cell,std::optional<double> minimumRoundedNormal={}){
     using namespace traversal;
     if(!v.coherent||!v.scope.valid()||!v.receipt||v.profile!=body.revision||!body.valid()||!front.finite()||
        (inward!=1&&inward!=-1)||!std::isfinite(authoredDistance)||authoredDistance<=0.||authoredDistance>150.||
        !std::isfinite(cell)||cell<=0.||cell>10.)return {};
-    if(!std::isfinite(minimumNormalZ)||minimumNormalZ<=0.||minimumNormalZ>1.)return {};
+    if(minimumRoundedNormal&&(!std::isfinite(*minimumRoundedNormal)||*minimumRoundedNormal<=0.||*minimumRoundedNormal>1.))return {};
     constexpr double eps=0.001,limit=150.,heightBudget=30.,supportMargin=6.,gap=.05;
     const auto minWidth=2.*body.radiusCm+cell;
     if(minWidth>limit)return {};
@@ -72,7 +72,11 @@ inline std::optional<UnevenFootprint> findUnevenFootprint(
             return UnevenFootprint{cursor,hi-lo,{p,floor->edge}};
         // A higher adjacent facet may support the rounding of the same
         // capsule. Never count unrelated or disconnected geometry.
-        const auto rounded=nearbyRoundedStand(terrain,v,body,p.x,floor->z,minimumNormalZ);
+        // The native HangUp path still binds foot support at the capsule X.
+        // A planner may opt into off-center geometry without replacing that
+        // existing selector contract or preventing its later flat candidate.
+        if(!minimumRoundedNormal)continue;
+        const auto rounded=nearbyRoundedStand(terrain,v,body,p.x,floor->z,*minimumRoundedNormal);
         if(!rounded)continue;
         const auto& edge=rounded->floor;
         const auto part=std::find_if(strips.begin(),strips.end(),[&](const Strip& strip){
