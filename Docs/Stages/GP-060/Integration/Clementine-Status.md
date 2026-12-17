@@ -264,3 +264,9 @@ Próba natywna `38f6b359` (build `60647281`) zachowała dokładny 3367 `bad74e9e
 ## Podgląd dla Pawła — 03:07 CET
 
 Dotychczasowy skrót w `D:/PWG/Saved/GP060-DEC007-PlayRaw3367.cmd` wskazuje teraz build `60647281` z natywnej próby gotowości `38f6b359`. Ten sam zaakceptowany 3367, wejście ręczne i ESC bez zapisu. `--check` zweryfikował kopię i przywracany build `dc04aad4` bez uruchamiania gry. Podgląd nie włącza doświadczalnego podciągania na zaokrąglonym kontakcie ani innego układu jaskini. Nadal potrzebna oddzielna decyzja Pawła o kształcie ewentualnego bocznego powrotu.
+
+## 17.12.2026 03:12 CET — korzeń po zmianie terenu i spóźniona próba publikacji
+
+`Tools/GP-060/GuidedStaleHangingRootProbe.cpp` na dokładnym polu 3367 (128/10, `bad74e9eb43756ef`), MSVC C++20, proces 5712 exit 0. Dwie różne transakcje zostały przygotowane z tej samej wersji: pierwsza usuwa podporę wiszącego korzenia, druga inny kafelek i pozostawia tę podporę. Po zatwierdzeniu pierwszej, istniejący magazyn odrzuca spóźniony wariant; aktualna geometria nie zmienia się, korzeń znika, pozostałe 110 dekoracji jest identycznych i brudna jest wyłącznie partia korzeni. To dowód na prawdziwym magazynie i projekcji dekoracji poza Unreal, nie symulacja kolejki workera silnika ani test MP.
+
+Odczyt logu wcześniej zaliczonej próby natywnej `38f6b359` (bez nowego uruchomienia): 54,655 s od pierwszego znacznika UE do oddania sterowania, w tym 48,866 s do końca inicjalizacji Unreal. Pomiędzy publikacją pola i oddaniem sterowania 0,447 s. To jeden pomiar podglądu, nie wynik dla klienta; nie należy przypisywać całego startu generatorowi ani wyłączać mechanik AST w celu poprawienia pomiaru.
