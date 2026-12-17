@@ -1,6 +1,16 @@
 # GP-060: status integracji jaskini z PWG
 
-Stan o 16:16 CET, 16.12.2026. Gałąź robocza `work/gp-060-clementine`; kod nie jest scalony do `main`.
+## Stan bieżący — 17.12.2026, 02:56 CET
+
+- **Podgląd 3367 / 128/10:** zaakceptowany kształt `bad74e9eb43756ef` bez dodawania schodów. Natywny podgląd 1600×900, 10 właścicieli, 2512 konturów kolizji, 111 dekoracji i niezmienione zapisy (`b5381766`). Awaria kucania opisana niżej jest historyczna: cykl 86→60→86 przeszedł w grze solo na 3367 (`08c2a6ab`), a późniejsza poprawka pełnego pola utrzymała te same sprawdzenia.
+- **Podparcie:** natywna próba `e4e7f274` dowiodła dojścia i zatrzymania na nierównej półce. Cała szerokość 70 cm i różnica 30 cm są sprawdzone geometrycznie w obu kierunkach, nie jako pełne podciągnięcie w 3367. Historyczny wynik rzeczywistego HangUp `0b3097e6` dotyczy innego układu 1415, nie naturalnej bazy 3367.
+- **Destrukcja i wizualizacja:** prawdziwe wycięcie podpory usunęło 9 kępek (`9bf5d74d`), a następny build odświeżył tylko partię trawy (`6a8b519d`). To próby solo bez zapisu; nie zastępują odbioru multiplayer i ponownego wczytania krajobrazu.
+- **Wydajność:** na czterech ziarnach 26–35% mniej czasu na generację tej samej geometrii (dla 3367 297→220 ms). Nie oznacza to takiego przyspieszenia pełnego startu; osobna wcześniejsza weryfikacja skróciła odczyt rejestru dla podglądu.
+- **Nadal otwarte:** pełna naturalna droga powrotna i podciągnięcie na zachowanym 3367, właściwy odbiór artystyczny i dalsze karty. Próba 5150 `ab084367` nie ukończyła zejścia. Bez scalenia do `main`.
+
+## Dziennik techniczny
+
+Pierwszy zapis z 16.12.2026, 16:16 CET. Poniższe wyniki zachowano historycznie.
 
 ## Co da się ocenić
 
