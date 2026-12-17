@@ -228,3 +228,11 @@ Rozpoznanie zaokrąglonego oparcia poza osią kapsuły działa jawnie w ocenie g
 ## 17.12.2026 02:41 CET — 5150 nie jest trasą odebraną
 
 Po odzyskaniu połączenia odczytano próbę `ab084367`. Gra wczytała dokładną samą geometrię 5150 (`2cbfbde43a7dc4a5`), oryginalną kolizję i obraz. Potwierdzono pierwszy fizyczny przystanek przy wejściu (x −1373,138, podłoże 79,993 cm), następnie częściowe zejście do x −1627,549, podłoże 9,897 cm. Nie osiągnięto dolnego przystanku ani powrotu; obserwator zakończył tę próbę bez zaliczenia na drugiej podporze po drodze. Nie próbować kolejny raz zmieniać tylko momentu wejścia. Przerwa łączności nie była przyczyną końca próby. Zapisy nietknięte; eksperymentalna biblioteka zabezpieczona, ręczny build 3367 przywrócony.
+
+## 17.12.2026 02:51 CET — ta sama geometria z mniejszym kosztem CPU
+
+Geometria nadal pochodzi z tej samej receptury. W obrębie jednego chunka wynik powierzchni bazowej, rodzina biomu i niezmienne względem wysokości cechy ściany są obliczane raz na kolumnę, zamiast wielokrotnie przy każdym kafelku. Nie zmieniono progów, losowania, terenu ani mechaniki.
+
+- Porównanie całej tablicy 196 608 komórek na przypadek: 3367, 11, 42 i 5150 identyczne bitowo, także wybór wejścia. Mediany części generatora na tym samym komputerze: 297→220 ms, 490→333 ms, 287→213 ms, 4276→2799 ms. To odpowiednio 26–35% na tym etapie, nie deklaracja czasu pełnego uruchomienia.
+- Unreal `b5381766`, build `5363c385`: ten sam 3367 / `bad74e9eb43756ef`, 10 ownerów, 2512 konturów kolizji, potwierdzona rzeczywista podpora i gotowy obraz 1600×900, 111 dekoracji, brak przeliczenia zapisów. Próba gotowości bez sterowania, zatrzymana po potwierdzeniu. Zabezpieczono build i automatycznie przywrócono ręczne `dc04aad4` (rollback exit 0).
+- Mała optymalizacja samych kolorów (24,28→24,01 ms) została cofnięta: ten commit nie zmienia rasteryzacji. Wynik nie zamyka jeszcze podciągnięcia i drogi powrotnej.

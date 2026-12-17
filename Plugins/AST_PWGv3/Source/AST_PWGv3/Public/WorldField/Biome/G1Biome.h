@@ -152,16 +152,15 @@ inline std::optional<uint16_t> regionalFamilyWeightB(const field::Config& f,int6
     }
     return uint16_t(currentB?65535:0);
 }
-inline std::optional<BiomeSample> sampleBiome(const field::Config& f,
-    const BiomeConfig& biome,const field::Key& chunk,uint16_t xQ,uint16_t zQ) {
-    if(zQ>=BiomeSpanQ) return {};
-    const auto s=baseSurface(f,biome,chunk.x,xQ);
-    if(!s) return {};
+// A raster column shares its exact canonical surface across all depths.
+inline std::optional<BiomeSample> sampleBiomeFromSurface(const BiomeConfig& biome,
+    const field::Key& chunk,const SurfaceAddress& surface,uint16_t zQ) {
+    if(zQ>=BiomeSpanQ||surface.zQ>=BiomeSpanQ) return {};
     const int64_t edge=INT64_MAX/BiomeSpanQ;
     // Shift by the local delta before multiplication when the unshifted
     // chunk term would be one chunk outside the representable range.
-    int64_t base=int64_t(s->zQ)-zQ, sz=s->chunkZ;
-    if(base<0) { base+=BiomeSpanQ; --sz; }
+    int64_t base=int64_t(surface.zQ)-zQ, sz=surface.chunkZ;
+    if(base<0) { if(sz==INT64_MIN)return {};base+=BiomeSpanQ; --sz; }
     int64_t chunks;
     if(chunk.z==INT64_MIN || !field::add(sz,-chunk.z,chunks)) return {};
     int64_t depth;
@@ -177,5 +176,11 @@ inline std::optional<BiomeSample> sampleBiome(const field::Config& f,
     const auto& a=biome.upper(); const auto& b=biome.lower();
     return BiomeSample{a.familyId,b.familyId,depth<a.deepFromQ?a.surfaceVariant:a.deepVariant,
         depth<b.deepFromQ?b.surfaceVariant:b.deepVariant,uint16_t(65535-wb),wb,depth};
+}
+inline std::optional<BiomeSample> sampleBiome(const field::Config& f,
+    const BiomeConfig& biome,const field::Key& chunk,uint16_t xQ,uint16_t zQ) {
+    if(zQ>=BiomeSpanQ) return {};
+    const auto surface=baseSurface(f,biome,chunk.x,xQ);
+    return surface?sampleBiomeFromSurface(biome,chunk,*surface,zQ):std::nullopt;
 }
 }

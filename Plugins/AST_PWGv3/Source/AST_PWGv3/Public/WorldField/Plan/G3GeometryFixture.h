@@ -264,6 +264,19 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             carveVault(pivot.x+skew*a/2,pivot.z-b/2,a/2,2*b/3,-skew);
         }
     }
+    // Cache only on this immutable chunk generation. Routing, weathering,
+    // support, chemistry and publication still use their original masks.
+    std::vector<std::optional<SurfaceAddress>> surfaceColumns;
+    std::vector<std::optional<uint16_t>> biomeColumns;
+    std::vector<weathering::LandformColumn> landformColumns;
+    if(in.regions.carveApproach){
+        surfaceColumns.resize(f.side);biomeColumns.resize(f.side);
+        if(key.z>=-3&&key.z<=0){
+            landformColumns.reserve(f.side);
+            for(uint16_t x=0;x<f.side;++x)
+                landformColumns.push_back(weathering::landformColumn(f.seed,key.x,x*step+step/2));
+        }
+    }
     std::vector<field::MaterialId> cells(tags.size());
     for(uint16_t z=0;z<f.side;++z) for(uint16_t x=0;x<f.side;++x) {
         const auto i=size_t(z)*f.side+x;
@@ -273,9 +286,16 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
             if(tags[i]){cells[i]=in.regions.portals.surround;continue;}
             if(!skirtAir.empty()&&skirtAir[i])continue;
         }
-        const auto form=beds.empty()?weathering::Form::Unchanged:
-            weathering::openLandform(f.seed,key,x*step+step/2,z*step+step/2);
-        const auto sample=sampleBiome(f,biome,key,uint16_t(x*step+step/2),uint16_t(z*step+step/2));
+        const auto form=landformColumns.empty()?weathering::Form::Unchanged:
+            weathering::openLandform(f.seed,landformColumns[x],int32_t(key.z)*2560+z*step+step/2);
+        const auto xQ=uint16_t(x*step+step/2),zQ=uint16_t(z*step+step/2);
+        std::optional<BiomeSample> sample;
+        if(!surfaceColumns.empty()){
+            auto& surface=surfaceColumns[x];
+            if(!surface)surface=baseSurface(f,biome,key.x,xQ);
+            if(!surface)return {};
+            sample=sampleBiomeFromSurface(biome,key,*surface,zQ);
+        }else sample=sampleBiome(f,biome,key,xQ,zQ);
         if(!sample) return {};
         // Preserve the actual, uneven cap rock over ordinary cavities.
         // Through-openings and graded entrances remain genuine cuts.
@@ -288,7 +308,12 @@ inline std::optional<std::shared_ptr<const field::Chunk>> buildGeometryFixtureCh
         }
         if(sample->depthQ>=0){
             if(in.regions.generateNetwork){
-                const auto family=regionalFamilyWeightB(f,key.x,uint16_t(x*step+step/2));
+                std::optional<uint16_t> family;
+                if(!biomeColumns.empty()){
+                    auto& column=biomeColumns[x];
+                    if(!column)column=regionalFamilyWeightB(f,key.x,xQ);
+                    family=column;
+                }else family=regionalFamilyWeightB(f,key.x,xQ);
                 if(!family)return {};
                 uint64_t noise=14695981039346656037ULL;
                 field::hashWord(noise,f.seed);field::hashWord(noise,uint64_t(key.x));field::hashWord(noise,uint64_t(key.z));
